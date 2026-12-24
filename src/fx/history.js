@@ -44,16 +44,16 @@ export class History {
       out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = q; out[o + 4] = (x - p[n * 3]) * k; out[o + 5] = (y - p[n * 3 + 1]) * k; out[o + 6] = (z - p[n * 3 + 2]) * k; out[o + 7] = 0; p[n * 3] = x; p[n * 3 + 1] = y; p[n * 3 + 2] = z;
     }
   }
-  tops() { // cloud tops under the body, read at every eighth sample
-    const env = this.ctx.env, d = this.ctx.creature.spine.data; let last = 0;
-    for (let i = 0; i < N; i += 8) { const y = d[i * 4 + 1]; let h = this.top[i]; if (Math.abs(y) < 320) h = clamp(env.cloudHeight(d[i * 4], d[i * 4 + 2]), -200, 140); h = this.fresh ? h : this.top[i] + (h - this.top[i]) * 0.35; if (i) for (let j = i - 7; j < i; j++) this.top[j] = last + (h - last) * (j - i + 8) / 8; this.top[i] = last = h; }
+  tops(dt) { // cloud tops under the body, read at every eighth sample
+    const env = this.ctx.env, d = this.ctx.creature.spine.data, k = 1 - Math.pow(0.65, dt * 60); let last = 0;
+    for (let i = 0; i < N; i += 8) { const y = d[i * 4 + 1]; let h = this.top[i]; if (Math.abs(y) < 320) h = clamp(env.cloudHeight(d[i * 4], d[i * 4 + 2]), -200, 140); h = this.fresh ? h : this.top[i] + (h - this.top[i]) * k; if (i) for (let j = i - 7; j < i; j++) this.top[j] = last + (h - last) * (j - i + 8) / 8; this.top[i] = last = h; }
     for (let i = N - 7; i < N; i++) this.top[i] = last;
   }
   // While no water is drawn nothing is uploaded and the rows would pile up: past a few, the whole small texture goes up once instead.
   put(k, src) { const o = (((k % ROWS) + ROWS) % ROWS) * C, tex = this.tex; this.data.set(src, o); tex.needsUpdate = true; if (this.whole) return; tex.addUpdateRange(o, C); if (tex.updateRanges.length > 8) { tex.clearUpdateRanges(); this.whole = true; } }
   update(dt) {
     const t = this.ctx.time, h = 1 / HZ; if (this.t >= 0 && t < this.t) this.reset();
-    this.tops(); const a = this.old, b = this.now; if (!this.fresh) a.set(b); this.snapshot(b, this.fresh ? 0 : dt);
+    this.tops(dt); const a = this.old, b = this.now; if (!this.fresh) a.set(b); this.snapshot(b, this.fresh ? 0 : dt);
     if (this.fresh) { this.fresh = false; this.t = t; this.k = Math.floor(t * HZ); this.uniforms.uSince.value = t; this.put(this.k, b); }
     // Finished rows lie between the last pose and this one.
     for (let k = this.k + 1; k * h <= t; k++) { const f = clamp((k * h - this.t) / Math.max(t - this.t, 1e-6), 0, 1), r = this.row; for (let i = 0; i < C; i++) r[i] = a[i] + (b[i] - a[i]) * f; this.put(k, r); this.k = k; }
