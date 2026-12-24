@@ -35,6 +35,18 @@ export class Env {
     const L = q => { const o = q * n * n, r = o + (j & w) * n, t = o + ((j + 1) & w) * n; return (s[r + (i & w)] * (1 - a) + s[r + ((i + 1) & w)] * a) * (1 - b) + (s[t + (i & w)] * (1 - a) + s[t + ((i + 1) & w)] * a) * b; };
     const d = ((L(z) * (1 - c) + L(z + 1) * c) / 255 - 0.5) * 128 / 30 + 0.2; return d <= 0 ? 0 : Math.max(0, Math.min(1, d, this.wake.hole(p) / 20));
   }
+  // How much of the straight line from a to b is hidden by towers, banks and ledges: 0 clear, 1 out of sight. The deck does not count.
+  // Walks the solid that cloudDensity uses, in strides as long as its stored distance allows. A few microseconds, no allocation.
+  blocked(a, b) {
+    const f = this.field; if (!f) return 0; const n = f.HN, w = n - 1, s = f.solid, H = f.height, k = n / TILE, dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, L = Math.sqrt(dx * dx + dy * dy + dz * dz), DECK = 190; let sum = 0;
+    for (let t = 0; t < L;) {
+      const q = t / L, y = a.y + dy * q; if (y >= Y1) { if (dy >= 0) break; t += 60; continue; } if (y <= Y0) { t += 60; continue; }
+      const i = (Math.floor(((a.z + dz * q) * k + n / 2)) & w) * n + (Math.floor(((a.x + dx * q) * k + n / 2)) & w), v = s[Math.min(f.HY - 1, Math.floor(volV(y) * f.HY)) * n * n + i], step = v < 96 ? 26 + (96 - v) * 0.4 : 26;   // v: 128 at the surface, half a metre a count, more inside
+      if (v > 112 && (y > DECK || H[i] > DECK)) { sum += Math.min(1, (v - 112) / 32) * step; if (sum >= 70) return 1; }
+      t += step;
+    }
+    return sum / 70;
+  }
   render(scene, camera) {
     const r = this.ctx.renderer; this.clouds.prepare(camera); r.setRenderTarget(this.rt); r.setClearColor(0, 0); r.clear(); r.render(scene, camera);
     this.post.render(this.clouds.render(camera), camera);
