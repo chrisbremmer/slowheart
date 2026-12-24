@@ -16,14 +16,14 @@ export class Body {
     this.ctx = ctx; this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.quat = new THREE.Quaternion();
     this.path = new THREE.Vector3(); this.air = new THREE.Vector3(); this.accel = new THREE.Vector3(); this.old = new THREE.Vector3();
     this.t1 = new THREE.Vector3(); this.t2 = new THREE.Vector3(); this.up = new THREE.Vector3(); this.e = new THREE.Euler(0, 0, 0, 'YXZ');
-    this.sx = new Spring(); this.sy = new Spring(); this.rollS = new Spring(); this.pitchS = new Spring(); this.deck = new Spring(); this.ahead = new Spring();
+    this.sx = new Spring(); this.sy = new Spring(); this.rollS = new Spring(); this.pitchS = new Spring(); this.deck = new Spring(); this.ahead = new Spring(); this.far = new Spring();
   }
   reset(world = true) {
     this.t = 0; this.pos.set(0, 95, 0); this.path.set(0, 0, -1); this.vel.set(0, 0, -CRUISE); this.old.copy(this.vel); this.air.set(0, 0, 0); this.accel.set(0, 0, 0);
-    this.yaw = this.pitch = this.roll = this.turn = 0; this.speed = CRUISE; this.boost = 0.3; this.boosting = false; this.surge = 0; this.burst = 0;
-    this.skim = Infinity; this.skimKind = null; this.load = 1; this.buffet = 0; this.idle = 0; this.sinceTouch = 9; this.touched = 0; this.hide = null; this.kickOut = 0;
+    this.yaw = this.pitch = this.roll = this.turn = 0; this.speed = CRUISE; this.boost = 0.3; this.boosting = false; this.surge = 0; this.burst = 0; this.rest = 9; this.spent = false;
+    this.skim = Infinity; this.skimKind = null; this.load = 1; this.buffet = 0; this.idle = 0; this.sinceTouch = 9; this.touched = 0; this.hide = null; this.kickOut = 0; this.sight = { worth: 0, bearing: 0, distance: 1e4 };
     for (const s of [this.sx, this.sy, this.rollS, this.pitchS]) s.set(0);
-    this.deck.set(world ? this.top(0, 0) : 0); this.ahead.set(this.deck.x); this.attitude();
+    this.deck.set(world ? this.top(0, 0) : 0); this.ahead.set(this.deck.x); this.far.set(this.deck.x); this.attitude();
   }
   // Cloud top under a point. Holes in the deck still have a floor for flying, so nobody falls through to the sea.
   top(x, z) { return Math.max(this.ctx.env.cloudHeight(x, z), -70); }
@@ -36,27 +36,27 @@ export class Body {
 
     // What is near: cloud below, cloud ahead, hide.
     const v = this.speed, deck = this.deck.to(this.top(pos.x, pos.z), 9, 1, dt);
-    const ahead = this.ahead.to(this.top(pos.x + vel.x * 0.9, pos.z + vel.z * 0.9), 7, 1, dt);
+    this.ahead.to(this.top(pos.x + vel.x * 0.8, pos.z + vel.z * 0.8), 7, 1, dt); this.far.to(this.top(pos.x + vel.x * 2.2, pos.z + vel.z * 2.2), 5, 1, dt);
     const hide = this.hide = ctx.creature.project(pos);
 
     // Roll, and the turn that comes from it.
     const bankWant = -x * BANK + this.guide(hide) + this.sideStep(deck);
     this.roll = this.rollS.to(clamp(bankWant, -BANK, BANK), 4.4, 0.86, dt);
     const lean = Math.sin(this.roll) / Math.sin(BANK);
-    const rate = TURN * lean * Math.pow(CRUISE / Math.max(v, 50), 0.55) * (1 + 0.22 * Math.max(0, y));
+    const rate = TURN * lean * Math.pow(CRUISE / Math.max(v, 50), 0.55) * (1 + 0.22 * Math.max(0, y)) * (1 + 0.2 * this.favour(lean));
     this.yaw += (this.turn + rate) * 0.5 * dt; this.turn = rate;
 
     // Pitch, held between two limits: never climb into a stall, never dive deeper than the clouds allow.
     let want = y > 0 ? y * CLIMB : y * DIVE; want -= 0.05 * Math.abs(lean) ** 3;
-    const most = lerp(0.03, CLIMB, smooth(37, 56, v)) * (1 - smooth(1050, 1300, pos.y)), least = this.floorPitch(deck, ahead, v);
-    const nose = this.pitchS; nose.to(Math.max(Math.min(want, most), least), 2.9, 0.92, dt); this.pitch = nose.x;
+    const most = lerp(0.03, CLIMB, smooth(37, 56, v)) * (1 - smooth(1050, 1300, pos.y)), least = this.floorPitch(deck, v);
+    const nose = this.pitchS; nose.to(Math.max(Math.min(want, most), least), 2.9 * Math.pow(CRUISE / Math.max(v, CRUISE), 0.45), 0.92, dt); this.pitch = nose.x;
 
     // The path follows the nose, more loosely at speed, so fast turns slide a little.
     const cp = Math.cos(this.pitch); t1.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
     path.lerp(t1, ease(lerp(5.2, 3.4, smooth(60, 160, v)), dt)).normalize();
 
     // Energy.
-    const thrust = v < CRUISE ? Math.min(PULL * (CRUISE * CRUISE - v * v), 11) : -DRAG * (v * v - CRUISE * CRUISE);
+    const thrust = v < CRUISE ? Math.min(PULL * (CRUISE * CRUISE - v * v), 11) : -DRAG * (v * v - CRUISE * CRUISE) - 0.006 * Math.max(0, v - 150) ** 2;
     this.power(stick.boost, dt);
     const bleed = 5.4 * lean * lean * Math.pow(v / CRUISE, 0.8), push = 27 * this.surge + 46 * this.burst;
     this.speed = clamp(v + (thrust - FALL * path.y - bleed + push) * dt, 30, 215);
@@ -83,7 +83,8 @@ export class Body {
 
   // Boost: a hard shove that settles into a steady pull and lets go softly. It needs a little charge to light.
   power(held, dt) {
-    if (held && !this.boosting && !this.spent && this.boost > 0.1) { this.boosting = true; this.burst = 1; this.kickOut = 0.42; }
+    if (held && !this.boosting && !this.spent && this.boost > 0.14 && this.rest > 0.7) { this.boosting = true; this.burst = 1; this.kickOut = 0.42; this.boost -= 0.06; }
+    this.rest = this.boosting ? 0 : this.rest + dt;
     if (this.boosting && (!held || this.boost <= 0)) { this.boosting = false; this.spent = held; }
     if (!held) this.spent = false;
     if (this.boosting) this.boost = Math.max(0, this.boost - DRAIN * dt);
@@ -95,28 +96,33 @@ export class Body {
     if (!this.boosting) this.boost = Math.min(1, this.boost + FILL * near * Math.sqrt(near) * dt);
   }
 
-  // The steepest dive that can still be rounded out just inside the cloud tops, and a rise to meet a bank ahead.
-  // Under the tops it turns into a gentle climb.
-  floorPitch(deck, ahead, v) {
-    const room = this.pos.y - (deck - 7), next = ahead - 5 - this.pos.y, run = v * 0.9;
-    let s = room > 0 ? -Math.sqrt(2 * 17 * room) / v : Math.min(0.42, -room / 55) - 0.2 * smooth(60, 260, -room);
-    if (next < run * 0.6) s = Math.max(s, next / Math.hypot(run, next)); // too tall to clear: fly through it
+  // The steepest dive that can still be rounded out on the cloud tops, and a rise to meet a bank ahead. Hands off, it keeps
+  // a little more air underneath. Under the tops it turns into a gentle climb.
+  floorPitch(deck, v) {
+    const air = 11 * smooth(0.8, 2.5, this.idle), y = this.pos.y - air, room = y - deck;
+    let s = room > 0 ? -Math.sqrt(2 * 15 * room) / v : Math.min(0.42, -room / 45) - 0.2 * smooth(60, 260, -room);
+    s = Math.max(s, this.clear(this.ahead.x - y, v * 0.8), this.clear(this.far.x - y, v * 2.2));
     return Math.asin(clamp(s, -0.95, 0.5));
   }
-  // Deep in a tower, lean toward its thin side.
+  // Slope that clears a rise this far ahead. One too tall to clear is flown through, so its pull fades out.
+  clear(rise, run) { return rise / Math.hypot(run, rise) - 2 * smooth(0.45, 0.9, rise / run); }
+  // Deep in a tower, lean toward its thin side. Hands off, lean early and go round it.
   sideStep(deck) {
-    const deep = smooth(20, 70, deck - this.pos.y); if (deep <= 0) return 0;
-    const rx = Math.cos(this.yaw) * 60, rz = -Math.sin(this.yaw) * 60, r = this.top(this.pos.x + rx, this.pos.z + rz), l = this.top(this.pos.x - rx, this.pos.z - rz);
-    return 0.4 * deep * clamp((r - l) / 80, -1, 1);
+    const deep = smooth(20, 70, deck - this.pos.y), calm = smooth(0.8, 2, this.idle); if (deep + calm <= 0) return 0;
+    const at = (a, d) => this.top(this.pos.x - Math.sin(this.yaw + a) * d, this.pos.z - Math.cos(this.yaw + a) * d); let lean = 0;
+    if (deep > 0) lean = 0.4 * deep * clamp((at(-1.57, 60) - at(1.57, 60)) / 80, -1, 1);
+    if (calm > 0) { const l = at(0.32, 340), r = at(-0.32, 340), c = at(0, 340); lean += 0.45 * calm * smooth(10, 110, Math.max(l, r, c) - this.pos.y) * clamp((r - l) / 90 + 0.2, -1, 1); }
+    return lean;
   }
+  // Turns toward the part of the creature that is up come a little easier than turns away from it. Nobody notices; everybody
+  // sees it more. sight is filled in by the camera, which looks for the creature anyway.
+  favour(lean) { const e = this.sight; return e.worth * smooth(60, 200, e.distance) * clamp(lean * 2, -1, 1) * Math.sin(e.bearing - this.yaw); }
   // Hands off for a while and the creature is up: ease onto a course beside it. Any touch of the stick ends it.
   guide(hide) {
-    const w = smooth(1.2, 3.5, this.idle); if (w <= 0 || hide.distance < 50 || hide.distance > 2200) return 0;
-    const vx = hide.velocity.x, vz = hide.velocity.z, sp = Math.hypot(vx, vz); if (sp < 15) return 0;
-    const high = smooth(-160, -20, this.pos.y - hide.normal.y * hide.distance); // the nearest hide, not the glider, must be near the tops
-    const along = Math.atan2(-vx, -vz), toward = Math.atan2(hide.normal.x, hide.normal.z), off = clamp((hide.distance - 150) / 420, -0.25, 0.9);
-    const course = along + wrap(toward - along) * off * 0.6;
-    return clamp(wrap(course - this.yaw) * 1.1, -0.3, 0.3) * w * high;
+    const w = smooth(1.2, 3.5, this.idle) * this.sight.worth; if (w <= 0) return 0;
+    const v = hide.velocity; if (Math.hypot(v.x, v.z) < 15) return 0;
+    const along = Math.atan2(-v.x, -v.z), off = clamp((this.sight.distance - 230) / 420, 0, 0.9) - 0.4 * smooth(130, 60, hide.distance);
+    return clamp(wrap(along + wrap(this.sight.bearing - along) * off * 0.6 - this.yaw) * 1.1, -0.3, 0.3) * w;
   }
 
   // Coming in on the hide, the path bends along it. The limit is the closing speed that can still be braked in the room left.
