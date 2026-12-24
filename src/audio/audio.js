@@ -9,8 +9,8 @@ const CALL_LEAD = 9.5, BURST_T0 = 0.75;       // the call starts this long befor
 const LAG = 0.15;                             // the game may run this many seconds ahead of the sound clock before it counts as a jump
 const WIND = 0.8, ECHO = 0.6, NEAR = 180;                             // levels of all wind and of the echo in the mix; metres from the hide at which its own sounds begin
 
-// Sets a live value without clicks, and only when it has really changed.
-const glide = (p, v, t, tau, eps = 0.003) => { if (Math.abs(v - (p._v ?? 1e9)) <= eps * Math.max(Math.abs(v), 0.02)) return; p._v = v; p.setTargetAtTime(v, t, tau); };
+// Sets a live value without clicks, and only when it has really changed. A value that is not a number is ignored: the last good one stays.
+const glide = (p, v, t, tau, eps = 0.003) => { if (!Number.isFinite(v) || Math.abs(v - (p._v ?? 1e9)) <= eps * Math.max(Math.abs(v), 0.02)) return; p._v = v; p.setTargetAtTime(v, t, tau); };
 // Smooth seeded noise over time, -1..1. The gusts are read from it, so the same flight has the same wind.
 const hash = (i, k) => { let h = Math.imul(i ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul(k + 1, 0xC2B2AE35); h = Math.imul(h ^ h >>> 13, 0x27D4EB2F); return ((h ^ h >>> 15) >>> 0) / 2147483648 - 1; };
 const gust = (t, k) => { const i = Math.floor(t), f = t - i; return mix(hash(i, k), hash(i + 1, k), f * f * (3 - 2 * f)); };
@@ -279,7 +279,7 @@ export class Audio {
       const c = K[k], p = poles?.[k]?.eyeW, h = ropes?.chains?.[k]; let v;
       if (p && h) { const j = h.a + Math.min(8, h.n), x = ropes.x[j] - p.x, y = ropes.y[j] - p.y, z = ropes.z[j] - p.z, dx = x - c.ox, dy = y - c.oy, dz = z - c.oz; v = Math.min(Math.sqrt(dx * dx + dy * dy + dz * dz) / dt, 30); c.ox = x; c.oy = y; c.oz = z; c.x = ropes.x[j]; c.y = ropes.y[j]; c.z = ropes.z[j]; }
       else { const i = Math.round(SPOTS[k] * (N - 1)) * 4; c.x = sp[i]; c.y = sp[i + 1] + 45; c.z = sp[i + 2]; v = 4 + 5 * gust(T * 0.33, 50 + k); }
-      const u = c.u + (Math.max(v, 0) - c.u) * (1 - Math.exp(-7 * dt)); c.was = c.u; c.tug += (Math.abs(u - c.u) / dt - c.tug) * (1 - Math.exp(-20 * dt)); c.u = u; const x = c.x - cam.x, y = c.y - cam.y, z = c.z - cam.z; c.d = Math.sqrt(x * x + y * y + z * z);
+      const u = c.u + (Math.max(v, 0) - c.u) * (1 - Math.exp(-7 * dt)); c.was = c.u; c.tug += (Math.abs(u - c.u) / dt - c.tug) * (1 - Math.exp(-20 * dt)); c.u = u; const x = c.x - cam.x, y = c.y - cam.y, z = c.z - cam.z; c.d = Math.sqrt(x * x + y * y + z * z); if (!(c.d < 1e6)) { c.d = 1e6; c.u = c.tug = c.ox = c.oy = c.oz = 0; } // a chain that has lost its place is not heard
       if (n0 < 0 || c.d < K[n0].d) { n1 = n0; n0 = k; } else if (n1 < 0 || c.d < K[n1].d) n1 = k;
     }
     for (let q = 0; q < 2; q++) {
