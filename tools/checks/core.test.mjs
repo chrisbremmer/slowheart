@@ -3,8 +3,8 @@ import { Spine } from '../../src/core/spine.js'; import { Motion } from '../../s
 let failed = 0; const ok = (c, what, got = '') => { if (!c) failed++; console.log(`${c ? '  ok  ' : '  FAIL'} ${what}  ${got}`); }, f1 = x => x.toFixed(1);
 
 // The real spine and motion with a plain stand-in for the flight. hands(t, flight) steers.
-function fly(seconds, hands = () => {}, { autoplay = false, own = false } = {}) {
-  const ctx = { time: 0, autoplay, events: new EventTarget(), env: { cloudHeight: () => 0 } }, spine = new Spine(), motion = new Motion(spine, ctx), log = [], phases = [];
+function fly(seconds, hands = () => {}, { autoplay = false, own = false, deck = () => 0 } = {}) {
+  const ctx = { time: 0, autoplay, events: new EventTarget(), env: { cloudHeight: deck } }, spine = new Spine(), motion = new Motion(spine, ctx), log = [], phases = [];
   const V = (x, y, z) => ({ x, y, z, clone() { return V(this.x, this.y, this.z); } }), f = ctx.flight = { pos: V(0, 95, 0), vel: V(0, 0, -62), yaw: 0, speed: 62 };
   ctx.creature = { spine, breach(p, yaw) { log.push(['breach', ctx.time]); motion.breach(p, yaw); } }; const d = ctx.director = new Director(ctx);
   ctx.events.addEventListener('splash', e => { if (!e.detail.fake) log.push([e.detail.part, ctx.time, e.detail]); });
@@ -25,6 +25,8 @@ r = fly(130, (t, f) => { f.yaw += 0.25 / 120; }); ok(r.breaches.length >= 1 && r
 r = fly(70, (t, f) => { f.pos.y = t > 3 && t < 9 ? -60 : 95; }); ok(r.breaches[0] > 20 && r.breaches[0] < 22, 'inside the cloud: held until they come out, then 12 s', r.breaches.map(f1).join()); ok(r.calls === 1, 'and the call sounds once', r.calls);
 r = fly(70, (t, f) => { f.pos.y = -60; }, { autoplay: true }); ok(f1(r.breaches[0]) === '17.0', 'autopilot: never held, so named moments stay put');
 r = fly(60, undefined, { own: true }); ok(r.splashes.map(s => s[0]).join() === 'tail', "the creature's own head splash is not doubled", r.splashes.map(s => s[0]).join());
+
+for (const k of [0, 1, 2]) { r = fly(175, undefined, { autoplay: true, deck: (x, z) => -60 + 120 * Math.sin(x / 310 + k * 2) * Math.cos(z / 270 + k) }); ok(r.splashes.map(s => s[0]).join() === 'head,tail,head,tail' && r.splashes.every((s, i) => { const a = s[1] - r.breaches[i >> 1]; return i % 2 ? a > 24 && a < 36 : a > 14 && a < 22; }), 'over hills and gaps in the cloud: the same four splashes', r.splashes.map(s => `${s[0]} ${f1(s[1])}`).join(', ')); }
 
 const run = (pace, ms, frames, calm = true) => { const out = []; for (let i = 0; i < frames; i++) { const s = pace.frame(typeof ms === 'function' ? ms(pace.scale, i) : ms, calm); if (s) out.push(s); } return out; };
 ok(run(new Pace(), 16.7, 9000).length === 0, 'steady 60: nothing changes'); ok(run(new Pace(), (s, i) => i % 90 ? 16.7 : 100, 9000).length === 0, 'a hitch now and then: nothing changes');

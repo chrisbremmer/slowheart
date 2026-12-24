@@ -31,10 +31,10 @@ export class Director {
     const { env, flight: f, autoplay } = this.ctx; if (autoplay) return true;
     return f.pos.y > env.cloudHeight(f.pos.x, f.pos.z) - 10 && Math.abs(f.vel.y) < 0.6 * f.speed && Math.abs(wrap(f.yaw - this.course)) < 0.7;
   }
-  // Read from the spine: each end must rise clear of the cloud beside it, then fall through it.
+  // Read from the spine: each end must rise well clear of the cloud, not just cross a gap in it, then fall through it, the head first.
   watch(i) {
     if (this.wet[i]) return; const { creature, env, events, time } = this.ctx, sp = creature.spine, { part, s, weight } = ENDS[i], y = sp._row(s, 0, 1), top = env.cloudHeight(sp._row(s, 0, 0), sp._row(s, 0, 2));
-    if (!this.up[i]) { this.up[i] = y > top + 40; return; }
+    if (!this.up[i]) { this.up[i] = y > Math.max(top, 0) + 40; return; } if (i && !this.wet[0]) return;
     const fall = -sp._row(s, 3, 1); if (y > top || fall < 15) return;
     const x = sp._row(s, 0, 0), z = sp._row(s, 0, 2), strength = weight * Math.min(Math.max(fall / 85, 0.5), 1.25);
     events.dispatchEvent(new CustomEvent('splash', { detail: { part, s, strength, position: new THREE.Vector3(x, top, z), time } }));
