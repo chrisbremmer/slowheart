@@ -93,7 +93,9 @@ window.SH = {
   goto(name, camOverride) {
     const m = typeof name === 'number' ? { t: name, cam: 'chase' } : moment(name), cam = camOverride || m.cam; fixedCam = null; ctx.autoplay = true; ctx.replaying = true;
     try {
-      reset(); const frames = Math.round(m.t * 60), warm = 45; for (let i = 0; i < frames; i++) { simulate(1 / 60); if (cam === 'chase' && frames - i <= warm) draw(); }
+      reset(); const frames = Math.round(m.t * 60), warm = 45; let i = 0;
+      if (!TEST) for (; i + 3 <= frames - 2 * warm; i += 3) simulate(1 / 20); // players wait for this: same steps of flight, fewer updates of wake and shadow
+      for (; i < frames; i++) { simulate(1 / 60); if (cam === 'chase' && frames - i <= warm) draw(); }
       if (cam !== 'chase') { fixedCam = cam(ctx); ctx.env.reset(); for (let i = 0; i < warm; i++) draw(); }
     } finally { ctx.replaying = false; last = 0; ctx.audio.reset(); }
   },

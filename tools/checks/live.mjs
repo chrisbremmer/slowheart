@@ -1,11 +1,15 @@
 // The page a player gets, not the test page: first guess, title, start, window drag, stall, jump, hidden tab, restart, lost graphics card.
-//   node tools/checks/live.mjs --root . [--out DIR]      about half a minute in one browser; pictures of the title, the pause and the lost card go to --out
+//   node tools/checks/live.mjs --root . [--out DIR] [--slow]      about half a minute in one browser; pictures of the title, the pause and the lost card go to --out
 import fs from 'node:fs'; import path from 'node:path'; import { parseArgs } from 'node:util'; import { open } from '../browser.mjs';
-const { values: a } = parseArgs({ options: { root: { type: 'string', default: '.' }, out: { type: 'string' }, size: { type: 'string', default: '1280x720' }, query: { type: 'string', default: '' } } });
+const { values: a } = parseArgs({ options: { root: { type: 'string', default: '.' }, out: { type: 'string' }, size: { type: 'string', default: '1280x720' }, query: { type: 'string', default: '' }, slow: { type: 'boolean', default: false } } });
 let failed = 0; const ok = (c, what, got = '') => { if (!c) failed++; console.log(`${c ? '  ok  ' : '  FAIL'} ${what}  ${typeof got === 'string' ? got : JSON.stringify(got)}`); };
 const { page, errors, warnings, close } = await open({ root: a.root, size: a.size, query: a.query, live: true }), js = (f, x) => page.evaluate(f, x), nap = ms => page.waitForTimeout(ms), shot = async n => { if (!a.out) return; fs.mkdirSync(a.out, { recursive: true }); await page.screenshot({ path: path.join(a.out, n + '.jpg'), type: 'jpeg', quality: 88 }); };
 try {
   await nap(1500); let s = await js(() => ({ ...SH.stats(), auto: SH.ctx.autoplay, choice: SH.ctx.settings.quality })); ok(s.t > 0.5 && s.auto && s.fps > 0, 'the title flies itself', s); await shot('live-title');
+  if (a.slow) { // --slow: hold every frame for 45 ms and see the automatic quality give up pixels, 8 s more
+    s = await js(async () => { const heard = [], one = [...SH.ctx.U.uRes.value]; SH.ctx.events.addEventListener('quality', e => heard.push(e.scale)); let on = true; const drag = () => { const t = performance.now(); while (performance.now() - t < 45); if (on) requestAnimationFrame(drag); }; requestAnimationFrame(drag); const t = performance.now(); while (!heard.length && performance.now() - t < 20000) await new Promise(ok => setTimeout(ok, 100)); on = false; return { heard, one, two: [...SH.ctx.U.uRes.value], after: Math.round(performance.now() - t), t: SH.ctx.time, phase: SH.ctx.director.phase }; });
+    ok(s.heard[0] === 0.85 && Math.abs(s.two[0] / s.one[0] - 0.85) < 0.01, 'slow frames: fewer pixels', s);
+  }
   // Counters on the parts, taken off again by the reload at the end.
   await js(() => { const c = SH.ctx, n = window.count = { audio: 0, ui: 0, size: 0, worst: 0 }; for (const [k, o, f] of [['audio', c.audio, 'update'], ['ui', c.ui, 'update'], ['size', c.env, 'resize']]) { const own = o[f]; o[f] = function (...x) { n[k]++; return own.apply(this, x); }; } let last = 0; const tick = t => { if (last) n.worst = Math.max(n.worst, t - last); last = t; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   await page.mouse.click(400, 300); await nap(900); s = await js(() => ({ started: SH.ctx.game.started, auto: SH.ctx.autoplay, t: SH.ctx.time })); ok(s.started && !s.auto && s.t < 1.5, 'a click starts the flight from the beginning, with the player in control', s);
