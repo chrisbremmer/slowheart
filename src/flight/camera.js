@@ -14,7 +14,7 @@ const TILT = 0.33, LOW = 0.36;                      // the rig looks down on the
 const EYES = 28, HEAD = 0.035;                      // points along the body the operator watches, and which of it is the head
 const WALK = 38 * DEG, WING = 15 * DEG;             // furthest walk round the glider; least angle at which the wing may be seen from above
 const PUNCH = 72, PUNCH_TIME = 0.13;                // boost opens the lens: degrees a second given to its spring, over this long
-const CREST = [1.1, 2.0, 1.8], WIDER = 21;          // the one pull-back at the top of the leap: seconds out, held, back; degrees of lens
+const CREST = 3.1, WIDER = 21;                      // the one pull-back at the top of the leap: seconds until it closes again, degrees of lens
 const soft = (x, m) => m * Math.tanh(x / m);
 
 export class ChaseCamera {
@@ -86,7 +86,7 @@ export class ChaseCamera {
     // The top of the leap: one pull-back, begun a moment before the head stops rising.
     if (!this.armed && over > 60 && vy > 25) this.armed = true;
     if (this.armed && this.crest < 0 && vy < 14 && l < 1500) { this.crest = 0; this.armed = false; }
-    if (this.crest >= 0) { this.crest += dt; const [a, h, c] = CREST; if (this.crest > a + h + c + 3) this.crest = -1; else if (this.crest < a + h) this.wideTo = 1; else this.wideTo = 0; } else this.wideTo = 0;
+    if (this.crest >= 0) { this.crest += dt; this.wideTo = this.crest < CREST ? 1 : 0; if (this.crest > CREST + 5) this.crest = -1; } else this.wideTo = 0;
     this.wide.to(this.wideTo, this.wideTo ? 2.6 : 1.9, 1, dt);
 
     e.worth = 1 - Math.exp(-all * 1.2); if (all > 1e-3) { e.bearing = Math.atan2(-ax, -az); e.distance = al / all; }

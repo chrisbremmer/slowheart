@@ -60,6 +60,8 @@ part('Boost', () => {
 part('Cloud floor', () => {
   let c = world(), f = c.flight, y = span(); fly(c, 8, hold(0, -1)); fly(c, 4, hold(0, -1), 60, () => y.add(f.pos.y)); check('stick held down rides the tops: lowest', y.lo, 1, 6, 'm'); check('highest', y.hi, 1, 8, 'm');
   const hills = (x, z) => 45 * Math.sin(x / 150) * Math.sin(z / 170); c = world({ cloud: hills }); f = c.flight; let under = 0, n = 0, deep = 1e9; fly(c, 40, hold(0.15, -1), 60, () => { const g = f.pos.y - hills(f.pos.x, f.pos.z); deep = Math.min(deep, g); n++; if (g < -4) under++; }); check('held down over 90 m hills: share of time in white', under / n, 0, 0.02); check('deepest', deep, -14, 8, 'm');
+  const tower = (x, z) => 700 * Math.exp(-1 * (Math.hypot(x - 20, z + 1500) / 260) ** 4);
+  for (const [name, hands] of [['hands off', none], ['boosting', hold(0, 0, true)], ['steered into it', (s, t, f) => { none(s); s.x = Math.max(-1, Math.min(1, 2 * (f.yaw - Math.atan2(-(20 - f.pos.x), 1500 + f.pos.z)))); if (f.pos.z < -1500) s.x = 0; }]]) { c = world({ cloud: tower }); f = c.flight; f.body.boost = 1; n = under = 0; fly(c, 30, hands, 60, () => { n++; if (f.pos.y < tower(f.pos.x, f.pos.z) - 3) under++; }); check(`a 700 m tower dead ahead, ${name}: seconds in white`, under / 60, 0, name === 'steered into it' ? 1.5 : 0.1); }
   c = world(); f = c.flight; f.pos.y = -120; fly(c, 8, none); check('height 8 s after starting 120 m deep', f.pos.y, 0, 60, 'm');
 });
 part('Hide', () => {

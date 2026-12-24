@@ -33,7 +33,7 @@ export class Body {
     this.speed = T.cruise; this.pull = 0; this.load = 1; this.buffet = 0; this.idle = 0;
     this.boost = 0.3; this.boosting = false; this.burn = 0; this.rest = 9; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false;
     this.skim = Infinity; this.skimKind = null; this.hide = FAR; this.gap = Infinity; this.draft = 0; this.contact = 0; this.sinceTouch = 9; this.touches = 0; this.kickOut = 0;
-    this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.attitude();
+    this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.round = 0; this.attitude();
   }
   // Cloud top under a point. Holes in the deck still have a floor for flying, so nobody falls through to the sea.
   top(x, z) { return Math.max(this.ctx.env.cloudHeight(x, z) || 0, T.deckLow); }
@@ -54,10 +54,10 @@ export class Body {
     const hit = this.hide = this.nearest(), n = hit.normal, hv = hit.velocity; this.gap = hit.distance - T.skin;
 
     // Bank, then the turn that the bank buys. A little rudder answers before the wings have rolled.
-    const help = this.guide() + this.sideStep(), bankMax = lerp(T.bankSlow, T.bankFast, fast), away = this.contact * 0.35 * this.sideOf(n);
-    this.roll = this.rollS.to((-ax + help) * bankMax - away, T.rollW, T.rollZ, h);
+    const ask = clamp(-ax + this.guide() + this.sideStep() + this.goRound(h), -1, 1), bankMax = lerp(T.bankSlow, T.bankFast, fast), away = this.contact * 0.35 * this.sideOf(n);
+    this.roll = this.rollS.to(ask * bankMax - away, T.rollW, T.rollZ, h);
     const lean = Math.sin(this.roll) / Math.sin(bankMax), turn = turnRate(this.speed) * (1 + T.pullInTurn * Math.max(0, ay) * Math.abs(lean)) * (1 + 0.2 * this.favour(lean));
-    const turn0 = this.turn; this.turn += (turn * ((1 - T.rudder) * lean + T.rudder * (-ax + help)) - this.turn) * ease(24, h); this.yaw += (turn0 + this.turn) * 0.5 * h;
+    const turn0 = this.turn; this.turn += (turn * ((1 - T.rudder) * lean + T.rudder * ask) - this.turn) * ease(24, h); this.yaw += (turn0 + this.turn) * 0.5 * h;
 
     // Nose up and down. Slow wings lose the right to climb; the cloud deck and the ceiling lean on the target, not on the hands.
     let want = ay > 0 ? ay * T.climb * smooth(34, 54, this.speed) * (1 - 0.25 * Math.abs(lean)) : ay * T.dive;
@@ -138,6 +138,13 @@ export class Body {
     const calm = smooth(0.8, 2, this.idle); if (calm <= 0) return 0;
     const l = this.topAt(0.32, 340), r = this.topAt(-0.32, 340), c = this.topAt(0, 340); return 0.45 * calm * smooth(20, 120, Math.max(l, r, c) - this.pos.y) * clamp((r - l) / 90 + 0.2, -1, 1);
   }
+  // A tower too steep to hop fills the way ahead: the wing leans round its lower side, harder than any stick, because inside
+  // it there is nothing to see. Looks just far enough ahead to make the turn at this speed.
+  goRound(h) {
+    const v = this.speed, d = 70 + 1.5 * v / turnRate(v), y = this.pos.y, wall = Math.max(this.topAt(0, d), this.topAt(0, d * 0.55), this.topAt(0.18, d * 0.8), this.topAt(-0.18, d * 0.8)) - y, need = smooth(0.28 * d, 0.5 * d, wall); let to = 0;
+    if (need > 0) { const l = Math.max(this.topAt(0.6, d), this.topAt(1.1, d * 0.6)), r = Math.max(this.topAt(-0.6, d), this.topAt(-1.1, d * 0.6)); to = need * (Math.abs(this.round) > 0.15 && Math.abs(r - l) < 150 ? Math.sign(this.round) : r >= l ? 1 : -1); }
+    this.round += (to - this.round) * ease(4, h); return 1.8 * this.round;
+  }
   topAt(a, d) { return this.top(this.pos.x - Math.sin(this.yaw + a) * d, this.pos.z - Math.cos(this.yaw + a) * d); }
   sideOf(n) { return clamp((n.x * Math.cos(this.yaw) - n.z * Math.sin(this.yaw)) * 1.5, -1, 1); }
 
@@ -167,7 +174,7 @@ export class Body {
     const k = ease(2.4, h), p = this.pos, e = 30; this.push.y += Math.max(0, deep * lerp(6, 26, this.tower) - this.push.y) * k;
     if (this.depth > 40) {
       const gx = this.top(p.x + e, p.z) - this.top(p.x - e, p.z), gz = this.top(p.x, p.z + e) - this.top(p.x, p.z - e), l = Math.hypot(gx, gz);
-      if (l > 4) { const s = 16 * deep * k / l; this.push.x -= gx * s; this.push.z -= gz * s; this.yaw += (gx * Math.cos(this.yaw) - gz * Math.sin(this.yaw)) / l * 0.16 * deep * h; }
+      if (l > 4) { const s = 16 * deep * k / l; this.push.x -= gx * s; this.push.z -= gz * s; this.yaw += (gx * Math.cos(this.yaw) - gz * Math.sin(this.yaw)) / l * 0.5 * deep * h; }
     }
   }
 
