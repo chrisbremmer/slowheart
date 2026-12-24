@@ -30,10 +30,10 @@ export class Pink { // about -3 dB per octave
   constructor(r) { this.r = r; this.a = this.b = this.c = 0; }
   run() { const w = this.r() * 2 - 1; this.a = 0.99765 * this.a + w * 0.0990460; this.b = 0.96300 * this.b + w * 0.2965164; this.c = 0.57000 * this.c + w * 1.0526913; return (this.a + this.b + this.c + w * 0.1848) * 0.22; }
 }
-// Slow random wander, 0..1, with a new target `rate` times a second.
+// Slow random wander, 0..1, with a new target `rate` times a second. v is the latest value.
 export class Drift {
-  constructor(r, rate, sr) { this.r = r; this.step = rate / sr; this.t = 0; this.a = r(); this.b = r(); }
-  run() { this.t += this.step; if (this.t >= 1) { this.t -= 1; this.a = this.b; this.b = this.r(); } const t = this.t; return this.a + (this.b - this.a) * t * t * (3 - 2 * t); }
+  constructor(r, rate, sr) { this.r = r; this.step = rate / sr; this.t = 0; this.a = this.v = r(); this.b = r(); }
+  run() { this.t += this.step; if (this.t >= 1) { this.t -= 1; this.a = this.b; this.b = this.r(); } const t = this.t; return this.v = this.a + (this.b - this.a) * t * t * (3 - 2 * t); }
 }
 // Blends `extra` samples past the end into the start, so noise loops without a seam.
 export function seam(long, n) { const x = long.length - n, out = long.slice(0, n); for (let i = 0; i < x; i++) { const t = (i + 0.5) / x * Math.PI / 2; out[i] = long[i] * Math.sin(t) + long[n + i] * Math.cos(t); } return out; }

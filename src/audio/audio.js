@@ -1,8 +1,8 @@
 // All sound, made in code. Two halves: sounds baked sample by sample before play (bake.js), and live nodes that follow the flight.
 // The creature is so large that sound takes seconds to cross to the player: its sources run through real delay lines, so far
 // events arrive late and dark, and movement bends their pitch.
-import { TAU, clamp, mix, smooth, rng } from './dsp.js';
-import { RECIPES, COUNT, DUB } from './bake.js';
+import { clamp, mix, smooth, rng } from './dsp.js';
+import { RECIPES, COUNT, FIRST } from './bake.js';
 
 const SR = 48000, C = 343, N = 128;           // sample rate, speed of sound, spine samples
 const CALL_LEAD = 9.5, BURST_T0 = 0.75;       // the call starts this long before the breach; the burst sample peaks after T0
@@ -30,7 +30,11 @@ export class Audio {
   constructor(ctx) {
     this.ctx = ctx; this.ac = null; this.live = false; this.wanted = false; this.dead = typeof AudioBuffer === 'undefined'; this.muted = false; this.paused = false; this.hidden = false; this.buf = {}; this.voices = []; this.resetState();
     if (this.dead) return;
-    this.baked = new Promise(ok => bake(m => { if (!m) { this.ready = true; if (this.ac && !this.wanted) this.makeEcho(this.ac, 80); ok(); if (this.wanted) this.open(); } else this.keep(m[0], m[1]); }, () => { this.dead = true; ok(); }));
+    // The wind needs only the first few sounds, so it can start before the rest have arrived.
+    this.baked = new Promise(ok => bake(m => {
+      if (!m) return ok(); this.keep(m[0], m[1]); if (this.ready || !FIRST.every(n => this.buf[n])) return;
+      this.ready = true; if (this.wanted) this.open(); else if (this.ac) this.makeEcho(this.ac, 80);
+    }, () => { this.dead = !this.live; ok(); }));
     if (!ctx.test) this.prepare();
     ctx.events?.addEventListener('splash', e => { if (this.live) this.splash(e.detail?.strength ?? 1); });
     // The loop stops when the page is hidden, so the wind must stop too. Phones may also interrupt sound: any touch brings it back.
@@ -48,7 +52,7 @@ export class Audio {
     this.prepare(); if (this.dead || this.wanted) return this.breathe();
     this.wanted = true; this.ac.resume?.().catch(() => {}); if (this.ready) this.open();
   }
-  open() { if (this.live || this.dead) return; try { this.graph(this.ac); this.live = true; this.breathe(1.2); } catch (e) { this.dead = true; console.warn('Sound is off:', e.message); } }
+  open() { if (this.live || this.dead) return; try { this.graph(this.ac); this.live = true; this.breathe(0.7); } catch (e) { this.dead = true; console.warn('Sound is off:', e.message); } }
   setMuted(on) { this.muted = !!on; this.breathe(); }
   setPaused(on) { this.paused = !!on; this.breathe(); }
   // Fades to where the switches say, and rests the sound card once it is silent.
@@ -65,7 +69,7 @@ export class Audio {
   reset() {
     this.resetState(); if (!this.live) return; const t = this.ac.currentTime;
     for (const v of this.voices) { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.012); try { v.src.stop(t + 0.12); } catch {} }
-    this.voices.length = 0; for (const k in this.em) { this.em[k].idle = true; this.em[k].hot = 0; }
+    this.voices.length = 0; for (const k in this.em) { const e = this.em[k]; e.idle = true; e.hot = 0; e.g.cancelScheduledValues(t); e.g.setTargetAtTime(0, t, 0.012); e.g._v = 0; } // the delay lines still hold the last flight: shut them until they are needed again
     // Over to the other echo, so nothing from the last flight hangs in the air.
     for (const e of this.echoes) { e.on = !e.on; e.in.gain.setTargetAtTime(e.on ? 1 : 0, t, 0.01); e.out.gain.setTargetAtTime(e.on ? ECHO : 0, t, 0.02); }
   }
@@ -115,7 +119,7 @@ export class Audio {
     if (dur) { g.gain.setValueAtTime(gain, t + dur * 0.6); g.gain.linearRampToValueAtTime(0, t + dur); }
     src.connect(g); g.connect(to); src.start(t, offset); if (dur) src.stop(t + dur + 0.02); const v = { src, g }; src.onended = () => { const i = this.voices.indexOf(v); if (i >= 0) this.voices.splice(i, 1); g.disconnect(); }; this.voices.push(v);
   }
-  shout(em, name, gain, o) { em.hot = Math.max(em.hot, this.ctx.time + this.buf[name].duration / (o?.rate || 1) + 6); this.place(em, true); this.play(name, em.in, gain, o); }
+  shout(em, name, gain, o) { if (!this.buf[name]) return; em.hot = Math.max(em.hot, this.ctx.time + this.buf[name].duration / (o?.rate || 1) + 6); this.place(em, true); this.play(name, em.in, gain, o); }
   splash(strength = 1) { const t = this.ctx.time; if (t - this.lastSplash < 10) return; this.lastSplash = t; this.at(this.em.entry, 2); this.shout(this.em.entry, 'boom', 3.0 * clamp(strength, 0.3, 1.3)); this.moanAt = t + 13; }
 
   // ---- where things are ----
