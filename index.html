@@ -61,15 +61,22 @@ h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(58px,mi
     if (B.failed) return; if (f > top) { top = Math.min(f, 1); $('bar').style.transform = 'scaleX(' + top + ')'; $('load').style.setProperty('--dawn', top.toFixed(3)); }
     if (text && $('msg').textContent !== text) $('msg').textContent = text;
   };
-  B.fail = function (text, detail) {
-    if (B.failed) return; B.failed = true; $('load').hidden = false; $('load').className = ''; $('front').inert = false; $('front').classList.remove('away'); $('wait').hidden = false; $('track').hidden = true; $('wait').setAttribute('role', 'alert');
+  // final: nothing that happens later can make this one good, so clear() leaves it.
+  B.fail = function (text, detail, final) {
+    if (final) B.final = true; if (B.failed) return; B.failed = true; $('load').hidden = false; $('load').className = ''; $('front').inert = false; $('front').classList.remove('away'); $('wait').hidden = false; $('track').hidden = true; $('wait').setAttribute('role', 'alert');
     $('msg').textContent = text; $('fault').textContent = detail || ''; $('fault').hidden = !detail; $('again').hidden = false; $('again').focus();
   };
+  // The world was built after all: whatever went wrong on the way was not needed.
+  B.clear = function () {
+    if (!B.failed || B.final) return; B.failed = false; $('wait').setAttribute('role', 'status'); $('track').hidden = false; $('msg').textContent = ''; $('fault').hidden = $('again').hidden = true;
+  };
   $('again').addEventListener('click', function () { location.reload(); });
+  // Only the game's own files count. A browser extension or a script of the page around the game may throw as it likes.
+  var home = new URL('./', document.baseURI).href, ours = function (url) { return !!url && (url.indexOf(home + 'src/') === 0 || url.indexOf(home + 'vendor/') === 0); };
   addEventListener('error', function (e) {
     if (B.ready || B.failed) return;
-    if (e.target && e.target.tagName === 'SCRIPT') B.fail('Part of the game did not arrive.', 'Check your connection, then reload.');
-    else if (e.message) B.fail('Slowheart could not start.', e.message);
+    if (e.target && e.target.tagName === 'SCRIPT') { if (ours(e.target.src)) B.fail('Part of the game did not arrive.', 'Check your connection, then reload.'); }
+    else if (e.message && (ours(e.filename) || /specifier|does not resolve/i.test(e.message))) B.fail('Slowheart could not start.', e.message);
   }, true);
   var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
   if (!gl) B.fail('This browser cannot draw the sky.', 'Slowheart needs WebGL 2. Try a current Chrome, Edge, Firefox or Safari, and check that hardware acceleration is on.');

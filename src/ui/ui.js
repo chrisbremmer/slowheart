@@ -33,7 +33,7 @@ export class Ui {
   progress(f, text) { window.shBoot.set(0.3 + 0.7 * f, text); }
   failed(message) { this.ctx.game.pause?.(false); window.shBoot.fail(message.replace(/: .*/s, '.'), message.replace(/^[^:]*: /, '')); }
   ready() {
-    if (window.shBoot.failed) return;
+    if (window.shBoot.final) return;
     if (this.ctx.test) { this.lift(); $('load').hidden = true; } else this.waiting = 1;
   }
   // The first live frames can take a while to reach the screen. Keep the cover on until the graphics card says some are done.
@@ -44,7 +44,7 @@ export class Ui {
     else if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) === gl.SIGNALED || ++this.waiting > 300) { gl.deleteSync(this.fence); this.waiting = 0; this.lift(); }
   }
   lift() {
-    const load = $('load'); window.shBoot.ready = true; $('wait').hidden = true; this.menu.hidden = false; this.go.focus({ preventScroll: true, focusVisible: false });
+    const load = $('load'); window.shBoot.clear(); window.shBoot.ready = true; $('wait').hidden = true; this.menu.hidden = false; this.go.focus({ preventScroll: true, focusVisible: false });
     load.className = 'gone'; setTimeout(() => { load.hidden = true; }, 950);
   }
 
@@ -68,7 +68,7 @@ export class Ui {
     addEventListener('resize', () => { if (!game.paused) return; const idle = !settle; settle = 40; if (idle) requestAnimationFrame(redraw); });
     renderer.domElement.addEventListener('webglcontextlost', () => {
       this.hidePanel(); window.SH?.run(false); this.hud.hidden = this.dusk.hidden = this.aim.hidden = true; this.stop.hidden = true; this.numbers.hidden = true; this.say(''); this.menu.hidden = true;
-      window.shBoot.fail('The graphics card let go of the game.', 'This can happen when the computer sleeps or another program needs the card. Reloading brings the sky back.');
+      window.shBoot.fail('The graphics card let go of the game.', 'This can happen when the computer sleeps or another program needs the card. Reloading brings the sky back.', true);
     });
   }
 
