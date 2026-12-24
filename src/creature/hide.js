@@ -54,10 +54,10 @@ vec3 hideShade(vec3 Nl, float limb) {
   float nv = max(dot(N, V), 0.0), at = abs(th), crease = d1.w * fA, wound = smoothstep(0.34, 0.62, m.z + 0.30 * (d1.z - 0.5) + 0.35 * (d2.z - 0.5) * fB);
   // ---- colour of the skin itself: close to black, a little slate where it has bleached ----
   vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (d1.z - 0.5)); vec3 white = vec3(0.080, 0.100, 0.152);
-  float torn = 0.42 * var + 0.30 * d0.w + 0.28 * var2 + 0.26 * (d1.z - 0.5) + 0.12 * (d2.z - 0.5), under = smoothstep(1.55, 2.0, at) * smoothstep(1500.0, 1000.0, a);
-  float pale = under * smoothstep(0.50, 0.60, torn + 0.10 * exp(-pow((at - 1.95) / 0.28, 2.0)) - 0.10 * smoothstep(2.2, 2.9, at)) * (1.0 - 0.9 * e.w); // mottled edge of the belly
+  float torn = 0.42 * var + 0.30 * d0.w + 0.28 * var2 + 0.26 * (d1.z - 0.5) + 0.12 * (d2.z - 0.5), under = smoothstep(1.55, 2.0, at) * smoothstep(1500.0, 1000.0, a), throat = smoothstep(1.75, 2.35, at) * smoothstep(620.0, 380.0, a);
+  float pale = under * smoothstep(0.50 - 0.05 * throat, 0.60 + 0.12 * throat, torn + 0.10 * throat + 0.16 * throat * (texture(tHide, vec2(a, th * vS.z) / 13.0).z - 0.5) + 0.10 * exp(-pow((at - 1.95) / 0.28, 2.0)) - 0.10 * smoothstep(2.2, 2.9, at)) * (1.0 - 0.9 * e.w); // mottled edge of the belly
   float halo = gwn.y * smoothstep(0.34, 0.60, 0.55 * d1.z + 0.45 * d0.z + 0.16 * (d2.z - 0.5) + 0.05); // scarred skin round a colony
-  alb = mix(alb, white * (0.45 + 0.8 * d1.z), pale * 0.75);
+  alb = mix(alb, white * (0.45 + 0.8 * d1.z) * (1.0 + 1.5 * throat), pale * (0.75 + 0.15 * throat));
   // rings where barnacles sat: crowded in some places, absent in others
   float crowd = smoothstep(0.600, 0.670, 0.55 * var2 + 0.45 * var + 0.10 * smoothstep(320.0, 120.0, a) + 0.05 * smoothstep(0.7, 1.4, at) + 0.12 * halo - 0.14 * smoothstep(0.9, 0.4, at)) * (1.0 - moss) * (1.0 - max(m.z, e.z)) * (1.0 - smoothstep(900.0, 1300.0, a)), ring = 0.0;
   if (crowd > 0.01) { vec3 q = vQ / 24.0, qx = dFdx(q), qy = dFdy(q), k = pow(w, vec3(4.0)); k /= k.x + k.y + k.z; if (k.x > 0.05) ring += k.x * textureGrad(tWater, q.xy, qx.xy, qy.xy).w; if (k.y > 0.05) ring += k.y * textureGrad(tWater, q.xz + 0.4, qx.xz, qy.xz).w; if (k.z > 0.05) ring += k.z * textureGrad(tWater, q.zy + 0.7, qx.zy, qy.zy).w; ring *= crowd; }

@@ -24,7 +24,7 @@ float pick(vec3 a) { return aFin.y < 0.5 ? a.x : aFin.y < 1.5 ? a.y : a.z; }
 void outline(float u, out float lead, out float chord, out float thick) {
   float z = aFin.z * 1.7 + aFin.y;
   if (aFin.y < 0.5) { chord = 51.0 * pow(max(0.0, 1.0 - pow(u, 2.1)), 0.74) * (0.74 + 0.30 * smoothstep(0.0, 0.30, u)) * (0.95 + 0.10 * bump(u * 4.0 + z)) + 0.6;
-    lead = chord * 0.30 + 5.0 * sin(u * 3.0) + 3.0 * (bump(u * 15.0 + z) - 0.4) * smoothstep(0.16, 0.36, u) * (1.0 - u * 0.6) + 1.1 * bump(u * 41.0 + z) * smoothstep(0.2, 0.4, u) * (1.0 - u); thick = mix(13.0, 1.2, pow(u, 0.65)); }
+    lead = chord * 0.30 + 5.0 * sin(u * 3.0) + 3.0 * (bump(u * 15.0 + z) - 0.4) * smoothstep(0.16, 0.36, u) * (1.0 - u * 0.6) + 1.1 * bump(u * 41.0 + z) * smoothstep(0.2, 0.4, u) * (1.0 - u); thick = mix(13.0, 1.6, pow(u, 0.85)); }
   else if (aFin.y < 1.5) { chord = 22.0 * pow(max(0.0, 1.0 - pow(u, 2.0)), 0.75) * (0.7 + 0.4 * smoothstep(0.0, 0.3, u)) + 0.3; lead = chord * 0.28 + 0.8 * bump(u * 14.0 + z); thick = mix(5.5, 0.5, pow(u, 0.7)); }
   else { chord = 60.0 * pow(max(0.0, 1.0 - pow(u, 1.45)), 0.95) * (0.93 + 0.12 * smoothstep(0.05, 0.26, u)) + 0.5; lead = chord * 0.40 * smoothstep(-0.16, 0.30, u) + 5.0 * sin(u * 3.14159) + 0.9 * bump(u * 17.0 + z) * (1.0 - u); thick = mix(9.5, 0.6, pow(u, 0.6)); }
 }
@@ -53,7 +53,7 @@ void main() {
   float q = position.x, v = position.y, sd = position.z, e = 0.012, ub = pick(${vec(UB)}), u = ub + max(q, 0.0) * (1.0 - ub); vW = finPoint(q, v, sd);
   vec3 a = finPoint(min(q + e * 1.6, 1.0), v, sd) - finPoint(max(q - e * 1.6, -1.0), v, sd), b = finPoint(q, min(v + e, 1.0), sd) - finPoint(q, max(v - e, 0.0), sd);
   vN = normalize(cross(a, b)) * -aFin.z * sd; vC = normalize(b); vD = normalize(a); float l, ch, th; outline(u, l, ch, th); float k = clamp(-q, 0.0, 1.0); k *= mix(1.0, k * k, smoothstep(0.35, 0.85, v)); // the web stays thin until it meets the hide
-  vF = vec4(mix(flesh(u, v, th) + 1.6 * th * smoothstep(0.13, 0.0, v), 12.0, k), k, v, exRow(u, int(aFin.x) + 1, ${FIN_NODES}).w); vUv = vec4(aSkin.zw, pick(${vec(FINS.map(f => f.s * L))}) + v * ch - l, sd * (ub + q * (q < 0.0 ? ub : 1.0 - ub)) * aFin.w); vUv.z += 0.8 * th * sqrt(min(v * 9.0, 1.0));
+  vF = vec4(mix(flesh(u, v, th) + 1.6 * th * smoothstep(0.13, 0.0, v) + pick(vec3(0.0, 0.0, 5.0)) * smoothstep(0.30, 0.10, u) * smoothstep(0.0, 0.3, v), 12.0, k), k, v, exRow(u, int(aFin.x) + 1, ${FIN_NODES}).w); vUv = vec4(aSkin.zw, pick(${vec(FINS.map(f => f.s * L))}) + v * ch - l, sd * (ub + q * (q < 0.0 ? ub : 1.0 - ub)) * aFin.w); vUv.z += 0.8 * th * sqrt(min(v * 9.0, 1.0));
 #ifdef LIMB
   { // where on the resting body this piece of shoulder lies, so the hide's own maps run on over it
     float ph = 3.14159265 * pow(v, 0.55), s = pick(${vec(FINS.map(f => f.s))}) + (pick(${vec(RING, 1)}) - pick(${vec(RING, 0)}) * cos(ph)) / ${L.toFixed(1)}, t0 = aFin.z * (pick(${vec(FINS.map(f => f.theta))}) - sd * pick(${vec(RING, 2)}) * sin(ph) * (sd > 0.0 ? 1.0 : pick(vec3(0.62, 0.8, 1.0))));
@@ -94,7 +94,7 @@ void main() {
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
   float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.02 + 0.10 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); film = mix(film, 0.45, 0.6 * meat); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
   vec3 dull = skinDull(vW, N, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), 1.0), gloss = skinWet(vW, Nf, V, S, widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px);
-  col += mix(dull, gloss, film) * (1.0 - 0.5 * T.r) * mix(0.75, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat);
+  col += mix(dull, gloss, film) * (1.0 - 0.5 * T.r) * mix(0.40, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
   col = mix(col, hideShade(N0, 1.0 - vF.y), smoothstep(0.12, 0.60, vF.y));
