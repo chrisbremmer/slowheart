@@ -2,10 +2,10 @@
 // next: ctx.time of the coming breach. The creature gathers itself by it and its call sounds 9.5 s ahead, so it only ever moves before that.
 import * as THREE from 'three';
 import { Pilot } from './pilot.js';
-export const BREACH_AT = 17, BREACH_AGAIN = 75;   // seconds to the first breach, and from one to the next
+export const BREACH_AT = 17, BREACH_AGAIN = 60;   // seconds to the first breach, and from one to the next
 const SHAPE = 8;                    // the shape shows this long before each breach
 const WAIT_AT = 12, WAIT_MOST = 15; // last moment to hold the countdown for a player who could not see it, and the longest hold
-const QUIET = 30;                   // at least this long between the tail going in and the next breach
+const QUIET = 24;                   // at least this long between the tail going in and the next breach
 const LONGEST = 50;                 // a breach is over after this, whatever the body does
 const ENDS = [{ part: 'head', s: 0.02, weight: 1 }, { part: 'tail', s: 0.97, weight: 0.6 }];
 
@@ -31,6 +31,11 @@ export class Director {
   ready() {
     const { env, flight: f, autoplay } = this.ctx; if (autoplay) return true;
     return f.pos.y > env.cloudHeight(f.pos.x, f.pos.z) - 10 && Math.abs(f.vel.y) < 0.6 * f.speed && Math.abs(wrap(f.yaw - this.course)) < 0.7;
+  }
+  // Which way the coming leap will break the clouds, seen from the player: 0 ahead, more to the left, less to the right. NaN when none is on its way.
+  rising() {
+    if (this.since < 0 || this.up[0]) return NaN; const { creature: c, flight: f } = this.ctx, m = c.motion, a = m?.arch, k = a ? Math.round(a.E) & (m.px.length - 1) : -1, x = k < 0 ? c.spine._row(0.02, 0, 0) : m.px[k], z = k < 0 ? c.spine._row(0.02, 0, 2) : m.pz[k];
+    return wrap(Math.atan2(f.pos.x - x, f.pos.z - z) - f.yaw);
   }
   // Read from the spine: each end must rise well clear of the cloud, not just cross a gap in it, then fall through it, the head first.
   watch(i) {

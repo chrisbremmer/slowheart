@@ -16,17 +16,17 @@ function fly(seconds, hands = () => {}, { autoplay = false, own = false, deck = 
   }
   return { log, phases, d, calls: nexts.size, breaches: log.filter(l => l[0] === 'breach').map(l => l[1]), splashes: log.filter(l => l[0] !== 'breach') };
 }
-let r = fly(175); ok(r.breaches.map(f1).join() === '17.0,92.0,167.0', 'flying straight: a breach at 17 s and every 75 s', r.breaches.map(f1).join(', '));
-ok(BREACH_AT === 17 && BREACH_AGAIN === 75, 'the times the named moments rely on'); ok(r.phases.slice(0, 6).join() === 'glide,shape,breach,free,shape,breach', 'phases in order', r.phases.join(' '));
+let r = fly(145); ok(r.breaches.map(f1).join() === '17.0,77.0,137.0', 'flying straight: a breach at 17 s and every 60 s', r.breaches.map(f1).join(', '));
+ok(BREACH_AT === 17 && BREACH_AGAIN === 60, 'the times the named moments rely on'); ok(r.phases.slice(0, 6).join() === 'glide,shape,breach,free,shape,breach', 'phases in order', r.phases.join(' '));
 ok(r.splashes.map(s => s[0]).join() === 'head,tail,head,tail', 'one splash for the head and one for the tail', r.splashes.map(s => `${s[0]} ${f1(s[1])} s x${s[2].strength.toFixed(2)}`).join(', '));
 ok(r.splashes.every(s => s[2].position.y === 0 && Number.isFinite(s[2].position.x)), 'splash says where'); ok(r.calls === 3, 'the breach never moves once its call has sounded', `${r.calls} times`);
-r = fly(175); const again = fly(175); ok(JSON.stringify(r.log) === JSON.stringify(again.log), 'the same steps give the same events');
+r = fly(145); const again = fly(145); ok(JSON.stringify(r.log) === JSON.stringify(again.log), 'the same steps give the same events');
 r = fly(130, (t, f) => { f.yaw += 0.25 / 120; }); ok(r.breaches.length >= 1 && r.breaches[0] <= 33 && r.splashes.filter(s => s[1] < 80).map(s => s[0]).join() === 'head,tail', 'circling: it waits, but not for ever', r.log.map(l => `${l[0]} ${f1(l[1])}`).join(', '));
 r = fly(70, (t, f) => { f.pos.y = t > 3 && t < 9 ? -60 : 95; }); ok(r.breaches[0] > 20 && r.breaches[0] < 22, 'inside the cloud: held until they come out, then 12 s', r.breaches.map(f1).join()); ok(r.calls === 1, 'and the call sounds once', r.calls);
 r = fly(70, (t, f) => { f.pos.y = -60; }, { autoplay: true }); ok(f1(r.breaches[0]) === '17.0', 'autopilot: never held, so named moments stay put');
 r = fly(60, undefined, { own: true }); ok(r.splashes.map(s => s[0]).join() === 'tail', "the creature's own head splash is not doubled", r.splashes.map(s => s[0]).join());
 
-for (const k of [0, 1, 2]) { r = fly(175, undefined, { autoplay: true, deck: (x, z) => -60 + 120 * Math.sin(x / 310 + k * 2) * Math.cos(z / 270 + k) }); ok(r.splashes.map(s => s[0]).join() === 'head,tail,head,tail' && r.splashes.every((s, i) => { const a = s[1] - r.breaches[i >> 1]; return i % 2 ? a > 24 && a < 36 : a > 14 && a < 22; }), 'over hills and gaps in the cloud: the same four splashes', r.splashes.map(s => `${s[0]} ${f1(s[1])}`).join(', ')); }
+for (const k of [0, 1, 2]) { r = fly(135, undefined, { autoplay: true, deck: (x, z) => -60 + 120 * Math.sin(x / 310 + k * 2) * Math.cos(z / 270 + k) }); ok(r.splashes.map(s => s[0]).join() === 'head,tail,head,tail' && r.splashes.every((s, i) => { const a = s[1] - r.breaches[i >> 1]; return i % 2 ? a > 24 && a < 36 : a > 14 && a < 22; }), 'over hills and gaps in the cloud: the same four splashes', r.splashes.map(s => `${s[0]} ${f1(s[1])}`).join(', ')); }
 
 const run = (pace, ms, frames, calm = true) => { const out = []; for (let i = 0; i < frames; i++) { const s = pace.frame(typeof ms === 'function' ? ms(pace.scale, i) : ms, calm); if (s) out.push(s); } return out; };
 ok(run(new Pace(), 16.7, 9000).length === 0, 'steady 60: nothing changes'); ok(run(new Pace(), (s, i) => i % 90 ? 16.7 : 100, 9000).length === 0, 'a hitch now and then: nothing changes');

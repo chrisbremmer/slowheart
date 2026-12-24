@@ -9,13 +9,14 @@ const el = (tag, props, ...kids) => { const e = Object.assign(document.createEle
 const JUMPS = ['glide', 'shape', 'breach-start', 'breach-apex', 'breach-fall', 'after'];
 // What the hands are on decides the hint. ctx.input.device names the last one used.
 const HOLD = { mouse: 'Hold the left button to boost', keys: 'Hold Shift to boost', touch: 'Hold the right side to boost', pad: 'Hold A to boost' };
-const CHARGE = 'Skim the clouds or the creature to fill it.';
+const CHARGE = 'Dip to the cloud tops or pass close by the creature to fill it. Hitting it spills some.';
+const REFILL = 'Dip to the cloud tops to refill', LOW = 0.2; // shown while there is less boost than this, until the player has filled it once
 const CONTROLS = {
   mouse: [['Steer', 'Mouse, arrow keys or W A S D'], ['Boost', 'Hold the left button or Shift. ' + CHARGE], ['Pause', 'Escape']],
   touch: [['Steer', 'Drag on the left side'], ['Boost', 'Hold the right side. ' + CHARGE]],
   pad: [['Steer', 'Left stick'], ['Boost', 'Hold A or the right trigger. ' + CHARGE], ['Pause', 'Start']],
 };
-const START = { mouse: 'Click to fly', touch: 'Tap to fly', pad: 'Press A to fly' };
+const START = { mouse: 'Click or press Enter to fly', touch: 'Tap to fly', pad: 'Press A to fly' };
 const SOUND = { touch: 'Tap for sound' }, SOUND_ELSE = 'Click or press a key for sound';
 const NOTE = 'slowheart.note';   // set once the phone note has been closed
 const FAST = 0.16;   // boost gained per second that counts as filling at full tilt
@@ -25,7 +26,7 @@ export class Ui {
   constructor(ctx) {
     this.ctx = ctx; ctx.settings ||= loadSettings();
     this.builtQuality = ctx.settings.quality;   // ctx.quality is settled in main.js, before any part is made
-    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = false; this.silent = 0; this.hintLeft = 14; this.noteLeft = 0;
+    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = this.knowsFill = false; this.gained = 0; this.spills = 0; this.spilled = 0; this.cue = 0; this.cued = -1; this.silent = 0; this.hintLeft = 14; this.noteLeft = 0;
     this.frames = new Float32Array(90); this.frameAt = 0; this.lastNow = 0;
     this.touch = matchMedia('(pointer: coarse)').matches; this.phone = this.touch && Math.min(screen.width, screen.height) < 600; this.hasPad = false; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
   }
@@ -54,7 +55,7 @@ export class Ui {
     this.cut = new Dissolve(this.ctx); this.pad = new PadMenu(this); this.buildTitle(); this.buildReadout(); this.buildPause(); this.buildNumbers();
     this.applySound();
     events.addEventListener('start', () => this.onStart());
-    events.addEventListener('restart', () => { this.lastBoost = this.ctx.flight.boost; this.rate = 0; });
+    events.addEventListener('restart', () => { this.cued = -1; this.lastBoost = this.ctx.flight.boost; this.rate = 0; });
     events.addEventListener('pause', () => this.onPause(game.paused));
     addEventListener('keydown', e => this.onKey(e));
     // The input part also offers start, pause and resume from a pad. The menus here need the same buttons for more, so they answer.
@@ -92,7 +93,7 @@ export class Ui {
     let closed = false; try { closed = !!localStorage.getItem(NOTE); } catch { /* no storage: it shows again next time */ } if (closed) return;
     const x = el('button', { type: 'button', ariaLabel: 'Close this note', textContent: '\u00d7' }), note = el('aside', { id: 'phone' }, el('span', { textContent: 'Best on a computer for now. A phone may run it slowly.' }), x);
     note.addEventListener('click', e => e.stopPropagation()); x.addEventListener('click', () => { note.remove(); try { localStorage.setItem(NOTE, '1'); } catch { /* as above */ } });
-    this.menu.prepend(note);
+    $('front').querySelector('header').append(note); // under the title, clear of the glider
   }
   // What the player is holding: the last device used in flight, or a pad that has just been picked up.
   hands() { const d = this.ctx.input.device; return d === 'pad' || (this.hasPad && !this.ctx.game.started) ? 'pad' : d === 'touch' || (this.touch && d !== 'keys') ? 'touch' : d === 'keys' ? 'keys' : 'mouse'; }
@@ -112,7 +113,7 @@ export class Ui {
 
   begin() { const g = this.ctx.game; if (g.started || !window.shBoot.ready || window.shBoot.failed) return; this.cut.take(); if (this.hasPad && this.pad.any && this.shown === 'pad') this.ctx.input.device = 'pad'; g.start(); this.cut.fade(this.calm.matches ? 200 : 700); }
   onStart() {
-    this.hidePanel(); this.pad.clear();
+    this.hidePanel(); this.pad.clear(); this.cued = -1;
     const f = $('front'); f.classList.add('away'); f.inert = true; document.activeElement?.blur?.(); this.applySound();
     this.hud.hidden = this.dusk.hidden = false; this.stop.hidden = false; this.lastBoost = this.ctx.flight.boost; this.rate = 0;
   }
@@ -122,6 +123,8 @@ export class Ui {
     this.knots = el('span', { className: 'speed', textContent: '0' }); this.fill = el('i', { className: 'fill' }); this.stream = el('i', { className: 'stream' }); this.fill.append(this.stream);
     this.rule = el('div', { className: 'rule' }, this.fill); this.word = el('div', { className: 'word' });
     this.hud = el('div', { id: 'hud', hidden: true, ariaHidden: 'true' }, el('div', { className: 'line' }, this.knots, el('span', { className: 'unit', textContent: 'km/h' })), this.rule, this.word);
+    // Before the first drag and the first boost on a touch screen: where the thumbs go.
+    this.where = el('div', { id: 'thumbs', hidden: true, ariaHidden: 'true' }, el('p', { textContent: 'Drag to steer' }), el('p', { textContent: 'Hold to boost' })); document.body.append(this.where); this.whereLeft = 9;
     this.thumb = el('i'); this.stick = el('div', { id: 'stick', hidden: true }, this.thumb); document.body.append(this.stick);
     this.note = el('div', { id: 'note', role: 'status' });
     this.stop = el('button', { id: 'stop', type: 'button', hidden: true, ariaLabel: 'Pause' }, el('i'), el('i'));
@@ -159,6 +162,9 @@ export class Ui {
     const f = this.ctx.flight, s = this.seen, step = dt > 0 ? (f.boost - this.lastBoost) / dt : 0; this.lastBoost = f.boost;
     this.rate += (Math.min(Math.max(step / FAST, 0), 1) - this.rate) * (1 - Math.exp(-dt * 7));
     if (f.boosting) this.usedBoost = true; else if (this.hintLeft > 0) this.hintLeft -= dt;   // the hint goes away by itself
+    if (this.usedBoost && !this.knowsFill && !f.boosting) { this.gained += Math.max(0, step * dt); if (this.gained > 0.35) this.knowsFill = true; }
+    if (f.spills !== this.spills) { if (f.spills > this.spills) this.spilled = 1.8; this.spills = f.spills; } else if (this.spilled > 0) this.spilled -= dt;
+    this.sayWhere(dt);
     const speed = Math.round(f.speed * 3.6); if (speed !== s.speed) { s.speed = speed; this.knots.textContent = speed; }
     if (Math.abs(f.boost - s.boost) > 0.0015) { s.boost = f.boost; this.fill.style.transform = 'scaleX(' + f.boost.toFixed(4) + ')'; }
     if (Math.abs(this.rate - s.rate) > 0.02) { s.rate = this.rate; this.rule.style.setProperty('--rate', this.rate.toFixed(2)); }
@@ -167,8 +173,17 @@ export class Ui {
     const t = this.ctx.input.touch, held = !!t?.active;   // the stick that appears under a thumb
     if (held === this.stick.hidden) this.stick.hidden = !held;
     if (held) { this.stick.style.transform = 'translate(' + t.ox.toFixed(1) + 'px,' + t.oy.toFixed(1) + 'px)'; this.thumb.style.transform = 'translate(' + (t.tx - t.ox).toFixed(1) + 'px,' + (t.ty - t.oy).toFixed(1) + 'px)'; }
-    const word = f.boosting ? '' : f.boost > 0.985 ? 'Boost full' : this.rate > 0.12 ? 'Filling' : this.usedBoost || this.hintLeft <= 0 || this.ctx.autoplay ? '' : f.boost > 0.25 ? this.hint() : 'Fly close to fill the boost';
+    if (this.whereLeft > 0) { this.whereLeft = this.hands() !== 'touch' || (this.usedBoost && (held || this.dragged)) ? 0 : this.whereLeft - dt; if (held) this.dragged = true; const off = this.whereLeft <= 0 || this.ctx.autoplay; if (this.where.hidden !== off) this.where.hidden = off; }
+    const auto = this.ctx.autoplay, empty = f.boost < LOW, asks = this.ctx.input.state.boost && empty; // held on an empty bar: say why nothing happens
+    const word = f.boosting ? '' : this.spilled > 0 && !auto ? 'Too hard, boost spilled' : f.boost > 0.985 ? 'Boost full' : this.rate > 0.12 ? 'Filling' : auto ? '' : asks || (this.usedBoost && !this.knowsFill && empty) ? REFILL : this.usedBoost || this.hintLeft <= 0 ? '' : this.hint();
     if (word !== s.word) { s.word = word; if (word) this.word.textContent = word; this.word.classList.toggle('on', !!word); }
+  }
+
+  // The leap is called: one line says where to look, and goes when the nose is out. The words follow the player's own turning.
+  sayWhere(dt) {
+    const d = this.ctx.director; if (this.ctx.autoplay || d.since < 0) { if (this.cue) { this.cue = 0; this.say(''); } return; } if (this.cued === d.since) return;
+    const a = d.rising(); if (a !== a) { this.cued = d.since; this.cue = 0; this.say(''); return; } if ((this.cue -= dt) > 0) return; this.cue = 0.8;
+    const b = Math.abs(a), text = b < 0.30 ? 'It is rising ahead of you' : b > 2.1 ? 'It is rising behind you' : a > 0 ? 'It is rising on your left' : 'It is rising on your right'; if (this.note.textContent !== text) this.say(text, 9); else this.noteLeft = 9;
   }
 
   // ---- numbers ----
@@ -184,7 +199,7 @@ export class Ui {
     for (const m of this.frames) if (m) { sum += m; n++; if (m > worst) worst = m; }
     const set = (k, v) => { if (c[k].textContent !== v) c[k].textContent = v; }, mean = n ? sum / n : 0; let far = NaN;
     try { far = x.creature.project(p).distance; } catch { /* not in the world yet */ }
-    set('fps', mean ? String(r(1000 / mean)) : '-'); set('ms', mean ? mean.toFixed(1) + ' ms, peak ' + worst.toFixed(1) : '-'); set('speed', f.speed.toFixed(1) + ' m/s'); set('alt', r(p.y) + ' m');
+    set('fps', mean ? String(r(1000 / mean)) : '-'); set('ms', mean ? mean.toFixed(1) + ' ms, peak ' + worst.toFixed(1) : '-'); set('speed', r(f.speed * 3.6) + ' km/h'); set('alt', r(p.y) + ' m');
     set('pos', r(p.x) + ', ' + r(p.y) + ', ' + r(p.z)); set('far', Number.isFinite(far) ? r(far) + ' m' : '-'); set('phase', (PHASE[x.director.phase] || x.director.phase) + ', ' + x.time.toFixed(1) + ' s'); set('auto', x.autoplay ? 'On' : 'Off');
   }
 
@@ -246,7 +261,7 @@ export class Ui {
     const g = this.ctx.game, c = e.code; if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !window.shBoot.ready || window.shBoot.failed || this.jumping) return;
     if (c === 'F3' || c === 'KeyF') { e.preventDefault(); this.showNumbers(this.numbers.hidden); return; }
     if (/^(Digit|Numpad)[1-6]$/.test(c)) return this.jump(+c.slice(-1) - 1);
-    if (!g.started) { if (/^(Enter|NumpadEnter|Space)$/.test(c) && !document.activeElement?.closest('button:not(#go)')) { e.preventDefault(); this.begin(); } return; }
+    if (!g.started) { if (/^(Enter|NumpadEnter|Space)$/.test(c) && !document.activeElement?.closest('button:not(#go)')) { e.preventDefault(); this.ctx.input.use('keys'); this.begin(); } return; }
     if (c === 'Escape' || c === 'KeyP') { e.preventDefault(); g.pause(!g.paused); }   // preventDefault, or the same press would close the panel again
     else if (c === 'KeyR') this.restart();
     else if (c === 'KeyO') { this.ctx.autoplay = !this.ctx.autoplay; this.say(this.ctx.autoplay ? 'Autopilot on' : 'You have the controls'); }

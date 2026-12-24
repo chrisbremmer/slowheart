@@ -32,7 +32,7 @@ Never allocate per frame in hot paths. Never compile a shader or upload a big te
 
 `Creature`: `object`, `spine`, `build(progress)`, `reset()`, `breach(playerPos, playerYaw)`, `step(dt)`, `update(dt)`, `surface(s, theta) -> {point, normal, tangent, velocity}`, `project(p) -> {distance, s, theta, normal, velocity}`. `surface` and `project` include large relief (within 1 m of what is drawn). Optional critic cameras: `eyeView(dist, fov)`, `chainView()` returning `{pos, look, fov}`.
 
-`Flight` state others read: `pos, vel, quat, yaw, pitch, roll, speed, boost` (charge 0..1), `boosting, skim` (metres to the nearest hide, cloud or chain), `skimKind, load` (g), `kick(amount)` to ask for camera shake.
+`Flight` state others read: `pos, vel, quat, yaw, pitch, roll, speed, boost` (charge 0..1), `boosting, skim` (metres to the nearest hide, cloud or chain), `skimKind, load` (g), `spills` (counts the hard touches that cost boost), `kick(amount)` to ask for camera shake.
 `ctx.game`: `start(), restart(), pause(on), started, paused`. `ctx.input.state`: `x, y` in -1..1 (right, climb), `boost, tether`.
 `ctx.input.capture() -> boolean` takes the mouse for steering. Call it only inside a click (Start, Resume, Restart), after `game.start()` or `game.pause(false)`. True means held, asked for or due soon; read `mouse.locked` for the outcome.
 `ctx.input.device`: `'mouse' | 'keys' | 'pad' | 'touch'`, the last one really used. `ctx.input.mouse.guide` (one reused object, read it every frame): `on, locked, cx, cy` (centre), `px, py` (dot), `reach` (full stick), `dead, held`, in CSS pixels. `ctx.input.touch`: `active, ox, oy, tx, ty`.
@@ -55,7 +55,7 @@ The director reads `splash` from the spine. If the creature sends its own with t
 
 ## When things happen
 `ctx.director`: `next` (time of the coming breach), `phase`: `glide`, `shape` (the last 8 s before a breach), `breach` (until the tail is in), `free`.
-First breach at 17 s, then every 75 s, and never less than 30 s after the tail went in. A player who is inside the cloud, diving or circling 12 s before a breach is waited for, 15 s at most. After that point `next` never moves, so the creature may gather and call by it. The autopilot is never waited for: named moments stay where they are.
+First breach at 17 s, then every 60 s, and never less than 24 s after the tail went in. A player who is inside the cloud, diving or circling 12 s before a breach is waited for, 15 s at most. After that point `next` never moves, so the creature may gather and call by it. The autopilot is never waited for: named moments stay where they are.
 
 ## Settings and quality
 `ctx.settings` exists before any part is constructed: `sound, sensitivity (0.5..1.5), invertY, reducedShake, quality ('auto' or a level)`. Read it live.
