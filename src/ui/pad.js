@@ -1,13 +1,14 @@
 // Menus by gamepad: A or Start begins, Start pauses, Start or B goes back, stick or d-pad moves through the panel, A presses.
 // Flying by pad belongs to src/input. A acts when it is let go, so the press that starts a flight never also boosts.
+import { LatestPad } from '../input/latest.js';
 const A = 0, B = 1, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, FIRST = 380, NEXT = 130; // milliseconds until a held direction repeats
 export class PadMenu {
   constructor(ui) {
-    this.ui = ui; this.was = new Uint8Array(16); this.now = new Uint8Array(16); this.ready = false; this.dir = 0; this.again = 0; this.any = false;
+    this.ui = ui; this.was = new Uint8Array(16); this.now = new Uint8Array(16); this.ready = false; this.dir = 0; this.again = 0; this.any = false; this.latest = new LatestPad(p => p.mapping === 'standard');
     addEventListener('gamepadconnected', () => { this.any = true; ui.padFound(true); });
-    addEventListener('gamepaddisconnected', () => { this.any = this.find() !== null; if (!this.any) ui.padFound(false); });
+    addEventListener('gamepaddisconnected', e => { const mine = this.latest.lost(e); this.any = this.find() !== null; if (mine || !this.any) ui.padFound(this.any, true); });
   }
-  find() { for (const p of navigator.getGamepads?.() || []) if (p && p.connected && p.mapping === 'standard') return p; return null; }
+  find() { return this.latest.find(); }
   // After a change of screen, a button that is still down has to be let go before it counts.
   clear() { this.ready = false; this.dir = 0; }
   poll(flying) {

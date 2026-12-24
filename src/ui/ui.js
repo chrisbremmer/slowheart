@@ -102,9 +102,9 @@ export class Ui {
 
   // ---- gamepad in the menus ----
   menuRoot() { return this.pause.open ? this.pause : this.menu; }
-  padFound(on) {
+  padFound(on, lost = false) {
     this.hasPad = on; this.pad.clear(); this.writeControls(); const g = this.ctx.game;
-    if (!on && this.ctx.input.device === 'pad' && g.started && !g.paused && !this.ctx.autoplay) g.pause(true);   // the batteries ran out: nobody is flying
+    if (lost && this.ctx.input.device === 'pad' && g.started && !g.paused && !this.ctx.autoplay) g.pause(true);   // the batteries ran out: nobody is flying
   }
   padStart() { const g = this.ctx.game; if (!g.started) { if (this.pause.open) this.hidePanel(); else this.go.click(); } else g.pause(!g.paused); }
   padBack() { if (this.pause.open) this.leave(); }
