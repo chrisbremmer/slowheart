@@ -1,0 +1,40 @@
+// Loose drops: thousands of short streaks as long as a drop moves while a shutter is open. Birth, flight and death are one formula of time.
+import * as THREE from 'three';
+import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
+import { GLSL_NOISE } from '../core/shared.js';
+import { GLSL_HISTORY } from './history.js';
+import { GLSL_WATER, BODY, PREMUL } from './light.js';
+
+const VERT = GLSL_LIGHT + GLSL_NOISE + GLSL_WATER + GLSL_HISTORY + /* glsl */`
+attribute vec4 iA, iB; attribute vec3 iC;       // iA: s or fin, theta or place on the fin, kind, seed.  iB: offset right, up, tan, amount.  iC: normal right, up; life
+uniform vec4 uBlow, uBlowAt; uniform vec3 uCamVel; uniform vec2 uPix;
+varying vec2 vQ; varying vec4 vCol;
+void main() {
+  float P = iC.z, n = floor(uNow / P + iA.w), age = (uNow / P + iA.w - n) * P, tb = uNow - age, kind = iA.z; vec3 r = shHash3(vec3(n * 1.7 + 3.0, iA.w * 911.0, iA.x * 57.0)), r2 = shHash3(r * 71.0 + 5.0) - 0.5;
+  vec3 p, v0, v; float amount, k, size = 0.022 + 0.15 * r.z * r.z * r.z * r.z, top;
+  if (kind < 0.5) { Birth b = birthAt(iA.x, tb); vec3 N = b.right * iC.x + b.up * iC.y; amount = iB.w * pour(b.dry) * smoothstep(0.42, 0.72, shNoise(vec2(iA.x * 150.0 + sign(iA.y) * 40.0, tb * 1.3))) * 1.5; p = b.pos + (b.right * iB.x + b.up * iB.y) * b.scale + b.tan * (iB.z + r2.x * 9.0); v0 = b.vel * (0.72 + 0.2 * r.x) + N * (2.0 + 13.0 * r.y * r.y) + r2 * 9.0; k = 0.30 + 0.9 * r.x; top = b.top; }
+  else if (kind < 2.5) { vec4 x = crossAt(kind < 1.5 ? 0 : 1, tb); Birth b = birthAt(x.x + (r.x - 0.5) * 0.03, tb); float th = iA.y + r2.y; vec3 N = b.up * cos(th) + b.right * sin(th); float pulse = smoothstep(0.35, 0.75, shNoise(vec2(tb * 1.9, th * 1.4 + kind * 7.0)));
+    amount = x.y * pulse * smoothstep(20.0, 60.0, x.w) * step(-0.5, x.x) * 1.1; p = b.pos + N * iB.x * b.scale; p.y = mix(p.y, x.z, 0.8); float up = pow(r.y, 2.2); v0 = b.vel * (kind < 1.5 ? 0.15 + 0.65 * up : 0.05) + N * (5.0 + 22.0 * r.x * r.x) + vec3(0.0, 8.0 + (kind < 1.5 ? 20.0 : 46.0) * up, 0.0) + r2 * 12.0; k = 0.25 + 0.8 * r.x; top = x.z - 20.0; size *= 1.4; }
+  else if (kind < 3.5) { tb = uBlow.x + r.x * uBlow.y; age = uNow - tb; Birth b = birthAt(uBlow.z, tb); amount = step(0.0, age) * step(age, 6.0) * uBlow.w; vec3 N = normalize(b.up + r2.x * 0.42 * b.right + r2.y * 0.3 * b.tan); p = b.pos + b.up * uBlowAt.y + b.right * uBlowAt.x; v0 = b.vel * 0.8 + N * (30.0 + 38.0 * r.y); k = 0.9 + 1.1 * r.z; top = -500.0; size *= 0.8; }
+  else { vec3 fv; vec4 f = finAt(iA.x, iA.y, tb, fv); amount = f.w > 0.0 ? iB.w * (0.35 + 0.65 * exp(-f.w / 14.0)) * smoothstep(0.25, 0.55, shNoise(vec2(iA.y * 9.0 + iA.x * 31.0, tb * 0.7))) : 0.0; p = f.xyz + r2 * 0.8; v0 = fv * 0.8 + r2 * 4.0; k = 0.32 + 0.5 * r.x; top = -40.0; }
+  vec3 go = fell(v0, k, kind < 0.5 ? 0.6 : 1.0, age, v); p += go + r2 * age * age * 0.9; float d = distance(p, uCamPos);
+  float life = smoothstep(0.0, 0.10, age) * smoothstep(P, P * 0.55, age) * smoothstep(top - 20.0, top + 15.0, p.y) * smoothstep(2.0, 7.0, d); if (kind > 2.5 && kind < 3.5) life = smoothstep(6.0, 2.0, age);
+  amount *= life; if (amount < 0.01 || r.y * 0.999 > amount * 1.6 + 0.25) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  // A bunch of drops torn from the same rope stays wider than one drop; smaller than a pixel it only gets fainter.
+  vec3 rel = v - uCamVel, view = (uCamPos - p) / d; float px = d * uPix.x, w = size, wide = max(w, px * 0.55), len = max(length(rel - view * dot(rel, view)) * 0.009, wide);
+  vec3 ax = rel - view * dot(rel, view); ax = length(ax) > 0.05 ? normalize(ax) : vec3(0.0, 1.0, 0.0); vec3 side = cross(ax, view); vec2 c = position.xy;
+  vQ = c; vec3 w0 = p + side * c.x * wide * 1.5 + ax * c.y * (len + wide * 1.5) ; Lit l = lightWater(p, 1.25);
+  float al = clamp(amount * 2.2, 0.0, 1.0) * min(1.0, (w / wide) * mix(w / wide, 1.0, 0.45)) * mix(1.0, wide / len, 0.55);
+  vCol = vec4(((l.sun * (1.25 + 2.2 * step(0.90, r.x)) + l.amb * 0.9) * l.thru + l.haze) * al, al); gl_Position = projectionMatrix * viewMatrix * vec4(w0, 1.0);
+}`;
+const FRAG = /* glsl */`varying vec2 vQ; varying vec4 vCol; void main() { vec2 q = abs(vQ); float a = exp(-2.6 * q.x * q.x - 2.2 * q.y * q.y * q.y * q.y) - 0.09; if (a < 0.01) discard; gl_FragColor = vCol * a; }`;
+export function buildSpray(skin, flow, hist, rnd, shared, quality) {
+  const K = quality === 'low' ? 0.4 : 1, A = [], B = [], C = [], L = 1609, one = (s, th, kind, x, amount, life) => { A.push(s, th, kind, rnd()); B.push(x[0], x[1], x[2], amount); C.push(x[3], x[4], life); };
+  for (let i = 0, n = 0; n < 26000 * K && i < 400000; i++) { const s = 0.004 + 0.95 * rnd() ** 1.25, th = (rnd() < 0.5 ? -1 : 1) * (1.25 + 1.85 * Math.sqrt(rnd())), f = flow(s, th); if (rnd() > f) continue; n++; one(s, th, 0, skin.at(s, th), 1, 3.0 + 3.5 * rnd()); }
+  for (let i = 0; i < 16000 * K; i++) { const th = (rnd() * 2 - 1) * Math.PI; one(0, th, i % 2 + 1, [46 + 16 * rnd(), 0, 0, 0, 0], 1, 2.6 + 2.6 * rnd()); }
+  for (let i = 0; i < 1800 * K; i++) one(rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
+  for (let i = 0; i < 5200 * K; i++) one(Math.floor(rnd() * 4), Math.sqrt(rnd()), 4, [0, 0, 0, 0, 0], 1, 3.0 + 3 * rnd());
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  for (const [k, a, n] of [['iA', A, 4], ['iB', B, 4], ['iC', C, 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), n)); g.instanceCount = A.length / 4;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...PREMUL, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, ...shared }, vertexShader: VERT, fragmentShader: FRAG })); m.frustumCulled = false; m.renderOrder = 22; return m;
+}
