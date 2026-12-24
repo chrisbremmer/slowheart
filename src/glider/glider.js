@@ -27,7 +27,8 @@ class Shade {
     const depth = new THREE.DepthTexture(SW, SH, THREE.UnsignedIntType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
     this.rt = new THREE.WebGLRenderTarget(SW, SH, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.depth = depth;
     this.uniforms = { tShade: { value: depth }, uShadeM: { value: new THREE.Matrix4() }, uShadeR: { value: 10 } };
-    for (const [g, cloth, u] of meshes) { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, uniforms: u, vertexShader: SHADOW_VERT, fragmentShader: SHADOW_FRAG, defines: cloth ? { CLOTH: 1 } : {} })); m.frustumCulled = false; this.scene.add(m); }
+    for (const [g0, cloth, u] of meshes) { let g = g0; if (g0.userData.casters) { g = new THREE.BufferGeometry(); g.setAttribute('position', g0.attributes.position); g.setAttribute('normal', g0.attributes.normal); g.setAttribute('aInfo', g0.attributes.aInfo); g.setIndex(new THREE.BufferAttribute(g0.index.array.slice(0, g0.userData.casters), 1)); }
+      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, uniforms: u, vertexShader: SHADOW_VERT, fragmentShader: SHADOW_FRAG, defines: cloth ? { CLOTH: 1 } : {} })); m.frustumCulled = false; this.scene.add(m); }
     this.hull = [[5.35, 1.0, 0.3], [3.2, 1.15, -1.5], [3.2, 1.0, 1.45], [4.8, 1.0, 1.1], [1.15, 0.5, 3.5], [0.4, -0.2, 3.7]].flatMap(([x, y, z]) => [V(x, y, z), V(-x, y, z)]).concat(V(0, 0.45, -2.65), V(0, 1.85, -0.6), V(0, -0.7, -0.9), V(0, -0.4, 0.9), V(0, 1.0, 3.0));
     this.X = V(); this.Y = V(); this.m = new THREE.Matrix4(); this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   }
@@ -61,7 +62,8 @@ export async function buildGlider(ctx) {
   const api = {
     object,
     update(dt, f) {
-      if (ctx.time <= last && last !== ctx.time) reset(f); last = ctx.time; const inp = ctx.input.state, speed = f.speed;
+      if (ctx.time <= last) reset(f); // time only runs backwards when the game starts over
+      last = ctx.time; const inp = ctx.input.state, speed = f.speed;
       // Turning rates in glider axes, from the change of attitude.
       inv.copy(q0).invert(); dq.multiplyQuaternions(inv, f.quat); q0.copy(f.quat); const sg = dq.w < 0 ? -2 : 2; om.set(dq.x, dq.y, dq.z).multiplyScalar(sg / Math.max(dt, 1e-4)); if (om.length() > 8) om.setLength(8);
       const load = clamp(Math.max(f.load || 1, 1 + (om.x * speed) / G * 0.6), -2, 9), k = speed / 62, n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;

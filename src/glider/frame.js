@@ -9,7 +9,7 @@ export const MAST = V(0, 1.72, -0.62), KEEL = V(0, -0.62, -0.72);
 export function buildFrame() {
   const k = new Kit(), wires = [], wire = (a, ga, b, gb, r = 0.0028, sag = 0) => wires.push({ a, b, ga, gb, r, sag });
   // A wire end: ferrule, turnbuckle and eye, all in line with the wire.
-  const turnbuckle = (at, dir, rig, s = 1) => k.turn(at, dir, [[0.003, 0], [0.006, 0.002], [0.006, 0.02], [0.0035, 0.024], [0.0075, 0.03], [0.0095, 0.04], [0.0095, 0.072], [0.0075, 0.082], [0.0035, 0.088], [0.0055, 0.094], [0.0055, 0.118], [0.002, 0.122]].map(p => [p[0] * s, p[1] * s]), { sides: 6, rig });
+  const turnbuckle = (at, dir, rig, s = 1) => k.turn(at, dir, [[0.0055, 0], [0.006, 0.02], [0.0035, 0.025], [0.0092, 0.038], [0.0092, 0.074], [0.0035, 0.087], [0.0055, 0.094], [0.0045, 0.12]].map(p => [p[0] * s, p[1] * s]), { sides: 6, rig });
   const rope = (a, ga, b, gb, r, sag) => { wire(a, ga, b, gb, r, sag); const d = b.clone().sub(a).normalize(); turnbuckle(a.clone().addScaledVector(d, 0.03), d, ga); };
 
   for (const s of [-1, 1]) {
@@ -110,10 +110,10 @@ export function buildFrame() {
     const buckle = (p, up, along, w) => { const f = V().crossVectors(up, along).normalize(); k.plate(p.clone().addScaledVector(up, 0.008), along, f, oval(w * 0.8, w * 1.25, 12, 0.45), 0.005, { rig: RIG.PILOT, bevel: 0.0014 }); };
     const ring = (part, x, y, z, n, w, far, tilt = 0, m = MAT.TAN) => { const pts = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; pts.push(meet(part, r => [x + Math.cos(a) * r, y + Math.sin(a) * r, z + tilt * Math.sin(a) * r], far)); } lay(pts, (p, u) => u.set(p.x - x, p.y - y, 0), w, true, m); return pts; };
     const belt = ring(0, 0, 0.10, -0.125, 30, 0.020, 0.3); buckle(belt[8], V(-0.1, 1, 0).normalize(), V(1, 0, 0), 0.020);
-    for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 18; i++) { const t = i / 18, x = s * mix(0.155, -0.105, t), z = mix(-0.76, -0.145, t); pts.push(meet(0, r => [x, r, z], 0.42)); pts[i].y += s > 0 ? 0.004 : 0; } lay(pts, (p, u) => u.set(p.x * 0.8, 1, 0), 0.0175, false); }
-    k.turn(meet(0, r => [0, r, -0.393], 0.42).add(V(0, 0.005, 0)), V(0, 1, 0), [[0.018, -0.002], [0.030, 0.000], [0.032, 0.004], [0.030, 0.008], [0.022, 0.010], [0.014, 0.0125], [0.0004, 0.0135]], { sides: 16, rig: RIG.PILOT });
+    for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 18; i++) { const t = i / 18, x = s * mix(0.140, -0.105, t), z = mix(-0.71, -0.145, t); pts.push(meet(0, r => [x, r, z], 0.42)); pts[i].y += s > 0 ? 0.004 : 0; } lay(pts, (p, u) => u.set(p.x * 0.8, 1, 0), 0.0175, false); }
+    k.turn(meet(0, r => [0, r, -0.387], 0.42).add(V(0, 0.005, 0)), V(0, 1, 0), [[0.018, -0.002], [0.030, 0.000], [0.032, 0.004], [0.030, 0.008], [0.022, 0.010], [0.014, 0.0125], [0.0004, 0.0135]], { sides: 16, rig: RIG.PILOT });
     for (const s of [-1, 1]) { const x = (s > 0 ? 0.125 : 0.110) * s; ring(3, x, 0.079, 0.486, 16, 0.012, 0.13, 0, MAT.JACKET); for (const z of [0.560, 0.642]) { const q = ring(3, x, 0.08, z, 16, 0.0085, 0.13, 0.12, MAT.JACKET)[4]; buckle(q, V(0, 1, 0), V(1, 0, 0), 0.0095); } }
-    const band = []; for (let i = 0; i <= 20; i++) { const a = mix(-0.62, Math.PI + 0.62, i / 20); band.push(meet(1, r => { const z = Math.sin(a) * r; return [Math.cos(a) * r, 0.337 - 0.10 * (z + 0.03), -0.945 + z]; }, 0.2)); } lay(band, (p, u) => u.set(p.x, 0, p.z + 0.945), 0.0125, false); }
+    const band = []; for (let i = 0; i <= 20; i++) { const a = mix(-0.62, Math.PI + 0.62, i / 20); band.push(meet(1, r => { const z = Math.sin(a) * r; return [Math.cos(a) * r, 0.337 + 0.32 * Math.max(z, -0.02), -0.945 + z]; }, 0.2)); } lay(band, (p, u) => u.set(p.x, 0, p.z + 0.945), 0.0125, false); }
   // Instruments: a brass compass on the prow, a bedroll lashed behind the legs, a coil of line.
   k.turn(V(0, -0.02, -1.86), V(0, 1, 0.25), [[0.03, -0.03], [0.055, -0.02], [0.062, -0.01], [0.062, 0.022], [0.068, 0.026], [0.070, 0.032], [0.066, 0.038], [0.056, 0.040], [0.052, 0.036]], { sides: 20 }); k.turn(V(0, -0.02, -1.86), V(0, 1, 0.25), [[0.054, 0.036], [0.04, 0.043], [0.02, 0.047], [0.0005, 0.048]], { sides: 16, mat: MAT.GLASS });
   return { kit: k, wires };

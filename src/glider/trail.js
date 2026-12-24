@@ -33,7 +33,7 @@ export class Scarf {
       const seg = t.len / (NODES - 1); t.x[0].copy(t.root).applyQuaternion(quat); t.o[0].copy(t.x[0]);
       for (let i = 1; i < NODES; i++) {
         const x = t.x[i], o = t.o[i], f = i / (NODES - 1), ph = time * (6 + speed * 0.10) - f * 5.5 + t.s, amp = speed * (0.10 + 0.20 * f);
-        this.wind.copy(vel).multiplyScalar(-1); this.a.set(wob(ph, 0.7) * amp, wob(ph * 0.83, 4.1) * amp * 0.75 + speed * 0.045, 0).applyQuaternion(quat); this.wind.add(this.a);
+        this.wind.copy(vel).multiplyScalar(-1); this.a.set(wob(ph, 0.7) * amp, wob(ph * 0.83, 4.1) * amp * 0.75 + speed * 0.10, 0).applyQuaternion(quat); this.wind.add(this.a);
         this.b.copy(x).sub(o).multiplyScalar(1 / h); const vx = this.b; // cloth is light: it nearly moves with the air, held back only by its length
         this.a.copy(this.wind).sub(vx).multiplyScalar(drag); this.a.y -= 9.8; o.copy(x); x.addScaledVector(vx, h * 0.985).addScaledVector(this.a, h * h);
       }

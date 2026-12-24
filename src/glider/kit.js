@@ -17,7 +17,9 @@ export const line = (a, b, n) => { const o = []; for (let i = 0; i <= n; i++) o.
 
 const FINE = 0.84; // one dial for how round the round things are
 export class Kit {
-  constructor() { this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.seed = 1; }
+  constructor() { this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.j = []; this.seed = 1; }
+  // Small parts are drawn but do not go into the shadow map: they move from list i to list j.
+  small(from) { for (const k of this.i.splice(from)) this.j.push(k); return this; }
   get count() { return this.p.length / 3; }
   vert(x, y, z, nx, ny, nz, u, v, m, g, ao = 1, s = this.seed) { this.p.push(x, y, z); this.n.push(nx, ny, nz); this.t.push(u, v); this.f.push(m, g, ao, s); return this.p.length / 3 - 1; }
   grid(o, rows, cols, flip) { for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const a = o + i * (cols + 1) + j, b = a + cols + 1; if (flip) this.i.push(a, a + 1, b, b, a + 1, b + 1); else this.i.push(a, b, a + 1, b, b + 1, a + 1); } }
@@ -45,7 +47,7 @@ export class Kit {
   }
   // A turned part. profile = [[radius, height], ...]; corners sharper than 35 degrees stay crisp.
   turn(at, axis, profile, { sides = 12, mat = MAT.BRASS, rig = RIG.FIXED, ao = 1 } = {}) {
-    this.next(); if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const A = axis.clone().normalize(), S = V(Math.abs(A.y) < 0.9 ? 0 : 1, Math.abs(A.y) < 0.9 ? 1 : 0, 0).cross(A).normalize(), B = V().crossVectors(A, S), n = profile.length;
+    const from = this.i.length; this.next(); if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const A = axis.clone().normalize(), S = V(Math.abs(A.y) < 0.9 ? 0 : 1, Math.abs(A.y) < 0.9 ? 1 : 0, 0).cross(A).normalize(), B = V().crossVectors(A, S), n = profile.length;
     const seg = []; for (let i = 0; i < n - 1; i++) { const dr = profile[i + 1][0] - profile[i][0], dh = profile[i + 1][1] - profile[i][1], l = Math.hypot(dr, dh) || 1; seg.push([dh / l, -dr / l]); }
     const rows = []; for (let i = 0; i < n; i++) { const a = seg[Math.max(i - 1, 0)], b = seg[Math.min(i, n - 2)], soft = a[0] * b[0] + a[1] * b[1] > 0.82; if (soft) { const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y); rows.push([i, x / l, y / l, 1]); } else { rows.push([i, a[0], a[1], 1]); rows.push([i, b[0], b[1], 0]); } }
     const o = this.count;
@@ -54,12 +56,12 @@ export class Kit {
       this.vert(at.x + x * r + A.x * h, at.y + y * r + A.y * h, at.z + z * r + A.z * h, x * nr + A.x * nh, y * nr + A.y * nh, z * nr + A.z * nh, h, th * r, mat, rig, ao);
     }
     for (let k = 0; k < rows.length - 1; k++) { if (rows[k][0] === rows[k + 1][0]) continue; for (let j = 0; j < sides; j++) { const a = o + k * (sides + 1) + j, b = a + sides + 1; this.i.push(a, a + 1, b, b, a + 1, b + 1); } }
-    return this;
+    return this.small(from);
   }
   rivet(at, n, r = 0.007, rig = 0, mat = MAT.BRASS) { return this.turn(at, n, [[r * 1.05, -r * 0.3], [r, r * 0.18], [r * 0.72, r * 0.52], [0.0002, r * 0.68]], { sides: 5, rig, mat }); }
   // A flat cut plate with a bevelled rim: outline in the plane of (ax, ay), thickness along their cross product.
   plate(at, ax, ay, outline, th, { mat = MAT.BRASS, rig = 0, bevel = 0.003, rivets = [], rr = 0.007 } = {}) {
-    this.next(); const X = ax.clone().normalize(), Z = V().crossVectors(X, ay).normalize(), Y = V().crossVectors(Z, X), n = outline.length, P = V(), N = V();
+    const from = this.i.length; this.next(); const X = ax.clone().normalize(), Z = V().crossVectors(X, ay).normalize(), Y = V().crossVectors(Z, X), n = outline.length, P = V(), N = V();
     const ring = (inset, h, nh) => { const o = this.count; for (let j = 0; j <= n; j++) { const a = outline[(j + n - 1) % n], c = outline[j % n], b = outline[(j + 1) % n]; let ex = b[0] - a[0], ey = b[1] - a[1]; const l = Math.hypot(ex, ey) || 1; ex /= l; ey /= l; const nx = ey, ny = -ex, k = Math.sqrt(1 - nh * nh);
       P.copy(at).addScaledVector(X, c[0] - nx * inset).addScaledVector(Y, c[1] - ny * inset).addScaledVector(Z, h); N.set(0, 0, 0).addScaledVector(X, nx * k).addScaledVector(Y, ny * k).addScaledVector(Z, nh); this.vert(P.x, P.y, P.z, N.x, N.y, N.z, c[0], c[1], mat, rig); } return o; };
     const cap = (h, s) => { const o = ring(bevel, h, s), c = this.count; P.copy(at).addScaledVector(Z, h); this.vert(P.x, P.y, P.z, Z.x * s, Z.y * s, Z.z * s, 0, 0, mat, rig); for (let j = 0; j < n; j++) if (s > 0) this.i.push(c, o + j, o + j + 1); else this.i.push(c, o + j + 1, o + j); };
@@ -67,18 +69,19 @@ export class Kit {
     for (let k = 0; k < 3; k++) for (let j = 0; j < n; j++) { const a = rows[k] + j, b = rows[k + 1] + j; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
     cap(h, 1); cap(-h, -1);
     for (const [x, y] of rivets) { P.copy(at).addScaledVector(X, x).addScaledVector(Y, y); this.rivet(P.clone().addScaledVector(Z, h), Z, rr, rig); this.rivet(P.clone().addScaledVector(Z, -h), Z.clone().negate(), rr, rig); }
-    return this;
+    return this.small(from);
   }
   // Cord wound round a bar: a tight coil.
   whip(a, b, r, { turns = 9, cord = 0.0035, rig = 0, mat = MAT.CORD } = {}) {
     const T = b.clone().sub(a), L = T.length(); T.normalize(); const S = V(Math.abs(T.y) < 0.9 ? 0 : 1, Math.abs(T.y) < 0.9 ? 1 : 0, 0).cross(T).normalize(), B = V().crossVectors(T, S), n = turns * 7, path = [];
     for (let i = 0; i <= n; i++) { const th = i / 7 * Math.PI * 2; path.push(a.clone().addScaledVector(T, L * i / n).addScaledVector(S, Math.cos(th) * r).addScaledVector(B, Math.sin(th) * r)); }
-    return this.tube(path, { r: cord, sides: 3, mat, rig, up: T });
+    const from = this.i.length; return this.tube(path, { r: cord, sides: 3, mat, rig, up: T }).small(from);
   }
   // Join a mesh made elsewhere: {p, n, i, info(k) -> [mat, rig, ao, seed]}
   add(m) { const o = this.count; for (let k = 0; k < m.p.length / 3; k++) { const f = m.info(k); this.vert(m.p[k * 3], m.p[k * 3 + 1], m.p[k * 3 + 2], m.n[k * 3], m.n[k * 3 + 1], m.n[k * 3 + 2], m.p[k * 3 + 2], m.p[k * 3], ...f); } for (const i of m.i) this.i.push(o + i); return this; }
   geometry() {
     const g = new THREE.BufferGeometry(), a = (n, d, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(d), s));
-    a('position', this.p, 3); a('normal', this.n, 3); a('uv', this.t, 2); a('aInfo', this.f, 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.i), 1)); return g;
+    a('position', this.p, 3); a('normal', this.n, 3); a('uv', this.t, 2); a('aInfo', this.f, 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.i.concat(this.j)), 1));
+    g.userData.casters = this.i.length; return g; // the first indices are the parts big enough to throw a shadow
   }
 }

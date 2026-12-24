@@ -15,7 +15,7 @@ export function buildCloth() {
     }
     for (let i = 0; i < nv + rows; i++) for (let j = 0; j < nu; j++) { const a = o + i * (nu + 1) + j, b = a + nu + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
   };
-  for (const s of [-1, 1]) for (let r = 0; r < TIP; r++) bay((u, v) => wing(s, u, v), (u, v) => wingNormal(s, u, v), r, r + 1, 8, 28, r >= 8 ? 1 : 0, 1, r < WRIST);
+  for (const s of [-1, 1]) for (let r = 0; r < TIP; r++) bay((u, v) => wing(s, u, v), (u, v) => wingNormal(s, u, v), r, r + 1, 8, 24, r >= 8 ? 1 : 0, 1, r < WRIST);
   for (let r = -3; r < 3; r++) bay(tail, tailNormal, r, r + 1, 8, 16, Math.abs(r + 0.5) > 2 ? 1 : 0, 2, false);
   for (let r = 0; r < 3; r++) bay(fin, () => V(1, 0, 0), r, r + 1, 5, 12, 1, 0, false);
   const g = new THREE.BufferGeometry(), a = (n, d, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(d), s));

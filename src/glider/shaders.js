@@ -146,8 +146,8 @@ void main() {
   float fine = 1.0 - smoothstep(0.002, 0.010, px), mid = 1.0 - smoothstep(0.010, 0.05, px);
   // Cloths: every bay is pieced from two or three lengths, each its own batch of dye and wax.
   float cut = 0.34 + 0.30 * fract(sd * 9.7), cut2 = cut + 0.30, pc = step(cut, vF.y) + step(cut2, vF.y), tone = fract(sd * 13.7 + pc * 0.381), chord = edge + along;
-  vec3 linen = mix(vec3(0.50, 0.375, 0.225), vec3(0.62, 0.50, 0.335), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
-  vec3 tr = mix(vec3(0.60, 0.36, 0.145), vec3(0.40, 0.075, 0.024), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
+  vec3 linen = mix(vec3(0.42, 0.345, 0.240), vec3(0.55, 0.475, 0.355), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
+  vec3 tr = mix(vec3(0.56, 0.36, 0.170), vec3(0.40, 0.075, 0.024), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
   float s1 = (vF.y - cut) * chord, s2 = (vF.y - cut2) * chord, seam = min(abs(s1), abs(s2)), sg = abs(s1) < abs(s2) ? s1 : s2;
   float felled = line(sg, 0.011, px); layers += felled; thread = max(thread, line(abs(sg) - 0.007, 0.0011, px) * dashes(vF.x * vB.z, 0.011, px));
   // Pinked tape over every rib, sewn down each side, and laced through to the wood.
@@ -160,14 +160,14 @@ void main() {
     alb = mix(alb, mix(vec3(0.44, 0.34, 0.215), vec3(0.23, 0.215, 0.185), b.y) * (0.9 + 0.2 * b.y), in_ * 0.92); layers += in_; float along2 = e.x < e.y ? d.y : d.x; thread = max(thread, clamp((0.013 - m) / px + 0.5, 0.0, 1.0) * in_ * dashes(along2, 0.017, px)); }
   // Life: wax rubbed thin, water marks with a hard rim, soot and hand marks, streaks blown back from the front edge.
   float a1 = soft_(q * 2.3 + sd * 3.0), a2 = soft_(q * 8.0 + 4.0), str = soft_(vec2(q.x * 11.0, q.y * 1.1)); float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
-  alb *= 0.74 + 0.40 * a1 + 0.22 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.18 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 14.0) * 0.18 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
-  tr *= 0.80 + 0.35 * a1 + 0.10 * a2; float weave = (sin(vF.x * vB.z * 2600.0) * sin(along * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); alb *= 1.0 + 0.10 * weave;
+  alb *= 0.54 + 0.66 * a1 + 0.26 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.07 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 14.0) * 0.18 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
+  tr *= 0.60 + 0.55 * a1 + 0.25 * a2; float weave = (sin(vF.x * vB.z * 2600.0) * sin(along * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); alb *= 1.0 + 0.10 * weave;
   vec3 yarn = mix(vec3(0.66, 0.55, 0.38), vec3(0.50, 0.30, 0.17), vB.y); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
   // Tension: creases run from the lacing and fan out of the corners, plus slack puckers beside every seam.
   float across = vF.x * vB.z, w = max(vB.z, 0.05); vec2 hd = vec2(0.0);
   { float ph = along * 40.0 + shNoise(vec2(along * 7.0, sd * 50.0)) * 11.0, fade = exp(-rib / 0.075), am = 0.15 * fade * smoothstep(0.25, 0.75, shNoise(vec2(along * 5.0 + 3.0, sd * 70.0))); hd.y += cos(ph + rib * 26.0) * am; hd.x += cos(ph + rib * 26.0) * am * 0.5 * (vF.x < 0.5 ? 1.0 : -1.0);
     float dg = (vF.x < 0.5 ? across : w - across) * 0.8 + (vF.y > 0.5 ? edge : along) * 0.6, k = shNoise(vec2(((vF.x < 0.5 ? across : w - across) - (vF.y > 0.5 ? edge : along) * 0.55) * 16.0 + sd * 90.0, dg * 1.3)); hd += vec2(0.8, -0.44) * (k - 0.5) * 0.26 * smoothstep(0.0, 0.08, rib) * exp(-dg * 1.6);
-    hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.12 * mid; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
+    hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.055 * mid + (vec2(shNoise(q * vec2(5.0, 2.2) + sd * 40.0), shNoise(q * vec2(4.0, 6.5) + sd * 20.0)) - 0.5) * 0.085; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
     float tb = smoothstep(0.004, 0.0, abs(rib - 0.0215)) * 0.55 + smoothstep(0.010, 0.0, abs(rib - 0.006)) * 0.25; hd.x += tb * 0.45 * (vF.x < 0.5 ? -1.0 : 1.0) * mid; hd.y += smoothstep(0.004, 0.0, abs(edge - 0.034)) * 0.5 * mid; }
   float wet = uWet.x; n = normalize(n - (ac * hd.x + al * hd.y) * (under ? -1.0 : 1.0));
   float nv = dot(n, v); if (nv < 0.03) { n = normalize(n + v * (0.03 - nv)); nv = 0.03; }
@@ -180,8 +180,8 @@ void main() {
   float block = 1.0 - max(wood, rs) * 0.90, thin = pow(0.50, layers); vec3 T = tr * thin * 1.05; bool top = !under; // wood is always on the lower side
   float fw = 0.75 + 2.2 * pow(max(dot(-v, uSunDir), 0.0), 3.0); vec3 L = alb * (sun * front * (top ? 1.0 : mix(1.0, block, 0.0)) + shAmbient(n) * vec3(top ? 1.0 : 0.80));
   L += T * (sun * ndl2 * fw * block + shAmbient(-n) * 0.55 * (0.35 + 0.65 * block)); L += alb * T * sun * 0.06;
-  float rg = gRough(n, clamp(0.50 + 0.18 * (a2 - 0.5) - 0.17 * wet - 0.14 * smoothstep(0.3, 0.8, a1), 0.12, 1.0)); vec2 ab = gEnvAB(nv, rg);
-  L += gSky(n, v, rg) * (0.04 * ab.x + ab.y) * (0.65 + 0.35 * wet) * (1.0 - 0.4 * knot); L += sun * 0.04 * gGGX(n, v, uSunDir, rg) * (1.0 + 6.0 * pow(1.0 - nv, 5.0));
+  float rg = gRough(n, clamp(0.60 + 0.16 * (a2 - 0.5) - 0.17 * wet - 0.14 * smoothstep(0.3, 0.8, a1), 0.12, 1.0)); vec2 ab = gEnvAB(nv, rg);
+  L += gSky(n, v, rg) * (0.04 * ab.x + ab.y) * (0.65 + 0.35 * wet) * (1.0 - 0.4 * knot); L += sun * 0.04 * gGGX(n, v, uSunDir, rg) * (0.75 + 3.0 * pow(1.0 - nv, 5.0));
   gl_FragColor = vec4(shAtmosphere(max(L, 0.0), vW), 1.0);
 }`.replace('void main() {', 'vec2 bay_(vec3 p, float rig) { return rig < 0.5 ? p.zy + 20.0 : p.xz + rig * 7.0; }\nvoid main() {');
 

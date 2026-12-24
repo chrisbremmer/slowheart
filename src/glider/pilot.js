@@ -68,7 +68,7 @@ function field(x, y, z, out, detail, part) {
 const o2 = [0, 0];
 export function meet(part, at, far) { let a = far, b = 0; for (let r = far; r > 0; r -= 0.012) { const p = at(r); if (field(p[0], p[1], p[2], o2, true, part) < 0) { b = r; break; } a = r; } for (let i = 0; i < 12; i++) { const m = (a + b) / 2, p = at(m); if (field(p[0], p[1], p[2], o2, true, part) < 0) b = m; else a = m; } return V(...at(a)); }
 
-const PARTS = [[0, 0.0225, [-0.50, -0.14, -1.16], [0.50, 0.40, 0.62]], [1, 0.0125, [-0.16, 0.10, -1.10], [0.16, 0.46, -0.70]], [2, 0.0096, [0.12, -0.12, -1.29], [0.36, 0.08, -1.03]], [2, 0.0096, [-0.36, -0.12, -1.29], [-0.12, 0.08, -1.03]], [3, 0.0140, [0.02, -0.16, 0.44], [0.24, 0.18, 0.83]], [3, 0.0140, [-0.24, -0.16, 0.44], [-0.02, 0.18, 0.83]]];
+const PARTS = [[0, 0.0235, [-0.50, -0.14, -1.16], [0.50, 0.40, 0.62]], [1, 0.0130, [-0.16, 0.10, -1.10], [0.16, 0.46, -0.70]], [2, 0.0096, [0.12, -0.12, -1.29], [0.36, 0.08, -1.03]], [2, 0.0096, [-0.36, -0.12, -1.29], [-0.12, 0.08, -1.03]], [3, 0.0146, [0.02, -0.16, 0.44], [0.24, 0.18, 0.83]], [3, 0.0140, [-0.24, -0.16, 0.44], [-0.02, 0.18, 0.83]]];
 export function buildPilot() { const M = { p: [], n: [], i: [], m: [] }; for (const q of PARTS) net(M, ...q); return { p: M.p, n: M.n, i: M.i, info: k => M.m[k] }; }
 const all = (x, y, z, o) => { let d = field(x, y, z, o, false, 0); if (z < -0.62) d = min(d, field(x, y, z, o, false, 1)); if (z < -1.0) d = min(d, field(x, y, z, o, false, 2)); if (z > 0.35) d = min(d, field(x, y, z, o, false, 3)); return d; };
 function net(OUT, part, cell, lo, hi) {
