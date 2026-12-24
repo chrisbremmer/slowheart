@@ -13,32 +13,35 @@ flat out vec4 vBall; flat out vec4 vP; flat out vec3 vSun, vAmb, vHaze, vThru; o
 void main() {
   float P = iC.z, n = floor(uNow / P + iA.w), age = (uNow / P + iA.w - n) * P, tb = uNow - age, kind = iA.z; vec3 r = shHash3(vec3(n * 1.3 + 7.0, iA.w * 733.0, iA.x * 77.0 + kind)), r2 = shHash3(r * 63.0 + 2.0) - 0.5;
   vec3 p, v0, v; float amount, k, R, top, fade = smoothstep(0.0, 0.7, age) * smoothstep(P, P * 0.35, age);
-  if (kind < 0.5) { Birth b = birthAt(iA.x, tb); vec3 N = b.right * iC.x + b.up * iC.y; amount = iB.w * pour(b.dry) * 0.5; p = b.pos + (b.right * iB.x + b.up * iB.y) * b.scale; v0 = b.vel * 0.8 + N * (4.0 + 6.0 * r.x); k = 0.55 + 0.5 * r.z; R = 12.0 + 11.0 * r.y + 5.6 * age; top = b.top; amount *= 0.56; fade = smoothstep(1.2, 4.0, age) * smoothstep(P, P * 0.6, age); }
-  else if (kind < 2.5) { bool up = kind < 1.5; vec4 x = crossAt(up ? 0 : 1, tb); Birth b = birthAt(x.x + (r.x - 0.5) * 0.02, tb); float th = iA.y + r2.y; vec3 N = b.up * cos(th) + b.right * sin(th); amount = x.y * smoothstep(15.0, 60.0, x.w) * (0.45 + 0.55 * r.z);
-    p = b.pos + N * iB.x * b.scale; p.y = mix(p.y, x.z + (up ? 14.0 : 0.0), 0.85); v0 = b.vel * (up ? 0.12 + 0.75 * r.y * r.y : 0.04) + N * (4.0 + 16.0 * r.x) + vec3(0.0, up ? 6.0 : 16.0 + 44.0 * r.y * r.y, 0.0); k = 0.85 + 0.6 * r.z; R = 12.0 + 17.0 * r.y + 6.5 * age; top = x.z - 25.0; }
+  if (kind < 0.5) { Birth b = birthAt(iA.x, tb); vec3 N = b.right * iC.x + b.up * iC.y; amount = iB.w * pour(b.dry) * 0.42; p = b.pos + (b.right * iB.x + b.up * iB.y) * b.scale; v0 = b.vel * 0.8 + N * (4.0 + 6.0 * r.x); k = 0.55 + 0.5 * r.z; R = 13.0 + 13.0 * r.y + 8.0 * age; top = b.top; amount *= 0.56; fade = smoothstep(2.4, 5.0, age) * smoothstep(P, P * 0.6, age); }
+  else if (kind < 2.5) { bool up = kind < 1.5; vec4 x = crossAt(up ? 0 : 1, tb); Birth b = birthAt(x.x + (r.x - 0.5) * 0.02, tb); float th = iA.y + r2.y; vec3 N = b.up * cos(th) + b.right * sin(th); amount = x.y * smoothstep(15.0, 60.0, x.w) * (0.55 + 0.55 * r.z);
+    p = b.pos + N * (girth(x.x) + (iB.x - 46.0) + (up ? 62.0 : 50.0) * r.z * r.z); p.y = mix(p.y, x.z + (up ? 14.0 : 4.0 + 30.0 * r.x), 0.85);   // the cloud heaps up round the entry: born lower, the splash would stay buried in it
+     v0 = b.vel * (up ? 0.12 + 0.75 * r.y * r.y : 0.0) + N * (up ? 4.0 + 16.0 * r.x : 8.0 + 58.0 * r.x * r.x) + vec3(0.0, up ? 10.0 + 42.0 * r.y * r.y : 26.0 + 84.0 * r.y * r.y, 0.0); k = 0.85 + 0.6 * r.z; R = 13.0 + 20.0 * r.y + 7.5 * age; top = x.z - 25.0; }
   else { tb = uBlow.x + r.x * uBlow.y; age = uNow - tb; Birth b = birthAt(uBlow.z, tb); amount = step(0.0, age) * uBlow.w * 0.72; vec3 N = normalize(b.up + r2.x * 0.24 * b.right + r2.y * 0.15 * b.tan); p = b.pos + b.up * uBlowAt.y + b.right * uBlowAt.x; v0 = b.vel * 0.92 + N * (45.0 + 105.0 * r.y); k = 0.95 + 0.5 * r.z; R = 4.0 + 15.0 * sqrt(max(age, 0.0)) * (0.65 + 0.6 * r.z); top = -500.0; fade = smoothstep(0.0, 0.15, age) * smoothstep(6.0, 30.0, R) * exp(-age * 0.55) * smoothstep(6.0, 4.0, age); } // thin while small: many small balls on one spot would make a hard egg
   vec3 c = p + fell(v0, k, kind < 0.5 ? 0.6 : 1.0, age, v); if (kind > 0.5 && kind < 2.5) c.y += 9.81 / k * (age - (1.0 - exp(-k * age)) / k) * 0.8;   // vapour hangs, water does not
-  float d = distance(c, uCamPos); amount *= fade * smoothstep(top - 30.0, top + 10.0, c.y) * smoothstep(R * 0.5, R * 1.6, d);
-  if (amount < 0.006) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float d = distance(c, uCamPos); amount *= fade * smoothstep(top - 30.0, top + 10.0, c.y) * smoothstep(R * 0.5, R * 1.6, d); if (kind > 0.5 && kind < 2.5) amount *= mix(0.12, 1.0, smoothstep(90.0, 420.0, d));   // the splash close by is thin: it must not hide the glider or the leap
+  if (amount < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vBall = vec4(c, R); vP = vec4(amount, age, r.x * 13.0 + iA.w * 7.0, kind);
 #ifndef BARE
   Lit l = lightWater(c + uSunDir * R * 0.3, 0.8); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru;
+  // A splash is wider than one ball: at the edge of a shadow the whole of it dims together, or one lump glows alone. Torn vapour is thick and pale, also in shade.
+  if (kind > 0.5 && kind < 2.5) { vec3 w = normalize(vec3(uSunDir.z, 0.0, -uSunDir.x)) * 110.0; vSun *= 0.2 + 0.8 * min(shCloudShadow(c + w), shCloudShadow(c - w)) * (kind > 1.5 ? 0.6 : 1.0); vAmb *= 1.3; }
 #endif
   vec3 z = (uCamPos - c) / d, a = normalize(cross(vec3(0, 1, 0), z)), u = cross(z, a); vW = c + (a * position.x + u * position.y) * R * min(d / sqrt(max(d * d - R * R, 1.0)), 3.0) * 1.02; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 const FRAG = /* glsl */`
 precision highp sampler3D; uniform sampler3D tPuff; uniform sampler2D tSolid; uniform vec3 uCamPos, uSunDir, uFwd;
 flat in vec4 vBall; flat in vec4 vP; flat in vec3 vSun, vAmb, vHaze, vThru; in vec3 vW; layout(location = 0) out vec4 o;
-float cut; float thick(vec3 q) { float r2 = dot(q, q); if (r2 > 1.0) return 0.0; vec2 n = texture(tPuff, q * 0.42 + vP.z + vec3(0.0, vP.y * 0.012, 0.0)).rg; return smoothstep(0.0, 0.42, (1.0 - r2) * 0.75 + (n.r * 0.72 + n.g * 0.28 - cut)); } // coarse, for shade
+float cut; float thick(vec3 q) { float r2 = dot(q, q); if (r2 > 1.0) return 0.0; vec2 n = texture(tPuff, q * 0.42 + vP.z + vec3(0.0, vP.y * 0.012, 0.0)).rg; return smoothstep(0.0, 0.5, (1.0 - r2) * 0.62 + 1.75 * (n.r * 0.72 + n.g * 0.28 - cut)); } // coarse, for shade
 float dens(vec3 q) { // q in ball radii
   float r2 = dot(q, q); if (r2 > 1.0) return 0.0; vec3 w = q * 0.42 + vP.z; vec2 n = texture(tPuff, w + vec3(0.0, vP.y * 0.012, 0.0)).rg, m = texture(tPuff, w * 2.7 + 0.3).rg; float e = n.r * 0.55 + n.g * 0.18 + m.r * 0.17 + m.g * 0.10;
-  return smoothstep(0.0, 0.42, (1.0 - r2) * 0.75 + (e - cut)); }
+  return smoothstep(0.0, 0.5, (1.0 - r2) * 0.62 + 1.75 * (e - cut)) * smoothstep(1.0, 0.72, r2); } // the noise eats deep into the ball: torn vapour, no round outline
 void main() {
   vec3 rd = normalize(vW - uCamPos), oc = vBall.xyz - uCamPos; float R = vBall.w, m = dot(oc, rd), h2 = R * R - dot(oc, oc) + m * m; if (h2 <= 0.0) discard;
   float h = sqrt(h2), wall = texelFetch(tSolid, ivec2(gl_FragCoord.xy), 0).r / max(dot(rd, uFwd), 0.2), t0 = max(m - h, 0.0), t1 = min(m + h, wall); if (t1 <= t0) discard;
-  cut = (vP.w > 2.5 ? 0.70 : 0.76) + 0.03 * vP.y; float ds = (t1 - t0) / 3.0, T = 1.0, S = 0.0, den = 1.6 / R * vP.x;
-  for (int i = 0; i < 3; i++) { vec3 q = (uCamPos + rd * (t0 + (float(i) + 0.5) * ds) - vBall.xyz) / R; float d = dens(q); if (d < 0.004) continue; float s = thick(q + uSunDir * 0.34), a = 1.0 - exp(-d * den * ds); S += T * a * exp(-2.3 * s) * (0.75 + 0.5 * d); T *= 1.0 - a; }
-  float al = 1.0 - T; if (al < 0.003) discard; vec3 sun = mix(vSun, vec3(dot(vSun, vec3(0.333))), 0.22), col = sun * S * 1.5 + vAmb * al * (0.72 + 0.5 * S / al); o = vec4(col * vThru + vHaze * al, al);
+  bool burst = vP.w > 0.5 && vP.w < 2.5; cut = (vP.w > 2.5 ? 0.70 : vP.w > 1.5 ? 0.66 : burst ? 0.58 : 0.76) + 0.03 * vP.y; float ds = (t1 - t0) / 3.0, T = 1.0, S = 0.0, den = (burst ? 2.8 : 1.6) / R * vP.x;
+  for (int i = 0; i < 3; i++) { vec3 q = (uCamPos + rd * (t0 + (float(i) + 0.5) * ds) - vBall.xyz) / R; float d = dens(q); if (d < 0.004) continue; float s = thick(q + uSunDir * 0.34), a = 1.0 - exp(-d * den * ds); S += T * a * exp((burst ? -2.8 : -2.3) * s) * (0.75 + 0.5 * d); T *= 1.0 - a; }
+  float al = 1.0 - T; if (al < 0.003) discard; vec3 sun = mix(vSun, vec3(dot(vSun, vec3(0.333))), 0.22), col = sun * S * 1.5 + vAmb * al * (burst ? 0.55 + 0.95 * S / al : 0.72 + 0.5 * S / al); o = vec4(col * vThru + vHaze * al, al);
 }`;
 // Clouds are drawn after everything else and need to know how far away water and vapour are, or they would cover it wrongly. So the
 // nearest distance goes into a small picture, and from there into the depth buffer, but only where there is no solid behind.
@@ -74,8 +77,8 @@ void main() { // WebGL2 has no gather: read the four nearest texels one by one
 export class Mist {
   constructor(ctx, skin, flow, tex, hist, rnd, shared, waterFlat) {
     this.ctx = ctx; const A = [], B = [], C = [], one = (s, th, kind, x, amount, life) => { A.push(s, th, kind, rnd()); B.push(x[0], x[1], x[2], amount); C.push(x[3], x[4], life); };
-    for (let n = 0, i = 0; n < 130 && i < 20000; i++) { const s = 0.01 + 0.9 * rnd() ** 1.15, th = (rnd() < 0.5 ? -1 : 1) * (1.6 + 1.5 * rnd()); if (rnd() > flow(s, th)) continue; n++; one(s, th, 0, skin.at(s, th), 1, 7 + 3 * rnd()); }
-    for (let i = 0; i < 124; i++) one(0, (rnd() * 2 - 1) * Math.PI, 1 + i % 2, [44 + 14 * rnd(), 0, 0, 0, 0], 1, 4.5 + 3 * rnd());
+    for (let n = 0, i = 0; n < 84 && i < 20000; i++) { const s = 0.01 + 0.9 * rnd() ** 1.15, th = (rnd() < 0.5 ? -1 : 1) * (1.6 + 1.5 * rnd()); if (rnd() > flow(s, th)) continue; n++; one(s, th, 0, skin.at(s, th), 1, 7 + 3 * rnd()); }
+    for (let i = 0; i < 160; i++) one(0, (rnd() * 2 - 1) * Math.PI, i % 5 < 2 ? 1 : 2, [44 + 14 * rnd(), 0, 0, 0, 0], 1, 4.5 + 3 * rnd());
     for (let i = 0; i < 64; i++) one(rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     for (const [k, a, n] of [['iA', A, 4], ['iB', B, 4], ['iC', C, 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), n)); g.instanceCount = A.length / 4;

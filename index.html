@@ -8,12 +8,14 @@
 <meta name="theme-color" content="#101c30">
 <link rel="preload" as="image" type="image/webp" href="./src/ui/cover.webp" fetchpriority="high">
 <link rel="icon" href="data:,">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Brygada+1918:ital,wght@0,400..700;1,400..700&display=swap">
+<link rel="preload" as="font" type="font/woff2" href="./assets/fonts/brygada1918-italic.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="./assets/fonts/brygada1918.woff2" crossorigin>
 <style>
 /* Only what the loading screen and the title need, so words appear before any script. The rest is src/ui/ui.css.
    The picture fills the screen; words and buttons keep clear of notches, round corners and the bars of an app around it (--top, --foot, --edge).
-   The web font may never come. The next in line are as wide as it is, within a twentieth (Apple, then Windows, then Linux); Georgia's bold italic is a sixth wider. */
+   The lettering is Brygada 1918, shipped with the game (assets/fonts, SIL Open Font License), so no other site is asked for it. It may still come late. The next in line are as wide as it is, within a twentieth (Apple, then Windows, then Linux); Georgia's bold italic is a sixth wider. */
+@font-face{font-family:'Brygada 1918';font-weight:400 700;font-display:swap;src:url(./assets/fonts/brygada1918.woff2) format('woff2')}
+@font-face{font-family:'Brygada 1918';font-style:italic;font-weight:400 700;font-display:swap;src:url(./assets/fonts/brygada1918-italic.woff2) format('woff2')}
 :root{--ink:#0e1a2c;--sail:#f8edd8;--dim:#d8d3c8;--brass:#e2ae57;--top:env(safe-area-inset-top,0px);--foot:env(safe-area-inset-bottom,0px);--edge:max(clamp(20px,4.2vw,72px),env(safe-area-inset-left,0px) + 12px,env(safe-area-inset-right,0px) + 12px);--serif:'Brygada 1918','Iowan Old Style','Palatino Linotype',Palatino,'URW Palladio L',P052,Charter,'Noto Serif',Georgia,serif;--ticks:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 10%)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#101c30;color:var(--sail);font:400 17px/1.45 var(--serif);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}

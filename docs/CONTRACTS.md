@@ -32,7 +32,7 @@ Never allocate per frame in hot paths. Never compile a shader or upload a big te
 
 `Creature`: `object`, `spine`, `build(progress)`, `reset()`, `breach(playerPos, playerYaw)`, `step(dt)`, `update(dt)`, `surface(s, theta) -> {point, normal, tangent, velocity}`, `project(p) -> {distance, s, theta, normal, velocity}`. `surface` and `project` include large relief (within 1 m of what is drawn). Optional critic cameras: `eyeView(dist, fov)`, `chainView()` returning `{pos, look, fov}`.
 
-`Flight` state others read: `pos, vel, quat, yaw, pitch, roll, speed, boost` (charge 0..1), `boosting, skim` (metres to the nearest hide, cloud or chain), `skimKind, load` (g), `kick(amount)` to ask for camera shake.
+`Flight` state others read: `pos, vel, quat, yaw, pitch, roll, speed, boost` (charge 0..1), `boosting, skim` (metres to the nearest hide, cloud or chain), `skimKind, load` (g), `spills` (counts the hard touches that cost boost), `kick(amount)` to ask for camera shake.
 `ctx.game`: `start(), restart(), pause(on), started, paused`. `ctx.input.state`: `x, y` in -1..1 (right, climb), `boost, tether`.
 `ctx.input.capture() -> boolean` takes the mouse for steering. Call it only inside a click (Start, Resume, Restart), after `game.start()` or `game.pause(false)`. True means held, asked for or due soon; read `mouse.locked` for the outcome.
 `ctx.input.device`: `'mouse' | 'keys' | 'pad' | 'touch'`, the last one really used. `ctx.input.mouse.guide` (one reused object, read it every frame): `on, locked, cx, cy` (centre), `px, py` (dot), `reach` (full stick), `dead, held`, in CSS pixels. `ctx.input.touch`: `active, ox, oy, tx, ty`.
@@ -55,7 +55,7 @@ The director reads `splash` from the spine. If the creature sends its own with t
 
 ## When things happen
 `ctx.director`: `next` (time of the coming breach), `phase`: `glide`, `shape` (the last 8 s before a breach), `breach` (until the tail is in), `free`.
-First breach at 17 s, then every 75 s, and never less than 30 s after the tail went in. A player who is inside the cloud, diving or circling 12 s before a breach is waited for, 15 s at most. After that point `next` never moves, so the creature may gather and call by it. The autopilot is never waited for: named moments stay where they are.
+First breach at 17 s, then every 60 s, and never less than 24 s after the tail went in. A player who is inside the cloud, diving or circling 12 s before a breach is waited for, 15 s at most. After that point `next` never moves, so the creature may gather and call by it. The autopilot is never waited for: named moments stay where they are.
 
 ## Settings and quality
 `ctx.settings` exists before any part is constructed: `sound, sensitivity (0.5..1.5), invertY, reducedShake, quality ('auto' or a level)`. Read it live.
@@ -100,8 +100,18 @@ Known faults seen in the merged version at 7722f5b. Critics: check each one and 
 ## Timing on a busy computer
 The computer is also in use for other work, so frame times can read too slow. Print the load average (`uptime`) beside every timed result. Above about 10, treat numbers as rough: compare only interleaved A/B runs, never one number against an older one, and never call a target met or missed. The final frame-rate test waits for a quiet computer.
 
-## Sky: one more merge
-wip/env-final is final for this round at d3ca398 (only src/env/). Merge it before the next set of pictures: it removes the outline of the hidden head at 34 s and has a leaner cloud shader when the sun is ahead. Then check the timing of the spray against the cloud: collar at 35 to 37 s, torn well at 43 to 46 s.
+## Flight and staging, as built
+- Skimming: the deck pushes back from about 15 m, so holding the stick down settles there and fills boost slowly; short dabs reach about 5 m and fill it over three times faster. Inside cloud and over holes nothing fills; an updraft lifts the glider out of holes.
+- The hide, the back ribbon and all fins are solid (`src/flight/fins.js` reads the joints from `creature.motion.extra`). A hard hit spills up to 0.45 of the boost and adds to `flight.spills`.
+- Camera: the glider keeps about 11 to 18 % of the width. The lens opens with the angle the body takes up, not with a clock, and rests on the hole for 4.5 s after the tail.
+- `director.rising()`: bearing of the coming leap from the nose of the glider, NaN when none is on its way. The words under the boost bar use it.
+- The autopilot holds course 0 for the first leap. When the tail is under it picks, once, the most sunlit course without towers within 63 degrees.
+- Water: beyond about 500 m single drops and threads fade and a soft veil and vapour stand for them. The splash starts from the true girth (`girth(s)` in `src/fx/light.js`).
 
-## Creature: polished version ready
-Merge wip/creature-final at 1973396 or later before the next set of pictures: bending tail with broad flukes, wetter hide, slack chains, blunter head. The 'wide' moment in src/core/moments.js now sees the leap end on; use t 29, f = spine.frame(0.35), pos = f.pos + (1000, 30, 570), look = f.pos + (20, -110, 20), fov 54. Re-check clearance with the real flight code while steering at the creature. A global lift of the sky fill was tried and declined: it changes the approved sunrise colors.
+## Second play test, 4f5b69f, mild left turn
+Good: the breach is close and in full view, the glider reads well. Faults, worst first:
+1. Steered run at 34 s: against the sun the head and throat look like clear glass, with vertical streaks and sky showing through. Probably the water film or veil drawn too strong or too bright from behind. Wet hide must stay opaque and dark.
+2. At 29 s a sheet of vapour covers the glider and half the screen for seconds, and at 34 s it cuts the body with stair-stepped edges.
+3. At 37 s the neck bends sharply just above the cloud, like a tap; the fold there needs a wider curve.
+4. Flat, hard-edged pale patches on a far tower at the right (34 and 37 s).
+5. The boost bar stayed empty for the whole flight after one boost at about 60 m above the deck; "Dip to the cloud tops" is shown all the time. Check that a new player fills it without searching.

@@ -18,8 +18,8 @@ export function buildCloth() {
     for (let i = 0; i < nv + rows; i++) for (let j = 0; j < nu; j++) { const a = o + i * (nu + 1) + j, b = a + nu + 1; if (u1 > u0 && S(u1, 0.5).x < S(u0, 0.5).x) I.push(a, a + 1, b, b, a + 1, b + 1); else I.push(a, b, a + 1, b, b + 1, a + 1); } // the front is always the upper side: the shader tells sunlit from sun-through by it
   };
   const lay = () => {
-  for (const s of [-1, 1]) for (let r = 0; r < TIP; r++) bay((u, v) => wing(s, u, v), (u, v) => wingNormal(s, u, v), r, r + 1, 8, 24, r >= 8 ? 1 : 0, 1, r < WRIST ? 0.0275 : 0);
-  for (let r = -3; r < 3; r++) bay(tail, tailNormal, r, r + 1, 8, 16, Math.abs(r + 0.5) > 2 ? 1 : 0, 2, 0.0175);
+  for (const s of [-1, 1]) for (let r = 0; r < TIP; r++) bay((u, v) => wing(s, u, v), (u, v) => wingNormal(s, u, v), r, r + 1, 8, 24, r >= 7 ? 1 : 0, 1, r < WRIST ? 0.0275 : 0);
+  for (let r = -3; r < 3; r++) bay(tail, tailNormal, r, r + 1, 8, 16, Math.abs(r + 0.5) > 1 ? 1 : 0, 2, 0.0175);
   for (let r = 0; r < 3; r++) bay(fin, () => V(1, 0, 0), r, r + 1, 5, 12, 1, 0, 0);
   };
   lay(); const fine = I.length; lite = true; seed = 0.13; lay();
