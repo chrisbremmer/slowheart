@@ -1,6 +1,6 @@
 // Start-up, the frame loop and the test hooks (window.SH). Parts only talk through ctx.
 import * as THREE from 'three';
-import { U } from './core/shared.js';
+import { U, steps } from './core/shared.js';
 import { MOMENTS, moment } from './core/moments.js';
 import { Director } from './core/director.js';
 import { Autopilot } from './core/autopilot.js';
@@ -48,7 +48,7 @@ function onResize() {
 }
 function reset() { ctx.time = 0; for (const p of parts) p.reset(); ctx.env.reset(); }
 function simulate(dt) {
-  const n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
+  const n = steps(dt), h = dt / n;
   for (let i = 0; i < n; i++) { ctx.time += h; ctx.input.step(h); if (ctx.autoplay) ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
   U.uTime.value = ctx.time; U.uDt.value = dt; ctx.creature.update(dt); ctx.env.update(dt);
   ctx.flight.updateCamera(ctx.camera, dt); ctx.glider.update(dt, ctx.flight); ctx.fx.update(dt); if (running && !ctx.replaying) { ctx.audio.update(dt); ctx.ui.update(dt); }

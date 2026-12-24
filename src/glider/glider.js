@@ -1,7 +1,7 @@
 // The glider and its pilot. Nose toward -Z, right wing toward +X, about 10.5 m span, origin at the centre of mass.
 // frame.js cuts wood, brass and wire; cloth.js the canvas; pilot.js the body; trail.js scarf and vapour; shaders.js paints and bends it all.
 import * as THREE from 'three';
-import { U, SUN_DIR } from '../core/shared.js';
+import { U, SUN_DIR, steps } from '../core/shared.js';
 import { LIGHT_UNIFORMS } from '../env/lighting.js';
 import { V, clamp, mix, smooth, rng } from './kit.js';
 import { wing } from './shape.js';
@@ -75,7 +75,7 @@ export async function buildGlider(ctx) {
       last = ctx.time; const inp = ctx.input.state, ix = inp.x || 0, iy = inp.y || 0, speed = f.speed; // || 0 also turns a not-a-number stick into none, which would otherwise stay in the springs
       // Turning rates in glider axes, from the change of attitude.
       inv.copy(q0).invert(); dq.multiplyQuaternions(inv, f.quat); q0.copy(f.quat); const sg = dq.w < 0 ? -2 : 2; om.set(dq.x, dq.y, dq.z).multiplyScalar(sg / Math.max(dt, 1e-4)); if (om.length() > 8) om.setLength(8);
-      const load = clamp(Math.max(f.load || 1, 1 + (om.x * speed) / G * 0.6), -2, 9), k = speed / 62, n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
+      const load = clamp(Math.max(f.load || 1, 1 + (om.x * speed) / G * 0.6), -2, 9), k = speed / 62, n = steps(dt), h = dt / n;
       inv.copy(f.quat).invert(); let look = 0, up = 0; const sp = ctx.creature?.spine?.data;
       if (sp) { d.set(sp[96] - f.pos.x, sp[97] - f.pos.y, sp[98] - f.pos.z); const far = d.length(), w = smooth(-60, 60, sp[97]) * smooth(1500, 500, far); d.applyQuaternion(inv).normalize(); const front = smooth(-0.75, 0.0, -d.z); look = Math.atan2(-d.x, -d.z) * w * front; up = Math.asin(clamp(d.y, -1, 1)) * w * front; }
       for (let i = 0; i < n; i++) {

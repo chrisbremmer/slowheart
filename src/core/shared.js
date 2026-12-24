@@ -5,6 +5,10 @@ export const SPINE_N = 128;          // samples along the body, nose (s=0) to ta
 export const BODY_LENGTH = 1609;     // metres: one mile
 export const SUN_DIR = new THREE.Vector3(0.667, 0.0730, -0.741).normalize(); // points TO the sun
 
+// How many equal steps a stretch of dt seconds is flown in: about 1/120 s each. Real frames of a 60 Hz screen are 16.7 ms, a hair
+// over two steps, so one may be a twentieth of a step too long: without that they would cost three.
+export const steps = dt => Math.max(1, Math.ceil(dt * 120 - 0.05));
+
 export const U = {
   uTime: { value: 0 },
   uDt: { value: 1 / 60 },

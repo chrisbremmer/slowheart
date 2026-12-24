@@ -1,5 +1,6 @@
 // The player's glider and the camera behind it. physics.js flies, camera.js films, this file is what the other parts see.
 import * as THREE from 'three';
+import { steps } from '../core/shared.js';
 import { Body } from './physics.js';
 import { ChaseCamera } from './camera.js';
 
@@ -14,7 +15,7 @@ export class Flight {
   reset() { this.body.reset(); this.cam.reset(); this.publish(); }
   // Any step will do: none at all, a long one after a stall (cut up, and never more than a quarter of a second), or nonsense.
   step(dt) {
-    if (!(dt > 1e-7)) return; dt = Math.min(dt, 0.25); const n = Math.ceil(dt * 120 - 1e-6), h = dt / n;
+    if (!(dt > 1e-7)) return; dt = Math.min(dt, 0.25); const n = steps(dt), h = dt / n;
     for (let i = 0; i < n; i++) { this.body.step(h); if (this.body.kickOut) this.cam.kick(this.body.kickOut); this.cam.step(h); }
     this.publish();
   }

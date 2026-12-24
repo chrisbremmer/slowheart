@@ -19,7 +19,7 @@ Units are metres, seconds, radians. Y is up. The player starts flying toward -Z.
 Change only your own folder. If you need something from another part, write it in your report; do not edit it.
 
 ## Frame order
-`input.step, autopilot.step, director.step, creature.step, flight.step` run in equal steps of at most 1/120 s. Then once per frame:
+`input.step, autopilot.step, director.step, creature.step, flight.step` run in equal steps of about 1/120 s (`steps(dt)` in core/shared.js says how many). Then once per frame:
 `creature.update, env.update, flight.updateCamera, fx.update, audio.update, ui.update`, then `env.render(scene, camera)`.
 A frame longer than 50 ms is flown as 50 ms; after a gap of over 250 ms (hidden tab, stall) the flight goes on from where it stopped.
 While `SH.goto` replays the flight up to a moment `ctx.replaying` is true: `audio.update` and `ui.update` are not called, and `audio.reset()` follows at the end.
