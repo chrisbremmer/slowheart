@@ -21,7 +21,7 @@ Lit lightWater(vec3 p, float gain) {
   vec3 s = shSunColor(); s = mix(s, vec3(dot(s, vec3(0.333))), 0.22) * bodyShade(p); float open = shCloudShadow(p); s *= open;   // light mixes on its way through many drops
   float ph = 0.25 * (0.50 * min(hg(m, 0.80), 16.0) + 0.50 * hg(m, 0.35));
   l.sun = s * (0.24 + ph * gain); l.amb = shAmbient(vec3(0.0, 1.0, 0.0)) * 0.70 + shAmbient(vec3(0.0, -1.0, 0.0)) * 0.40 * open;   // a deck in shadow throws no warm light back up
-  l.amb = mix(dot(l.amb, vec3(0.25, 0.6, 0.15)) * vec3(0.58, 0.90, 1.66), l.amb, open);   // in the shade of a tower only blue sky is left
+  l.amb = mix(dot(l.amb, vec3(0.25, 0.6, 0.15)) * vec3(0.60, 0.88, 1.66), l.amb, open);   // in the shade of a tower only blue sky is left
   l.haze = shAtmosphere(vec3(0.0), p); l.thru = shAtmosphere(vec3(1.0), p) - l.haze; return l;
 }
 `;
