@@ -35,20 +35,21 @@ function bud(out, r, s, gen) {
     out.push(b); if (gen < 1) bud(out, r, b, gen + 1);
   }
 }
+// The air the opening is flown in: from the start to beyond the breach, wider on the side the creature dives to.
+const inLane = (x, z, m) => x > -640 - m && x < 1250 + m && z < 1000 + m && z > -5600 - m;
 // A tower is one connected mass: crowns of unequal height over a broad body, spilling down on one side, with a skirt of low domes.
 function growTower(out, r, X, Z, R, H, o = {}) {
   const la = o.lean ?? (0.6 + r() * 0.9), sh = o.shear ?? (0.10 + 0.22 * r()), lx = Math.cos(la) * sh, lz = Math.sin(la) * sh, n = 7 + Math.round(R / 110), spill = r() * 6.28;
-  turret(out, r, X, Z, R * 0.36, H, lx, lz);
+  turret(out, r, X, Z, R * 0.44, H, lx, lz);
   for (let i = 1; i < n; i++) {
     const a = i * 2.4 + r() * 0.9, f = Math.sqrt(i / n), side = 0.5 + 0.5 * Math.cos(a - spill), off = R * f * (0.62 + 0.55 * side), top = H * Math.max(0.08, (1 - 0.86 * Math.pow(f, 0.8 + 0.5 * side)) * (0.60 + 0.52 * r()));
-    turret(out, r, X + Math.cos(a) * off, Z + Math.sin(a) * off, R * (0.33 - 0.13 * f) * (0.75 + 0.5 * r()), top, lx, lz);
+    turret(out, r, X + Math.cos(a) * off, Z + Math.sin(a) * off, R * (0.42 - 0.16 * f) * (0.75 + 0.5 * r()), top, lx, lz);
   }
   const m = 14 + Math.round(R / 40);
-  for (let i = 0; i < m; i++) { const a = r() * 6.28, f = 0.8 + 1.1 * r() * r(), q = (60 + 120 * r()) * (1.25 - 0.3 * f); turret(out, r, X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q, q * (0.35 + 0.75 * r()) + 20, lx, lz); }
+  for (let i = 0; i < m; i++) { const a = r() * 6.28, f = 0.8 + 1.1 * r() * r(), q = (60 + 120 * r()) * (1.25 - 0.3 * f); if (inLane(X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q * 2.2)) continue; turret(out, r, X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q, q * (0.35 + 0.75 * r()) + 20, lx, lz); }
   // Scraps: torn, soft, hanging in front of the flanks and drifting off the crowns.
-  const k = Math.round(4 + R / 90);
-  for (let i = 0; i < k; i++) { const a = r() * 6.28, off = R * (0.8 + 0.5 * r()), y = 70 + r() * H * 0.6; let x = X + Math.cos(a) * off + lx * y, z = Z + Math.sin(a) * off + lz * y, yy = y; for (let j = 0; j < 8; j++) { out.push([x, yy, z, 24 + 44 * r(), 1.5 + 1.7 * r(), 1]); x += (r() - 0.3) * 100; z += (r() - 0.5) * 90; yy += (r() - 0.45) * 60; } }
-  if (o.anvil) for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = R * 0.42 * Math.sqrt(r()), q = [X + lx * H + Math.cos(a) * d, H - 190 + 70 * r(), Z + lz * H + Math.sin(a) * d, R * (0.24 + 0.14 * r()), 1.9, 0.3]; out.push(q); }   // flares where it meets the high veil
+  const k = Math.round(3 + R / 160);
+  for (let i = 0; i < k; i++) { const a = r() * 6.28, off = R * (0.62 + 0.3 * r()), y = 60 + r() * H * 0.42; let x = X + Math.cos(a) * off + lx * y, z = Z + Math.sin(a) * off + lz * y, yy = y; for (let j = 0; j < 8; j++) { out.push([x, yy, z, 30 + 60 * r(), 1.8 + 1.8 * r(), 1]); x += (r() - 0.3) * 120; z += (r() - 0.5) * 90; yy += (r() - 0.45) * 60; } }
 }
 // Placement is directed near the start, where the opening plays, and elsewhere gathered in families with open sky between them.
 export function growTowers() {
@@ -72,7 +73,7 @@ export function growTowers() {
   }
   for (const [x, z, R, H, o] of list) growTower(out, r, x, z, R, H, o);
   // Low heaps in patches, so the deck itself is never one even sheet.
-  for (let f = 0; f < 34; f++) { const cx = (r() - 0.5) * TILE, cz = (r() - 0.5) * TILE; for (let i = 0; i < 6; i++) { const x = cx + (r() - 0.5) * 1500, z = cz + (r() - 0.5) * 1500, R = 70 + 150 * r(), H = R * (0.25 + 0.7 * r()) + 20; if (Math.abs(x + 90) < 460 && z < 900 && z > -5400) continue; turret(out, r, x, z, R, H, 0.2, 0.12); } }
+  for (let f = 0; f < 34; f++) { const cx = (r() - 0.5) * TILE, cz = (r() - 0.5) * TILE; for (let i = 0; i < 6; i++) { const x = cx + (r() - 0.5) * 1500, z = cz + (r() - 0.5) * 1500, R = 70 + 150 * r(), H = R * (0.25 + 0.7 * r()) + 20; if (inLane(x, z, R * 2.2)) continue; turret(out, r, x, z, R, H, 0.2, 0.12); } }
   return { out, anvils: list.filter(t => t[4].anvil).map(([x, z, R, H, o]) => [x, z, R, o.wind]) };
 }
 
@@ -187,7 +188,7 @@ export function bakeField(renderer) {
     for (int i = 0; i < ${anvils.length}; i++) { vec4 a = uA[i]; vec2 d = p - a.xy; d -= ${TILE.toFixed(1)} * round(d / ${TILE.toFixed(1)}); vec2 c = vec2(cos(a.w), sin(a.w)); float x = dot(d, c) / a.z, y = (d.y * c.x - d.x * c.y) / a.z;
       float along = x < 0. ? length(vec2(x / .95, y / .95)) : 0., wide = .95 + .42 * max(x, 0.), e = x < 0. ? 1. - along : (1. - abs(y) / wide) * smoothstep(5.2, 1.2, x);
       float fib = tNoise(vec3(x * 1.3, y * 9., 3.), 64, 91) + .6 * tNoise(vec3(x * 3.1, y * 23., 5.), 128, 92) + .5 * tNoise(vec3(x * 6., y * 13., 5.), 128, 93);
-      e += fib * .42 * smoothstep(-.4, 1.6, x + 1.); T = max(T, smoothstep(.02, .85, e)); }
+      e += fib * .42 * smoothstep(-.4, 1.6, x + 1.) * smoothstep(-.12, .25, e); T = max(T, smoothstep(.02, .85, e)); }
     o = vec4(T); }`);
   draw(renderer, mVeil, veil);
   // For play: the solid read back once at 32 m x 28 m, and from it the top of the cloud you would land on (not of an anvil overhead).

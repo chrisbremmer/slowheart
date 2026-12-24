@@ -40,7 +40,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   if (detail == 0) wk = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
   vec4 k = wk;   // the light samples just ahead reuse the push found at the point itself
   vec3 q = p - k.xyz; float D = macro(q); crease = 0.6; w = 20.0; rag = 0.0;
-  if (D > 46.0) return D;
+  bool steam = k.w < 130.0 && D < 190.0; if (D > 46.0 && !steam) return D;
   float churn = clamp(length(k.xyz) * 0.022, 0.0, 1.0);
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
   vec3 r = LR * (q + vec3(0.0, -1.1, 0.4) * uTime);
@@ -60,6 +60,10 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
     crease *= mix(1.0, 0.80 + 0.33 * f.r, nearFade);
   }
   w = mix(4.0, 26.0, soft * soft) + t * uPix * 0.8;
+  // Vapour torn loose along the body: it climbs the skin in rags and thins out with height.
+  if (steam) { float up = 150.0 * exp(-max(k.w, 0.0) / 42.0) * (n.g * 1.7 - 0.35 + 0.5 * (n.b - 0.5)), e = D + 26.0 - up; if (e < d) { float x = smoothstep(0.0, 40.0, d - e); d = e; w = mix(w, 50.0, x); soft = mix(soft, 1.55, x); crease = mix(crease, 0.75, x); } }
+  if (style > 0.9 && D < 46.0) { float x = smoothstep(0.9, 1.0, style); d += 7.0 * x; w += 14.0 * x; soft += 0.35 * x; }
+  float close = 1.0 - smoothstep(80.0, 1000.0, t); w *= 1.0 - 0.5 * close * step(soft, 1.0);
   if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); }   // the hole the body leaves
   rag = soft; return d;
 }
@@ -81,7 +85,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
   float open = v0.g;
   float fold = mix(0.42, 1.0, smoothstep(0.10, 0.85, crease));
-  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.84, 0.97, 1.16) * (0.05 + 0.58 * open * open) * fold * mix(0.62, 1.18, smoothstep(-0.5, 0.9, facing));
+  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.74, 1.00, 1.18) * (0.10 + 0.70 * open * open) * fold * mix(0.62, 1.18, smoothstep(-0.5, 0.9, facing));
   vec3 bounce = uSunCol * 0.022 * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.016) * (1.15 * smoothstep(-52.0, -70.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
@@ -115,13 +119,10 @@ float veilAt(vec2 q, float l) { return textureLod(tVeil, q / 16384.0 + 0.5, l).r
 vec4 veil(vec3 ro, vec3 rd, float mu, out float tv) {
   tv = 1e9; if (rd.y < 0.02) return vec4(0.0, 0.0, 0.0, 1.0);
   float t0 = (VY - VH - ro.y) / rd.y, t1 = (VY + VH - ro.y) / rd.y, T = 1.0; if (t0 < 0.0 || t0 > 45000.0) return vec4(0.0, 0.0, 0.0, 1.0); tv = (t0 + t1) * 0.5;
-  float l = max(0.0, log2(t0 * uPix / rd.y / 16.0) * 0.5), dt = (t1 - t0) / 6.0; vec3 S = vec3(0.0);
-  for (int i = 0; i < 6; i++) {
-    vec3 p = ro + rd * (t0 + dt * (float(i) + 0.5)); float k = veilAt(p.xz, l), h = abs(p.y - VY) / VH, n = smoothstep(0.0, 0.35, k - h * h * 0.8 - 0.02) * k; if (n < 0.004) continue;
-    float s1 = veilAt(p.xz + uSunDir.xz * 170.0, l), s2 = veilAt(p.xz + uSunDir.xz * 620.0, l), tau = (s1 * 1.1 + s2 * 2.6) + n;
-    float a = 1.0 - exp(-n * dt * 0.0075); vec3 L = uSunCol * (phases.x * exp(-1.2 * tau) + phases.y * exp(-0.55 * tau * vec3(0.9, 1.0, 1.2)) * 0.8 + phases.z * exp(-0.35 * tau * vec3(0.8, 1.0, 1.3)) * 0.5) + uSH[0] * vec3(0.30, 0.42, 0.56) * (0.75 + 0.5 * (k - s1) * 4.0 * 0.2);
-    S += T * a * L; T *= 1.0 - a;
-  }
+  float l = max(0.0, log2(tv * uPix / rd.y / 16.0) * 0.5); vec3 p = ro + rd * tv; vec2 sd = uSunDir.xz; float k = veilAt(p.xz, l); if (k < 0.004) return vec4(0.0, 0.0, 0.0, 1.0);
+  float s1 = veilAt(p.xz + sd * 130.0, l), s2 = veilAt(p.xz + sd * 420.0, l), s3 = veilAt(p.xz + sd * 1100.0, l), tau = k * 0.9 + s1 * 0.8 + s2 * 1.4 + s3 * 2.0;
+  T = exp(-k * k * 5.5 / sqrt(rd.y * rd.y + 0.05)); float relief = clamp((k - s1) * 3.0, -0.5, 0.8);
+  vec3 S = (1.0 - T) * (uSunCol * (phases.x * exp(-1.6 * tau) + (phases.y * exp(-0.85 * tau * vec3(0.9, 1.0, 1.2)) + 0.4 * phases.z * exp(-0.6 * tau * vec3(0.8, 1.0, 1.3))) * (0.8 + 0.7 * relief)) + uSH[0] * vec3(0.24, 0.40, 0.56) * (0.9 + 0.5 * relief));
   vec3 th, hz = shHaze(ro + rd * tv, th); return vec4(S * th + hz * (1.0 - T), T);
 }
 void main() {
@@ -152,12 +153,12 @@ void main() {
     if (leap > 45.0) { t += leap; in_ = false; dp = -1.0; continue; }
     float d = surface(p, t, 0, c, w, rag);
     if (d > 0.0) { tp = t; dp = d; in_ = false; t += max(d > 46.0 ? d - m : d * 0.70, 1.5 + px * (1.6 + 1.6 * smoothstep(2000.0, 7000.0, t))); continue; }
-    float dt = mix(3.4, 10.0, rag) + px * 2.2 + (1.0 - T) * 16.0;
+    float dt = mix(3.4, 10.0, rag) * mix(0.65, 1.0, smoothstep(80.0, 900.0, t)) + px * 2.2 + (1.0 - T) * 16.0;
     if (!in_) { in_ = true; if (dp > 0.0) { t = mix(tp, t, dp / (dp - d)) + dt * 0.5; if (front) t = min(t, max(tp, tObj - 0.05)); continue; } }   // start exactly at the surface: no step rings
     float dn = dens(d, w);
     dt = min(dt, tEnd - t + 0.5); if (front) dt = min(dt, max(tObj - t, 0.05));
     if (dn > 0.004) {
-      vec3 L = light(p, t, d, dn, c, w); float a = exp(-SV * mix(1.0, 0.50, rag) * dn * dt), k = T * (1.0 - a);
+      vec3 L = light(p, t, d, dn, c, w); float a = exp(-SV * mix(1.0, 0.50, rag) * (rag < 1.01 ? 1.0 + 1.4 * smoothstep(1000.0, 80.0, t) : 1.0) * dn * dt), k = T * (1.0 - a);
       S += L * k; tt += t * k; tw += k; T *= a;
     }
     t += dt;
@@ -168,7 +169,8 @@ void main() {
   float tm = tw > 1e-4 ? tt / tw : 60000.0;
   if (tw > 1e-4) {
     vec3 air, haze = shHaze(ro + rd * tm, air), sky = shSky(vec3(rd.x, max(abs(rd.y) * 0.15, 0.012), rd.z)); float edge = 1.0 - smoothstep(26000.0, 44000.0, tm);
-    S = mix(sky * (1.0 - T), S * air + haze * (1.0 - T), edge);
+    vec3 far = exp(-tm * vec3(0.0, 1.5e-5, 3.6e-5));   // the last light of far towers has lost its blue
+    S = mix(sky * (1.0 - T), S * air * far + haze * (1.0 - T), edge);
     float tn = min(tm, tObj); haze = shHaze(ro + rd * tn, air); Sn = Sn * air + haze * (1.0 - Tn);
   }
   if (rd.y < 0.0 && T > 0.0) {

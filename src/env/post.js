@@ -82,7 +82,7 @@ void main(){
   l = lum(c); c = mix(vec3(l), c, 1.24 - .10 * l);
   c = mix(c, c * c * (3. - 2. * c), .32);
   // Split toning: shade leans to sea blue instead of violet, light to old gold.
-  l = lum(c); c *= mix(vec3(.50, 1.05, 1.04), vec3(1.06, .99, .80), smoothstep(.02, .42, l)); c = max(c, 0.);
+  l = lum(c); c *= mix(vec3(.50, 1.05, 1.04), vec3(1.06, .99, .80), smoothstep(.02, .42, l)); c = max(c, 0.); c.g -= .22 * max(min(c.r, c.g) - c.b, 0.) * smoothstep(.62, .10, l);   // no olive where gold light meets blue shade
   c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
   float n = hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 71.3) - 1.; o = vec4(c + n * .75 / 255., 1.);
 }`;
