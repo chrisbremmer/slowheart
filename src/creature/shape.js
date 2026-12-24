@@ -196,7 +196,7 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   // wounds: torn lips, a hollow, pale ribs across it
   for (int i = 0; i < 3; i++) {
     vec4 w = i == 0 ? vec4(${WOUNDS[0].map(f)}) : i == 1 ? vec4(${WOUNDS[1].map(f)}) : vec4(${WOUNDS[2].map(f)}); vec2 d = vec2(a - w.x, (th - w.y) * R0); d.y += 0.12 * d.x; float r = length(d / w.zw); if (r > 2.2) continue; r += 0.62 * fb3(Q * vec3(0.10, 0.16, 0.16) + 71.0) + 0.16 * n3(Q * 0.55);
-    float in0 = 1.0 - smoothstep(0.78, 1.0, r), lip = gauss((r - 1.10) / 0.13), dep = w.w * 0.95; h += lip * w.w * 0.20 - in0 * dep; float rx = (d.x + 0.10 * d.y * d.y / w.w + 1.6 * n3(vec3(d * 0.12, float(i)))) / (w.z * 0.42), rt = abs(fract(rx) - 0.5) * 2.0, rib = sqrt(max(0.0, 1.0 - rt * rt * 5.0)) * in0 * smoothstep(-0.45, 0.25, n3(vec3(d.x * 0.11, d.y * 0.16, 9.0 + float(i)))); h += rib * dep * 0.52 * (0.85 + 0.15 * n3(Q * 0.5));
+    float in0 = 1.0 - smoothstep(0.78, 1.0, r), lip = gauss((r - 1.10) / 0.13), dep = w.w * 0.95; h += lip * w.w * 0.20 * (0.45 + 1.0 * shNoise(Q * 0.45)) - in0 * dep * (0.72 + 0.56 * shNoise(Q * 0.33 + 5.0)); float rx = (d.x + 0.10 * d.y * d.y / w.w + 1.6 * n3(vec3(d * 0.12, float(i)))) / (w.z * 0.42), rt = abs(fract(rx) - 0.5) * 2.0, rib = sqrt(max(0.0, 1.0 - rt * rt * 5.0)) * in0 * smoothstep(-0.45, 0.25, n3(vec3(d.x * 0.11, d.y * 0.16, 9.0 + float(i)))); h += rib * dep * 0.52 * (0.85 + 0.15 * n3(Q * 0.5));
     m.z = max(m.z, in0); e.y = max(e.y, smoothstep(0.25, 0.6, rib) * in0); m.x = max(m.x, 0.9 * lip * step(0.0, 1.6 - r)); e.z = max(e.z, 0.8 * gauss((r - 0.97) / 0.12));
   }
   // round the eye the hide is smooth, dark and thin. Its folds lie along the lids above the eye, then run together into the corners and fan out behind.
