@@ -18,7 +18,7 @@ export const FIN_NODES = 10;                               // joints in each fin
 export const FINS = [
   { s: 0.178, theta: 1.98, len: 232, fold: 0.34, open: 0.58, wide: 1.12, droop: [0.55, 0.62, 0.10], bow: [0.46, 0.38], beat: 0.13, tau: 0.17 },
   { s: 0.560, theta: 2.02, len: 78, fold: 0.30, open: 0.66, wide: 0.90, droop: [0.40, 0.45, 0.15], bow: [0.42, 0.25], beat: 0.13, tau: 0.12 },
-  { s: 0.972, theta: 1.571, len: 178, fold: 0.40, open: 0.86, wide: 0.86, droop: [0.00, -0.04, -0.04], bow: [0.34, 0.10], beat: 0.26, tau: 0.13 },
+  { s: 0.972, theta: 1.571, len: 165, fold: 0.42, open: 0.96, wide: 0.96, droop: [0.00, -0.04, -0.04], bow: [0.30, 0.14], beat: 0.24, tau: 0.075 },
 ];
 const NF = FINS.length * 2;
 
