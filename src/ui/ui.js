@@ -17,7 +17,7 @@ export class Ui {
     const asked = new URLSearchParams(location.search).get('q');
     if (!asked) ctx.quality = ctx.settings.quality;
     this.builtQuality = ctx.quality;
-    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = false; this.noteLeft = 0;
+    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = false; this.hintLeft = 14; this.noteLeft = 0;
     this.frames = new Float32Array(90); this.frameAt = 0; this.lastNow = 0;
     this.touch = matchMedia('(pointer: coarse)').matches; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
   }
@@ -69,8 +69,8 @@ export class Ui {
   buildTitle() {
     const verb = this.touch ? 'Tap' : 'Click', row = (a, b) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b }));
     this.steer = this.touch
-      ? el('dl', { id: 'steer' }, row('Steer', 'Drag on the left side'), row('Boost', 'Hold the right side. Flying close to the clouds or the creature charges it.'))
-      : el('dl', { id: 'steer' }, row('Steer', 'Mouse, arrow keys or W A S D'), row('Boost', 'Hold the left button or Shift. Flying close to the clouds or the creature charges it.'), row('Pause', 'Escape'));
+      ? el('dl', { id: 'steer' }, row('Steer', 'Drag on the left side'), row('Boost', 'Hold the right side. Skim the clouds or the creature to charge it.'))
+      : el('dl', { id: 'steer' }, row('Steer', 'Mouse, arrow keys or W A S D'), row('Boost', 'Hold the left button or Shift. Skim the clouds or the creature to charge it.'), row('Pause', 'Escape'));
     this.go = el('button', { id: 'go', type: 'button', className: 'plate', textContent: verb + ' to fly' });
     this.menu = el('div', { id: 'menu', hidden: true }, this.steer, this.go);
     $('front').append(this.menu);
@@ -107,7 +107,7 @@ export class Ui {
     if (this.hud.hidden) return;
     const f = this.ctx.flight, s = this.seen, step = dt > 0 ? (f.boost - this.lastBoost) / dt : 0; this.lastBoost = f.boost;
     this.rate += (Math.min(Math.max(step / FAST, 0), 1) - this.rate) * (1 - Math.exp(-dt * 7));
-    if (f.boosting) this.usedBoost = true;
+    if (f.boosting) this.usedBoost = true; else if (this.hintLeft > 0) this.hintLeft -= dt;   // the hint goes away by itself
     const speed = Math.round(f.speed * 3.6); if (speed !== s.speed) { s.speed = speed; this.knots.textContent = speed; }
     if (Math.abs(f.boost - s.boost) > 0.0015) { s.boost = f.boost; this.fill.style.transform = 'scaleX(' + f.boost.toFixed(4) + ')'; }
     if (Math.abs(this.rate - s.rate) > 0.02) { s.rate = this.rate; this.rule.style.setProperty('--rate', this.rate.toFixed(2)); }
@@ -116,7 +116,7 @@ export class Ui {
     const t = this.ctx.input.touch, held = !!t?.active;   // the stick that appears under a thumb
     if (held === this.stick.hidden) this.stick.hidden = !held;
     if (held) { this.stick.style.transform = 'translate(' + t.ox.toFixed(1) + 'px,' + t.oy.toFixed(1) + 'px)'; this.thumb.style.transform = 'translate(' + (t.tx - t.ox).toFixed(1) + 'px,' + (t.ty - t.oy).toFixed(1) + 'px)'; }
-    const word = f.boosting ? '' : f.boost > 0.985 ? 'Boost full' : this.rate > 0.12 ? 'Filling' : this.usedBoost || this.ctx.autoplay ? '' : f.boost > 0.25 ? this.hint() : 'Fly close to fill the boost';
+    const word = f.boosting ? '' : f.boost > 0.985 ? 'Boost full' : this.rate > 0.12 ? 'Filling' : this.usedBoost || this.hintLeft <= 0 || this.ctx.autoplay ? '' : f.boost > 0.25 ? this.hint() : 'Fly close to fill the boost';
     if (word !== s.word) { s.word = word; if (word) this.word.textContent = word; this.word.classList.toggle('on', !!word); }
   }
 
