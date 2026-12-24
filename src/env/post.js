@@ -39,6 +39,7 @@ void main() {
   vec3 col = bg;
   if (al > 0.0 || z < 1.0) {
     vec4 nr = textureLod(tNear, vUv, 0.0);
+    nr = mix(vec4(cl.rgb, 0.0), nr, smoothstep(0.03, 0.22, nr.a));   // hidden by solid cloud: use the same picture as the pixels beside it, or the object's outline shows through
     vec3 ob = obj.rgb * nr.a + nr.rgb * al;
     // Blend edge pixels as the eye will see them, so a bright sky does not eat the antialiasing.
     float wo = 1.0 / (1.0 + dot(ob, vec3(0.3)) / max(al, 0.02)), wb = 1.0 / (1.0 + dot(bg, vec3(0.3)));

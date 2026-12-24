@@ -69,14 +69,14 @@ void main() {
   // Where the body goes through the deck the cloud is torn open. First a ragged collar is thrown up all round; then the middle is dragged down
   // into a bowl, the lip leans in after the body, its near side slumps so that the hollow shows, and a low swell runs outward.
   vec3 Y = vec3(0.0); float K = 0.0, hw = min(h.w, best - 5.0);
-  for (int i = 0; i < 2; i++) { vec4 A = uCross[i * 2], B = uCross[i * 2 + 1]; if (B.x < 0.01) continue;
+  for (int i = 0; i < 2; i++) { vec4 A = uCross[i * 2], B = uCross[i * 2 + 1]; if (B.x < 0.05) continue;
     vec2 away = p.xz - A.xy; float q = length(away), S = A.w * (B.z > 0.0 ? 2.1 : 2.5); if (q > S * 5.0) continue; away /= max(q, 1.0);
     vec4 na = textureLod(tLobe, vec3(p.x, p.z, uT * 7.0 + float(i) * 170.0) / 620.0, 1.0), nb = textureLod(tLobe, vec3(p.z, uT * 6.0, p.x) / 360.0, 1.0);
     float late = B.z > 0.0 ? 1.0 : smoothstep(2.5, 8.0, B.y), face = late * smoothstep(0.1, 0.95, dot(away, normalize(uEye - A.xy + 0.01)));
     float e2 = q * (1.0 - 0.22 * face) * (1.0 + 0.8 * (na.g - 0.5) + 0.4 * (nb.g - 0.5)), low = smoothstep(A.z - 330.0, A.z - 60.0, p.y), high = smoothstep(A.z + 260.0, A.z + 90.0, p.y);
     float bowl = smoothstep(S * mix(0.85, 1.20, late), S * 0.25, e2), rim = exp(-pow((e2 - S * mix(1.0, 1.28, late)) / (S * 0.42), 2.0)), ring = exp(-pow((q - S - B.y * 30.0) / 75.0, 2.0)) * exp(-B.y / 7.0);
     vec3 y = vec3(0.0, -135.0 * bowl * mix(0.25, 1.0, late) + (74.0 + 40.0 * exp(-B.y / 3.0)) * (1.0 - 0.75 * face) * rim * clamp(0.35 + 2.0 * (nb.r - 0.40), 0.1, 1.35) + 26.0 * ring, 0.0); y.xz -= away * 34.0 * rim * smoothstep(-0.2, 0.4, na.b - 0.35);
-    float k = B.x * low * high * smoothstep(S * 5.0, S * 3.0, q) * max(max(bowl, min(rim * 1.6, 1.0)), min(ring * 1.5, 1.0)) * smoothstep(-2.0, 22.0, best);
+    float k = B.x * low * high * smoothstep(S * 2.9, S * 2.2, q) * max(max(bowl, min(rim * 1.6, 1.0)), min(ring * 1.5, 1.0)) * smoothstep(-2.0, 22.0, best);
     if (k > K) { K = k; Y = y; }
     hw = min(hw, mix(400.0, e2 - S * 0.42 + 60.0 * smoothstep(A.z - 40.0, A.z - 300.0, p.y), step(0.35, B.x * low * B.w * (B.z > 0.0 ? 1.0 : step(2.5, B.y)))));
   }
@@ -143,7 +143,7 @@ export class Wake {
     const lo = WAKE_UNIFORMS.uWakeMin.value, hi = WAKE_UNIFORMS.uWakeMax.value, z = this.fresh ? 1 : 1 - Math.exp(-dt / 14); let R = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const s of this.seg) { R = Math.max(R, s.w); x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); } R = (R * 1.1 + 7) * 6;
     lo.set(Math.min(x0 - R, lo.x + (x0 - R - lo.x) * z), y0 - R, Math.min(z0 - R, lo.z + (z0 - R - lo.z) * z), 0); hi.set(Math.max(x1 + R, hi.x + (x1 + R - hi.x) * z), Math.max(y1 + R, hi.y + (y1 + R - hi.y) * z), Math.max(z1 + R, hi.z + (z1 + R - hi.z) * z), 0);
-    for (const c of this.cross) if (c.on > 0.02) { const q = c.p.w * 8; lo.x = Math.min(lo.x, c.p.x - q); hi.x = Math.max(hi.x, c.p.x + q); lo.z = Math.min(lo.z, c.p.y - q); hi.z = Math.max(hi.z, c.p.y + q); hi.y = Math.max(hi.y, c.p.z + 260); }
+    for (const c of this.cross) if (c.on > 0.06) { const q = c.p.w * (c.live ? 6.5 : 4.5 + 2 * c.on); lo.x = Math.min(lo.x, c.p.x - q); hi.x = Math.max(hi.x, c.p.x + q); lo.z = Math.min(lo.z, c.p.y - q); hi.z = Math.max(hi.z, c.p.y + q); hi.y = Math.max(hi.y, c.p.z + 170); }
     // The window trails a little behind the body so the closing wake stays inside it.
     const v = this.vel[8], hx = mx - v.x * 4 - G * CELL / 2, hz = mz - v.z * 4 - G * CELL / 2, ox = Math.round(hx / CELL) * CELL, oz = Math.round(hz / CELL) * CELL;
     this.shift.set((ox - this.org.x) / CELL, (oz - this.org.y) / CELL); this.org.set(ox, oz);
