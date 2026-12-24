@@ -19,6 +19,8 @@ export class Env {
     this.rt.depthTexture.minFilter = this.rt.depthTexture.magFilter = THREE.NearestFilter;
     this.wake.build(); this.clouds.build(this.rt.depthTexture); this.post.build(this.rt, this.clouds); r.setRenderTarget(null);
   }
+  // Depth of the solid scene, resolved at the end of each scene pass: while the scene is being drawn this is the last frame's.
+  get depthTexture() { return this.rt.depthTexture; }
   resize(w, h) { this.rt.setSize(w, h); this.clouds.resize(w, h); this.post.resize(w, h); }
   reset() { this.clouds.reset(); this.wake.reset(); }
   update(dt) { this.wake.update(dt); }

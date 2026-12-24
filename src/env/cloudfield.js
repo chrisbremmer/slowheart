@@ -119,10 +119,13 @@ export function bakeField(renderer, Q) {
     float bk = smoothstep(.12, .34, tNoise2(p * 4., 4, 61)); vec2 bq = (p - .5) * 16384. + 900. * vec2(tNoise2(p * 9., 9, 64), tNoise2(p * 9., 9, 65)); bk = max(bk, smoothstep(1.25, .6, min(length((bq - vec2(-1700., -1100.)) / vec2(800., 1000.)), length((bq - vec2(2500., -3300.)) / vec2(1300., 1500.))))); gap = max(gap, min((tNoise2(w * 21., 21, 62) + .5 * tNoise2(w * 47., 47, 63) + .8 * bk - .56) * 620., (bk - .3) * 700.));
     // An opening beside the first minute's flight, for a look down at the sea.
     vec2 q = (w - .5) * 16384.; q += 420. * vec2(tNoise2(p * 26., 26, 51), tNoise2(p * 26., 26, 52)) + 230. * vec2(tNoise2(p * 61., 61, 53), tNoise2(p * 61., 61, 54)) + 60. * vec2(tNoise2(p * 137., 137, 55), tNoise2(p * 137., 137, 56));
-    vec2 z2 = (q - vec2(900., -2750.)) / vec2(400., 900.);
+    vec2 z2 = (q - vec2(1380., -2750.)) / vec2(400., 900.);
     vec2 pw = (w - .5) * 16384.; float keep = smoothstep(1.25, .8, length((pw - vec2(-40., -2300.)) / vec2(420., 3300.)));   // no accidental holes right under the start
     gap = mix(gap, min(gap, -260.), keep); gap = max(gap, (1. - length(z2)) * 380.);
+    // Where the creature goes back in (it leaps where the player is heading, so this is a wide patch) there must be cloud to dive into.
+    float dive = smoothstep(1.3, .75, length((pw - vec2(340., -3190.)) / vec2(540., 600.))); gap = mix(gap, min(gap, -420.), dive);
     h -= 105. * smoothstep(-420., 60., gap);   // the sheet sags toward its openings
+    h = mix(h, .65 * h - 42., dive);   // kept at the height of the deck around it
     o = vec4(h, -330. + 70. * tNoise2(w * 17., 17, 31), gap, 1.); }`);
   draw(renderer, mDeck, deck);
 
