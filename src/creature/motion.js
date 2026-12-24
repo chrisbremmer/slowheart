@@ -33,7 +33,7 @@ function splineAt(x, y, m, t, k) { // k = 0 value, 1 first derivative, 2 second
 
 // The arch in the player's frame at the moment of the call: x right, y up, z ahead (metres). The first point is
 // where the nose breaks the clouds; z of all points grows with the player's speed.
-const ARCH = [[-208, 5, 0], [-190, 192, 200], [-72, 340, 490], [115, 374, 795], [335, 280, 1105], [545, 20, 1385], [640, -210, 1510], [745, -400, 1700], [850, -455, 1960]];
+const ARCH = [[-192, 5, 0], [-166, 185, 215], [-45, 332, 505], [140, 372, 810], [355, 280, 1115], [560, 20, 1390], [655, -210, 1515], [760, -400, 1705], [865, -455, 1965]];
 const EMERGE = 0, APEX = 3, DIVE = 5;
 
 export class Motion {
@@ -43,7 +43,7 @@ export class Motion {
     this.pos = new Float64Array((N + TAIL_N + 1) * 3); this.old = new Float64Array(this.pos.length); this.roll = new Float64Array(N + TAIL_N + 1);
     this.kr = new Float32Array(N); this.ku = new Float32Array(N);       // bend toward the body's right and up, 1/m
     this.tail = new Float32Array((TAIL_N + 1) * 4 * 4);                 // same rows as the spine texture
-    this.curve = new Float64Array(2048 * 3); this.curveN = 0; this.t1 = new THREE.Vector3(); this.t2 = new THREE.Vector3(); this.t3 = new THREE.Vector3(); this.fw = new THREE.Vector3(); this.p0 = new THREE.Vector3(); this.d0 = new THREE.Vector3();
+    this.curve = new Float64Array(2048 * 3); this.curveN = 0; this.t1 = new THREE.Vector3(); this.t2 = new THREE.Vector3(); this.t3 = new THREE.Vector3(); this.fw = new THREE.Vector3(); this.p0 = new THREE.Vector3(); this.d0 = new THREE.Vector3(); this.aim = new THREE.Vector3(); this.course = new THREE.Vector3(); this.shift = new THREE.Vector3(); this.slip = new THREE.Vector3();
     this.reset();
   }
   reset() {
@@ -89,7 +89,7 @@ export class Motion {
     // When the nose is where: out of the clouds, over the top, back in; then the tail follows a body length later.
     const a1 = at[1 + EMERGE] + LEAD, aT = at[1 + APEX] + LEAD, a2 = at[1 + DIVE] + LEAD;
     this.T = Float64Array.of(0, tau1, tau1 + 7.7, tau1 + 16.0, tau1 + 27.3); this.A = Float64Array.of(0, a1, aT, a2, a2 + L); this.M = splineM(this.T, this.A, this.v, 118);
-    this.rollAt = [a1, aT, a2];
+    this.rollAt = [a1, aT, a2]; this.aim.copy(playerPos).setY(0); this.course.copy(f).multiplyScalar(sp); this.shift.set(0, 0, 0); this.slip.set(0, 0, 0);
   }
   _curve(q, out) { const c = this.curve, f = clamp(q / GAP, 0, this.curveN - 1.001), i = Math.floor(f), t = f - i, a = Math.max(i - 1, 0) * 3, b = i * 3, d = (i + 1) * 3, e = Math.min(i + 2, this.curveN - 1) * 3;
     return out.set(cr(i ? c[a] : 2 * c[b] - c[d], c[b], c[d], c[e], t), cr(i ? c[a + 1] : 2 * c[b + 1] - c[d + 1], c[b + 1], c[d + 1], c[e + 1], t), cr(i ? c[a + 2] : 2 * c[b + 2] - c[d + 2], c[b + 2], c[d + 2], c[e + 2], t)); }
@@ -102,6 +102,9 @@ export class Motion {
     ds = this.v * dt;
     if (this.mode === 'breach') {
       this.curveS += ds; this._curve(this.curveS, this.p); this._curve(this.curveS + 2, this.d); this._curve(this.curveS - 2, this.t3); this.d.sub(this.t3).normalize();
+      // If the player leaves the course the arch was aimed at, the whole flight drifts after them, slowly.
+      if (fl) { const e = this.t1.copy(fl.pos).setY(0).sub(this.aim).addScaledVector(this.course, -this.tau), n = Math.hypot(this.course.x, this.course.z), turn = Math.max(-0.5, Math.min(0.5, (-Math.sin(fl.yaw) * -this.course.z + -Math.cos(fl.yaw) * this.course.x) / n)); e.x += -this.course.z / n * turn * 260; e.z += this.course.x / n * turn * 260;
+        e.sub(this.shift).multiplyScalar(0.55 * smooth(0, 1.5, this.tau) * (1 - smooth(8, 13, this.tau))); if (e.length() > 34) e.setLength(34); this.slip.lerp(e, 1 - Math.exp(-dt / 1.3)); this.shift.addScaledVector(this.slip, dt); this.p.add(this.shift); this.d.multiplyScalar(this.v).add(this.slip).normalize(); ds = this.p.distanceTo(p0); }
       this.w.crossVectors(d0, this.d).multiplyScalar(1 / dt);
       const [a, b, c] = this.rollAt, s = this.curveS; rollWant = -0.5 * smooth(0, a, s) * (1 - smooth(a + 150, b, s)) + 0.32 * smooth(b, c, s) * (1 - smooth(c, c + 500, s));
       if (this.curveS > (this.curveN - 3) * GAP) this.mode = 'deep';

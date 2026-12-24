@@ -25,11 +25,11 @@ void main() {
   float gl = length(gs); gs /= max(gl, 1e-5); vec3 al = cross(n0, gs); vec2 g1 = (w1.rg - 0.5) * 2.5, g2 = (w2.rg - 0.5) * 2.5;
   vec3 n = normalize(n0 - gs * (slope * 0.5 * smoothstep(1.4, 0.2, gl * 4.0 * wr * 8.0) + g1.y * 0.45 + g2.x * 0.3) - al * (g1.x * 0.45 + g2.y * 0.3)); if (dot(n, V) < 0.03) n = normalize(n + V * (0.03 - dot(n, V)));
   float thick = clamp(vF.z + ray * 0.42 * (1.0 - 0.6 * out_) + (1.0 - smoothstep(0.0, 0.22, out_)) * 0.5, 0.0, 1.0), wet = vF.w;
-  vec3 alb = mix(vec3(0.055, 0.030, 0.026), vec3(0.028, 0.033, 0.040), smoothstep(0.1, 0.6, thick)) * mix(0.6, 1.35, w1.b * 0.6 + w2.b * 0.4); alb = mix(alb, vec3(0.12, 0.105, 0.095), smoothstep(0.62, 0.85, shFbm(vG.xy * 0.05 + 3.0)) * 0.6 * thick);
-  float film = clamp(0.35 + 0.65 * wet * smoothstep(0.3, 0.7, w1.a + w1.b * 0.7), 0.0, 1.0), rough = crCalm(n, 0.46), rf = crCalm(n, 0.20); vec3 c = crShade(alb, n, normalize(mix(n, n0, 0.6)), n0, V, vW, rough, rf, film, mix(0.7, 1.0, w1.b), 2.0);
+  vec3 alb = mix(vec3(0.034, 0.017, 0.015), vec3(0.016, 0.020, 0.026), smoothstep(0.1, 0.6, thick)) * mix(0.6, 1.35, w1.b * 0.6 + w2.b * 0.4); alb = mix(alb, vec3(0.055, 0.048, 0.045), smoothstep(0.62, 0.85, shFbm(vG.xy * 0.05 + 3.0)) * 0.6 * thick);
+  float film = clamp(0.35 + 0.65 * wet * smoothstep(0.3, 0.7, w1.a + w1.b * 0.7), 0.0, 1.0), rough = crCalm(n, 0.62), rf = crCalm(n, 0.24); vec3 c = crShade(alb, n, normalize(mix(n, n0, 0.6)), n0, V, vW, rough, rf, film, mix(0.7, 1.0, w1.b), 2.0);
   // Sunlight through the skin: the thicker the redder, and strongest when looking toward the sun.
-  float depth = thick * 5.2 + 0.30 + vein * 1.25 + (1.0 - w1.b) * 0.5 + 0.35 * shNoise(vG.xy * 0.35); vec3 through = exp(-depth * vec3(0.42, 1.55, 3.3)); float back = max(dot(-n0, uSunDir), 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
-  c += shSunColor() * shCloudShadow(vW) * through * (back * 0.34 + sqrt(back) * fwd * 0.85) + shAmbient(-n0) * through * 0.10;
+  float blot = shFbm(vG.xy * 0.045 + vG.z), depth = thick * 6.5 + 0.55 + vein * 1.3 + (1.0 - w1.b) * 0.8 + 1.7 * smoothstep(0.35, 0.7, blot) + 0.5 * (1.0 - w2.b); vec3 through = exp(-depth * vec3(0.46, 1.02, 2.15)) * vec3(1.0, 0.72, 0.42); float back = max(dot(-n0, uSunDir), 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
+  c += shSunColor() * shCloudShadow(vW) * through * (back * 0.26 + sqrt(back) * fwd * 0.62) + shAmbient(-n0) * through * 0.05;
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.0);
 }`;
 
@@ -55,8 +55,8 @@ export class Fins {
   // A long blade: stout knuckled leading edge, thin rayed skin behind it.
   pectoral(side) {
     const U = 130, V = 44, n = (U + 1) * (V + 1), a = new Float32Array(n * 4), b = new Float32Array(n * 3), idx = [], uP = Array.from({ length: NODES }, () => new THREE.Vector3()), uQ = Array.from({ length: NODES }, () => new THREE.Vector4());
-    for (let i = 0, k = 0; i <= U; i++) { const u = i / U, chord = (40 + 15 * Math.sin(Math.min(u * 3.6, 1.57)) - 45 * u ** 1.25) * (1 - sstep(0.90, 1.0, u) * 0.55), lead = 15 * (1 - u) + 5 + 1.5 * Math.sin(u * 60) * (1 - u * 0.5) * sstep(0.04, 0.15, u) - 26 * u * u;
-      for (let j = 0; j <= V; j++, k++) { const c = (j / V) * 2, lower = c > 1, v = lower ? 2 - c : c, w = v * v * (3 - 2 * v) * 0.35 + v * 0.65; const th = (4.6 * (1 - u) ** 0.8 + 1.0) * Math.sqrt(Math.max(0, Math.min(1, v * 9))) * (1 - v) ** 2.4 + 0.10 + 2.6 * (1 - sstep(0, 0.16, u)) * (1 - v);
+    for (let i = 0, k = 0; i <= U; i++) { const u = i / U, arm = 0.42 + 0.58 * sstep(0.03, 0.20, u), chord = arm * (40 + 15 * Math.sin(Math.min(u * 3.6, 1.57)) - 45 * u ** 1.25) * (1 - sstep(0.90, 1.0, u) * 0.55), lead = (15 * (1 - u) + 5) * (0.55 + 0.45 * arm) + 1.5 * Math.sin(u * 60) * (1 - u * 0.5) * sstep(0.04, 0.15, u) - 26 * u * u;
+      for (let j = 0; j <= V; j++, k++) { const c = (j / V) * 2, lower = c > 1, v = lower ? 2 - c : c, w = v * v * (3 - 2 * v) * 0.35 + v * 0.65; const th = (4.6 * (1 - u) ** 0.8 + 1.0) * Math.sqrt(Math.max(0, Math.min(1, v * 9))) * (1 - v) ** 2.4 + 0.10 + 7.5 * (1 - sstep(0.02, 0.17, u)) * Math.sqrt(Math.max(0, Math.min(1, v * 6))) * (1 - v);
         a.set([u, lead - chord * w, th * (lower ? -1 : 1) * (v > 0.995 ? 0.2 : 1), v], k * 4); b.set([Math.min(1, th / 3.2), side, lower ? 1 : 0], k * 3); } }
     for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) { const p = i * (V + 1) + j, q = p + V + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aR', new THREE.BufferAttribute(a, 4)); g.setAttribute('aQ', new THREE.BufferAttribute(b, 3)); g.setIndex(idx);
@@ -76,7 +76,7 @@ export class Fins {
   root(p, f) {
     const s = p.side, m = this.c.motion, o = basePoint(FIN.z, FIN.th * s, this.o ||= new Float64Array(6)), v = this.v ||= [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), air = sstep(-60, 120, f.pos.y);
     const beat = Math.sin(m.t * 0.52 + (s > 0 ? 0 : 0.5)), droop = 0.40 + 0.20 * beat - 0.30 * air, sweep = 0.62 + 0.10 * Math.sin(m.t * 0.52 - 1.1) - 0.10 * air;
-    const base = v[0].copy(f.pos).addScaledVector(f.right, o[0] - o[3] * 5).addScaledVector(f.up, o[1] - o[4] * 5), out = v[1].set(0, 0, 0).addScaledVector(f.right, s * Math.cos(droop) * Math.cos(sweep)).addScaledVector(f.up, -Math.sin(droop) * Math.cos(sweep)).addScaledVector(f.tan, -Math.sin(sweep));
+    const base = v[0].copy(f.pos).addScaledVector(f.right, o[0] - o[3] * 14).addScaledVector(f.up, o[1] - o[4] * 14), out = v[1].set(0, 0, 0).addScaledVector(f.right, s * Math.cos(droop) * Math.cos(sweep)).addScaledVector(f.up, -Math.sin(droop) * Math.cos(sweep)).addScaledVector(f.tan, -Math.sin(sweep));
     const fore = v[2].copy(f.tan).addScaledVector(f.up, 0.10 + 0.12 * beat); fore.addScaledVector(out, -fore.dot(out)).normalize(); const nrm = v[3].crossVectors(out, fore).normalize(); if (nrm.dot(f.up) < 0) nrm.negate();
     // Blade frame: x forward along the chord, y through the thickness, z = x cross y (outward or inward by side).
     const z = v[4].crossVectors(fore, nrm); p.flip = z.dot(out) > 0 ? 1 : -1; this.m4 ||= new THREE.Matrix4(); this.m4.makeBasis(fore, nrm, z); (this.qr ||= new THREE.Quaternion()).setFromRotationMatrix(this.m4); return base;

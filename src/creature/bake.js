@@ -55,9 +55,9 @@ void main() { float sd = vI.z * 91.0; o = vec4(0.0);
   if (vI.y < 0.5) { // healed gash: sunken bed, raised pale lips, stitched across
     float t = vQ.x / vH.x, w = vH.y * pow(max(0.0, 1.0 - t * t), 0.6) * (0.55 + 0.9 * shNoise(vec2(vQ.x * 0.22, sd)));
     float y = vQ.y - vI.w * vQ.x * vQ.x - (shNoise(vec2(vQ.x * 0.07, sd + 7.0)) - 0.5) * 2.2 - (shNoise(vec2(vQ.x * 0.6, sd + 3.0)) - 0.5) * 0.35, d = abs(y) / max(w, 0.05);
-    float bed = exp(-d * d * 1.3), lip = exp(-pow((d - 1.55) / 0.55, 2.0)), on = smoothstep(0.03, 0.25, w), deep = min(0.55 * vH.y, 0.75);
+    float bed = exp(-d * d * 1.3), lip = exp(-pow((d - 1.55) / 0.55, 2.0)), on = smoothstep(0.03, 0.25, w), deep = min(0.34 * vH.y, 0.46);
     float stitch = pow(abs(sin(vQ.x * 2.1 / max(vH.y, 0.4) + 3.0 * shNoise(vec2(vQ.x * 0.5, sd + 1.0)))), 6.0);
-    o.r = on * (-deep * bed + deep * 0.42 * lip - 0.12 * deep * stitch * bed); o.g = on * (lip * 0.75 + bed * 0.42 * step(0.35, vI.z) + stitch * bed * 0.2) * (0.35 + 0.65 * shNoise(vQ * vec2(0.5, 1.6) + sd)); o.a = on * bed * 0.6;
+    o.r = on * (-deep * bed + deep * 0.42 * lip - 0.12 * deep * stitch * bed); o.g = on * (lip * 0.95 + bed * 0.75 * step(0.3, vI.z) + stitch * bed * 0.25) * (0.45 + 0.55 * shNoise(vQ * vec2(0.5, 1.6) + sd)); o.a = on * bed * 0.6;
   } else if (vI.y < 1.5) { // ring scar
     float d = length(vQ / vH), a = atan(vQ.y, vQ.x), k = 0.75 + 0.5 * shNoise(vec2(a * 2.0 + 9.0, sd)); d *= mix(1.0, 1.15, shNoise(vec2(cos(a), sin(a)) * 2.0 + sd)); float ring = exp(-pow((d - 0.82) / 0.16, 2.0));
     o.r = (0.13 * ring - 0.10 * exp(-d * d * 3.0)) * min(vH.x, 1.6); o.g = (ring * 0.75 * k + 0.22 * exp(-d * d * 4.0)) * (0.35 + 0.65 * vI.z); o.a = 0.3 * exp(-d * d * 3.0);
@@ -151,8 +151,8 @@ float hWrinkle(vec2 u) { vec2 w = u + 0.012 * vec2(pn(u * 9.0, vec2(9), 1.0), pn
 float hPore(vec2 u) { vec2 w = u + 0.01 * vec2(pn(u * 13.0, vec2(13), 1.0), pn(u * 13.0, vec2(13), 2.0)); float h = 0.0; vec3 c = cells(w * 30.0, vec2(30), 3.0); h -= 0.020 * (1.0 - smoothstep(0.0, 0.2, c.y - c.x)) - 0.010 * c.z;
   vec3 d = cells(u * 21.0, vec2(21), 6.0); h -= 0.030 * step(0.35, d.z) * exp(-d.x * d.x * 38.0); h -= 0.020 * line(pn(w * vec2(34, 9), vec2(34, 9), 9.0), 0.2); h += 0.016 * (pn(u * 64.0, vec2(64), 10.0) - 0.5) + 0.008 * (pn(u * 150.0, vec2(150), 11.0) - 0.5); return h; }
 // Water: x across the streams, y down them.
-float hWater(vec2 u) { float bend = 0.03 * pn(u * vec2(4, 5), vec2(4, 5), 1.0) + 0.010 * pn(u * vec2(14, 11), vec2(14, 11), 2.0); vec2 w = vec2(u.x + bend, u.y); float a = pn(w * vec2(26, 3), vec2(26, 3), 3.0), b = pn(w * vec2(70, 8), vec2(70, 8), 4.0), c = pn(u * vec2(9, 6), vec2(9, 6), 5.0);
-  return smoothstep(0.52, 0.86, a * 0.72 + b * 0.36 * (0.6 + 0.7 * c)) + 0.10 * pn(w * vec2(90, 26), vec2(90, 26), 6.0); }
+float hWater(vec2 u) { float bend = 0.03 * pn(u * vec2(4, 5), vec2(4, 5), 1.0) + 0.010 * pn(u * vec2(14, 11), vec2(14, 11), 2.0); vec2 w = vec2(u.x + bend, u.y); float a = pn(w * vec2(13, 2), vec2(13, 2), 3.0), b = pn(w * vec2(31, 4), vec2(31, 4), 4.0), c = pn(u * vec2(9, 6), vec2(9, 6), 5.0);
+  return smoothstep(0.42, 0.92, a * 0.72 + b * 0.36 * (0.6 + 0.7 * c)) * 0.92 + 0.08 * pn(w * vec2(40, 14), vec2(40, 14), 6.0); }
 float hAt(vec2 u) { return uKind == 0 ? hWrinkle(u) : uKind == 1 ? hPore(u) : hWater(u); }
 void main() { float size = uKind == 0 ? 36.0 : uKind == 1 ? 5.0 : 44.0, e = 0.6 / 1024.0; float h = hAt(vUv); vec2 g = vec2(hAt(vUv + vec2(e, 0)) - hAt(vUv - vec2(e, 0)), hAt(vUv + vec2(0, e)) - hAt(vUv - vec2(0, e))) / (2.0 * e * size); float gl = length(g); g *= min(1.0, 1.2 / max(gl, 1e-4));
   float b = uKind == 0 ? h * 2.2 + 0.75 : uKind == 1 ? h * 11.0 + 0.7 : h; o = vec4(g / 2.5 + 0.5, clamp(b, 0.0, 1.0), min(dot(g, g), 1.0)); }`;

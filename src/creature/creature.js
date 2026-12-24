@@ -31,8 +31,8 @@ export class Creature {
   eyeView(dist = 70, fov = 40) { return this.eyes.view(dist, fov); }
   // Rings close together at the head, wider toward the tail; every vertex carries the baked relief.
   buildBody() {
-    const zs = []; for (let i = 0; i < 40; i++) zs.push(12 * (i / 40) ** 2); let z = 12; while (z < L) { zs.push(z); z += z < 200 ? 0.78 : z < 900 ? 1.5 : 2.7; } zs.push(L);
-    const S = zs.length, T = 224, n = S * (T + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), st = new Float32Array(n * 2), la = new Float32Array(n), idx = new Uint32Array((S - 1) * T * 6), o = this.b1;
+    const zs = []; for (let i = 0; i < 40; i++) zs.push(12 * (i / 40) ** 2); let z = 12; while (z < L) { zs.push(z); z += z < 200 ? 0.85 : z < 900 ? 1.7 : 3.0; } zs.push(L);
+    const S = zs.length, T = 208, n = S * (T + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), st = new Float32Array(n * 2), la = new Float32Array(n), idx = new Uint32Array((S - 1) * T * 6), o = this.b1;
     for (let i = 0, k = 0; i < S; i++) for (let j = 0; j <= T; j++, k++) { const th = (j / T - 0.5) * TAU, h = this.height(zs[i], th); basePoint(zs[i], th, o);
       pos[k * 3] = o[0] + o[3] * h; pos[k * 3 + 1] = o[1] + o[4] * h; pos[k * 3 + 2] = o[5] * h; nor[k * 3] = o[3]; nor[k * 3 + 1] = o[4]; nor[k * 3 + 2] = o[5]; st[k * 2] = zs[i] / L; st[k * 2 + 1] = th; la[k] = prof(zs[i], 3); }
     for (let i = 0, q = 0; i < S - 1; i++) for (let j = 0; j < T; j++) { const a = i * (T + 1) + j, b = a + T + 1; idx[q++] = a; idx[q++] = b; idx[q++] = a + 1; idx[q++] = b; idx[q++] = b + 1; idx[q++] = a + 1; }
@@ -47,7 +47,7 @@ export class Creature {
     for (const p of this.parts) p.step?.(dt);
   }
   pose() { const a = this.aux, m = this.motion; for (let i = 0; i < SPINE_N; i++) { a[i * 4] = half(m.kr[i]); a[i * 4 + 1] = half(m.ku[i]); a[i * 4 + 2] = half(this.wet[i]); a[i * 4 + 3] = 0; } this.auxTex.needsUpdate = this.tailTex.needsUpdate = true; }
-  update(dt) { const b = this.motion.t * 0.62; CU.uHeart.value = 0.10 + 0.5 * (Math.exp(-8 * (b % 1)) + 0.6 * Math.exp(-8 * ((b + 0.72) % 1))); this.pose(); for (const p of this.parts) p.update?.(dt); }
+  update(dt) { const b = this.motion.t * 0.62; CU.uHeart.value = 0.05 + 0.42 * (Math.exp(-8 * (b % 1)) + 0.6 * Math.exp(-8 * ((b + 0.72) % 1))); this.pose(); for (const p of this.parts) p.update?.(dt); }
 
   // A point on the hide as drawn, relief included. theta 0 = back, +PI/2 = its right side, PI = belly.
   surface(s, theta) {
