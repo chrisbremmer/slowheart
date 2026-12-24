@@ -84,10 +84,10 @@ export const TILE_HIDE = /* glsl */`
   vec2 w = u + 0.022 * vec2(pf(u, vec2(5)), pf(u + 0.37, vec2(5))) + 0.007 * vec2(pf(u + 0.1, vec2(18)), pf(u + 0.7, vec2(18))); float turn = pf(u + 0.55, vec2(4));
   vec3 a = vor(w * vec2(22, 13), vec2(22, 13)), b = vor(w * vec2(46, 36) + 4.0, vec2(46, 36)); float m1 = smoothstep(0.0, 0.35, pf(u, vec2(4))), m2 = smoothstep(-0.1, 0.35, pf(u + 0.5, vec2(6)));
   vec2 r = vec2(w.x, w.y + 0.030 * turn); float r0 = pn(r * vec2(13, 44) + 31.0, vec2(13, 44)), r1 = 1.0 - 1.7 * abs(pn(r * vec2(30, 170) + 0.25 * r0, vec2(30, 170))), r2 = 1.0 - 1.7 * abs(pn(r * vec2(70, 310) + 3.0, vec2(70, 310))), r3 = pn(r * vec2(120, 330) + 9.0, vec2(120, 330)), calm = 0.30 + 0.70 * smoothstep(-0.30, 0.25, pf(u + 0.91, vec2(6)));
-  h += (0.040 * r0 + 0.058 * r1 * r1 * (0.7 + 0.6 * r0) + 0.022 * r2 * r2 + 0.005 * r3) * calm;
+  h += (0.040 * r0 + 0.030 * r1 * r1 * (0.7 + 0.6 * r0) + 0.024 * r2 * r2 + 0.005 * r3) * calm;
   h -= 0.014 * (1.0 - smoothstep(0.0, 0.10, a.y)) * m1 * m1; h -= 0.008 * (1.0 - smoothstep(0.0, 0.16, b.y)) * m2 * m1; h += 0.11 * pf(u + 0.21, vec2(11));
   vec3 p = vor(u * 70.0 + 0.4 * r1, vec2(70)); float bead = step(0.86, p.z) * smoothstep(0.02, 0.25, pf(u + 0.63, vec2(5))); h += 0.060 * bead * sqrt(max(0.0, 1.0 - pow(p.x / 0.27, 2.0)));
-  vec3 q = vor(u * 150.0, vec2(150)); h -= 0.030 * step(0.86, q.z) * (1.0 - smoothstep(0.06, 0.24, q.x)); k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = max(0.4 * (1.0 - smoothstep(0.0, 0.10, a.y)) * m1, smoothstep(1.05, -0.35, r1 + 0.40 * r2 + 0.3 * r0) * calm);`;
+  vec3 q = vor(u * 150.0, vec2(150)); h -= 0.030 * step(0.86, q.z) * (1.0 - smoothstep(0.06, 0.24, q.x)); k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = max(0.4 * (1.0 - smoothstep(0.0, 0.10, a.y)) * m1, smoothstep(0.80, -0.35, 0.55 * r1 + 0.60 * r2 + 0.3 * r0) * calm);`;
 // Water, 24 m: runnels along v that wander, thicken, break and bead; a foam lace; a slow tone; and in l the pale rings old barnacles leave.
 export const TILE_WATER = /* glsl */`
   vec2 w = u + vec2(0.055 * pn(vec2(u.x * 5.0, u.y * 5.0), vec2(5)) + 0.022 * pn(vec2(u.x * 13.0, u.y * 14.0), vec2(13, 14)) + 0.006 * pn(vec2(u.x * 34.0, u.y * 40.0), vec2(34, 40)), 0.0); float s = 0.0, am = 1.0;
