@@ -25,7 +25,7 @@ export const HINGE = V(0, 0.13, 2.46);
 export function tail(u, v, lift = 0) {
   const w = Math.min(Math.abs(u) / 3, 1), s = Math.sign(u), a = Math.abs(u) - Math.floor(Math.abs(u)), x0 = 1.30 * w, z0 = 0.05 + 0.13 * w + 0.60 * Math.pow(w, 2.3);
   const x1 = x0 + 0.15 * w * w, z1 = 0.70 + 0.62 * w * (1 - 0.42 * w), k = v * (1 - 0.22 * a * (1 - a) * (1 - 0.4 * w)), chord = z1 - z0, x = x0 + (x1 - x0) * k;
-  return V(s * x, HINGE.y + 0.20 * x + 0.07 * chord * Math.sin(Math.PI * Math.pow(k, 0.8)) + lift, HINGE.z + z0 + chord * k);
+  return V(s * x, HINGE.y + 0.34 * x + 0.07 * chord * Math.sin(Math.PI * Math.pow(k, 0.8)) + lift, HINGE.z + z0 + chord * k);
 }
 export function tailNormal(u, v) { const e = 0.02; v = clamp(v, 0.06, 0.97); const a = tail(u - e, v), b = tail(u + e, v), c = tail(u, v - e), d = tail(u, v + e); return b.sub(a).cross(d.sub(c)).negate().normalize(); }
 // The fin: a small lateen sail standing on the boom.

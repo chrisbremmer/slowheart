@@ -95,5 +95,6 @@ export async function buildGlider(ctx) {
     },
   };
   const count = k => [body, cloth, all[2].geometry, scarf.mesh.geometry].reduce((n, g) => n + g.userData[k][1] / 3, 0); api.stats = { triangles: count('close'), afar: count('afar'), chase: count('chase') };
+  for (const level of [1, 0]) shade.render(SUN_DIR, 0.14, level); // both maps are made now, not in the air
   api.debug = { S, rig, amount }; return api;
 }

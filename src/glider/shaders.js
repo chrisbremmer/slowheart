@@ -99,7 +99,8 @@ varying vec3 vW, vN, vP, vSC, vCol; varying vec2 vT; varying vec4 vI, vProp; fla
 void main() {
   vec3 n = normalize(vN), v = normalize(uCamPos - vW), alb = vCol, bump = vec3(0.0); float px = length(fwidth(vP)), rough = vProp.x, metal = vProp.y, coat = vProp.z, fuzz = vProp.w, ao = vI.z, sd = vI.w, wet = uWet.x;
   float fine = 1.0 - smoothstep(0.002, 0.012, px), mid = 1.0 - smoothstep(0.010, 0.05, px);
-  if (vMat == 0) { // varnished ash: long grain, darker pores, varnish worn through on the edges and gone grey
+  if (vMat == 0 && mid <= 0.0) { alb *= 0.80 + 0.45 * fract(sd * 7.31); coat *= 0.85; } // from afar only the tone of each stave is left
+  else if (vMat == 0) { // varnished ash: long grain, darker pores, varnish worn through on the edges and gone grey
     vec2 g = vec2(vT.x * 1.7 + sd * 31.0, vT.y * 60.0 + sd * 17.0); float w = shNoise(vec2(g.x * 2.0, g.y * 0.35)), figure = shNoise(vec2(vT.x * 5.0 + sd * 70.0, vT.y * 26.0)), ring = 0.5 + 0.5 * sin(g.y * 1.5 + w * 9.0 + sd * 60.0), pore = smoothstep(0.62, 0.9, shNoise(vec2(vT.x * 14.0, vT.y * 520.0)));
     alb *= mix(vec3(0.74, 0.67, 0.58), vec3(1.22, 1.20, 1.14), ring * 0.75 + 0.25 * w) * (0.80 + 0.45 * fract(sd * 7.31)); alb *= 0.62 + 0.72 * figure; alb *= 1.0 - 0.38 * pore * fine;
     float worn = smoothstep(0.48, 0.72, shFbm(vec2(vT.x * 3.1 + sd * 90.0, vT.y * 22.0)) + 0.10 * shNoise(vec2(vT.x * 90.0, vT.y * 300.0)) * fine);
@@ -156,20 +157,21 @@ void main() {
   // Hem with a cord in it.
   float hem = line(edge, 0.034, px), cord = smoothstep(0.010, 0.002, abs(edge - 0.006)); layers += hem * 1.3; thread = max(thread, line(edge - 0.030, 0.0012, px) * dashes(vF.x * vB.z, 0.012, px)); raise += cord;
   // Patches: different cloth, turned a little, whip-stitched round the rim.
-  for (int i = 0; i < 8; i++) { vec4 a = uPatch[i], b = uPatchB[i]; vec2 d = vP.xz - a.xy; if (dot(d, d) > 0.2 || vB.w != 1.0) continue; float c = cos(b.x), s = sin(b.x); d = mat2(c, -s, s, c) * d + (vec2(shNoise(d * 40.0 + b.x), shNoise(d * 40.0 + 7.0)) - 0.5) * 0.006; vec2 e = a.zw - abs(d); float m = min(e.x, e.y), in_ = clamp(m / px + 0.5, 0.0, 1.0); if (in_ <= 0.0) continue;
+  for (int i = 0; i < 8 && vB.w == 1.0; i++) { vec4 a = uPatch[i], b = uPatchB[i]; vec2 d = vP.xz - a.xy; if (dot(d, d) > 0.2) continue; float c = cos(b.x), s = sin(b.x); d = mat2(c, -s, s, c) * d + (vec2(shNoise(d * 40.0 + b.x), shNoise(d * 40.0 + 7.0)) - 0.5) * 0.006; vec2 e = a.zw - abs(d); float m = min(e.x, e.y), in_ = clamp(m / px + 0.5, 0.0, 1.0); if (in_ <= 0.0) continue;
     alb = mix(alb, mix(vec3(0.50, 0.40, 0.265), vec3(0.36, 0.335, 0.285), b.y) * (0.9 + 0.2 * b.y), in_ * 0.92); layers += in_; float along2 = e.x < e.y ? d.y : d.x; thread = max(thread, clamp((0.013 - m) / px + 0.5, 0.0, 1.0) * in_ * dashes(along2, 0.017, px)); }
   // Life: wax rubbed thin, water marks with a hard rim, soot and hand marks, streaks blown back from the front edge.
-  float a1 = soft_(q * 2.3 + sd * 3.0), a2 = soft_(q * 8.0 + 4.0), str = soft_(vec2(q.x * 11.0, q.y * 1.1)); float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
+  float a1 = soft_(q * 2.3 + sd * 3.0), a2 = soft_(q * 8.0 + 4.0), str = px < 0.055 ? soft_(vec2(q.x * 11.0, q.y * 1.1)) : 0.5; float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
   alb *= 0.54 + 0.66 * a1 + 0.26 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.07 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 14.0) * 0.18 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
   tr *= 0.60 + 0.55 * a1 + 0.25 * a2; float weave = (sin(vF.x * vB.z * 2600.0) * sin(along * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); alb *= 1.0 + 0.10 * weave;
   vec3 yarn = mix(vec3(0.66, 0.55, 0.38), vec3(0.50, 0.30, 0.17), vB.y); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
+  // From the chase camera a crease is smaller than a pixel, so none are worked out.
   // Tension: creases run from the lacing and fan out of the corners, plus slack puckers beside every seam.
   float across = vF.x * vB.z, w = max(vB.z, 0.05); vec2 hd = vec2(0.0);
-  { float ph = along * 40.0 + shNoise(vec2(along * 7.0, sd * 50.0)) * 11.0, fade = exp(-rib / 0.075), am = 0.15 * fade * smoothstep(0.25, 0.75, shNoise(vec2(along * 5.0 + 3.0, sd * 70.0))); hd.y += cos(ph + rib * 26.0) * am; hd.x += cos(ph + rib * 26.0) * am * 0.5 * (vF.x < 0.5 ? 1.0 : -1.0);
+  if (px < 0.055) { float ph = along * 40.0 + shNoise(vec2(along * 7.0, sd * 50.0)) * 11.0, fade = exp(-rib / 0.075), am = 0.15 * fade * smoothstep(0.25, 0.75, shNoise(vec2(along * 5.0 + 3.0, sd * 70.0))); hd.y += cos(ph + rib * 26.0) * am; hd.x += cos(ph + rib * 26.0) * am * 0.5 * (vF.x < 0.5 ? 1.0 : -1.0);
     float dg = (vF.x < 0.5 ? across : w - across) * 0.8 + (vF.y > 0.5 ? edge : along) * 0.6, k = shNoise(vec2(((vF.x < 0.5 ? across : w - across) - (vF.y > 0.5 ? edge : along) * 0.55) * 16.0 + sd * 90.0, dg * 1.3)); hd += vec2(0.8, -0.44) * (k - 0.5) * 0.26 * smoothstep(0.0, 0.08, rib) * exp(-dg * 1.6);
     hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.055 * mid + (vec2(shNoise(q * vec2(5.0, 2.2) + sd * 40.0), shNoise(q * vec2(4.0, 6.5) + sd * 20.0)) - 0.5) * 0.085; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
     float tb = smoothstep(0.004, 0.0, abs(rib - 0.0215)) * 0.55 + smoothstep(0.010, 0.0, abs(rib - 0.006)) * 0.25; hd.x += tb * 0.45 * (vF.x < 0.5 ? -1.0 : 1.0) * mid; hd.y += smoothstep(0.004, 0.0, abs(edge - 0.034)) * 0.5 * mid; }
-  hd *= 1.0 - 0.85 * smoothstep(0.018, 0.06, px); // from the chase camera a crease is smaller than a pixel
+  hd *= 1.0 - smoothstep(0.018, 0.055, px);
   float wet = uWet.x; n = normalize(n - (ac * hd.x + al * hd.y) * (under ? -1.0 : 1.0));
   float nv = dot(n, v); if (nv < 0.03) { n = normalize(n + v * (0.03 - nv)); nv = 0.03; }
   // Light. The far side's light comes through the weave, less through every extra layer, and the ribs beneath draw their shadows on it.

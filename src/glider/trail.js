@@ -86,7 +86,7 @@ export class Vapour {
       fragmentShader: GLSL_NOISE + GLSL_LIGHT + /* glsl */`varying vec3 vW; varying vec4 vD; varying float vR; void main() {
         // A tight bright rope where the air spins fastest, in a looser torn sleeve that takes over as it ages.
         float x = vD.x, g = max(exp(-x * x * 3.6) - 0.027, 0.0), n = shFbm(vec2(vD.w * 0.9, x * 1.2 + 4.0)), rw = max(0.13, vR), core = exp(-x * x / (rw * rw)) * (0.13 / rw);
-        float near = smoothstep(2.0, 9.0, length(vW - uCamPos)), a = clamp(vD.z * (g * (0.10 + 1.0 * smoothstep(0.25, 0.72, n)) * 0.8 + core * (0.55 + 0.5 * n)), 0.0, 0.9) * near;
+        float near = smoothstep(2.0, 9.0, length(vW - uCamPos)), a = clamp(vD.z * (g * (0.10 + 1.0 * smoothstep(0.25, 0.72, n)) * 0.8 + core * (0.75 + 0.5 * n)), 0.0, 0.9) * near;
         vec3 v = normalize(uCamPos - vW); float m = max(dot(-v, uSunDir), 0.0); vec3 c = shSunColor() * shCloudShadow(vW) * (0.24 + 0.45 * pow(m, 5.0)) + shAmbient(vec3(0.0, 1.0, 0.0));
         gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * a; }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.t = V(); this.reset();
@@ -102,7 +102,7 @@ export class Vapour {
       if (list[1].p.distanceToSquared(tip) > GAP * GAP) { const last = list.pop(); last.p.copy(tip); last.s = amount[k]; last.age = 0; last.d = head.d + list[1].p.distanceTo(tip) * 0 + GAP; list.unshift(last); } else { head.p.copy(tip); head.s = amount[k]; head.age = 0; }
       for (let i = 0; i < SAMPLES; i++) {
         const q = list[i], a = list[Math.max(i - 1, 0)].p, b = list[Math.min(i + 1, SAMPLES - 1)].p, o = (k * SAMPLES + i) * 2, w = 0.05 + 0.50 * Math.sqrt(q.age) * (0.6 + 0.4 * q.s); this.t.copy(b).sub(a); if (this.t.lengthSq() < 1e-8) this.t.set(0, 0, 1);
-        const al = q.s * smooth(SAMPLES - 1, SAMPLES * 0.45, i) * (i === 0 ? 0.6 : 1) * Math.exp(-q.age * 1.8); any = Math.max(any, al);
+        const al = q.s * smooth(SAMPLES - 1, SAMPLES * 0.45, i) * (i === 0 ? 0.6 : 1) * Math.exp(-q.age * 1.5); any = Math.max(any, al);
         for (let s = 0; s < 2; s++) { const v = o + s; this.pos[v * 3] = q.p.x; this.pos[v * 3 + 1] = q.p.y; this.pos[v * 3 + 2] = q.p.z; this.dir[v * 3] = this.t.x; this.dir[v * 3 + 1] = this.t.y; this.dir[v * 3 + 2] = this.t.z; this.dat[v * 4] = s * 2 - 1; this.dat[v * 4 + 1] = w; this.dat[v * 4 + 2] = al; this.dat[v * 4 + 3] = q.d; }
       }
     }
