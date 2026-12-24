@@ -39,18 +39,19 @@ float bodyShadow(vec3 p) {
 `;
 const UPDATE = /* glsl */`
 precision highp float; precision highp sampler3D; layout(location=0) out vec4 o;
-uniform sampler2D tOld; uniform highp sampler3D tLobe; uniform vec4 uSeg[${SEG}], uVel[${SEG}]; uniform vec2 uOrg, uShift; uniform float uDt, uT, uFresh; uniform vec4 uWakeMin, uWakeMax;
+uniform sampler2D tOld; uniform highp sampler3D tLobe; uniform vec4 uSeg[${SEG}]; uniform highp sampler2D uSpineTex; uniform vec2 uOrg, uShift; uniform float uDt, uT, uFresh; uniform vec4 uWakeMin, uWakeMax;
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy), tile = c / ${G}, l = c - tile * ${G}; int k = tile.y * ${TX} + tile.x;
   vec3 p = vec3(uOrg.x + (float(l.x) + 0.5) * ${CELL.toFixed(1)}, ${YB.toFixed(1)} + (float(k) + 0.5) * ${YC.toFixed(1)}, uOrg.y + (float(l.y) + 0.5) * ${CELL.toFixed(1)});
   if (any(lessThan(p, uWakeMin.xyz - 40.0)) || any(greaterThan(p, uWakeMax.xyz + 40.0))) { o = vec4(0.0, 0.0, 0.0, 400.0); return; }   // nothing has been here
   vec4 h = vec4(0.0, 0.0, 0.0, 400.0); ivec2 s = l + ivec2(uShift);
   if (uFresh < 0.5 && s.x >= 0 && s.y >= 0 && s.x < ${G} && s.y < ${G}) h = texelFetch(tOld, tile * ${G} + s, 0);
-  float best = 1e9, rad = 1.0; vec3 e = vec3(0.0, 1.0, 0.0), v = vec3(0.0);
+  float best = 1e9, rad = 1.0, at = 0.0; vec3 e = vec3(0.0, 1.0, 0.0);
   for (int i = 0; i < ${SEG - 1}; i++) {
     vec3 a = uSeg[i].xyz, b = uSeg[i + 1].xyz - a, q = p - a; float t = clamp(dot(q, b) / max(dot(b, b), 1e-3), 0.0, 1.0); vec3 w = q - b * t; float r = mix(uSeg[i].w, uSeg[i + 1].w, t), d = length(w) - r;
-    if (d < best) { best = d; e = w; rad = r; v = mix(uVel[i].xyz, uVel[i + 1].xyz, t); }
+    if (d < best) { best = d; e = w; rad = r; at = float(i) + t; }
   }
+  vec3 v = texelFetch(uSpineTex, ivec2(int(at * ${((SPINE_N - 1) / (SEG - 1)).toFixed(5)} + 0.5), 3), 0).xyz;   // read once: a second uniform array inside the loop is very slow
   float r = length(e), R = rad * 1.10 + 7.0, m = r > R ? r - sqrt(max(r * r - R * R, 0.0)) : R;
   vec3 dir = e / max(r, 0.5); m *= (1.0 + 0.7 * max(dir.y, 0.0) * smoothstep(R * 1.02, R * 1.7, r)) * (1.0 - smoothstep(R * 3.0, R * 6.0, r));
   vec3 n = dir * m;
@@ -68,7 +69,7 @@ export class Wake {
   constructor(ctx) { this.ctx = ctx; this.org = new THREE.Vector2(); this.shift = new THREE.Vector2(); this.seg = Array.from({ length: SEG }, () => new THREE.Vector4()); this.vel = Array.from({ length: SEG }, () => new THREE.Vector4()); this.rad = null; this.i = 0; this.fresh = true; this.gl = new THREE.Vector4(); this.last = new THREE.Vector3(); }
   build() {
     this.rt = [0, 1].map(() => target(G * TX, G * TY)); this.trail = [0, 1].map(() => target(FN, FN)); this.body = target(SN[0], SN[1]);
-    this.m = pass({ tOld: { value: null }, tLobe: FIELD_UNIFORMS.tLobe, uSeg: { value: this.seg }, uVel: { value: this.vel }, uOrg: { value: this.org }, uShift: { value: this.shift }, uDt: { value: 0 }, uT: U.uTime, uFresh: { value: 1 }, uWakeMin: WAKE_UNIFORMS.uWakeMin, uWakeMax: WAKE_UNIFORMS.uWakeMax }, UPDATE);
+    this.m = pass({ tOld: { value: null }, tLobe: FIELD_UNIFORMS.tLobe, uSeg: { value: this.seg }, uSpineTex: U.uSpineTex, uOrg: { value: this.org }, uShift: { value: this.shift }, uDt: { value: 0 }, uT: U.uTime, uFresh: { value: 1 }, uWakeMin: WAKE_UNIFORMS.uWakeMin, uWakeMax: WAKE_UNIFORMS.uWakeMax }, UPDATE);
     this.mt = pass({ tOld: { value: null }, uOrg: { value: new THREE.Vector2() }, uShift: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector4() }, uB: { value: new THREE.Vector4() }, uDt: { value: 0 }, uFresh: { value: 1 } }, `precision highp float; layout(location=0) out vec4 o; uniform sampler2D tOld; uniform vec2 uOrg, uShift; uniform vec4 uA, uB; uniform float uDt, uFresh;
       void main(){ ivec2 c = ivec2(gl_FragCoord.xy), s = c + ivec2(uShift); vec2 h = vec2(0., uB.y); if (uFresh < .5 && s.x >= 0 && s.y >= 0 && s.x < ${FN} && s.y < ${FN}) h = texelFetch(tOld, s, 0).rg;
       h.r *= exp(-uDt / 3.2); vec2 p = uOrg + gl_FragCoord.xy * ${FM.toFixed(1)}, a = uA.xz, b = uB.xz - a; float t = clamp(dot(p - a, b) / max(dot(b, b), 1e-4), 0., 1.), d = length(p - a - b * t), n = exp(-d * d / 90.) * uB.w;

@@ -20,8 +20,8 @@ void main() {
   float rip = shNoise(rot * p * vec2(0.55, 2.1) + 2.0 * shFbm(p * 0.3)); float mack = smoothstep(0.50, 0.85, shFbm(p * 0.031 + 90.0)) * smoothstep(0.38, 0.8, rip * 0.75 + 0.35 * shFbm(p * 1.9));
   float den = clamp(streak * 0.75 + mack * 0.42, 0.0, 1.0) * smoothstep(0.0, 0.10, y);
   float path = min(1.0 / max(y + 0.05, 0.05), 6.0); float al = 1.0 - exp(-den * 0.21 * path);
-  float m = dot(d, uSunDir); float ph = 0.22 + 0.50 * pow(max(m, 0.0), 5.0) + 2.0 * pow(max(m, 0.0), 60.0);
-  vec3 col = uSunCol * vec3(1.0, 0.90, 0.80) * ph * (0.75 + 0.5 * f) + uSH[0] * 0.35;
+  float m = dot(d, uSunDir); float ph = 0.30 + 0.62 * pow(max(m, 0.0), 4.0) + 2.6 * pow(max(m, 0.0), 40.0);
+  vec3 col = uSunCol * vec3(1.0, 0.95, 0.92) * ph * (0.75 + 0.5 * f) + uSH[0] * 0.45;
   o = vec4(col * al * exp(-path * 0.05), al);
 }`;
 const COMPOSE = GLSL_LIGHT + /* glsl */`
@@ -33,7 +33,7 @@ void main() {
   vec3 bg = cl.rgb;
   if (cl.a > 0.001) {
     vec3 sky = shSky(vec3(rd.x, max(rd.y, 0.0004), rd.z)); vec4 ci = textureLod(tCirrus, vec2(atan(rd.z, rd.x) / 6.2831853 + 1.0, sqrt(max(rd.y, 0.0))), 0.0); sky = sky * (1.0 - ci.a) + ci.rgb;
-    float m = dot(rd, uSunDir), ang = acos(min(m, 1.0)); sky += uSunCol * (90.0 * smoothstep(0.0062, 0.0050, ang) + 0.9 * exp(-ang * 26.0) + 0.16 * exp(-ang * 6.5)) * (1.0 - 0.7 * ci.a);
+    float m = dot(rd, uSunDir), ang = acos(min(m, 1.0)); sky += uSunCol * (90.0 * smoothstep(0.0062, 0.0050, ang) + 1.7 * exp(-ang * 24.0) + 0.26 * exp(-ang * 5.5)) * (1.0 - 0.7 * ci.a);
     bg += cl.a * sky;
   }
   vec3 col = bg;
@@ -45,6 +45,11 @@ void main() {
       for (int i = 0; i < 4; i++) {
         ivec2 k = ivec2(i & 1, i >> 1), n = clamp(ivec2(ip) + k, ivec2(0), ivec2(uLow) - 1); vec2 m = texelFetch(tMeta, n, 0).rg; vec2 b = mix(1.0 - f, f, vec2(k)); float g = b.x * b.y + 0.002;
         vec4 v = texelFetch(tNear, n, 0); float same = exp(-abs(m.g - t) / (t * 0.03 + 6.0) * 1.5) + 1e-4; if (m.g > t * 1.3 + 30.0) v = m.r > t ? vec4(0.0, 0.0, 0.0, 1.0) : v; s += v * g * same; w += g * same;
+      }
+      // A silhouette pixel whose four samples all missed the object: look one ring further before giving up.
+      if (w < 0.05) for (int i = 0; i < 16; i++) {
+        ivec2 n = clamp(ivec2(ip) + ivec2(i & 3, i >> 2) - 1, ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).g;
+        if (abs(g - t) < t * 0.1 + 12.0) { s += texelFetch(tNear, n, 0) * 4.0; w += 4.0; }
       }
       nr = s / w;
     }
@@ -65,9 +70,9 @@ float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 vec3 curve(vec3 x){ const float A = 0.24, B = 0.30, C = 0.12, D = 0.24, E = 0.015, F = 0.30; return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F; }
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main(){
-  vec2 d = vUv - .5; float r2 = dot(d, d); vec2 ca = d * r2 * .0030;
+  vec2 d = vUv - .5; float r2 = dot(d, d); vec2 ca = d * r2 * .0011;
   vec3 c = vec3(texture(t, vUv + ca).r, texture(t, vUv).g, texture(t, vUv - ca).b), b = texture(tBloom, vUv).rgb;
-  c = mix(c, b, .055) + b * .012; c *= uExp * (1. - r2 * .36);
+  c = mix(c, b, .075) + b * .014; c *= uExp * (1. - r2 * .36);
   // Highlights drift toward white the way film does; colour is kept in the middle.
   float l = lum(c); c = mix(c, vec3(l), .40 * smoothstep(2.0, 12., l));
   c = curve(c * 1.9) / curve(vec3(13.)); c = clamp(c, 0., 1.);
@@ -82,7 +87,7 @@ export class Post {
   build(rt, clouds) {
     const r = this.ctx.renderer;
     this.cirrus = target(4096, 768, { wrapS: THREE.RepeatWrapping }); const m = pass({ ...LIGHT_UNIFORMS }, CIRRUS); draw(r, m, this.cirrus); m.dispose();
-    this.hdr = target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat });
+    this.hdr = target(4, 4);
     this.mips = Array.from({ length: 7 }, () => target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat })); this.ups = this.mips.slice(0, 6).map(() => target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat }));
     this.mc = pass({ ...LIGHT_UNIFORMS, tObj: { value: rt.texture }, tDepth: { value: rt.depthTexture }, tCloud: { value: null }, tNear: { value: clouds.lowRt.textures[2] }, tMeta: { value: clouds.lowRt.textures[1] }, tCirrus: { value: this.cirrus.texture }, uInvVP: { value: clouds.invVP }, uJit: { value: clouds.jit }, uLow: { value: clouds.low }, uRes: { value: this.res } }, COMPOSE);
     this.md = pass({ t: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, DOWN); this.mu = pass({ t: { value: null }, tBase: { value: null }, uPx: { value: new THREE.Vector2() }, uMix: { value: 0.6 } }, UP);
@@ -95,7 +100,7 @@ export class Post {
     let src = this.hdr; for (let i = 0; i < 7; i++) { this.md.uniforms.t.value = src.texture; this.md.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.md.uniforms.uFirst.value = i ? 0 : 1; draw(r, this.md, this.mips[i]); src = this.mips[i]; }
     for (let i = 5; i >= 0; i--) { this.mu.uniforms.t.value = src.texture; this.mu.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.mu.uniforms.tBase.value = this.mips[i].texture; draw(r, this.mu, this.ups[i]); src = this.ups[i]; }
     // The camera stops down a little when it looks into the sun.
-    camera.getWorldDirection(this.f); const s = Math.max(0, this.f.dot(U.uSunDir.value)); this.mf.uniforms.uExp.value = 0.27 * (1 - 0.34 * s * s);
+    camera.getWorldDirection(this.f); const s = this.f.dot(U.uSunDir.value); this.mf.uniforms.uExp.value = 0.27 * (1 - (s > 0 ? 0.34 : 0.14) * s * s);
     draw(r, this.mf, null);
   }
 }

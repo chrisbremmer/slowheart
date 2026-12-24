@@ -5,7 +5,7 @@ import { SUN_DIR } from '../core/shared.js';
 
 const RG = 6360, RT = 6460, CAM = 1.9;                       // km; the cloud tops sit about 1.4 km above the ocean
 const BR = [5.802e-3, 13.558e-3, 33.1e-3], BMS = 4.6e-3, BME = 5.2e-3, BO = [0.650e-3, 1.881e-3, 0.085e-3], G = 0.78;
-const SOLAR = [40.0, 41.0, 47.0];                            // white-balanced a little toward the sun, as a camera would be at dawn
+const SOLAR = [42.0, 40.6, 44.0];                            // white-balanced a little toward the sun, as a camera would be at dawn
 const dens = h => [Math.exp(-h / 8), Math.exp(-h / 1.2), Math.max(0, 1 - Math.abs(h - 25) / 15)];
 const toTop = (r, mu) => -r * mu + Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + RT * RT));
 const hitsGround = (r, mu) => mu < 0 && r * r * (mu * mu - 1) + RG * RG >= 0;

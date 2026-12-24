@@ -21,8 +21,8 @@ void main() {
   for (int i = 0; i < 140; i++) {
     if (t >= tEnd) { t = 60000.0; break; }
     vec3 p = ro + rd * t; float r = t * k, m = mix(36.0, 12.0, smoothstep(700.0, 3500.0, t)); bool near = uWakeOn > 0.5 && nearWake(p);
-    vec2 f = textureLod(tFar, shVolUv(p), 0.0).rg; float gap = 56.0 + m + (near ? 130.0 : 0.0), a = f.x - gap; if (s < 0.125) a = max(a, f.y - 8.0 * (gap - 32.0) - 7.0 * r);
-    if (a < 45.0) { vec3 q = near ? p - wakeAt(p).xyz : p; a = max(a, macro(q) - m - (near ? 24.0 : 0.0)); }
+    vec2 f = textureLod(tFar, shVolUv(p), 0.0).rg; float gap = 56.0 + m + (near ? 150.0 : 0.0), a = f.x - gap; if (s < 0.125) a = max(a, f.y - 8.0 * (gap - 32.0) - 7.0 * r);
+    if (a < 45.0) { vec3 q = near ? p - wakeAt(p).xyz : p; a = max(a, macro(q) - m - (near ? 52.0 : 6.0)); }
     a -= r; if (a < 3.0 + t * 0.0015) break; t += a;
   }
   o = vec4(max(t - 4.0, 0.0), 0.0, 0.0, 1.0);
@@ -30,11 +30,11 @@ void main() {
 const MARCH = /* glsl */`
 precision highp float; precision highp int; precision highp sampler3D;
 layout(location=0) out vec4 oFar; layout(location=1) out vec4 oMeta; layout(location=2) out vec4 oNear;
-uniform sampler2D tDepth, tCone; uniform mat4 uInvVP; uniform vec2 uJit, uLow; uniform float uPix; uniform float uWakeOn, uDbg;
+uniform sampler2D tDepth, tCone; uniform mat4 uInvVP; uniform vec2 uJit, uLow; uniform float uPix; uniform float uWakeOn;
 ${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}
 const float TMAX = 46000.0, SV = 0.21;   // extinction seen by the eye; the baked light volumes use the softer SIGMA
 // Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
-vec4 wk;
+vec4 wk; float style = 0.0;
 float surface(vec3 p, float t, int detail, out float crease, out float w, out float rag) {
   vec4 k = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
   if (detail == 0) wk = k; vec3 q = p - k.xyz; float D = macro(q); crease = 0.6; w = 20.0; rag = 0.0;
@@ -43,7 +43,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
   vec3 r = LR * (q + vec3(0.0, -1.1, 0.4) * uTime);
   vec4 n = textureLod(tLobe, r / 384.0, lod + float(detail) * 0.8);
-  float soft = clamp(smoothstep(30.0, -150.0, p.y) * 0.75 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(soft, churn * 0.75);
+  float soft = clamp(smoothstep(30.0, -150.0, p.y) * 0.75 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(max(soft, churn * 0.75), style * 0.85);
   float amp = mix(66.0, 40.0, soft) * (0.55 + 0.75 * n.b);
   float v = mix(n.r - ${LOBE_MEAN}, (n.g - 0.5) * 1.1, soft * 0.8);
   float d = D - amp * v; crease = clamp(n.r * 1.25, 0.0, 1.0);
@@ -74,19 +74,23 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   tau += -log(max(bodyShadow(p), 0.02)) * 1.0;
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
   float s = phases.y * exp(-0.36 * tau) + phases.z * exp(-0.14 * tau);
-  float facing = clamp((a - d0) / 8.0, -1.0, 1.4); s *= mix(0.30, 1.22, smoothstep(-0.45, 1.05, facing)); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
+  float facing = clamp((a - d0) / 8.0, -1.0, 1.4); s *= mix(0.30, 1.22, smoothstep(-0.45, 1.05, facing)) * mix(0.50, 1.12, smoothstep(-0.35, 0.95, (b - d0) / 30.0)); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
   float powder = 1.0 - 0.45 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
   float open = mix(v0.g, 1.0, smoothstep(900.0, 1000.0, p.y));
   float fold = mix(0.34, 1.0, smoothstep(0.15, 0.95, crease));
-  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * (0.06 + 0.86 * open * open) * fold;
+  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.84, 0.97, 1.16) * (0.06 + 0.86 * open * open) * fold;
   vec3 bounce = uSunCol * 0.022 * smoothstep(0.05, 0.7, v0.r) * (1.0 - 0.6 * open) * fold;
-  return uSunCol * s * powder * mix(0.72, 1.0, fold) + amb + bounce;
+  // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
+  vec3 glow = (uSH[0] * vec3(0.95, 1.0, 1.06) + uSunCol * 0.045) * (1.15 * smoothstep(-14.0, -52.0, macro(p - wk.xyz)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
+  amb += glow;
+  return uSunCol * s * powder * mix(mix(0.55, 0.22, phases2.x), 1.06, fold) + amb + bounce;
 }
 vec3 ocean(vec3 p, vec3 rd) {
   vec2 q = p.xz; float e = 14.0;
   vec3 n = vec3(0.0, 1.0, 0.0); vec4 a = textureLod(tLobe, vec3(q / 610.0, uTime * 0.012), 0.0), b = textureLod(tLobe, vec3(q.yx / 173.0, uTime * 0.021), 0.0);
-  n.xz = (a.gb - 0.5) * 0.10 + (b.gr - 0.5) * 0.13; n = normalize(n);
+  vec4 g = textureLod(tLobe, vec3(q / 47.0, uTime * 0.05), max(0.0, log2(length(p - uCamPos) * uPix / 0.4)));
+  n.xz = (a.gb - 0.5) * 0.12 + (b.gr - 0.5) * 0.16 + (g.rg - vec2(0.56, 0.5)) * 0.22; n = normalize(n);
   vec3 r = reflect(rd, n); r.y = abs(r.y); float f = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
   float lit = textureLod(tSunVol, shVolUv(p + uSunDir * (${'-430.0'} - p.y) / uSunDir.y), 0.0).r; lit = smoothstep(0.05, 0.8, lit);
   float gl = pow(max(dot(r, uSunDir), 0.0), 220.0);
@@ -109,8 +113,8 @@ void main() {
   float z = texelFetch(tDepth, ivec2(uv * vec2(textureSize(tDepth, 0))), 0).r, tObj = 1e9;
   if (z < 1.0) { vec4 o = uInvVP * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0); tObj = length(o.xyz / o.w - ro); }
   float mu = dot(rd, uSunDir);
-  phases = 3.14159265 * vec3(0.72 * hg(mu, 0.86) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
-  phases2 = vec3(smoothstep(0.9, 0.0, mu));
+  phases = 3.14159265 * vec3(0.95 * hg(mu, 0.84) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
+  phases2 = vec3(smoothstep(0.8, -0.7, mu));
   float t = 0.0, tEnd = TMAX;
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${'985.0'} - ro.y) / rd.y));
   if (ro.y > 985.0 && rd.y < 0.0) t = (985.0 - ro.y) / rd.y;
@@ -121,12 +125,12 @@ void main() {
   t = max(t, t0);
   vec3 S = vec3(0.0), Sn = vec3(0.0); float T = 1.0, Tn = 1.0, tw = 0.0, tt = 0.0; bool front = tObj < 1e8;
   float c, w, rag, tp = t, dp = -1.0, slope = abs(rd.y); bool in_ = false;
-  int nl = 0, ni = 0;
+  int ni = 0;
   for (int i = 0; i < 200; i++) { ni++;
     if (t >= tEnd || T < 0.012) break;
     if (front && t >= tObj) { front = false; Sn = S; Tn = T; }
     vec3 p = ro + rd * t; float px = t * uPix;
-    float m = mix(36.0, 12.0, smoothstep(700.0, 3500.0, t)); vec2 f = textureLod(tFar, shVolUv(p), 0.0).rg; float gap = 56.0 + m + (uWakeOn > 0.5 && nearWake(p) ? 130.0 : 0.0) - min(px * 2.0, 50.0), leap = f.x - gap;
+    float m = mix(36.0, 12.0, smoothstep(700.0, 3500.0, t)); vec3 f = textureLod(tFar, shVolUv(p), 0.0).rgb; style = f.z; float gap = 56.0 + m + (uWakeOn > 0.5 && nearWake(p) ? 130.0 : 0.0) - min(px * 2.0, 50.0), leap = f.x - gap;
     if (slope < 0.125) leap = max(leap, f.y - 8.0 * (gap - 32.0));
     if (leap > 45.0) { t += leap; in_ = false; dp = -1.0; continue; }
     float d = surface(p, t, 0, c, w, rag);
@@ -136,7 +140,7 @@ void main() {
     float dn = dens(d, w);
     dt = min(dt, tEnd - t + 0.5); if (front) dt = min(dt, max(tObj - t, 0.05));
     if (dn > 0.004) {
-      nl++; vec3 L = light(p, t, d, dn, c, w); float a = exp(-SV * mix(1.0, 0.40, rag) * dn * dt), k = T * (1.0 - a);
+      vec3 L = light(p, t, d, dn, c, w); float a = exp(-SV * mix(1.0, 0.40, rag) * dn * dt), k = T * (1.0 - a);
       S += L * k; tt += t * k; tw += k; T *= a;
     }
     t += dt;
@@ -154,7 +158,6 @@ void main() {
     float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 sea = shAtmosphere(rain(ocean(p, rd), rd, to), p);
     S += T * sea; if (T > 0.5) tm = to; T = 0.0;
   }
-  if (uDbg > 0.5) { S = (ni < 15 ? vec3(0) : ni < 30 ? vec3(0,0,1) : ni < 50 ? vec3(0,1,0) : ni < 80 ? vec3(1,1,0) : ni < 200 ? vec3(1,0,0) : vec3(1,0,1)) * 4.0; if (uDbg > 1.5) S = vec3(float(nl) / 16.0); T = 0.0; }
   oFar = vec4(min(S, vec3(400.0)), T); oMeta = vec4(min(tm, 60000.0), min(tObj, 60000.0), 0.0, 1.0); oNear = vec4(min(Sn, vec3(400.0)), Tn);
 }`;
 
@@ -172,10 +175,13 @@ void main() {
 }`;
 // Weights keep very bright samples from sparkling; the clamp keeps history from trailing.
 const RESOLVE = /* glsl */`
-precision highp float; layout(location=0) out vec4 o; layout(location=1) out vec4 oD;
-uniform sampler2D tFar, tMeta, tHist, tHistD; uniform vec2 uJit, uLow, uRes; uniform mat4 uInvVP, uPrevVP; uniform vec3 uCamPos; uniform float uValid;
-vec4 enc(vec4 c) { return vec4(c.rgb / (1.0 + max(c.r, max(c.g, c.b))), c.a); }
-vec4 dec(vec4 c) { return vec4(c.rgb / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3), c.a); }
+precision highp float; precision highp sampler3D; layout(location=0) out vec4 o;
+${GLSL_LIGHT}
+uniform sampler2D tFar, tMeta, tHist; uniform vec2 uJit, uLow, uRes; uniform mat4 uInvVP, uPrevVP; uniform float uValid;
+// Colour and transparency are compressed together, counting the sky behind (K). Compressing colour alone darkens every cloud edge.
+float K = 1.0;
+vec4 enc(vec4 c) { return c / (1.0 + max(c.r, max(c.g, c.b)) + K * c.a); }
+vec4 dec(vec4 c) { return c / max(1.0 - max(c.r, max(c.g, c.b)) - K * c.a, 2e-3); }
 vec4 cubic(vec2 uv) {
   vec2 p = uv * uRes, c = floor(p - 0.5) + 0.5, f = p - c;
   vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
@@ -186,13 +192,14 @@ vec4 cubic(vec2 uv) {
   return s / k;
 }
 void main() {
+  vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec3 sk = shSky(vec3(rd.x, max(rd.y, 0.001), rd.z)); K = max(sk.r, max(sk.g, sk.b));
   vec2 q = vUv * uLow - uJit, ip = floor(q) , sc = uRes / uLow; vec4 sum = vec4(0.0), wide = vec4(0.0), m1 = vec4(0.0), m2 = vec4(0.0), lo = vec4(9.0), hi = vec4(-9.0); float ws = 0.0, ww = 0.0, wm = 0.0, tm = 1e9;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = clamp(ivec2(ip) + ivec2(x, y), ivec2(0), ivec2(uLow) - 1); vec4 v = enc(texelFetch(tFar, c, 0)); vec2 d = (vec2(ip) + vec2(x, y) + 0.5 - q); float r2 = dot(d * sc, d * sc);
     float w = exp(-r2 * 1.9), b = exp(-dot(d, d) * 2.3); sum += v * w; ws += w; wide += v * b; ww += b; wm = max(wm, w); m1 += v; m2 += v * v; lo = min(lo, v); hi = max(hi, v); tm = min(tm, texelFetch(tMeta, c, 0).r);
   }
   wide /= ww; m1 /= 9.0; vec4 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
-  vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec4 pc = uPrevVP * vec4(uCamPos + rd * tm, 1.0); vec2 pv = pc.xy / pc.w * 0.5 + 0.5;
+  vec4 pc = uPrevVP * vec4(uCamPos + rd * tm, 1.0); vec2 pv = pc.xy / pc.w * 0.5 + 0.5;
   bool ok = uValid > 0.5 && pc.w > 0.0 && all(greaterThan(pv, vec2(0.0))) && all(lessThan(pv, vec2(1.0)));
   vec4 r = wide;
   if (ok) {
@@ -200,22 +207,22 @@ void main() {
     vec4 a = max(lo - 0.015 * (1.0 - move), m1 - g * sd), b = min(hi + 0.015 * (1.0 - move), m1 + g * sd); vec4 cl = clamp(hist, min(a, b), max(a, b));
     float gone = clamp(length(hist - cl) * 3.0, 0.0, 1.0);
     float al = clamp(wm, 0.0, 1.0) * 0.16 + 0.010; al = mix(al, max(al, 0.35), gone * 0.5);
-    vec4 cur = mix(wide, sum / max(ws, 1e-5), smoothstep(0.02, 0.3, wm)); r = mix(cl, cur, al);
+    vec4 cur = mix(wide, sum / max(ws, 1e-5), smoothstep(0.02, 0.3, wm) * (1.0 - smoothstep(0.03, 0.25, gone))); r = mix(cl, cur, al);
   }
-  o = dec(vec4(clamp(r.rgb, 0.0, 0.998), clamp(r.a, 0.0, 1.0))); oD = vec4(tm, 0.0, 0.0, 1.0);
+  o = dec(max(r, 0.0)); o.a = min(o.a, 1.0);
 }`;
 
 export class Clouds {
   constructor(ctx, scale) { this.ctx = ctx; this.scale = scale; this.frame = 0; this.valid = 0; this.low = new THREE.Vector2(4, 4); this.res = new THREE.Vector2(4, 4); this.jit = new THREE.Vector2(); this.invVP = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.prevVP = new THREE.Matrix4(); }
   build(depthTexture) {
     this.lowRt = target(4, 4, { count: 3, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.lowRt.textures[1].minFilter = this.lowRt.textures[1].magFilter = THREE.NearestFilter; this.lowRt.textures[1].type = THREE.FloatType;
-    this.hist = [0, 1].map(() => { const t = target(4, 4, { count: 2 }); t.textures[1].type = THREE.HalfFloatType; t.textures[1].format = THREE.RedFormat; t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter; return t; });
+    this.hist = [0, 1].map(() => target(4, 4));
     this.coneRt = target(4, 4, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.coneSize = new THREE.Vector2(4, 4); const pix = { value: 0.001 };
     this.cone = pass({ ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, uInvVP: { value: this.invVP }, uSize: { value: this.coneSize }, uPix: pix, uWakeOn: { value: 1 } }, CONE);
     this.shaftRt = target(SHAFT.X * 4, SHAFT.Y * 4, { type: THREE.UnsignedByteType, format: THREE.RedFormat }); const { tShaft, uShaftVP, ...rest } = LIGHT_UNIFORMS;
     this.shaft = pass({ ...rest, tShaft: { value: null }, uShaftVP: { value: new THREE.Matrix4() }, uInvVP: { value: this.invVP } }, SHAFTS); tShaft.value = this.shaftRt.texture; uShaftVP.value = this.vp;
-    this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 }, uDbg: { value: 0 } }, MARCH);
-    this.resolve = pass({ tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, tHistD: { value: null }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uCamPos: U.uCamPos, uValid: { value: 0 } }, RESOLVE);
+    this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 } }, MARCH);
+    this.resolve = pass({ ...LIGHT_UNIFORMS, tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uValid: { value: 0 } }, RESOLVE);
   }
   resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.coneSize.set(Math.ceil(this.low.x / 8), Math.ceil(this.low.y / 8)); this.coneRt.setSize(this.coneSize.x, this.coneSize.y); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
   reset() { this.valid = 0; this.frame = 0; }
@@ -231,7 +238,7 @@ export class Clouds {
     this.jit.set(a - 0.5, b - 0.5);
     u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
     draw(r, this.cone, this.coneRt); draw(r, this.march, this.lowRt);
-    const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.tHistD.value = old.textures[1]; q.uValid.value = this.valid;
+    const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.uValid.value = this.valid;
     draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures[0];
   }
 }

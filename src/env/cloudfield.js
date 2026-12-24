@@ -69,7 +69,7 @@ const HEAD = 'precision highp float; precision highp sampler3D; layout(location=
 const uvw = `const float TILE = ${TILE.toFixed(1)}, Y0 = ${Y0.toFixed(1)}, YH = ${(Y1 - Y0).toFixed(1)};\n`;
 
 export function bakeField(renderer) {
-  // Deck height, periodic. r height, g base height.
+  // Deck height, periodic. r height, g base height, b metres inside the edge of an opening (negative outside).
   const deck = target(1024, 1024, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const mDeck = pass({}, HEAD + NOISE + `void main(){ vec2 p = vUv;
     vec2 w = p + 0.010 * vec2(tNoise2(p * 7., 7, 3), tNoise2(p * 7., 7, 4)) + 0.0035 * vec2(tNoise2(p * 31., 31, 5), tNoise2(p * 31., 31, 6));
@@ -81,11 +81,11 @@ export function bakeField(renderer) {
     h += mix(45., 120., rough) * (tBump2(w * 13., 13, 11) - .5) + mix(40., 85., rough) * (tBump2(w * 29., 29, 12) - .5); h *= calm;
     h += mix(24., 52., rough) * (tBump2(w * 61., 61, 13) - .5) + mix(14., 32., rough) * (tBump2(w * 127., 127, 14) - .5) - 42.;
     float c = tNoise2(w * 9., 9, 21) + 0.35 * tNoise2(w * 23., 23, 22), open = smoothstep(0.05, 0.32, tNoise2(p * 5., 5, 23));
-    float gap = max(smoothstep(0.060, 0.0, abs(c)) * open, smoothstep(-0.56, -0.68, c));
+    float gap = max(min((.055 - abs(c)) * 1300., (open - .6) * 420.), (-.60 - c) * 900.);
     // Two openings beside the first minute's flight, for a look down at the sea.
-    vec2 q = (w - .5) * 16384.; float ra = length((q - vec2(-330., -1050.)) / vec2(250., 520.)), rb = length((q - vec2(760., -2700.)) / vec2(360., 800.));
-    gap = max(gap, max(smoothstep(1.12, .72, ra), smoothstep(1.12, .72, rb)));
-    h -= gap * 620.;
+    vec2 q = (w - .5) * 16384.; q += 420. * vec2(tNoise2(p * 26., 26, 51), tNoise2(p * 26., 26, 52)) + 230. * vec2(tNoise2(p * 61., 61, 53), tNoise2(p * 61., 61, 54)) + 110. * vec2(tNoise2(p * 137., 137, 55), tNoise2(p * 137., 137, 56));
+    float ra = length((q - vec2(-360., -1050.)) / vec2(230., 520.)), rb = length((q - vec2(780., -2700.)) / vec2(330., 800.));
+    gap = max(gap, max((1. - ra) * 260., (1. - rb) * 340.));
     o = vec4(h, -330. + 70. * tNoise2(w * 17., 17, 31), gap, 1.); }`);
   draw(renderer, mDeck, deck);
 
@@ -102,10 +102,13 @@ export function bakeField(renderer) {
   const sm = new THREE.Mesh(g, mSplat), ss = new THREE.Scene(), cam = new THREE.Camera(); sm.frustumCulled = false; ss.add(sm);
   const layer = target(NX, NX, { type: THREE.FloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const mac = volume(NX, NX, NY, { format: THREE.RedFormat });
-  const mRes = pass({ tE: { value: layer.texture }, tDeck: { value: deck.texture }, uY: { value: 0 } }, HEAD + `uniform sampler2D tE, tDeck; uniform float uY;
+  const mRes = pass({ tE: { value: layer.texture }, tDeck: { value: deck.texture }, uY: { value: 0 } }, HEAD + NOISE + `uniform sampler2D tE, tDeck; uniform float uY;
     void main(){ vec2 e = vec2(1. / 1024., 0.); vec4 k = texture(tDeck, vUv); float h = k.r;
       vec2 g = vec2(texture(tDeck, vUv + e.xy).r - texture(tDeck, vUv - e.xy).r, texture(tDeck, vUv + e.yx).r - texture(tDeck, vUv - e.yx).r) / 32.;
       float d = (uY - h) / sqrt(1. + min(dot(g, g), 9.));
+      if (k.b > -190.) {   // openings in the deck (towers stay whole): ragged walls, wider at the top, with ledges
+        vec3 q = vec3(vUv, uY / 16384.); float w = k.b + clamp(uY + 170., -200., 260.) * .42 + 95. * tNoise(q * 67., 67, 71) + 46. * tNoise(q * 151., 151, 72) - 34. * (tBump(q * 97., 97, 73) - .5);
+        w *= .85; float u = clamp(.5 + .5 * (w - d) / 34., 0., 1.); d = mix(d, w, u) + 34. * u * (1. - u); }
       float E = texture(tE, vUv).r + exp(-clamp(d, -80., 200.) / ${K.toFixed(1)}); d = -${K.toFixed(1)} * log(max(E, 1e-6));
       float b = k.g - uY, s = clamp(.5 + .5 * (d - b) / 60., 0., 1.); d = mix(b, d, s) + 60. * s * (1. - s);
       o = vec4((d - (${D_LO.toFixed(1)})) / ${(D_HI - D_LO).toFixed(1)}); }`);
@@ -115,11 +118,13 @@ export function bakeField(renderer) {
   }
 
   // Far distances: relax a coarse volume so empty space can be crossed in a few long steps.
-  let a = volume(FX, FX, FY, { format: THREE.RGFormat, type: THREE.HalfFloatType }), b = volume(FX, FX, FY, { format: THREE.RGFormat, type: THREE.HalfFloatType });
-  const mF0 = pass({ t: { value: mac.texture }, uZ: { value: 0 } }, HEAD + `uniform sampler3D t; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
-    m = m * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; o = m > 108. ? vec4(3000., 9000., 0., 0.) : vec4(m); }`);
+  let a = volume(FX, FX, FY, { type: THREE.HalfFloatType }), b = volume(FX, FX, FY, { type: THREE.HalfFloatType });
+  const mF0 = pass({ t: { value: mac.texture }, uZ: { value: 0 } }, HEAD + NOISE + uvw + `uniform sampler3D t; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
+    m = m * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; // b: how smooth and veiled the cloud is here. Towers are always crisp; the deck drifts between lumpy and silky over kilometres.
+    vec2 p = vUv; float s = .5 + 1.5 * tNoise2(p * 11., 11, 61) + .7 * tNoise2(p * 27., 27, 62); s = smoothstep(.55, 1.05, s) * smoothstep(170., 60., Y0 + uZ * YH);
+    o = m > 108. ? vec4(3000., 9000., s, 0.) : vec4(m, m, s, 0.); }`);
   const mF1 = pass({ t: { value: null }, uZ: { value: 0 }, uS: { value: 1 } }, HEAD + `uniform sampler3D t; uniform float uZ, uS; void main(){ vec2 m = vec2(1e9); ivec3 c = ivec3(ivec2(gl_FragCoord.xy), int(uZ));
-    for (int k = 0; k < 27; k++) { ivec3 q = (ivec3(k % 3, (k / 3) % 3, k / 9) - 1) * int(uS), n = c + q; if (n.z < 0 || n.z >= ${FY}) continue; n.xy = (n.xy + ${FX * 4}) % ${FX}; vec3 l = vec3(q) * vec3(${TILE / FX}., ${TILE / FX}., ${(Y1 - Y0) / FY}.); m = min(m, texelFetch(t, n, 0).rg + vec2(length(l), length(l * vec3(1., 1., ${FLAT}.)))); } o = vec4(m, 0., 0.); }`);
+    for (int k = 0; k < 27; k++) { ivec3 q = (ivec3(k % 3, (k / 3) % 3, k / 9) - 1) * int(uS), n = c + q; if (n.z < 0 || n.z >= ${FY}) continue; n.xy = (n.xy + ${FX * 4}) % ${FX}; vec3 l = vec3(q) * vec3(${TILE / FX}., ${TILE / FX}., ${(Y1 - Y0) / FY}.); m = min(m, texelFetch(t, n, 0).rg + vec2(length(l), length(l * vec3(1., 1., ${FLAT}.)))); } o = vec4(m, texelFetch(t, c, 0).b, 0.); }`);
   for (let z = 0; z < FY; z++) { mF0.uniforms.uZ.value = (z + 0.5) / FY; draw(renderer, mF0, a, z); }
   for (const s of [32, 16, 8, 4, 2, 1, 1]) { mF1.uniforms.t.value = a.texture; mF1.uniforms.uS.value = s; for (let z = 0; z < FY; z++) { mF1.uniforms.uZ.value = z; draw(renderer, mF1, b, z); } [a, b] = [b, a]; }
   b.dispose();
