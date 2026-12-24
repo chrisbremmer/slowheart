@@ -185,10 +185,11 @@ export class Audio {
   sawCall(T) { const next = this.ctx.director?.next ?? Infinity; if (next === this.called || next - T >= CALL_LEAD || next - T <= 1) return false; this.called = next; this.calledAt = T; this.breaches++; this.moanAt = Infinity; return true; }
   sawBurst(T, ny, nvy) { // from the nose really passing through the deck, not from a timer
     const above = ny > this.deck, was = this.noseUp; this.noseUp = above; if (was === true && !above && nvy < -8 && T - this.lastBurst < 60) this.splash(1);
-    if (was !== false || !above || nvy <= 8 || T - this.lastBurst <= 12) return false; this.lastBurst = T; this.bellowAt = T + 9.4; this.massAt = T + 2.3; this.masses = 0; this.wet = 1; this.lastSplash = Math.min(this.lastSplash, T - 8); return true;
+    if (was !== false || !above || nvy <= 8 || T - this.lastBurst <= 12 || T < this.called - 2) return false; // gathering itself, it may show its nose in a hollow of the clouds: that is not the breach
+     this.lastBurst = T; this.bellowAt = T + 9.4; this.massAt = T + 2.3; this.masses = 0; this.wet = 1; this.lastSplash = Math.min(this.lastSplash, T - 8); return true;
   }
   track(dt, T) {
-    const S = this.ctx.creature.spine?.data; if (!S) return; const ny = S[9]; if (this.ctx.env.cloudHeight && Math.abs(ny) < 200) this.deck = clamp(this.ctx.env.cloudHeight(S[8], S[10]) || 0, -120, 120);
+    const S = this.ctx.creature.spine?.data; if (!S) return; const ny = S[9]; if (this.ctx.env.cloudHeight && Math.abs(ny) < 200) this.deck += (clamp(this.ctx.env.cloudHeight(S[8], S[10]) || 0, -120, 120) - this.deck) * Math.min(1, dt * 1.5);
     this.sawCall(T); this.sawBurst(T, ny, S[N * 12 + 9]); if (T > this.bellowAt) { this.roaredAt = T; this.bellowAt = Infinity; } while (T > this.massAt) this.massNext(); this.wet = Math.max(this.wet * Math.exp(-dt / 16), 0); this.beatWas = this.ctx.creature.heart ?? 0;
   }
   // Water comes off in masses: seven or so one after another, then now and then while the body still hangs in the air.
