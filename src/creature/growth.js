@@ -68,9 +68,9 @@ void grown(float s, float th, float a, inout vec4 m, inout float ao) {
 // Skin round the shells: bleached and scarred, then a crust of tiny shells and lice, tan with cream tips.
 vec3 grownSkin(vec3 alb, vec2 p, float dist, vec3 A, vec3 B, inout vec3 N) {
   if (gwn.y + gwn.w < 0.01) return alb; vec4 c = texture(tMoss, p / 17.0), c2 = texture(tMoss, p / 5.3 + 0.4), b = texture(tMoss, p / 41.0 + 0.3), f = texture(tHide, p / 23.0); float far = smoothstep(150.0, 600.0, dist);
-  float halo = gwn.y * smoothstep(0.20, 0.60, 0.5 * b.w + 0.5 * f.z), e = gwn.w * (0.60 + 0.40 * b.z) + 0.30 * (c.z - 0.5) * (1.0 - 0.6 * far), crust = smoothstep(0.36, 0.44 + 0.12 * far, e), rim = crust * (1.0 - smoothstep(0.44, 0.62, e)), bead = c.w * (0.35 + 0.65 * c2.w), tip = smoothstep(0.25, 0.9, bead) * (0.35 + 0.65 * c.z);
+  float halo = gwn.y * smoothstep(0.20, 0.60, 0.5 * b.w + 0.5 * f.z), e = gwn.w * (0.60 + 0.40 * b.z) + 0.30 * (c.z - 0.5) * (1.0 - 0.6 * far), crust = smoothstep(0.36, 0.44 + 0.12 * far, e), rim = crust * (1.0 - smoothstep(0.44, 0.62, e)), bead = c.w * (0.35 + 0.65 * c2.w), tip = (0.30 + 0.45 * smoothstep(0.1, 0.9, bead)) * (0.25 + 0.95 * smoothstep(0.30, 0.70, 0.5 * f.z + 0.5 * c.z));
   N = normalize(N - crust * (1.0 - far) * (1.0 * ((c.x - 0.5) * A + (c.y - 0.5) * B) + 0.6 * ((c2.x - 0.5) * A + (c2.y - 0.5) * B))); alb = mix(alb, vec3(0.120, 0.138, 0.172) * (0.5 + 1.2 * f.z), halo * 0.78 * (1.0 - smoothstep(0.24, 0.36, e) * 0.7));
-  return mix(alb, mix(mix(vec3(0.105, 0.088, 0.072), vec3(0.40, 0.375, 0.335), tip), vec3(0.215, 0.195, 0.170), far) * (1.0 - 0.45 * rim), crust * 0.95);
+  return mix(alb, mix(mix(vec3(0.085, 0.080, 0.074), vec3(0.36, 0.355, 0.345), tip), vec3(0.185, 0.183, 0.178), far) * (1.0 - 0.45 * rim), crust * 0.95);
 }`;
 function paint({ shells, mats }, trees, w, h) {
   const d = new Uint8Array(w * h * 4), put = (i, j, c, v) => { const o = (((j % h) + h) % h * w + i) * 4 + c; if (v * 255 > d[o]) d[o] = v * 255; };

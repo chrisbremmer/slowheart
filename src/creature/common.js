@@ -39,14 +39,14 @@ float fres(float nv, float f0, float rough) { return f0 + (max(1.0 - rough, f0) 
 // ---- the one skin: hide, shoulders, arms and lids all use these, so they stay one animal ----
 export const GLSL_SKIN = /* glsl */`
 // Wet black skin with a slate cast, paler where it has bleached. v runs 0..1. (Light sent back: 0.012 to 0.06.)
-vec3 skinAlbedo(float v) { return mix(vec3(0.0085, 0.0112, 0.0165), vec3(0.036, 0.045, 0.063), smoothstep(0.05, 0.85, v)); }
+vec3 skinAlbedo(float v) { return mix(vec3(0.0080, 0.0115, 0.0190), vec3(0.031, 0.043, 0.069), smoothstep(0.05, 0.85, v)); }
 // What a wet surface at p mirrors: the sky above, and below the horizon the cloud deck, gold where the sun reaches it and blue where towers shade it.
 // A rough or rippled surface sees both at once near the horizon, so the two run into each other instead of meeting at a line.
 vec3 mirror(vec3 p, vec3 r, float rough) {
   float k = 0.16 + 0.55 * rough, up = smoothstep(-k, k, r.y); vec3 c = vec3(0.0);
   if (up > 0.0) c += up * shSky(vec3(r.x, max(r.y, 0.0) + 0.30 * k, r.z));
   if (up < 1.0) { float lit = shCloudShadow(vec3(p.xz + r.xz * min(max(p.y - 40.0, 0.0) / max(-r.y, 0.10), 3000.0), 90.0).xzy); c += (1.0 - up) * mix(shAmbient(vec3(0.0, 1.0, 0.0)) * vec3(0.55, 0.66, 0.85), shSky(vec3(r.x, min(r.y, 0.0) - 0.16, r.z)) * vec3(0.50, 0.62, 0.86), 0.65 * lit); }
-  return mix(c, shAmbient(r) * mix(1.0, 0.60, smoothstep(0.3, -0.6, r.y)), clamp(rough * 1.2 - 0.18, 0.0, 0.6)); // from below, half of it is the animal's own shaded side
+  c = mix(c, shAmbient(r) * mix(1.0, 0.60, smoothstep(0.3, -0.6, r.y)), clamp(rough * 1.2 - 0.18, 0.0, 0.6)); return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.86, 0.97, 1.42), c, 0.40); // from below, half of it is the animal's own shaded side; ridges finer than a pixel gather blue sky and gold cloud into one slate grey
 }
 // Black skin sends blue back sooner than red, so its dull sheen is slate even beside gold light; clean water mirrors what is there. hz: how open it lies.
 vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
