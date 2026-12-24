@@ -5,7 +5,7 @@ import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
 import { GLSL_HISTORY } from './history.js';
 import { GLSL_WATER, BODY, PREMUL, NEAREST } from './light.js';
 
-const LIFE = 9, VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_WATER + GLSL_HISTORY + /* glsl */`
+const LIFE = 5.5, VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_WATER + GLSL_HISTORY + /* glsl */`
 attribute vec4 aA, aB; attribute vec3 aC;       // aA: s, age 0..1, along metres, seed.  aB: offset right, up, tan, amount.  aC: normal right, up; ring 0/1
 uniform sampler2D tFall;
 varying vec4 vI; varying vec4 vUv; varying vec3 vSun, vAmb, vHaze, vThru, vN, vP;
@@ -38,7 +38,9 @@ void main() {
   float sheet = smoothstep(0.40 + 0.12 * min(age, 1.6), 0.90, a.r * 0.62 + c.r * 0.38), fall = a.g * (0.12 + 1.45 * c.r * c.r) + 0.6 * a.g * c.g, gust = smoothstep(0.32, 0.64, a.a), old = smoothstep(2.2, 7.0, age);
   float tau = mix(sheet * 1.0, fall * 2.6, mid) * mix(1.0, 0.25 + 1.2 * gust, mid * 0.8); tau = mix(tau, (a.g * 0.7 + a.a * 0.5) * gust, old * 0.8) * exp(-age * 0.24) * mix(1.0, 0.25 + 1.5 * smoothstep(0.34, 0.66, c.a), mid);
   tau *= smoothstep(w.a * 1.5 - 0.35, w.a * 1.5 + 0.35, age);                                    // it leaves the skin here sooner, there later
-  tau *= vI.x * smoothstep(0.04, 0.36, abs(vN.x)) * 1.06; tau -= 0.012; if (tau <= 0.0) discard;                      // most of a torn sheet is holes
+  // On a mile of animal a thread of water is thinner than a pixel from anywhere but close by: far off only the soft weight of the fall is left, and it is mist before it has fallen a body's width.
+  float far = smoothstep(160.0, 520.0, vUv.z); if (far > 0.0) { vec4 f0 = texture(tFall, vec2(vUv.x / 210.0 + sd * 2.3, q.y / 9.0 + sd), 2.5); float veil = (0.25 + 1.1 * smoothstep(0.30, 0.62, f0.a)) * (0.55 + 0.9 * f0.r) * exp(-age * 0.75) * smoothstep(0.15, 0.9, age); tau = mix(tau, 0.42 * veil, far * 0.92); }
+  tau *= vI.x * smoothstep(0.04, 0.36, abs(vN.x)) * 1.06 * smoothstep(5.0, 1.6, age); tau -= 0.012; if (tau <= 0.0) discard;                      // most of a torn sheet is holes
   // Ropes shade themselves: compare with the water a little nearer the sun.
   float nb = texture(tFall, vec2((q.x + 1.6 * sign(vUv.w)) / 52.0, q.y / 3.1 - 0.012) + sd, 1.0).g, shade = clamp(1.0 + 0.9 * (a.g - nb) - 0.30 * a.g, 0.45, 1.5);
   // Close by, a rope of water is a crowd of drops.
@@ -58,7 +60,7 @@ export function buildWater(skin, flow, tex, hist, fins) {
     for (let i = 0; i < nx; i += 4) for (let j = 0; j < ny; j += 2) { const a = o + i * (ny + 1) + j, b = a + 4 * (ny + 1); J.push(a, b, a + 2, b, b + 2, a + 2); } };
   const L = 1609, put = (s, th, v, along, seed, amount, ring) => { const k = skin.at(s, th); A.push(s, v, along, seed); B.push(k[0], k[1], k[2], amount); C.push(k[3], k[4], ring); };
   // Lines along the body: three heights on each side and the keel.
-  [[1.8, 0.35], [2.35, 1], [-1.8, 0.35], [-2.35, 1], [Math.PI, 0.8]].forEach(([th, w], q) => add(120, 22, (u, v) => {
+  [[2.15, 0.30], [2.6, 1], [-2.15, 0.30], [-2.6, 1], [Math.PI, 0.9]].forEach(([th, w], q) => add(120, 22, (u, v) => {
     const s = 0.006 + 0.93 * u, t = th + 0.16 * Math.sin(s * 31 + q * 2.1) + 0.07 * Math.sin(s * 97 + q); put(s, t, v, s * L, q * 0.137, w * flow(s, t) * Math.min(1, u * 40, (1 - u) * 14), 0); }));
   // Rings round the body, for where it stands upright and the water runs down the hide.
   for (let q = 0; q < 9; q++) { const s0 = 0.02 + 0.088 * q; add(32, 10, (u, v) => { const th = (u * 2 - 1) * Math.PI, s = s0 + 0.004 * Math.sin(th * 5 + q) + 0.003 * Math.sin(th * 11 + q * 2); put(s, th, v * 0.72, u * 6.2832 * skin.radius(s), q * 0.237 + 0.05, 0.32 * flow(s, th), 1); }); }

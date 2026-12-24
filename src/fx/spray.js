@@ -14,18 +14,20 @@ void main() {
   vec3 p, v0, v; float amount, k, size = 0.014 + 0.062 * r.z * r.z * r.z * r.z, top;
   if (kind < 0.5) { Birth b = birthAt(iA.x, tb); vec3 N = b.right * iC.x + b.up * iC.y; amount = iB.w * pour(b.dry) * smoothstep(0.42, 0.72, shNoise(vec2(iA.x * 150.0 + sign(iA.y) * 40.0, tb * 1.3))) * 1.5; p = b.pos + (b.right * iB.x + b.up * iB.y) * b.scale + b.tan * (iB.z + r2.x * 9.0); v0 = b.vel * (0.72 + 0.2 * r.x) + N * (2.0 + 13.0 * r.y * r.y) + r2 * 9.0; k = 0.30 + 0.9 * r.x; top = b.top; }
   else if (kind < 2.5) { vec4 x = crossAt(kind < 1.5 ? 0 : 1, tb); Birth b = birthAt(x.x + (r.x - 0.5) * 0.03, tb); float th = iA.y + r2.y; vec3 N = b.up * cos(th) + b.right * sin(th); float pulse = smoothstep(0.35, 0.75, shNoise(vec2(tb * 1.9, th * 1.4 + kind * 7.0)));
-    amount = x.y * pulse * smoothstep(20.0, 60.0, x.w) * step(-0.5, x.x) * 1.1; p = b.pos + N * iB.x * b.scale; p.y = mix(p.y, x.z + 12.0, 0.8); float up = pow(r.y, 2.2); v0 = b.vel * (kind < 1.5 ? 0.15 + 0.65 * up : 0.05) + N * (5.0 + 22.0 * r.x * r.x) + vec3(0.0, 8.0 + (kind < 1.5 ? 20.0 : 46.0) * up, 0.0) + r2 * 12.0; k = 0.25 + 0.8 * r.x; top = x.z - 20.0; size *= 1.4; }
+    amount = x.y * pulse * smoothstep(20.0, 60.0, x.w) * step(-0.5, x.x) * 1.1; p = b.pos + N * iB.x * b.scale; p += N * 45.0 * r.z * r.z; p.y = mix(p.y, x.z + 12.0, 0.8); float up = pow(r.y, 2.2); v0 = b.vel * (kind < 1.5 ? 0.15 + 0.65 * up : 0.05) + N * (5.0 + 22.0 * r.x * r.x) + vec3(0.0, 8.0 + (kind < 1.5 ? 20.0 : 46.0) * up, 0.0) + r2 * 12.0; k = 0.25 + 0.8 * r.x; top = x.z - 20.0; size *= 1.4; }
   else if (kind < 3.5) { tb = uBlow.x + r.x * uBlow.y; age = uNow - tb; Birth b = birthAt(uBlow.z, tb); amount = step(0.0, age) * step(age, 6.0) * uBlow.w; vec3 N = normalize(b.up + r2.x * 0.34 * b.right + r2.y * 0.24 * b.tan); p = b.pos + b.up * uBlowAt.y + b.right * uBlowAt.x; v0 = b.vel * 0.9 + N * (50.0 + 100.0 * r.y); k = 0.8 + 0.7 * r.z; top = -500.0; size *= 0.8; }
   else { vec3 fv; vec4 f = finAt(iA.x, iA.y, tb, fv); amount = f.w > 0.0 ? iB.w * (0.35 + 0.65 * exp(-f.w / 14.0)) * smoothstep(0.25, 0.55, shNoise(vec2(iA.y * 9.0 + iA.x * 31.0, tb * 0.7))) : 0.0; p = f.xyz + r2 * 0.8; v0 = fv * 0.8 + r2 * 4.0; k = 0.32 + 0.5 * r.x; top = -40.0; }
   vec3 go = fell(v0, k, kind < 0.5 ? 0.6 : 1.0, age, v); p += go + r2 * age * age * 0.9; float d = distance(p, uCamPos);
   float life = smoothstep(0.0, 0.10, age) * smoothstep(P, P * 0.55, age) * smoothstep(top - 20.0, top + 15.0, p.y) * smoothstep(2.0, 7.0, d); if (kind > 2.5 && kind < 3.5) life = smoothstep(6.0, 2.0, age);
+  // Far off, single drops would be specks as large as the animal's eye: only a few of the heaviest stay, faint; the mist stands for the rest.
+  float far = smoothstep(140.0, 520.0, d); if (kind < 2.5 || kind > 3.5) amount *= mix(1.0, 0.45, far);
   amount *= life; if (amount < 0.01 || r.y * 0.999 > amount * 1.6 + 0.25) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // A bunch of drops torn from the same rope stays wider than one drop; smaller than a pixel it only gets fainter.
-  vec3 rel = v - uCamVel, view = (uCamPos - p) / d; float px = d * uPix.x, w = size * (1.0 + min(d, 900.0) / 230.0), wide = max(w, px * 0.55), len = max(length(rel - view * dot(rel, view)) * 0.009, wide);
+  vec3 rel = v - uCamVel, view = (uCamPos - p) / d; float px = d * uPix.x, w = size * (1.0 + min(d, 900.0) / 420.0), wide = max(w, px * 0.50), len = max(length(rel - view * dot(rel, view)) * mix(0.009, 0.003, far), wide);
   vec3 ax = rel - view * dot(rel, view); ax = length(ax) > 0.05 ? normalize(ax) : vec3(0.0, 1.0, 0.0); vec3 side = cross(ax, view); vec2 c = position.xy;
   vQ = c; vec3 w0 = p + side * c.x * wide * 1.5 + ax * c.y * (len + wide * 1.5) ; Lit l = lightWater(p, 1.25);
   float al = clamp(amount * 2.2, 0.0, 1.0) * min(1.0, (w / wide) * mix(w / wide, 1.0, 0.45)) * mix(1.0, wide / len, 0.55);
-  vCol = vec4(((l.sun * (1.25 + 2.2 * step(0.90, r.x) + 1.1 * bow(-view)) + l.amb * 0.9) * l.thru + l.haze) * al, al); gl_Position = projectionMatrix * viewMatrix * vec4(w0, 1.0);
+  vCol = vec4(((l.sun * (1.15 + mix(2.2, 0.5, far) * step(0.90, r.x) + 1.1 * bow(-view)) + l.amb * 0.9) * l.thru + l.haze) * al, al); gl_Position = projectionMatrix * viewMatrix * vec4(w0, 1.0);
 }`;
 const FRAG = /* glsl */`varying vec2 vQ; varying vec4 vCol; void main() { vec2 q = abs(vQ); float a = exp(-2.6 * q.x * q.x - 2.2 * q.y * q.y * q.y * q.y) - 0.09; if (a < 0.01) discard; gl_FragColor = vCol * a; }`;
 export function buildSpray(skin, flow, hist, rnd, shared, quality, fins) {
