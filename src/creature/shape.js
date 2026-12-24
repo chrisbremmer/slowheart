@@ -7,16 +7,19 @@ export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79
 
 // metres from nose: half width, height above the spine, depth below it, squareness of the section
 const PROFILE = [
-  [0, 13, 8, 13, 2.2], [30, 27, 15, 26, 2.3], [62, 40, 22, 38, 2.45], [100, 51, 31, 47, 2.6], [140, 56, 37, 50, 2.6], [185, 52, 36, 46, 2.4], [230, 49, 36, 45, 2.25], [300, 57.5, 43, 53, 2.2], [380, 57, 45, 52, 2.15],
+  [0, 14, 7.5, 12, 2.2], [30, 24, 11.5, 25, 2.35], [62, 33, 15.5, 39, 2.5], [100, 42, 22.5, 50, 2.5], [140, 47.5, 30, 55, 2.45], [185, 51, 37, 56, 2.35], [230, 53, 40.5, 55, 2.25], [300, 57.5, 43.5, 54, 2.2], [380, 57, 45, 52, 2.15],
   [500, 51, 43, 45, 2.1], [680, 41, 36, 36, 2.05], [880, 30, 29, 27, 2], [1080, 20.5, 23, 20.5, 2], [1260, 13, 17.5, 15, 2], [1420, 8, 12.5, 10.5, 2], [1520, 5.6, 8.2, 7, 2], [1560, 4.6, 5.2, 4.4, 2], [1588, 2.2, 2.4, 2.1, 2], [1609, 0.25, 0.3, 0.3, 2],
 ];
-export const PROF_N = 1024;
+export const PROF_N = 1024, HEAD_END = 340;
 function monotone(xs, ys) { // Fritsch-Carlson: smooth, never overshoots
   const n = xs.length, d = [], m = []; for (let i = 0; i < n - 1; i++) d[i] = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
   m[0] = d[0]; m[n - 1] = d[n - 2]; for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]);
   return x => { let i = 0; while (i < n - 2 && x > xs[i + 1]) i++; const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * ys[i + 1] + (t3 - t2) * h * m[i + 1]; };
 }
+// Lower jaw: metres from nose, height of the closed mouth, half width, depth below the spine
+const JAW = [[0, 0, 15, 12.5], [25, 1.8, 26.5, 24.5], [55, 3.8, 37.5, 37], [85, 4.4, 45, 47], [108, 2.4, 49.5, 54], [128, -3.6, 51.5, 56], [146, -12.5, 52.5, 57], [164, -22.5, 53, 57.5], [180, -29, 53, 57], [240, -40, 52, 55], [330, -44, 52, 53]];
 const xs = PROFILE.map(p => p[0]), cols = [1, 2, 3, 4].map(k => monotone(xs, PROFILE.map(p => p[k])));
+const jaw = [1, 2, 3].map(k => monotone(JAW.map(p => p[0]), JAW.map(p => p[k])));
 export const profile = a => cols.map(f => f(Math.min(Math.max(a, 0), L)));
 export function sectionRadius(a, theta) {
   const [W, U, D, n] = profile(a), c = Math.cos(theta), q = Math.min(Math.max((c + 0.35) / 0.7, 0), 1), h = D + (U - D) * q * q * (3 - 2 * q);
@@ -27,33 +30,45 @@ export function sectionRadius(a, theta) {
 export const WK = 0.45;
 export const warpU = s => (-WK + Math.sqrt(WK * WK + 4 * (1 - WK) * s)) / (2 * (1 - WK));
 export const unwarpU = u => u * (WK + (1 - WK) * u);
-export const EYE = { a: 139, theta: 1.36, w: 9.6, hu: 5.3, hl: 4.0, tilt: 0.16, R: 10.6 };
+// The eye: x to the side, y up, a from the nose. r is the ball, shell the outside of the lids, axis where it looks at rest.
+export const EYE = (() => { const x = 40.5, y = 2.5, a = 146, l = Math.hypot(0.97, 0.06, 0.24); return { a, x, y, theta: Math.atan2(x, y), r: 10, shell: 12.2, axis: [0.97 / l, 0.06 / l, -0.24 / l] }; })();
 export const WOUNDS = [[420, 1.16, 19, 7.2], [612, -0.95, 14, 5.5], [655, 1.42, 9, 3.8]];  // a, theta, half length, half height
 
+// Rows of a close window crowd together toward its middle, where the lids are. t and the result run 0..1.
+export const crowd = t => { const u = 2 * t - 1; return 0.5 + 0.5 * u * (0.42 + 0.58 * u * u); };
 // Seeded placement, shared by the baked relief and the real geometry that grows on it.
 const r = rng(4711);
 export const SCARS = []; export const COLONIES = [];
 for (let i = 0; i < 44; i++) { // long raking scars, some in parallel sets like tooth marks
   const a = 60 + Math.pow(r(), 1.25) * 1250, side = r() < 0.55 ? 1 : -1, th = side * (0.55 + r() * 1.5), len = 14 + r() * r() * 95, dir = -0.5 + r() * 1.3 + (r() < 0.2 ? 1 : 0), w = 0.5 + r() * r() * 2.0, set = r() < 0.34 ? 3 : 1;
-  for (let k = 0; k < set && SCARS.length < 64; k++) { const R = sectionRadius(a, th); SCARS.push([a + k * 2.5, th + side * k * (4.2 + r() * 2) / R, a + k * 5 + Math.cos(dir) * len * (0.8 + r() * 0.3), th + side * k * 5 / R + Math.sin(dir) * len / R, w, 0.35 + r() * 0.65]); }
+  for (let k = 0; k < set && SCARS.length < 64; k++) { const R = sectionRadius(a, th); SCARS.push([a + k * 2.5, th + side * k * (4.2 + r() * 2) / R, a + k * 5 + Math.cos(dir) * len * (0.8 + r() * 0.3), th + side * k * 5 / R + Math.sin(dir) * len / R, a < 240 ? w * 0.6 : w, (0.35 + r() * 0.65) * (a < 240 ? 0.6 : 1)]); }
 }
 while (SCARS.length < 64) SCARS.push([0, 0, 1, 0, 0.01, 0]);
 const col = (a, t, rad, k) => COLONIES.push([a, t, rad, k]);
-col(84, 0.52, 15, 1); col(112, -0.45, 17, 1); col(48, -0.8, 9, .7); col(66, 2.05, 13, .8); col(52, -2.0, 15, .8); col(118, 0.98, 9, .6); col(196, 0.7, 20, 1); col(232, -0.75, 24, 1); col(178, 1.95, 12, .7);
+col(88, 0.50, 13, 1); col(104, -0.45, 15, 1); col(46, -0.9, 7, .7); col(64, 2.05, 11, .8); col(50, -2.0, 13, .8); col(24, 0.5, 6, .6); col(196, 0.7, 20, 1); col(232, -0.75, 24, 1); col(178, 1.95, 12, .7);
 for (let i = COLONIES.length; i < 40; i++) { const a = 260 + Math.pow(r(), 1.15) * 950, side = r() < 0.5 ? 1 : -1; col(a, side * (0.32 + r() * r() * 1.5), 8 + r() * 20 * (1 - a / 2100), 0.5 + 0.5 * r()); }
 
 const vec = (list, n) => list.map(v => Array.from({ length: 4 }, (_, i) => v[i + n] ?? 0)).flat();
 export function shapeUniforms() {
   const t = (data, w, h) => { const x = new THREE.DataTexture(new Float32Array(data), w, h, THREE.RGBAFormat, THREE.FloatType); x.needsUpdate = true; return x; };
-  const prof = []; for (let i = 0; i < PROF_N; i++) prof.push(...profile(i / (PROF_N - 1) * L));
-  return { tProf: { value: t(prof, PROF_N, 1) }, tScar: { value: t([...vec(SCARS, 0), ...vec(SCARS, 4)], 64, 2) }, tCol: { value: t(vec(COLONIES, 0), 40, 1) } };
+  const prof = []; for (let i = 0; i < PROF_N; i++) prof.push(...profile(i / (PROF_N - 1) * L)); for (let i = 0; i < PROF_N; i++) { const a = Math.min(i / (PROF_N - 1) * HEAD_END, 330); prof.push(...jaw.map(f => f(a)), 0); }
+  return { tProf: { value: t(prof, PROF_N, 2) }, tScar: { value: t([...vec(SCARS, 0), ...vec(SCARS, 4)], 64, 2) }, tCol: { value: t(vec(COLONIES, 0), 40, 1) } };
 }
-const f = x => Number(x).toFixed(4);
+const f = x => Number(x).toFixed(4), v3 = v => `vec3(${v.map(f).join()})`;
+// Distance in metres to the edge of the lids, negative inside the opening. q is measured from the middle of the ball, on the right side of the head.
+export const GLSL_EYE = /* glsl */`
+const vec3 EYE_C = ${v3([EYE.x, EYE.y, EYE.a])}, EYE_A = ${v3(EYE.axis)}; const float EYE_R = ${f(EYE.r)}, EYE_SHELL = ${f(EYE.shell)};
+void eyeAxes(out vec3 fw, out vec3 up) { fw = normalize(vec3(EYE_A.z, 0.0, -EYE_A.x)); up = cross(fw, EYE_A); if (up.y < 0.0) up = -up; float c = 0.9950, s = 0.0998; vec3 a = fw * c + up * s; up = up * c - fw * s; fw = a; }
+float eyeOpen(vec3 q) {
+  vec3 fw, uu; eyeAxes(fw, uu); vec3 d = normalize(q); float x = dot(d, fw), y = dot(d, uu), ax = x / 0.72, k = max(1.0 - ax * ax, 0.0);
+  float up = 0.35 * pow(k, 0.92) * (1.0 + 0.16 * ax) - 0.015, lo = -0.40 * pow(k, 0.85) * (1.0 - 0.10 * ax) - 0.015, e = max(y - up, lo - y); // the upper lid hangs lowest at the back: an old, tired eye
+  e = max(e, (abs(ax) - 1.0) * 0.8); if (dot(d, EYE_A) < 0.0) e = max(e, 0.5); return e * length(q);
+}`;
 export const GLSL_WARP = /* glsl */`
 float shWarpU(float s) { return (-${f(WK)} + sqrt(${f(WK * WK)} + ${f(4 * (1 - WK))} * max(s, 0.0))) / ${f(2 * (1 - WK))}; }
 float shUnwarpU(float u) { return u * (${f(WK)} + ${f(1 - WK)} * u); }
 `;
-export const GLSL_SHAPE = GLSL_NOISE + GLSL_WARP + /* glsl */`
+export const GLSL_SHAPE = GLSL_NOISE + GLSL_WARP + GLSL_EYE + /* glsl */`
 #define LEN ${f(L)}
 uniform sampler2D tProf, tScar, tCol;
 float gauss(float x) { return exp(-x * x); }
@@ -62,6 +77,34 @@ float section(float a, float th) {
   vec4 p = prof(a); float c = cos(th), h = mix(p.z, p.y, smoothstep(-0.35, 0.35, c)), nose = sqrt(max(0.0, 1.0 - pow(1.0 - min(a / 34.0, 1.0), 2.0)));
   return nose * pow(pow(abs(sin(th)) / p.x, p.w) + pow(abs(c) / h, p.w), -1.0 / p.w);
 }
+// ---- the skull: two jaws, brow, cheeks and lids as solid shapes, on the right side only. q = (sideways, up, metres from nose) ----
+vec3 jawAt(float a) { float f = clamp(a / ${f(HEAD_END)}, 0.0, 1.0) * ${f(PROF_N - 1)}; int i = int(min(floor(f), ${f(PROF_N - 2)})); return mix(texelFetch(tProf, ivec2(i, 1), 0), texelFetch(tProf, ivec2(i + 1, 1), 0), f - float(i)).xyz; }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+float smax(float a, float b, float k) { return -smin(-a, -b, k); }
+float oval(vec2 q, float w, float h, float n) { return (pow(pow(abs(q.x) / w, n) + pow(abs(q.y) / h, n), 1.0 / n) - 1.0) * min(w, h); }
+float ball(vec3 p, vec3 c, vec3 r) { vec3 q = (p - c) / r; float k = length(q); return k * (k - 1.0) / max(length(q / r), 1e-4); }
+float limb(vec3 p, vec3 a, vec3 b, float ra, float rb) { vec3 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return length(p - a - d * t) - mix(ra, rb, t); }
+float skull(vec3 q, float soft) {
+  float a = q.z; vec4 A = prof(a); vec3 J = jawAt(a); float d = oval(q.xy, A.x, mix(A.z * 0.86, A.y, smoothstep(-1.0, 1.0, q.y)), A.w);
+  d = smin(d, limb(q, vec3(0.0, 6.5, 14.0), vec3(0.0, 20.0, 98.0), 2.0, 4.6), 9.0);                       // ridge down the rostrum
+  d = smin(d, limb(q, vec3(17.0, 6.0, 22.0), vec3(33.5, 15.0, 100.0), 2.6, 4.6), 8.0);                    // its hard outer edge, running up to the brow
+  d = smin(d, ball(q, vec3(5.0, 23.0, 112.0), vec3(9.0, 8.5, 26.0)), 11.0);                               // splash guard round the blow holes
+  d = smin(d, ball(q, vec3(33.0, 18.0, 132.0), vec3(15.0, 10.5, 32.0)), 10.0);                            // brow: a shelf of bone over the eye
+  d = smin(d, limb(q, vec3(41.0, 14.0, 122.0), vec3(44.5, 13.2, 158.0), 4.6, 3.8), 5.5);
+  d = smax(d, -ball(q, vec3(59.0, 20.0, 190.0), vec3(13.0, 14.0, 27.0)), 15.0);                           // hollow temple
+  d = smax(d, -ball(q, vec3(54.0, 7.0, 110.0), vec3(12.0, 7.5, 21.0)), 11.0);                             // hollow in front of the eye
+  float yc = max(J.x - 11.0, -26.0), jh = q.y > yc ? max(J.x - yc, 6.0) : J.z + yc, jaw = oval(vec2(q.x, q.y - yc), J.y, jh, 2.35); // lower jaw: broad, bowed, wider than the upper
+  jaw = smin(jaw, ball(q, vec3(42.0, -31.0, 176.0), vec3(13.0, 18.0, 36.0)), 14.0) + 26.0 * smoothstep(170.0, 330.0, a);
+  d = smin(d, jaw, max(soft, mix(2.2, 26.0, smoothstep(118.0, 196.0, a))));
+  return smin(d, length(q - EYE_C) - EYE_SHELL, 8.5);                                                     // lids wrapped round the ball
+}
+float headRadius(float a, float th, float soft) {
+  float R = section(a, th); if (a > 330.0) return R; float s = abs(sin(th)), c = cos(th), r = 80.0; for (int i = 0; i < 44; i++) { float d = skull(vec3(r * s, r * c, a), soft); r -= d * 0.7; if (abs(d) < 0.002) break; }
+  float nose = sqrt(max(0.0, 1.0 - pow(1.0 - min(a / 34.0, 1.0), 2.0))); return mix(r * nose, R, smoothstep(225.0, 330.0, a));
+}
+// Distance from the spine line to the front of a ball of radius b round the middle of the eye. Past its edge it runs on smoothly, as the flesh in the corners does.
+float eyeBall(float a, float th, float b) { vec2 d = vec2(abs(sin(th)), cos(th)); float dz = a - EYE_C.z, k = dot(d, EYE_C.xy), q = k * k - dot(EYE_C.xy, EYE_C.xy) + b * b - dz * dz; return k + sqrt(0.5 * (q + sqrt(q * q + 34.0))); }
+float knob(vec2 p, float id, float r) { float h = shHash(vec2(id, 5.0)); p.y += (h - 0.5) * 3.0; r *= 0.75 + 0.5 * shHash(vec2(id, 9.0)); float d = length(p) / r; return step(0.22, h) * r * 0.62 * exp(-d * d * 1.6) - 0.35 * exp(-d * d * 60.0); }
 float n3(vec3 p) { return shNoise(p) * 2.0 - 1.0; }
 float fb3(vec3 p) { float r = 0.0, a = 0.55; for (int i = 0; i < 4; i++) { r += a * n3(p); p = p.yzx * 2.07 + 3.1; a *= 0.5; } return r; }
 float sdSeg(vec2 p, vec2 a, vec2 b, out float t) { vec2 d = b - a; t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return length(p - a - d * t); }
@@ -79,10 +122,13 @@ vec3 cones(vec2 p) {
 // Relief of the whole animal. at = (metres from nose, theta); fw = metres per sample, so detail too fine to hold is left out.
 // Returns the radius. m: pale scar tissue, moss, wound, encrusted.   e: folded lid tissue / inside of mouth, bone, blood pink, pleat
 float body(vec2 at, float fw, out vec4 m, out vec4 e) {
-  float a = at.x, th = at.y, at1 = abs(th), sg = th < 0.0 ? -1.0 : 1.0, R0 = section(a, th), y = cos(th) * R0, x = sin(th) * R0; vec3 Q = vec3(a, y, x); m = vec4(0.0); e = vec4(0.0);
+  float a = at.x, th = at.y, at1 = abs(th), sg = th < 0.0 ? -1.0 : 1.0, mesh = smoothstep(0.7, 1.3, fw), R0 = headRadius(a, th, 9.0 * mesh), y = cos(th) * R0, x = sin(th) * R0; vec3 Q = vec3(a, y, x), P3 = vec3(abs(x), y, a); m = vec4(0.0); e = vec4(0.0);
+  vec3 E = P3 - EYE_C; float near = a < 260.0 ? length(E) : 999.0, calm = 1.0 - smoothstep(20.0, 52.0, near), bag = 99.0;
+  if (near < 60.0) { float z = dot(E, EYE_A); vec3 l = E - EYE_A * z; float t = 116.0 - dot(l, l); bag = eyeOpen(l + EYE_A * (6.0 + sqrt(0.5 * (t - 36.0 + sqrt((t - 36.0) * (t - 36.0) + 400.0))) * 0.55)); } // measured where the lids lie, not on the bare skull
+  float below = 99.0; // metres above the closed mouth
   float fine = 1.0 - smoothstep(0.7, 2.0, fw), nose = smoothstep(4.0, 46.0, a), tailF = 1.0 - smoothstep(1350.0, 1560.0, a), size = clamp(R0 / 50.0, 0.12, 1.1), h = 0.0;
   // muscle and blubber: slow swells, longer than they are wide
-  float slow = fb3(Q * vec3(0.0105, 0.021, 0.021) + 4.0); h += slow * 4.6 * size * nose; h += fb3(Q * vec3(0.034, 0.05, 0.05) + 11.0) * 1.7 * size * nose;
+  float slow = fb3(Q * vec3(0.0105, 0.021, 0.021) + 4.0); h += slow * 4.6 * size * nose * (1.0 - calm) * mix(0.5, 1.0, smoothstep(150.0, 280.0, a)); h += fb3(Q * vec3(0.034, 0.05, 0.05) + 11.0) * mix(0.9, 1.7, smoothstep(150.0, 280.0, a)) * size * nose * (1.0 - calm);
   // keel: a knuckled ridge down the back, one hump per vertebra
   float kx = a / 31.0 + 0.55 * n3(vec3(a * 0.013, 0.0, 3.0)), kn = fract(kx), hump = smoothstep(0.0, 0.55, kn) * (1.0 - smoothstep(0.55, 1.0, kn)) * (0.45 + 0.9 * shHash(vec2(floor(kx), 4.0))), dx = at1 * R0;
   float keelA = smoothstep(150.0, 330.0, a) * mix(1.0, 0.20, smoothstep(650.0, 1300.0, a)) * tailF;
@@ -94,31 +140,31 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   // flank furrow under the back muscle
   float fl = th * sg - 1.18 - 0.09 * sin(a * 0.011); h -= 2.0 * size * gauss(fl / 0.10) * smoothstep(260.0, 420.0, a) * tailF; h += 1.7 * size * gauss((fl - 0.25) / 0.17) * smoothstep(260.0, 420.0, a) * tailF;
   // ---- head ----
-  float head = 1.0 - smoothstep(170.0, 260.0, a);
   if (a < 300.0) {
-    // broad brow over the eye, a keel down the snout, two blow holes on a raised mound
-    h += 7.5 * gauss((a - 128.0) / 36.0) * gauss((at1 - 0.86) / 0.24); h += 2.6 * gauss((a - 96.0) / 60.0) * gauss(at1 / 0.10); h += 3.4 * gauss((a - 118.0) / 17.0) * gauss(at1 / 0.24);
+    // two blow holes in the splash guard
     float bx = (at1 * R0 - 4.2), by = a - 118.0, bl = length(vec2(bx * 1.9 + by * 0.35, by * 0.62)) - 2.7; h -= 5.0 * (1.0 - smoothstep(-1.4, 0.7, bl)); h += 1.5 * gauss((bl - 1.5) / 1.2); e.x = max(e.x, 1.0 - smoothstep(-1.0, 0.6, bl));
-    // bony ridges either side of the snout
-    h += 2.6 * gauss((at1 - 0.55 - a * 0.0012) / 0.075) * smoothstep(12.0, 50.0, a) * (1.0 - smoothstep(100.0, 150.0, a));
-    // jaw line: starts at the lip, arches, then turns down behind the corner under the eye
-    float my = mix(1.0, 13.0, smoothstep(0.0, 70.0, a)) - 31.0 * smoothstep(72.0, 172.0, a) - 9.0 * smoothstep(150.0, 186.0, a) + 0.7 * n3(vec3(a * 0.09, sg, 0.0)), md = y - my, mEnd = 1.0 - smoothstep(158.0, 186.0, a), on = step(0.0, 1.9 - at1 + 9.0 * mEnd);
-    h += mEnd * (2.6 * gauss((md - 3.4) / 2.6) + 4.6 * gauss((md + 5.6) / 3.8) + 1.6 * gauss((md + 14.0) / 5.0)) * nose; float gap = gauss(md / max(0.85, fw)) ; h -= (5.4 * gap + 1.2 * gauss(md / 2.6)) * mEnd * smoothstep(1.0, 14.0, a);
-    e.x = max(e.x, gap * mEnd); m.x += 0.20 * mEnd * smoothstep(0.35, 0.8, shNoise(vec3(a * 0.5, md * 0.35, 4.0))) * gauss((md + 4.6) / 3.6);
-    // deep fold behind the jaw and neck
-    for (int i = 0; i < 3; i++) { float fi = float(i), fa = 196.0 + fi * 17.0 + 13.0 * cos(th * 1.0 + 0.4) + 5.0 * n3(vec3(th * 1.6, fi, sg)); h -= (2.1 - 0.4 * fi) * gauss((a - fa) / 2.2) * smoothstep(0.5, 1.1, at1) * (1.0 - 0.6 * smoothstep(1.9, 2.4, at1)); h += 1.4 * gauss((a - fa - 6.0) / 5.0) * smoothstep(0.5, 1.1, at1) * (1.0 - 0.6 * smoothstep(1.9, 2.4, at1)); }
+    // the closed mouth: rolled lips either side of one dark line that sinks under the eye
+    float ly = jawAt(a).x, slope = (jawAt(a + 1.0).x - jawAt(a - 1.0).x) * 0.5, lip = (y - ly + 0.8 * n3(vec3(a * 0.05, sg, 0.0))) / sqrt(1.0 + slope * slope), mEnd = 1.0 - smoothstep(160.0, 184.0, a), in0 = smoothstep(1.0, 14.0, a), lw = max(0.62, fw * 1.6), gap = gauss(lip / lw); below = mix(99.0, lip, mEnd);
+    h += (1.0 - 0.4 * mesh) * mEnd * in0 * (1.3 * gauss((lip + 4.2) / 2.7) - 0.7 * gauss((lip + 9.5) / 2.8) + 0.9 * gauss((lip - 3.6) / 2.4)); h -= mEnd * in0 * (mix(2.6, 0.9, mesh) * gap + 0.9 * gauss(lip / 2.2)); e.x = max(e.x, 0.45 * gap * mEnd);
+    h -= 0.5 * mEnd * smoothstep(0.35, 0.9, abs(n3(vec3(a * 0.42, lip * 0.12, sg)))) * gauss((lip + 2.6) / 2.2) * (1.0 - mesh);
+    // blunt knobs, one hair in each: along the upper lip, the rostrum edge, its ridge, and down the lower jaw
+    float kr = smoothstep(10.0, 22.0, a) * (1.0 - smoothstep(98.0, 122.0, a)), c = a / 14.0 + 0.4 * sg, id = floor(c); h += kr * knob(vec2((fract(c) - 0.5) * 14.0, lip - 8.6), id + 20.0 * sg, 2.5);
+    c = a / 17.0 + 0.3 + 0.3 * sg; id = floor(c); h += kr * knob(vec2((fract(c) - 0.5) * 17.0, (at1 - 0.86) * R0), id + 50.0 + 20.0 * sg, 2.7);
+    c = a / 15.0; id = floor(c); h += kr * knob(vec2((fract(c) - 0.5) * 15.0, x), id + 90.0, 2.3);
+    c = a / 12.5 + 0.2 * sg; id = floor(c); h += kr * knob(vec2((fract(c) - 0.5) * 12.5, lip + 11.5), id + 120.0 + 20.0 * sg, 2.2);
+    // one or two slack folds where the head meets the body; a whale has no neck
+    for (int i = 0; i < 2; i++) { float fi = float(i), fa = 204.0 + fi * 25.0 + 12.0 * cos(th + 0.4) + 6.0 * n3(vec3(th * 1.6, fi, sg)), on = smoothstep(0.6, 1.2, at1) * (1.0 - smoothstep(1.7, 2.0, at1)); h -= 1.0 * gauss((a - fa) / 1.8) * on; h += 0.8 * gauss((a - fa - 6.0) / 5.0) * on; }
   }
-  // a smooth chin plate edged by the lip, with a central keel and blunt knobs, before the pleats begin
-  { float ch = smoothstep(1.7, 2.1, at1) * smoothstep(8.0, 30.0, a) * (1.0 - smoothstep(110.0, 175.0, a)); h += ch * (2.4 * gauss((3.14159 - at1) * R0 / 4.5) - 1.3 * gauss(((3.14159 - at1) * R0 - 10.0) / 4.0)); vec2 g = vec2(a / 11.0, (3.14159 - at1) * R0 / 9.0), c = floor(g); float q = shHash(c + 31.0 + sg); h += ch * step(0.45, q) * 1.5 * gauss(length((fract(g) - 0.5 - 0.25 * (q - 0.7)) * vec2(11.0, 9.0)) / 2.1); }
-  // throat pleats from the chin to behind the chest
-  { float p0 = 1.93 + 0.12 * smoothstep(0.0, 160.0, a) - 0.18 * smoothstep(200.0, 330.0, a), q = (at1 - p0) / (3.14159265 - p0) * 15.0 + 0.55 * n3(vec3(a * 0.013, at1 * 3.0, sg)) * step(0.0, at1 - p0) * smoothstep(3.14, 2.9, at1);
-    float id = floor(q), end = 470.0 + 150.0 * shHash(vec2(id, id > 12.5 ? 0.0 : sg)) , amp = smoothstep(-0.6, 0.8, q) * smoothstep(70.0 + 26.0 * smoothstep(1.9, 3.1, at1), 150.0 + 26.0 * smoothstep(1.9, 3.1, at1), a) * (1.0 - smoothstep(end - 90.0, end, a)), t = abs(fract(q) - 0.5) * 2.0, w = max(0.17, fw * 0.30);
-    float g = smoothstep(1.0 - w * 2.0, 1.0, t); h += amp * (1.15 * sqrt(max(0.0, 1.0 - t * t * 0.92)) - 0.75 - 1.7 * g); e.w = amp * g; }
+  // throat pleats: long ropes from the chin to behind the chest. Every other groove starts late and dies early, so they fork and merge.
+  { float bel = 3.14159265 - at1, mth = mix(smoothstep(8.0, 17.0, jawAt(a).x - y), 1.0, smoothstep(140.0, 215.0, a)), reach = 1.10 * smoothstep(4.0, 40.0, a) + 0.14 * smoothstep(200.0, 330.0, a);
+    float env = smoothstep(reach, reach - 0.12, bel) * mth * smoothstep(6.0, 26.0, a), q = bel * 11.6 + 0.75 * n3(vec3(a * 0.011, bel * 2.0, sg)) * smoothstep(0.0, 0.3, bel) + 0.10 * n3(vec3(a * 0.06, bel * 9.0, sg)), id = floor(q + 0.5), k = shHash(vec2(id, id < 0.5 ? 0.0 : sg * 3.0 + 8.0)), d = abs(q - id) * R0 / 11.6;
+    float keep = mod(id, 2.0) < 0.5 ? 1.0 - smoothstep(470.0 + 130.0 * k, 560.0 + 130.0 * k, a) : smoothstep(14.0 + 60.0 * k, 45.0 + 80.0 * k, a) * (1.0 - smoothstep(300.0 + 170.0 * k, 380.0 + 170.0 * k, a)), brk = 1.0 - 0.7 * smoothstep(0.35, 0.6, n3(vec3(a * 0.035, id * 3.7, sg * 5.0)));
+    float w = max(0.62, fw * 0.9), g = keep * brk * exp(-d * d / (w * w)) * min(1.0, 0.62 / w * 1.3), swell = keep * exp(-d * d / 3.4); h += env * mix(1.0, 0.25, mesh) * (0.55 - 1.5 * g - 0.9 * swell); e.w = env * g; }
   // rolls of skin round the body, strongest behind the head and low on the flank
-  { float wv = a / 24.0 + 1.1 * n3(Q * vec3(0.012, 0.020, 0.020) + 21.0) + 0.10 * n3(Q * 0.12) + 0.5 * cos(th), t = abs(fract(wv) - 0.5) * 2.0, amp = smoothstep(180.0, 260.0, a) * tailF * size * smoothstep(-0.25, 0.4, n3(Q * vec3(0.008, 0.022, 0.022) + 31.0)) * smoothstep(0.35, 0.8, at1) * (1.0 - 0.78 * smoothstep(1.7, 2.2, at1) * smoothstep(560.0, 440.0, a));
+  { float wv = a / 24.0 + 1.1 * n3(Q * vec3(0.012, 0.020, 0.020) + 21.0) + 0.10 * n3(Q * 0.12) + 0.5 * cos(th), t = abs(fract(wv) - 0.5) * 2.0, amp = smoothstep(230.0, 420.0, a) * tailF * size * smoothstep(-0.25, 0.4, n3(Q * vec3(0.008, 0.022, 0.022) + 31.0)) * smoothstep(0.35, 0.8, at1) * (1.0 - 0.78 * smoothstep(1.7, 2.2, at1) * smoothstep(560.0, 440.0, a));
     h += amp * (1.5 * sqrt(max(0.0, 1.0 - t * t)) - 1.0 * smoothstep(0.55, 1.0, t) - 0.35 * smoothstep(0.88, 1.0, t)); }
   // wrinkles a few metres apart, always across the body, broken into patches
-  if (fine > 0.0) { float w1 = a / 4.6 + 2.2 * fb3(Q * 0.045 + 2.0), t = abs(fract(w1) - 0.5) * 2.0, k = smoothstep(-0.2, 0.5, n3(Q * 0.021 + 8.0)); h -= fine * size * k * nose * 0.50 * smoothstep(0.62, 1.0, t) * (1.0 - 0.9 * smoothstep(1.75, 2.05, at1) * smoothstep(620.0, 480.0, a)); h += fine * 0.34 * size * nose * fb3(Q * 0.33); }
+  if (fine > 0.0) { float w1 = a / 4.6 + 2.2 * fb3(Q * 0.045 + 2.0), t = abs(fract(w1) - 0.5) * 2.0, k = smoothstep(-0.2, 0.5, n3(Q * 0.021 + 8.0)); h -= fine * size * k * nose * mix(0.10, 0.50, smoothstep(170.0, 300.0, a)) * (1.0 - calm) * smoothstep(0.62, 1.0, t) * (1.0 - 0.9 * smoothstep(1.75, 2.05, at1) * smoothstep(620.0, 480.0, a)); h += fine * mix(0.16, 0.34, smoothstep(150.0, 280.0, a)) * (1.0 - 0.8 * calm) * size * nose * fb3(Q * 0.33); }
   // pits along the flank
   { float c = a / 19.0, id = floor(c), cx = (fract(c) - 0.5 + 0.5 * (shHash(vec2(id, sg)) - 0.5)) * 19.0, cy = (at1 - 1.38 - 0.14 * (shHash(vec2(id, 3.0 + sg)) - 0.5)) * R0, d = length(vec2(cx, cy)); float on = smoothstep(330.0, 390.0, a) * tailF; h += on * (0.35 * gauss((d - 1.9) / 1.0) - 0.9 * gauss(d / 1.1)); m.x += on * 0.12 * gauss((d - 1.9) / 1.0); }
   // old scars: a trough with a raised, pale healed edge
@@ -148,18 +194,21 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
     float in0 = 1.0 - smoothstep(0.78, 1.0, r), lip = gauss((r - 1.10) / 0.13), dep = w.w * 0.95; h += lip * w.w * 0.20 - in0 * dep; float rx = (d.x + 0.10 * d.y * d.y / w.w + 1.6 * n3(vec3(d * 0.12, float(i)))) / (w.z * 0.42), rt = abs(fract(rx) - 0.5) * 2.0, rib = sqrt(max(0.0, 1.0 - rt * rt * 5.0)) * in0 * smoothstep(-0.45, 0.25, n3(vec3(d.x * 0.11, d.y * 0.16, 9.0 + float(i)))); h += rib * dep * 0.52 * (0.85 + 0.15 * n3(Q * 0.5));
     m.z = max(m.z, in0); e.y = max(e.y, smoothstep(0.25, 0.6, rib) * in0); m.x = max(m.x, 0.9 * lip * step(0.0, 1.6 - r)); e.z = max(e.z, 0.8 * gauss((r - 0.97) / 0.12));
   }
-  // eye: a mound, heavy folded lids round an almond opening, a wet hollow for the ball
-  { vec2 d = vec2(a - ${f(EYE.a)}, (${f(EYE.theta)} - at1) * ${f(sectionRadius(EYE.a, EYE.theta))}); float near = length(d);
-    if (near < 46.0) {
-      d = mat2(${f(Math.cos(EYE.tilt))}, ${f(-Math.sin(EYE.tilt))}, ${f(Math.sin(EYE.tilt))}, ${f(Math.cos(EYE.tilt))}) * d; h += 3.6 * gauss(near / 21.0);
-      float up = step(0.0, d.y), arcY = pow(max(0.0, 1.0 - pow(abs(d.x) / ${f(EYE.w)}, 2.0)), 0.72), hh = mix(${f(EYE.hl)}, ${f(EYE.hu)}, up), ell = length(d / vec2(${f(EYE.w)}, hh)), dist = (ell - 1.0) * mix(hh, ${f(EYE.w)}, 0.25) , open = 1.0 - smoothstep(-0.55, 0.12, dist);
-      open = max(open * step(ell, 1.3), 0.0); float dd = max(dist, 0.0), wr = 0.7 * n3(vec3(d * 0.22, 3.0)), fade = exp(-dd / 9.5) * (0.75 + 0.45 * up);
-      float ph = pow(dd + 0.02, 0.80) / 1.55 + wr, ft = fract(ph), fold = smoothstep(0.0, 0.72, ft) * (1.0 - smoothstep(0.76, 1.0, ft)); // heavy, overlapping, drooping
-      h += fade * (2.3 * fold - 0.5) * smoothstep(0.1, 1.2, dd) + 1.7 * gauss((dist - 0.8) / 0.75) + 2.2 * up * gauss((dist - 4.4) / 2.2);
-      h -= 1.1 * gauss((d.x + ${f(EYE.w + 3)}) / 4.0) * gauss(d.y / 1.0) ; float crow = d.x - ${f(EYE.w)}; h -= 1.0 * smoothstep(1.0, 5.0, crow) * (1.0 - smoothstep(9.0, 20.0, crow)) * smoothstep(0.55, 1.0, abs(fract(d.y / 3.1 + 0.10 * sin(crow * 0.4)) - 0.5) * 2.0);
-      h -= 12.5 * open; e.x = max(e.x, 0.9 * smoothstep(1.1, 0.0, dist)); e.z = max(e.z, 0.55 * gauss((dist - 0.3) / 0.6)); m.y *= smoothstep(12.0, 26.0, near); m.x *= smoothstep(3.0, 14.0, near); }
+  // round the eye the hide is smooth, dark and thin. Its folds lie along the lids above the eye, then run together into the corners and fan out behind.
+  float quiet = 1.0 - smoothstep(26.0, 58.0, near); m.x *= 1.0 - quiet; enc *= 1.0 - quiet; moss *= 1.0 - quiet; e.x *= 1.0 - smoothstep(14.0, 10.0, near);
+  float R1 = R0 + h * smoothstep(0.0, 10.0, a) * smoothstep(1609.0, 1596.0, a);
+  if (near < 60.0) {
+    vec3 ex, uu; eyeAxes(ex, uu); vec2 p = vec2(dot(E, ex), dot(E, uu)); p += 0.7 * vec2(n3(E * 0.13 + 3.0 * sg), n3(E * 0.13 + 13.0)); float ay = abs(p.y + 0.3), rb = length(vec2(p.x + 8.6, ay)), rf = length(vec2(p.x - 8.6, ay)), tb = atan(ay, -(p.x + 8.6)), tf = atan(ay, p.x - 8.6);
+    float wb = smoothstep(17.0, 4.0, p.x), wf = smoothstep(-17.0, -4.0, p.x), G = tb * wb + tf * wf, fr = p.y > 0.0 ? 1.75 : 1.5, ph = G * fr + 0.42 * n3(E * 0.075 + 7.0) + 0.12 * n3(E * 0.30), ft = fract(ph), id = floor(ph), gapW = min(rb, rf) / fr;
+    float fold = smoothstep(0.0, 0.66, ft) * (1.0 - smoothstep(0.70, 1.0, ft)), st = 0.18 + 0.95 * shHash(vec2(id + (p.y > 0.0 ? 9.0 : 0.0), 3.0)), amp = min(0.24 * gapW, 0.95 - 0.35 * smoothstep(-8.0, -24.0, p.x)) * smoothstep(1.6 * fw, 5.0 * fw, gapW) * smoothstep(1.4, 3.6, bag);
+    float reach = exp(-max(bag - 3.0, 0.0) / mix(9.0, 21.0, smoothstep(2.0, -14.0, p.x))) * smoothstep(56.0, 34.0, near) * smoothstep(1.5, 7.0, below) * smoothstep(0.22, 0.62, shNoise(E * 0.075 + 20.0) + 0.30 * smoothstep(16.0, 4.0, bag)); R1 += amp * st * reach * (1.5 * fold - 0.55);
+    float w2 = abs(fract(ph * 3.0 + 0.5 * n3(E * 0.3)) - 0.5) * 2.0; R1 -= 0.10 * reach * smoothstep(0.55, 1.0, w2) * smoothstep(3.0 * fw, 9.0 * fw, gapW) * smoothstep(2.0, 5.0, bag) * min(gapW * 0.3, 1.0); // hairline creases between the folds
+    R1 -= 1.5 * gauss((p.x - 10.4) / 2.8) * gauss((p.y + 0.4) / 1.5) + 0.9 * gauss((p.x + 11.0) / 3.6) * gauss((p.y - 0.2) / 1.1);   // sunken corners
+    R1 += 0.55 * gauss((bag - 1.9) / 1.0) * smoothstep(1.0, 0.6, abs(p.x) / 10.0);                                             // rolled rims
+    float bR = eyeBall(a, th, EYE_R - 0.45); if (dot(E, EYE_A) > 0.0) { float t = clamp(bag / 2.3, 0.0, 1.0); R1 = mix(bR, max(R1, bR - 60.0 * smoothstep(1.6, 2.3, bag)), sqrt(max(0.0, 1.0 - (1.0 - t) * (1.0 - t)))); }
+    e.x = max(e.x, 0.45 * smoothstep(0.9, 0.1, bag)); e.z = max(e.z, 0.07 * gauss((bag - 0.3) / 0.35));
   }
   m = clamp(m, 0.0, 1.0); m.w = clamp(enc, 0.0, 1.0); m.y = clamp(moss, 0.0, 1.0) * (1.0 - m.z); e = clamp(e, 0.0, 1.0);
-  return max(R0 + h * smoothstep(0.0, 10.0, a) * smoothstep(1609.0, 1596.0, a), min(0.02 * a, 0.4));
+  return max(R1, min(0.02 * a, 0.4));
 }
 `;

@@ -1,57 +1,68 @@
-// The eyes: wet dome, an iris with real depth behind it, and a gaze that slowly finds the player.
+// The eyes: a wet ball under heavy lids, a dark iris set well back behind the cornea, and a gaze that slowly finds the player.
 import * as THREE from 'three';
-import { EYE, L, sectionRadius } from './shape.js';
+import { EYE, GLSL_EYE, L } from './shape.js';
 import { LIT_UNIFORMS, GLSL_LIT } from './common.js';
 
-const R = 13.4, IRIS = 8.3;
-const VERT = /* glsl */`uniform mat3 uGaze, uHead; uniform vec3 uEye; varying vec3 vW, vN, vP, vH;
-void main() { vec3 p = normalize(position); float c = acos(clamp(p.z, -1.0, 1.0)); float b = 1.15 * smoothstep(0.62, 0.0, c); vec3 q = p * (${R.toFixed(2)} + b); vP = q; vec3 n = normalize(p + vec3(p.xy, 0.0) * 0.10 * smoothstep(0.62, 0.0, c)); vN = uGaze * n; vec3 w = uGaze * q; vH = transpose(uHead) * w; vW = uEye + w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
-const FRAG = GLSL_LIT + /* glsl */`
-uniform mat3 uGaze, uHead; uniform float uLid, uPupil; varying vec3 vW, vN, vP, vH;
+// Everything is worked out in the axes of the head: x out of the side it sits on, y up, z toward the tail.
+const VERT = GLSL_EYE + /* glsl */`uniform mat3 uHead; uniform vec3 uEye, uGaze; varying vec3 vL, vW;
+void main() { vec3 d = normalize(position); float k = acos(clamp(dot(d, uGaze), -1.0, 1.0)); vL = d * EYE_R * (1.0 + 0.075 * smoothstep(0.66, 0.05, k) * (1.0 - 0.18 * k * k)); vW = uEye + uHead * vL; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
+const FRAG = GLSL_LIT + GLSL_EYE + /* glsl */`
+uniform mat3 uHead; uniform vec3 uGaze; uniform float uLid, uPupil; varying vec3 vL, vW;
 void main() {
-  vec3 N = normalize(vN), V = normalize(uCamPos - vW); mat3 gi = transpose(uGaze); vec3 n = gi * N, v = gi * V, l = gi * uSunDir; float d = length(uCamPos - vW), fine = 1.0 - smoothstep(150.0, 600.0, d);
-  // look through the dome to the iris, which lies well behind it
-  vec3 r = refract(-v, n, 1.0 / 1.34); float zi = 11.15, k = (zi - vP.z) / min(r.z, -0.05); vec2 h = vP.xy + r.xy * max(k, 0.0); float rr = length(h) / ${IRIS.toFixed(2)}, an = atan(h.y, h.x), limb = smoothstep(1.02, 0.86, rr);
-  float f1 = shNoise(vec2(an * 21.0, rr * 2.2)), f2 = shNoise(vec2(an * 58.0 + 3.0 * f1, rr * 4.0 + 7.0)), f3 = shNoise(vec2(an * 7.0, rr * 9.0 + 2.0)), crypt = smoothstep(0.55, 0.8, shNoise(vec2(an * 13.0 + f1, rr * 6.0)));
-  vec2 pp = vec2(h.x * 0.62, h.y * 1.25 - 0.16 * h.x * h.x * 0.12); float pr = length(pp) - uPupil + 0.12 * (f1 - 0.5), pupil = smoothstep(0.10, -0.12, pr), ruff = exp(-pow((pr - 0.42) / 0.30, 2.0));
-  vec3 ic = mix(vec3(0.050, 0.030, 0.014), vec3(0.150, 0.098, 0.042), f2 * 0.75 + 0.25 * f3); ic = mix(ic, vec3(0.026, 0.044, 0.056), smoothstep(0.38, 0.85, rr) * 0.9); ic *= 0.45 + 0.85 * f1 * f2 + 0.35 * f3; ic *= 1.0 - 0.55 * crypt; ic = mix(ic, vec3(0.120, 0.055, 0.018), 0.45 * ruff); ic *= mix(0.16, 1.0, smoothstep(1.0, 0.72, rr));
-  // the dome gathers light on the far side of the iris
-  float gather = 0.35 + 1.5 * pow(max(0.0, dot(normalize(h + 1e-4), -normalize(l.xy + 1e-4))), 2.0) * smoothstep(0.15, 0.9, rr) * length(l.xy);
-  vec2 e = vH.xy; float up = step(0.0, e.y), op = length(e / vec2(${EYE.w.toFixed(2)}, mix(${EYE.hl.toFixed(2)}, ${EYE.hu.toFixed(2)}, up))), lidAO = mix(1.0, 0.10, smoothstep(0.42, 1.05, op) * (0.45 + 0.55 * up)); 
-  float sun = shCloudShadow(vW) * mix(1.0, selfShadow(vW, N), 0.7) * smoothstep(0.02, 0.35, dot(N, uSunDir) + 0.1); vec3 S = shSunColor() * sun, amb = shAmbient(N) * lidAO;
-  vec3 iris = mix(ic * (S * gather * 0.55 + amb * 0.9), vec3(0.002, 0.002, 0.003), pupil);
-  // white of the eye is dark, stained brown, with veins
-  vec3 q = vP * 0.35; float ve = smoothstep(0.42, 0.5, abs(shFbm(q * vec3(1.0, 2.2, 1.0) + 4.0) * 2.0 - 1.0) * -1.0 + 0.55) * fine; vec3 sc = mix(vec3(0.014, 0.011, 0.011), vec3(0.006, 0.005, 0.006), shFbm(q * 1.3)); sc = mix(sc, vec3(0.045, 0.012, 0.010), ve * 0.12); sc = mix(sc, vec3(0.050, 0.022, 0.020), smoothstep(0.80, 1.1, op) * 0.6);
-  vec3 white = sc * (S * max(dot(N, uSunDir) * 0.8 + 0.2, 0.0) + amb); vec3 col = mix(white, iris, limb * step(vP.z, 40.0) * smoothstep(0.0, 4.0, vP.z));
-  col = mix(col, (vec3(0.20, 0.17, 0.16) * (0.6 + 0.6 * shFbm(vH * 0.5))) * (S * 0.5 + amb), 0.82 * smoothstep(0.4, -0.4, e.x - mix(-14.0, 13.0, uLid))); // inner lid sweeps across now and then
-  vec3 Nw = normalize(N + uHead * vec3(shNoise(vH.xy * 0.55 + 3.0) - 0.5, shNoise(vH.xy * 0.55 + 11.0) - 0.5, 0.0) * 0.045 * fine), Rf = reflect(-V, Nw); float nv = max(dot(Nw, V), 0.0), hood = mix(1.0, 0.25, smoothstep(0.35, 0.95, op * up + 0.25 * max(0.0, dot(Rf, uHead[1]))));
-  col += shSky(Rf) * fres(nv, 0.035, 0.03) * hood * 1.1 + min(S * sunSpec(Nw, V, uSunDir, 0.11, 0.04), vec3(90.0));
-  float tear = smoothstep(0.80, 0.93, op) * (1.0 - smoothstep(0.96, 1.08, op)) * (1.0 - up); col += tear * (shSky(normalize(Rf + uHead[1] * 0.6)) * 0.10 + S * 0.010) * (0.5 + 0.5 * shNoise(vec2(vH.x * 1.3, 2.0))); col *= mix(1.0, 0.25, smoothstep(0.90, 1.12, op));
-  gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
+  vec3 P = vL / EYE_R, d = normalize(vL), V = normalize(uCamPos - vW), v = V * uHead, s = uSunDir * uHead, g = uGaze; float dist = length(uCamPos - vW), fine = 1.0 - smoothstep(150.0, 600.0, dist), bag = eyeOpen(d * EYE_R);
+  vec3 fw, uu; eyeAxes(fw, uu); vec3 ix = normalize(fw - g * dot(fw, g)), iy = cross(ix, g); if (iy.y < 0.0) iy = -iy;
+  float k = acos(clamp(dot(d, g), -1.0, 1.0)), lim = smoothstep(0.54, 0.64, k); vec3 cn = normalize(P - g * 0.44), n = normalize(mix(cn, d, smoothstep(0.46, 0.68, k)));
+  float ao = mix(0.10, 1.0, smoothstep(0.3, -1.7, bag)), under = smoothstep(0.1, -1.4, bag);
+  // what little shows of the white is stained dark brown, with drowned veins
+  float vn = abs(shNoise(d * 13.0 + 2.0 * shNoise(d * 7.0)) - 0.5) * 2.0; vec3 sc = mix(vec3(0.0095, 0.0105, 0.0135), vec3(0.0055, 0.0062, 0.0082), smoothstep(0.62, 1.05, k)) * (0.6 + 0.8 * shNoise(d * 5.0)); sc = mix(sc, vec3(0.030, 0.010, 0.009), 0.5 * smoothstep(0.12, 0.0, vn) * fine);
+  // through the cornea to the iris plane
+  vec3 rf = refract(-v, cn, 1.0 / 1.34); float t = (0.80 - dot(P, g)) / min(dot(rf, g), -0.12); vec3 ip = P + rf * max(t, 0.0); vec2 q = vec2(dot(ip, ix), dot(ip, iy)) / 0.62; float r = length(q), an = atan(q.y, q.x);
+  float fib = mix(0.5, shNoise(vec2(an * 24.0, r * 2.2 + 5.0)) * 0.6 + shNoise(vec2(an * 63.0, r * 4.0)) * 0.4, fine), blot = shNoise(q * 3.1 + 3.0), coll = exp(-pow((r - 0.62 - 0.08 * (shNoise(vec2(an * 5.0, 1.0)) - 0.5)) / 0.09, 2.0));
+  vec3 ir = mix(vec3(0.034, 0.036, 0.040), vec3(0.022, 0.028, 0.037), smoothstep(0.42, 0.90, r)); ir *= 0.70 + 0.55 * fib + 0.25 * coll; ir *= 0.70 + 0.55 * blot; ir *= 1.0 - 0.75 * smoothstep(0.80, 1.0, r);
+  vec2 pq = q / vec2(0.50, uPupil - 0.05 * q.x * q.x); float pw = pow(pow(abs(pq.x), 2.3) + pow(abs(pq.y), 2.3), 1.0 / 2.3) + 0.05 * (fib - 0.5); ir = mix(ir * (1.0 - 0.4 * smoothstep(1.5, 1.0, pw)), vec3(0.0016, 0.0018, 0.0024), smoothstep(1.10, 0.92, pw));
+  vec2 sq = vec2(dot(s, ix), dot(s, iy)); float pool = pow(clamp(0.45 - dot(q, sq) * 0.8, 0.0, 1.2), 2.0) * 1.5, face = max(dot(s, g) + 0.25, 0.0); vec3 N = normalize(uHead * n); // sunlight pools on the far side of the iris
+  vec3 S = shSunColor() * shCloudShadow(vW) * mix(1.0, selfShadow(vW, N), 0.8), amb = shAmbient(N) * ao; float nl = max(dot(n, s) + 0.15, 0.0) / 1.15;
+  vec3 c = mix(ir * (S * face * pool * under * 0.55 + amb * 0.9), sc * (S * nl * under + amb), lim); c *= mix(1.0, 0.55, smoothstep(0.12, 0.0, abs(k - 0.59)));
+  c += vec3(0.0032, 0.0042, 0.0056) * (S * nl * under + amb) * (1.0 - lim) * (0.5 + 0.9 * shNoise(d * 6.0 + 9.0));   // an old eye is a little clouded
+  // water stands along the lower lid; the ball is a dark mirror, shaded by the brow
+  float men = smoothstep(-0.70, -0.15, bag) * smoothstep(0.15, -0.1, dot(d, uu)); vec3 nw = normalize(n + men * (uu * 0.9 + EYE_A * 0.3) + 0.010 * fine * (vec3(shNoise(d * 22.0), shNoise(d * 22.0 + 7.0), shNoise(d * 22.0 + 13.0)) - 0.5)), W = normalize(uHead * nw), R = reflect(-V, W); float nv = max(dot(W, V), 0.02), brow = smoothstep(0.85, 0.05, dot(R, uHead[1]));
+  c += shSky(R) * fres(nv, 0.028, 0.03) * mix(ao, 0.5, men) * mix(0.18, 1.0, brow) + S * under * sunSpec(W, V, uSunDir, 0.12, 0.028);
+  // the lids meet over it now and then, slowly
+  float xx = dot(d, fw) * EYE_R, y = dot(d, uu) * EYE_R + 0.030 * xx * xx, up = mix(5.2, -1.7, uLid), lo = mix(-5.4, -1.7, uLid * uLid), sh = max(y - up, lo - y), lid = smoothstep(-0.06, 0.06, sh); c *= 1.0 - 0.7 * smoothstep(-1.6, 0.0, sh) * step(0.02, uLid);
+  if (lid > 0.0) { float gr = shNoise(d * vec3(70.0)) + 0.6 * shNoise(d * 150.0) - 0.8, ln = sin(sh * 7.0 + 5.0 * shNoise(d * 7.0)) * smoothstep(0.25, 0.7, shNoise(d * 5.0 + 4.0)) * fine; vec3 nn = normalize(uHead * normalize(d + uu * (0.13 * ln + 0.30 * gr * fine - 0.8 * exp(-sh * 2.5) * sign(y - up)))); vec3 skin = vec3(0.0075, 0.0100, 0.0145) * (0.8 + 0.5 * shNoise(d * 16.0));
+    vec3 lc = skin * (S * max(dot(nn, uSunDir), 0.0) * under + shAmbient(nn) * max(ao, 0.25)) + shSky(reflect(-V, nn)) * fres(max(dot(nn, V), 0.0), 0.03, 0.4) * max(ao, 0.2) * vec3(0.34, 0.42, 0.56) + S * under * 0.16 * sunSpec(nn, V, uSunDir, 0.42, 0.03); c = mix(c, lc, lid); }
+  gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), 1.0);
 }`;
+const LIMIT = 0.42;
 export class Eyes {
   constructor(creature, group) {
-    this.c = creature; const g = new THREE.SphereGeometry(1, 72, 54); g.rotateX(Math.PI / 2); g.boundingSphere = null;
-    this.eyes = [1, -1].map(side => { const u = { uGaze: { value: new THREE.Matrix3() }, uHead: { value: new THREE.Matrix3() }, uEye: { value: new THREE.Vector3() }, uLid: { value: 0 }, uPupil: { value: 1.9 } }; const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...LIT_UNIFORMS, ...u }, vertexShader: VERT, fragmentShader: FRAG })); m.frustumCulled = false; group.add(m); return { side, u, yaw: 0, pitch: 0, center: new THREE.Vector3(), n: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() }; });
-    this.f = creature.spine.constructor.makeFrame(); this.v = new THREE.Vector3(); this.q = new THREE.Vector3(); this.reset();
+    this.c = creature; const g = new THREE.SphereGeometry(1, 96, 64); g.rotateX(Math.PI / 2); g.boundingSphere = null;
+    this.axis = new THREE.Vector3(...EYE.axis);
+    this.eyes = [1, -1].map(side => {
+      const u = { uHead: { value: new THREE.Matrix3() }, uEye: { value: new THREE.Vector3() }, uGaze: { value: new THREE.Vector3() }, uLid: { value: 0 }, uPupil: { value: 0.27 } };
+      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...LIT_UNIFORMS, ...u }, vertexShader: VERT, fragmentShader: FRAG, side: side > 0 ? THREE.FrontSide : THREE.BackSide })); m.frustumCulled = false; group.add(m);
+      return { side, u, goal: new THREE.Vector3(), hold: 0, center: u.uEye.value, gaze: u.uGaze.value, n: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() };
+    });
+    this.f = creature.spine.constructor.makeFrame(); this.v = new THREE.Vector3(); this.reset();
   }
-  reset() { this.t = 0; for (const e of this.eyes) { e.yaw = e.pitch = 0; } this.pose(); }
-  // Head axes at the socket: x toward the tail, y up the head, z straight out. The eye rides in them.
+  reset() { this.t = 0; for (const e of this.eyes) { e.goal.copy(this.axis); e.gaze.copy(this.axis); e.hold = 0; e.u.uLid.value = 0; e.u.uPupil.value = 0.27; } this.pose(); }
+  // The socket hangs from the spine at the middle of the eye.
   pose() {
-    const f = this.c.spine.frame(EYE.a / L, this.f), c = Math.cos(EYE.theta), s0 = Math.sin(EYE.theta), R0 = sectionRadius(EYE.a, EYE.theta) * f.scale;
+    const f = this.c.spine.frame(EYE.a / L, this.f), r = f.right, y = f.up, t = f.tan, a = this.axis;
     for (const e of this.eyes) {
-      const s = s0 * e.side; e.n.copy(f.up).multiplyScalar(c).addScaledVector(f.right, s).addScaledVector(f.tan, 0.10).normalize(); e.x.copy(f.tan).negate(); e.x.addScaledVector(e.n, -e.x.dot(e.n)).normalize(); e.y.crossVectors(e.n, e.x); if (e.y.dot(f.up) < 0) e.y.negate();
-      const ct = Math.cos(EYE.tilt), st = Math.sin(EYE.tilt); this.v.copy(e.x).multiplyScalar(ct).addScaledVector(e.y, -st); e.y.multiplyScalar(ct).addScaledVector(e.x, st); e.x.copy(this.v);
-      e.center.copy(f.pos).addScaledVector(f.up, c * R0).addScaledVector(f.right, s * R0).addScaledVector(e.n, 3.4 - R);
-      const h = e.u.uHead.value; h.set(e.x.x, e.y.x, e.n.x, e.x.y, e.y.y, e.n.y, e.x.z, e.y.z, e.n.z); e.u.uEye.value.copy(e.center);
-      const z = this.v.copy(e.n).multiplyScalar(Math.cos(e.yaw) * Math.cos(e.pitch)).addScaledVector(e.x, Math.sin(e.yaw) * Math.cos(e.pitch)).addScaledVector(e.y, Math.sin(e.pitch)).normalize(), x = this.q.copy(e.x).addScaledVector(z, -e.x.dot(z)).normalize(), yx = z.y * x.z - z.z * x.y, yy = z.z * x.x - z.x * x.z, yz = z.x * x.y - z.y * x.x;
-      e.u.uGaze.value.set(x.x, yx, z.x, x.y, yy, z.y, x.z, yz, z.z);
+      const s = e.side; e.u.uHead.value.set(r.x * s, y.x, -t.x, r.y * s, y.y, -t.y, r.z * s, y.z, -t.z); e.center.copy(f.pos).addScaledVector(r, EYE.x * f.scale * s).addScaledVector(y, EYE.y * f.scale);
+      e.n.copy(r).multiplyScalar(a.x * s).addScaledVector(y, a.y).addScaledVector(t, -a.z).normalize(); e.x.copy(t).negate().addScaledVector(e.n, t.dot(e.n)).normalize(); e.y.copy(y).addScaledVector(e.n, -y.dot(e.n)).normalize();
     }
   }
+  // It holds, then moves on: a living eye does not track like a camera.
   step(dt) {
-    this.t += dt; const p = this.c.ctx.flight?.pos; if (!p) return; const k = 1 - Math.exp(-dt * 1.3);
-    for (const e of this.eyes) { this.v.copy(p).sub(e.center); const z = this.v.dot(e.n), x = this.v.dot(e.x), y = this.v.dot(e.y), see = z > 0, yaw = see ? Math.atan2(x, z) : 0, pit = see ? Math.atan2(y, Math.hypot(x, z)) : 0; e.yaw += (Math.max(-0.42, Math.min(0.42, yaw)) - e.yaw) * k; e.pitch += (Math.max(-0.16, Math.min(0.16, pit)) - e.pitch) * k; }
-    const c = (this.t + 3.2) % 11.5, lid = c < 2.4 ? Math.sin(Math.PI * c / 2.4) ** 2 : 0; for (const e of this.eyes) { e.u.uLid.value = lid; e.u.uPupil.value = 1.95 + 0.14 * Math.sin(this.t * 0.7); }
+    this.t += dt; const p = this.c.ctx.flight?.pos; if (!p) return; const f = this.f, w = this.v, a = this.axis, k = 1 - Math.exp(-dt * 2.6);
+    for (const e of this.eyes) {
+      w.copy(p).sub(e.center); w.set(w.dot(f.right) * e.side, w.dot(f.up), -w.dot(f.tan)).normalize(); const c = Math.min(Math.max(w.dot(a), -1), 1), ang = Math.acos(c);
+      if (ang > LIMIT) { const m = Math.max(0, 1 - Math.max(0, ang - 1.5)) * LIMIT; w.addScaledVector(a, -c).normalize().multiplyScalar(Math.sin(m)).addScaledVector(a, Math.cos(m)); }
+      w.y = a.y + (w.y - a.y) * 0.55; w.normalize(); e.hold -= dt; if (e.hold < 0 && e.goal.distanceToSquared(w) > 0.0016) { e.goal.copy(w); e.hold = 0.4; } e.gaze.lerp(e.goal, k).normalize();
+      const b = (this.t + 3.2 + (e.side > 0 ? 0 : 0.12)) % 11.5; e.u.uLid.value = b < 2.2 ? Math.min(1, 1.25 * Math.sin(Math.PI * b / 2.2) ** 2) : 0; e.u.uPupil.value = 0.27 + 0.02 * Math.sin(this.t * 0.7);
+    }
   }
-  view(dist, fov) { const e = this.eyes[0], look = e.center.clone().addScaledVector(e.n, R - 1); return { pos: look.clone().addScaledVector(e.n, dist).addScaledVector(e.x, -dist * 0.16).addScaledVector(e.y, -dist * 0.10), look, fov }; }
+  view(dist, fov) { const e = this.eyes[0], look = e.center.clone().addScaledVector(e.n, EYE.r - 1); return { pos: look.clone().addScaledVector(e.n, dist).addScaledVector(e.x, -dist * 0.16).addScaledVector(e.y, -dist * 0.10), look, fov }; }
 }
