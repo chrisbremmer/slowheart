@@ -36,10 +36,16 @@ function bud(out, r, s, gen) {
 }
 // The air the opening is flown in: from the start to beyond the breach, wider on the side the creature dives to.
 // Shelves of cloud that rain on the deck: x, z, radius of the curtain, height of the shelf. They hang between the towers, off the flight path.
-export const RAIN = [[4250, -8700, 680, 560], [-3300, -7000, 460, 560]];
+// The last one is passed on the left during the breach, near enough to see the rain fall.
+export const RAIN = [[4250, -8700, 680, 560], [-3300, -7000, 460, 560], [-1600, -4130, 330, 540]];
 function growShelf(out, r, [X, Z, R, H]) {
   for (let i = 0; i < 30; i++) { const a = r() * 6.28, f = Math.sqrt(r()), q = 150 + 130 * r(); out.push([X + Math.cos(a) * f * R * 1.05, H + q * 0.45 + 60 * r(), Z + Math.sin(a) * f * R * 1.2, q * (1.2 - 0.5 * f), 1.4, 0]); }
   for (let i = 0; i < 7; i++) { const a = i * 2.4 + r(), f = Math.sqrt(i / 7), top = (1 - 0.8 * f) * (0.7 + 0.6 * r()) * R * 0.6; let x = X + Math.cos(a) * f * R * 0.9, z = Z + Math.sin(a) * f * R, q = R * (0.42 - 0.14 * f); for (let y = H + q * 0.8; ; y += q * 0.6) { const s = [x, y, z, q, 1, 0]; out.push(s); bud(out, r, s, 0); if (y > H + top) break; x += (r() - 0.3) * q * 0.6; z += (r() - 0.5) * q * 0.6; q *= 0.86; } }
+}
+// A flat-based ledge that grows out of a tower's flank, thinning toward its end, with a few turrets on its back.
+function growLedge(out, r, [x0, z0], [x1, z1], H) {
+  for (let i = 0; i < 64; i++) { const f = Math.pow(r(), 0.8), q = (215 - 115 * f) * (0.65 + 0.6 * r()), sq = 1.7; const s = [x0 + (x1 - x0) * f, H + q / sq + 26 * r(), z0 + (z1 - z0) * f + (r() - 0.5) * (640 - 380 * f), q, sq, 0]; out.push(s); if (i % 3 === 0) bud(out, r, [s[0], s[1] + 30, s[2], q * 0.8, 1, 0], 1); }
+  for (const [f, h, q0] of [[0.12, 520, 210], [0.36, 330, 165], [0.58, 200, 130], [0.78, 90, 90]]) { let x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f, q = q0; for (let y = H + q * 0.7; ; y += q * 0.6) { const s = [x, y, z, q, 1, 0]; out.push(s); bud(out, r, s, 0); if (y > H + h) break; x += (r() - 0.35) * q * 0.6; z += (r() - 0.5) * q * 0.6; q *= 0.88; } }
 }
 const inLane = (x, z, m) => x > -640 - m && x < 1250 + m && z < 1000 + m && z > -5600 - m;
 // A tower is one connected mass: crowns of unequal height over a broad body, spilling down on one side, with a skirt of low domes.
@@ -78,7 +84,7 @@ export function growTowers() {
     for (let i = 0, n = 3 + Math.floor(r() * 4); i < n; i++) { const a = r() * 6.28, d = i ? 500 + 1100 * r() : 0, k = big * (i ? 0.35 + 0.5 * r() : 1), H = 350 + 1900 * k * k, R = 260 + 820 * k, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (ok(x, z, R, H)) list.push([x, z, R, H, {}]); }
   }
   for (const [x, z, R, H, o] of list) growTower(out, r, x, z, R, H, o);
-  for (const s of RAIN) growShelf(out, r, s);
+  growShelf(out, r, RAIN[0]); growShelf(out, r, RAIN[1]); growLedge(out, rng(77), [-2300, -3990], [-1330, -4190], RAIN[2][3]);
   // Low heaps in patches, so the deck itself is never one even sheet.
   for (let f = 0; f < 34; f++) { const cx = (r() - 0.5) * TILE, cz = (r() - 0.5) * TILE; for (let i = 0; i < 6; i++) { const x = cx + (r() - 0.5) * 1500, z = cz + (r() - 0.5) * 1500, R = 70 + 150 * r(), H = R * (0.10 + 0.30 * r()) + 10; if (inLane(x, z, R * 2.2)) continue; turret(out, r, x, z, R, H, 0.2, 0.12); } }
   return { out, anvils: list.filter(t => t[4].anvil).map(([x, z, R, H, o]) => [x, z, R, o.wind]) };

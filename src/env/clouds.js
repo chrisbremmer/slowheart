@@ -154,13 +154,19 @@ vec4 veil(vec3 ro, vec3 rd, float mu, out float tv) {
   vec3 th, hz = shHaze(ro + rd * tv, th); return vec4(S * th + hz * (1.0 - T), T);
 }
 // Rain falling from a shelf of cloud onto the deck: a leaning grey curtain, dense on one side and ragged on the other.
-vec4 curtain(vec4 k, vec3 ro, vec3 rd, out float at) {   // k: x, z, radius, height of the shelf
-  vec2 lean = vec2(0.42, -0.16), o = ro.xz - k.xy + lean * (ro.y - k.w), d = rd.xz + lean * rd.y; at = 1e9;
+vec4 curtain(vec4 k, vec3 ro, vec3 rd, float lim, out float at) {   // k: x, z, radius, height of the shelf
+  vec2 lean = vec2(0.42, -0.16) * (k.z > 400.0 ? 1.0 : 0.5), o = ro.xz - k.xy + lean * (ro.y - k.w), d = rd.xz + lean * rd.y; at = 1e9;
   float a = dot(d, d), b = dot(o, d) / a, c = dot(o, o) - k.z * k.z, h = b * b - c / a; if (h <= 0.0 || b > 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
-  h = sqrt(h); at = -b; float y = ro.y + rd.y * at, side = (o.x * d.y - o.y * d.x) / (sqrt(a) * k.z);
+  h = sqrt(h); at = -b; if (at > lim) return vec4(0.0, 0.0, 0.0, 1.0); float y = ro.y + rd.y * at, side = (o.x * d.y - o.y * d.x) / (sqrt(a) * k.z);
   float n = textureLod(tLobe, vec3(side * k.z / 420.0, y / 6200.0, k.x * 0.001), 0.0).g, m = textureLod(tLobe, vec3(side * k.z / 1500.0, y / 9000.0, 0.7), 0.0).g, u = textureLod(tLobe, vec3(side * k.z / 900.0 + 0.3, y / 16000.0, 0.2), 0.0).g;
   float r = 2.0 * h * 0.0021 * smoothstep(-1.0, -0.62, side + 0.25 * (m - 0.5)) * pow(smoothstep(1.0, -0.6, side + 0.7 * (m - 0.5)), 1.6) * (0.25 + 0.9 * n + 0.6 * u) * smoothstep(k.w + 60.0, k.w - 120.0, y) * smoothstep(-90.0, 60.0, y);
-  float T = exp(-r); vec3 th, hz = shHaze(ro + rd * at, th); return vec4((1.0 - T) * (uSH[0] * vec3(0.30, 0.29, 0.36) * th + hz * 0.55), T);   // darker than the sky beside it
+  float close = 1.0 - smoothstep(4200.0, 5600.0, at), lit = 0.0;
+  if (close > 0.0) {   // near enough to see it fall: fine streaks that run down the curtain, some of them catching the sun
+    float a1 = textureLod(tLobe, vec3(side * k.z / 260.0, (y + 26.0 * uTime) / 2600.0, 0.41), 0.0).g, a2 = textureLod(tLobe, vec3(side * k.z / 96.0 + 0.2 * m, (y + 34.0 * uTime) / 1500.0, 0.73), 0.0).g;
+    r = mix(r, 2.0 * h * 0.00135 * smoothstep(1.0, 0.35, abs(side) + 0.55 * (a1 - 0.5) + 0.4 * (m - 0.5)) * (0.12 + 1.5 * smoothstep(0.32, 0.72, a1) + 0.9 * smoothstep(0.38, 0.72, a2)) * smoothstep(k.w + 60.0, k.w - 60.0, y) * smoothstep(-90.0, 40.0, y) * mix(0.45, 1.0, smoothstep(0.0, k.w, y + 160.0 * (u - 0.5))), close); vec3 p = ro + rd * (at - h * 0.6);
+    lit = close * smoothstep(0.25, 0.9, textureLod(tSunVol, shVolUv(p), 0.0).r);
+  }
+  float T = exp(-r); vec3 th, hz = shHaze(ro + rd * at, th); return vec4((1.0 - T) * ((uSH[0] * vec3(0.30, 0.29, 0.36) + uSunCol * lit * 0.009 + close * uSH[0] * vec3(0.13, 0.17, 0.20)) * th + hz * 0.55), T);   // darker than the sky beside it
 }
 void main() {
   vec2 uv = (gl_FragCoord.xy + uJit) / uLow;
@@ -214,7 +220,8 @@ void main() {
     S = mix(sky * (1.0 - T), S * air + haze * (1.0 - T), edge);
     float tn = min(tm, tObj); haze = shHaze(ro + rd * tn, air); Sn = Sn * air + haze * (1.0 - Tn);
   }
-  for (int i = 0; i < RAINS; i++) { float at; vec4 r = curtain(uRain[i], ro, rd, at); if (r.a > 0.998) continue; if (at < tm) S = S * r.a + r.rgb; else S += T * r.rgb; T *= r.a; }
+  if (!hid) for (int i = 0; i < RAINS; i++) { float at; vec4 r = curtain(uRain[i], ro, rd, T > 0.0 ? 1e9 : tm, at);   // none of it shows behind solid cloud or a big object
+    if (r.a > 0.998) continue; if (at < tm) S = S * r.a + r.rgb; else S += T * r.rgb; T *= r.a; }
   if (rd.y < 0.0 && T > 0.0 && !hid) {
     float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 th, hz = shHaze(p, th), deep = uSH[0] * vec3(0.10, 0.20, 0.34); float down = smoothstep(0.02, 0.16, -rd.y); vec3 sea = rain(ocean(p, rd), rd, to); sea = sea * th + mix(hz, deep * (1.0 - th), down);
     S += T * sea; if (T > 0.5) tm = to; T = 0.0;
