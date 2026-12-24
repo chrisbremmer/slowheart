@@ -29,28 +29,30 @@ void main(){
     vec3 p = ro + rd * t; 
     if (p.y < YB - 60.0) {                                                       // under the deck: open air, with rain below the tall ones
       if (rd.y > 0.0) { t += max((YB - 60.0 - p.y) / rd.y * 0.5, 30.0); continue; }
-      vec4 m = mapAt(p.xz, 2.0); float r = smoothstep(0.55, 1.0, m.a) * smoothstep(350.0, 700.0, m.r); float ds = r > 0.0 ? 90.0 : 260.0;
-      if (r > 0.0) { float s = textureLod(uN1, vec3(p.x, p.y * 0.05, p.z) / 700.0, 1.0).a; float a = 1.0 - exp(-ds * 0.0022 * r * smoothstep(0.3, 0.8, s)); vec3 ext = shHazeT(ro, rd, t); vec3 c = uCloudSky * 0.35; L += T * a * c * ext; Lh += T * a * (1.0 - ext) * hazeC; Dw += T * a * t; Ww += T * a; T *= 1.0 - a; }
+      vec4 m = mapAt(p.xz, 2.0); float r = smoothstep(0.35, 1.0, m.a) * smoothstep(200.0, 700.0, m.r); float ds = r > 0.0 ? 90.0 : 260.0;
+      if (r > 0.0) { float s = textureLod(uN1, vec3(p.x, p.y * 0.05, p.z) / 700.0, 1.0).a; float a = 1.0 - exp(-ds * 0.0022 * r * smoothstep(0.3, 0.8, s)); a *= smoothstep(-1380.0, -700.0, p.y); L += T * a * uCloudSky * vec3(0.40, 0.45, 0.50); Dw += T * a * t; Ww += T * a; T *= 1.0 - a; }
       t += ds * (0.7 + 0.6 * dith); continue; }
-    vec4 m = mapAt(p.xz, max(0.0, log2(pix / 24.0))); vec4 wk = t < 3400.0 ? wakeAt(p.xz) : vec4(0); float amp = ampOf(m), up = max(wk.x, 0.0), over = p.y - (m.r + up) - 0.85 * amp;
+    vec4 m = mapAt(p.xz, max(0.0, log2(pix / 24.0))); vec4 wk = t < 3400.0 ? wakeAt(p.xz) : vec4(0); float amp = ampOf(m) * (1.0 + 0.55 * wk.y), up = max(wk.x, 0.0), over = p.y - (m.r + up) - 0.85 * amp;
     if (over > 0.0) { float S = m.b; vec2 wd = p.xz - uWakeOn.xy; if (dot(wd, wd) < uWakeOn.z * uWakeOn.z) S = max(S, 1.1); float k = S * length(rd.xz) - rd.y; t += clamp(k > 1e-4 ? over / k : 1e4, eps, 1450.0); continue; }
     float bd = baseD(p, m, wk.x); if (bd < -0.85 * amp) { t += max((-bd - 0.85 * amp) * 0.8, eps); continue; }
     vec4 nn = textureLod(uN1, n1p(p, wk), max(0.0, log2(pix / 9.0))); float dd = disp(nn, amp), d = bd + dd; float tear = wk.y, hard = m.a;
     float wisp = 26.0 + 30.0 * tear;
     if (d < -wisp) { t += max((-d - wisp) * 0.62, eps); continue; }
     // Fine lobes and frayed edges, only where the eye can resolve them.
-    vec4 f = vec4(0.5); if (t < 5200.0 && d < 70.0) { f = textureLod(uN2, (p + vec3(wk.z, wk.x, wk.w) * 0.7 + vec3(0.0, uTime * 0.7, 0.0)) / ${N2_SIZE.toFixed(1)}, max(0.0, log2(pix / 1.85))); float far = 1.0 - smoothstep(2600.0, 5200.0, t); d += far * (((f.r - 0.6) * 24.0 + (f.g - 0.6) * 13.0 + (f.b - 0.6) * 7.0) * mix(1.0, 1.5, tear) - tear * 20.0 * smoothstep(0.35, 0.65, f.a));
+    vec4 f = vec4(0.5); if (t < 5200.0 && d < 70.0) { f = textureLod(uN2, (p + vec3(wk.z, wk.x * 0.2, wk.w) * 0.8 + vec3(0.0, uTime * 0.7, 0.0)) / ${N2_SIZE.toFixed(1)}, max(0.0, log2(pix / 1.85))); float far = 1.0 - smoothstep(2600.0, 5200.0, t); d += far * (((f.r - 0.6) * 24.0 + (f.g - 0.6) * 13.0 + (f.b - 0.6) * 7.0) * mix(1.0, 1.5, tear) - tear * 20.0 * smoothstep(0.35, 0.65, f.a));
       if (t < 900.0) { vec4 g = textureLod(uN2, (p.zyx + vec3(uTime * 0.5, 0.0, 0.0)) / 27.0, max(0.0, log2(pix / 0.42))); d += (1.0 - smoothstep(350.0, 900.0, t)) * ((g.r - 0.6) * 6.5 + (g.g - 0.6) * 3.5 + (g.a - 0.5) * 5.0); } }
-    float soft = mix(17.0, 11.0, hard) + 20.0 * tear + pix; float core = smoothstep(0.0, soft, d), w = smoothstep(-wisp, 6.0, d); w = w * w * smoothstep(0.42, 0.78, nn.a * 0.6 + f.a * 0.4) * mix(0.05, 0.10, tear);
+    float soft = mix(17.0, 11.0, hard) + 7.0 * tear + pix; soft += 45.0 * smoothstep(YB + 110.0, YB, p.y); float core = smoothstep(0.0, soft, d), w = smoothstep(-wisp, 6.0, d); w = w * w * smoothstep(0.42, 0.78, nn.a * 0.6 + f.a * 0.4) * mix(0.05, 0.10, tear);
     float den = max(core * (0.55 + 0.45 * smoothstep(0.0, 90.0, d)), w) * smoothstep(YB - 60.0, YB + 40.0, p.y);
+    // Inside a cloud the eye sees thin and thick drifts pass by, not a flat grey.
+    if (t < 420.0 && d > soft) { vec4 g = textureLod(uN2, (p + vec3(0.0, uTime * 0.8, 0.0)) / 74.0, 0.0); den *= mix(mix(0.10, 1.25, smoothstep(0.36, 0.66, g.a * 0.7 + g.r * 0.25)), 1.0, smoothstep(180.0, 420.0, t)); }
     float ds = max(clamp(abs(d) * 0.35, 5.0, 34.0), eps) * (0.7 + 0.6 * fract(dith + float(i) * 0.618034)); ds *= 1.0 + 1.6 * (1.0 - T); ds = min(ds, max(tEnd - t, 1.0));
     if (den < 0.002) { t += ds; continue; }
     vec4 v = lightAt(p); float tau = v.g, lit = 1.0;
     // The volume cannot see single lobes: one look towards the sun puts their shade back.
     if (t < 9000.0) { vec3 q = p + uSunDir * 24.0; vec4 m2 = mapAt(q.xz, max(0.0, log2(pix / 24.0))); float d2 = baseD(q, m2, wk.x) + disp(textureLod(uN1, n1p(q, wk), max(1.0, log2(pix / 9.0))), amp); lit = exp(-${(SIGMA * 0.75).toFixed(4)} * clamp(d2 + 4.0, 0.0, 34.0)); }
-    float crease = smoothstep(0.12, 0.62, nn.g * 0.45 + nn.b * 0.3 + f.r * 0.25);
+    float crease = mix(1.0, smoothstep(0.12, 0.62, nn.g * 0.45 + nn.b * 0.3 + f.r * 0.25), core);
     vec3 S = sunC * (ph1 * exp(-tau) * lit + 0.9 * ph2 * exp(-0.28 * tau) * mix(lit, 1.0, 0.25) + 0.42 * ph3 * v.b * mix(0.55, 1.0, crease));
-    S += uCloudSky * v.a * mix(0.68, 1.0, crease) * 0.76;
+    S += uCloudSky * mix(0.26, 1.0, v.a) * mix(0.68, 1.0, crease) * 0.76;
     float sg = den * ${SIGMA}; vec3 ext = shHazeT(ro, rd, t);
     if (!cap && t + ds >= tObj) { float a = 1.0 - exp(-sg * (tObj - t)); BL = L + Lh + T * a * mix(hazeC, S, ext); BT = T * (1.0 - a); cap = true; }
     float a = 1.0 - exp(-sg * ds); L += T * a * S * ext; Lh += T * a * (1.0 - ext) * hazeC; Dw += T * a * t; Ww += T * a; T *= 1.0 - a; t += ds;

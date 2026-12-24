@@ -50,7 +50,7 @@ void main(){ vec2 uv = vUv, p = uv * S; vec2 ctr = wrap(p);                     
   float h = -70.0 + broad * 190.0 + (lump * 105.0 + lump2 * 62.0 * (0.35 + roll) + lump3 * 26.0) * (0.55 + 0.75 * roll) - 25.0;
   float lane = 1.0 - smoothstep(350.0, 1100.0, abs(ctr.x + 60.0)) * 1.0; lane *= smoothstep(-9000.0, -6000.0, ctr.y) * (1.0 - smoothstep(900.0, 2200.0, ctr.y));
   // Holes down to the ocean: rare, long, torn.
-  float gap = fb(uv + 0.11 + w * 1.5, 9, 71) + 0.35 * fb(uv + w, 30, 74); float open = smoothstep(0.215, 0.30, gap - 0.10 * lane);
+  float gap = fb(uv + 0.11 + w * 1.5, 9, 71) + 0.35 * fb(uv + w, 30, 74); float open = smoothstep(0.24, 0.32, gap - 0.10 * lane);
   vec2 g1 = (ctr - vec2(620.0, -2450.0)) * vec2(1.0, 0.55), g2 = (ctr - vec2(-820.0, -820.0)) * vec2(0.9, 0.6);
   open = max(open, 1.0 - smoothstep(230.0, 470.0, length(g1) + 260.0 * fb(uv + w, 60, 75))); open = max(open, 1.0 - smoothstep(90.0, 270.0, length(g2) + 200.0 * fb(uv + w, 60, 76)));
   h = mix(h, -470.0, open);
@@ -78,9 +78,9 @@ const float YB = ${BASE_Y.toFixed(1)}, YT = ${TOP_Y.toFixed(1)};
 vec4 wakeAt(vec2 p){ vec2 q = (p - uWakeC) / ${WAKE_SIZE.toFixed(1)}; vec2 a = abs(q); float e = max(a.x, a.y); return e > 0.5 ? vec4(0) : textureLod(uWake, q + 0.5, 0.0) * (1.0 - smoothstep(0.44, 0.5, e)); }
 vec4 mapAt(vec2 p, float lod){ return textureLod(uMap, p * ${(1 / MAP_SIZE).toPrecision(9)}, lod); }
 float ampOf(vec4 m){ return mix(56.0, 125.0, m.a); }                                // how far noise may push the surface
-float baseD(vec3 p, vec4 m, float w){ return min((m.r + w - p.y) * m.g, (p.y - YB) * 0.75 + 30.0); }
+float baseD(vec3 p, vec4 m, float w){ return min((m.r + w - p.y) * m.g / (1.0 + abs(w) * 0.014), (p.y - YB) * 0.75 + 30.0); }
 const mat3 ROT = mat3(0.80, 0.0, 0.60, 0.0, 1.0, 0.0, -0.60, 0.0, 0.80);
-vec3 n1p(vec3 p, vec4 wk){ return ROT * (p + vec3(wk.z, wk.x * 0.4, wk.w)) * ${(1 / N1_SIZE).toPrecision(8)}; }
+vec3 n1p(vec3 p, vec4 wk){ return ROT * (p + vec3(wk.z, wk.x * 0.15, wk.w)) * ${(1 / N1_SIZE).toPrecision(8)}; }
 float disp(vec4 n, float amp){ return amp * ((n.r - 0.60) * 0.90 + (n.g - 0.60) * 0.72 + (n.b - 0.60) * 0.42); }                // at most +0.82 amp
 `;
 export { HERO };

@@ -16,7 +16,7 @@ vec4 prevAt(vec3 p){ if (p.y > Y0 + HY) return vec4(0, 0, 0, 1);
   vec2 a = abs(p.xz - uPC); if (max(a.x, a.y) < uDX * (N * 0.5 - 2.0)) return fetchV(tPrev, p, uDX);
   if (uHasNext > 0.5) { a = abs(p.xz - uNC); if (max(a.x, a.y) < uNDX * (N * 0.5 - 1.0)) return fetchV(tNext, p, uNDX); }
   return vec4(0, 0, 0, 1); }
-float dens(vec3 p){ vec4 m = mapAt(p.xz, max(0.0, log2(uDX / 24.0))), wk = uDX < 100.0 ? wakeAt(p.xz) : vec4(0); float amp = ampOf(m), d = baseD(p, m, wk.x); float s = max(12.0, uDX * 0.35);
+float dens(vec3 p){ vec4 m = mapAt(p.xz, max(0.0, log2(uDX / 24.0))), wk = uDX < 100.0 ? wakeAt(p.xz) : vec4(0); float amp = ampOf(m) * (1.0 + 0.55 * wk.y), d = baseD(p, m, wk.x); float s = max(12.0, uDX * 0.35);
   if (d < -0.85 * amp - s) return 0.0; d += disp(textureLod(uN1, n1p(p, wk), log2(uDX / 9.0)), amp); return smoothstep(-s, s + 14.0, d) * mix(1.0, 0.55, wk.y); }
 float body(vec3 p){ if (uDX > 100.0) return 0.0; vec2 q = (p.xz - uWakeC) / ${WAKE_SIZE.toFixed(1)}; vec2 a = abs(q); if (max(a.x, a.y) > 0.49) return 0.0; vec4 b = textureLod(uBody, q + 0.5, 0.0); return smoothstep(-0.3 * uDX, 0.3 * uDX, min(b.x - p.y, p.y + b.y)); }
 vec4 voxel(float iy){ vec2 ix = gl_FragCoord.xy - 0.5, base = floor(uC / uDX + 0.5) - N * 0.5, ab = ix - N * floor((ix - base) / N); vec3 p = vec3((ab.x + 0.5) * uDX, Y0 + (iy + 0.5) * DY, (ab.y + 0.5) * uDX);

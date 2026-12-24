@@ -23,14 +23,14 @@ export class Wake {
     this.stampMax = mk(false); this.stampAdd = mk(true); this.cam = new THREE.Camera();
     this.step = new Pass(r, `uniform sampler2D tP, tB, tS, uMap; uniform vec2 uShift, uC; uniform float uDt; uniform vec4 uG; uniform float uGs;
     void main(){ vec2 q = vUv + uShift; vec2 p = (vUv - 0.5) * ${WAKE_SIZE.toFixed(1)} + uC; vec4 w = vec4(0); const float e = ${(1 / N).toFixed(8)};
-      if (all(greaterThan(q, vec2(0))) && all(lessThan(q, vec2(1)))) { w = texture(tP, q); vec4 av = 0.25 * (texture(tP, q + vec2(e, 0)) + texture(tP, q - vec2(e, 0)) + texture(tP, q + vec2(0, e)) + texture(tP, q - vec2(0, e))); w = mix(w, av, 1.0 - exp(-uDt * 2.0)); }
+      if (all(greaterThan(q, vec2(0))) && all(lessThan(q, vec2(1)))) { w = texture(tP, q); vec4 av = 0.25 * (texture(tP, q + vec2(e, 0)) + texture(tP, q - vec2(e, 0)) + texture(tP, q + vec2(0, e)) + texture(tP, q - vec2(0, e))); w = mix(w, av, 1.0 - exp(-uDt * 3.0)); }
       vec4 b = texture(tB, vUv), s = texture(tS, vUv); float act = 0.0, con = 0.0;
       if (s.w > 1e-5) { float y = s.x / s.w, R = b.w, x = (1.0 - b.z) * 4.0, H = max(textureLod(uMap, p / ${MAP_SIZE.toFixed(1)}, 1.0).r, ${(BASE_Y).toFixed(1)}); vec2 v = s.yz / s.w; float rel = (y - H) / R;
         float rise = smoothstep(-6.0, -0.9, rel); con = smoothstep(-0.95, 0.1, rel) * (1.0 - smoothstep(1.1, 2.6, rel));
         float tgt = R * 1.05 * exp(-x * x * 0.30) * rise * rise * (1.0 - smoothstep(-0.7, 0.3, rel)) + con * R * (0.85 * exp(-(x - 2.55) * (x - 2.55) * 2.6) - 2.0 * smoothstep(2.05, 1.15, x));
         act = max(rise * rise, con) * (1.0 - smoothstep(1.1, 2.6, rel)) * smoothstep(0.0, 0.3, b.z); w.x += (tgt - w.x) * (1.0 - exp(-uDt * 4.0 * act));
         vec2 gr = vec2(texture(tB, vUv + vec2(2.0 * e, 0)).z - texture(tB, vUv - vec2(2.0 * e, 0)).z, texture(tB, vUv + vec2(0, 2.0 * e)).z - texture(tB, vUv - vec2(0, 2.0 * e)).z); float gl = length(gr); gr = gl > 1e-4 ? gr / gl : vec2(0);
-        float ring = smoothstep(3.9, 1.6, x), side = dot(vec2(-gr.y, gr.x), v) / (length(v) + 1.0); w.zw += uDt * con * ring * (v * 0.16 - gr * 7.0 + vec2(-gr.y, gr.x) * 8.0 * side); }
+        float ring = smoothstep(3.9, 1.6, x), side = dot(vec2(-gr.y, gr.x), v) / (length(v) + 1.0); w.zw += uDt * con * ring * (v * 0.14 - gr * 4.0 + vec2(-gr.y, gr.x) * 6.0 * side); }
       w.y = max(w.y * exp(-uDt / 9.0), con * smoothstep(0.02, 0.45, b.z)); w.x *= exp(-uDt / 8.0 * (1.0 - act)); w.zw *= exp(-uDt / 11.0); float dl = length(w.zw); if (dl > 190.0) w.zw *= 190.0 / dl;
       if (uGs > 0.0) { vec2 ab = uG.zw - uG.xy; float k = clamp(dot(p - uG.xy, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0), d = length(p - uG.xy - ab * k), g = exp(-d * d / 60.0) * uGs; w.x += (-13.0 - w.x) * g * step(-13.0, w.x) + 3.0 * uGs * exp(-(d - 17.0) * (d - 17.0) / 40.0) * min(uDt * 8.0, 1.0); w.y = max(w.y, 0.8 * g); }
       o0 = w; }`, { tP: { value: null }, tB: { value: this.body.texture }, tS: { value: this.sum.texture }, uMap: { value: mapTex }, uShift: { value: new THREE.Vector2() }, uC: { value: this.c }, uDt: { value: 0 }, uG: { value: new THREE.Vector4() }, uGs: { value: 0 } });
