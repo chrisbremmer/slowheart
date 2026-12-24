@@ -15,7 +15,7 @@ export class Flight {
     this.pos = V3(); this.vel = V3(); this.quat = new THREE.Quaternion();
     this.air = V3(); this.va = V3(); this.f = V3(); this.right = V3(); this.up = V3(); this.nose = V3(); this.acc = V3(); this.ext = V3(); this.cloudN = V3(); this.hideN = V3(); this.hideV = V3(); this.focus = V3();
     this.t1 = V3(); this.t2 = V3(); this.t3 = V3(); this.m = new THREE.Matrix4(); this.e = new THREE.Euler(0, 0, 0, 'YXZ');
-    this.handX = new Spring(); this.handY = new Spring(); this.bank = new Spring(); this.alpha = new Spring(); this.slip = new Spring(); this.cloudH = new Spring();
+    this.handX = new Spring(); this.handY = new Spring(); this.bank = new Spring(); this.alpha = new Spring(); this.slip = new Spring(); this.cloudH = new Spring(); this.ahead = new Spring(); this.deck = new Spring(); this.around = [0, 0, 0, 0];
     this.cam = new ChaseCamera(this); this.reset();
   }
   async build() {}
@@ -25,7 +25,7 @@ export class Flight {
     this.alpha.set(ALPHA_1G); this.speed = this.airspeed = CRUISE; this.boost = 0.3; this.boosting = false; this.burnT = 0; this.thrust = 0; this.held = false;
     this.load = 1; this.buffet = 0; this.touching = 0; this.skim = Infinity; this.skimKind = null; this.hideDist = Infinity; this.cloudDist = 95; this.inCloud = 0; this.accel = 0;
     this.focusW = 0; this.hideN.set(0, 1, 0); this.hideV.set(0, 0, 0); this.cloudN.set(0, 1, 0);
-    const env = this.ctx.env; this.cloudH.set(env.cloudHeight(this.pos.x, this.pos.z)); this.wind(this.vel); this.place(); this.cam.reset();
+    const env = this.ctx.env; this.cloudH.set(env.cloudHeight(this.pos.x, this.pos.z)); this.ahead.set(this.cloudH.x); this.turnstile = 0; for (let i = 0; i < 4; i++) this.around[i] = this.deckAt(i); this.deck.set(Math.min(...this.around)); this.wind(this.vel); this.place(); this.cam.reset();
   }
   // Axes of the airflow: f along the path, then right and up turned by the bank.
   wind(v) {
@@ -56,11 +56,15 @@ export class Flight {
     if (near < 320) { const h = creature.project(p); this.hideDist = h.distance; this.hideN.copy(h.normal); if (h.velocity) this.hideV.copy(h.velocity); }
     // Distance to a sloping cloud top, not just the height above it, so the side of a tower counts as close.
     const E = 9, h0 = env.cloudHeight(p.x, p.z), hx = (env.cloudHeight(p.x + E, p.z) - h0) / E, hz = (env.cloudHeight(p.x, p.z + E) - h0) / E;
-    this.cloudH.to(h0, 14, 1, dt); this.cloudN.set(-hx, 1, -hz).normalize(); this.cloudDist = (p.y - this.cloudH.x) * this.cloudN.y;
+    this.cloudH.to(h0, 14, 1, dt); const ha = env.cloudHeight(p.x + this.vel.x * 0.9, p.z + this.vel.z * 0.9); this.ahead.to(ha - p.y > 70 ? h0 : ha, 6, 1, dt);
+    const a = this.around; this.turnstile = (this.turnstile + 1) % 4; a[this.turnstile] = this.deckAt(this.turnstile); this.deck.to(Math.min(a[0], a[1], a[2], a[3]), 3, 1, dt); this.cloudN.set(-hx, 1, -hz).normalize(); this.cloudDist = (p.y - this.cloudH.x) * this.cloudN.y;
     this.inCloud = mix(this.inCloud, env.cloudDensity(p), 1 - Math.exp(-dt * 8));
     const cloud = Math.max(this.cloudDist, 0), hide = this.hideDist - SKIN * 0.5;
     this.skim = Math.min(cloud, Math.max(hide, 0)); this.skimKind = this.skim > REACH * 2 ? null : hide < cloud ? 'hide' : 'cloud';
   }
+
+  // The cloud deck round about, without any tower the glider is flying through: the lowest of four tops 180 m away, one read per step.
+  deckAt(i) { return this.ctx.env.cloudHeight(this.pos.x + (i < 2 ? 360 * i - 180 : 0), this.pos.z + (i > 1 ? 360 * i - 900 : 0)); }
 
   step(dt) {
     const inp = this.ctx.input.state; this.time += dt; this.sense(dt);
@@ -76,7 +80,8 @@ export class Flight {
       ext.addScaledVector(this.hideN, a);
     }
     const cd = this.cloudDist, deep = smooth(-6, -50, cd), abyss = smooth(-110, -260, this.pos.y);
-    ext.addScaledVector(this.cloudN, G * 1.3 * deep); ext.y += G * 2.4 * abyss - (deep + abyss) * Math.min(this.vel.y, 0) * 0.5;
+    const head = Math.min(this.cloudN.dot(this.f), 0); // a wall of cloud turns the path aside, it does not stop it
+    ext.addScaledVector(this.cloudN, G * 1.3 * deep).addScaledVector(this.f, -head * G * 1.3 * deep); ext.y += G * 2.4 * abyss - (deep + abyss) * Math.min(this.vel.y, 0) * 0.5;
     this.vel.addScaledVector(ext, dt); this.touch();
     const va = this.va.copy(this.vel).sub(this.air); let V = Math.max(va.length(), 12); this.wind(va);
     // The nose has inertia: an outside push moves the path first, and the tail swings the nose after it.
@@ -89,12 +94,13 @@ export class Flight {
     want += idle * this.focusW * smooth(260, 600, far) * soft(off, 1) * 15 * DEG;                                      // hands off and it is slipping out of sight: lean its way
     if (hd < 40) want += idle * soft(this.hideN.dot(this.right), 0.7) * (1 - smooth(8, 40, hd)) * 12 * DEG;             // and lean away from a wall of hide
     // Close over the clouds and sinking: the wing must lift before it may turn. A dive is never deeper than it can be pulled out of.
-    const room = cd / Math.max(this.cloudN.y, 0.3) + 14, R = V * V / (2.0 * G), flat = this.cloudN.y * this.cloudN.y, floor = room > 0 ? -Math.acos(Math.max(1 - room / R, 0)) : Math.min(-room * 0.016, 26 * DEG);
-    want *= 1 - 0.62 * flat * smooth(0, 14 * DEG, floor - g + 0.02);
+    const R = V * V / (2.0 * G), steepest = room => room > 0 ? -Math.acos(Math.max(1 - room / R, 0)) : Math.min(-room * 0.016, 26 * DEG);
+    const flat = this.cloudN.y * this.cloudN.y, floor = Math.max(mix(-1.5, steepest(Math.min(cd / Math.max(this.cloudN.y, 0.3), this.pos.y - this.ahead.x) + 9), flat), steepest(this.pos.y - this.deck.x + 25));
+    want *= 1 - 0.62 * smooth(0, 14 * DEG, floor - g + 0.02);
     const wr = 4.6 * clamp(Math.sqrt(V / CRUISE), 0.85, 1.35); this.bank.to(this.bank.x + clamp(want - this.bank.x, -0.95, 0.95), wr, 0.86, dt);
     // Climb: steep only while there is speed to pay for it.
     const energy = smooth(43, 74, V), topOut = mix(5 * DEG, UP_MAX, energy) - smooth(45, 36, V) * 14 * DEG; let gw = hy > 0 ? hy * topOut : hy * DOWN_MAX; gw = Math.min(gw, topOut);
-    gw = mix(gw, Math.max(gw, floor), flat);
+    gw = Math.max(gw, floor);
     // Load needed for that path, then the angle of attack that gives it.
     const cb = Math.max(Math.cos(this.bank.x), 0.26), rate = clamp(1.7 * (gw - g), -0.95, 0.95), load = clamp((V * rate / G + Math.cos(g)) / cb, -0.4, most);
     const q = pressure(V), edge = smooth(0.7, 1, Math.max(load / most * smooth(1.6, 2.6, load), smooth(150, 200, V) * 0.95));

@@ -6,11 +6,11 @@ const V3 = () => new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), SPAN = 10,
 export class ChaseCamera {
   constructor(flight) {
     this.fl = flight; this.aspect = 16 / 9; this.pos = V3(); this.look = V3(); this.up = V3(); this.a = V3(); this.b = V3(); this.c = V3(); this.push = V3();
-    this.s = {}; for (const k of ['yaw', 'pitch', 'roll', 'fov', 'orbit', 'pan', 'tilt', 'low', 'lift', 'vx', 'vy', 'vz', 'px', 'py', 'pz']) this.s[k] = new Spring(); this.trauma = 0;
+    this.s = {}; for (const k of ['yaw', 'pitch', 'roll', 'fov', 'orbit', 'pan', 'tilt', 'low', 'top', 'lift', 'vx', 'vy', 'vz', 'px', 'py', 'pz']) this.s[k] = new Spring(); this.trauma = 0;
   }
   reset() {
     const f = this.fl, s = this.s; for (const k in s) s[k].set(0);
-    s.yaw.set(f.heading); s.fov.set(59); s.vx.set(f.vel.x); s.vy.set(f.vel.y); s.vz.set(f.vel.z); this.trauma = 0; this.step(1e-6);
+    s.yaw.set(f.heading); s.fov.set(59); s.top.set(f.ctx.env.cloudHeight(f.pos.x, f.pos.z + 50)); s.vx.set(f.vel.x); s.vy.set(f.vel.y); s.vz.set(f.vel.z); this.trauma = 0; for (let i = 0; i < 90; i++) this.step(1 / 30); // settle
   }
   kick(amount) { this.trauma = Math.min(1, Math.max(this.trauma, amount) + amount * 0.15); }
   step(dt) {
@@ -29,9 +29,11 @@ export class ChaseCamera {
     const cp = Math.cos(s.pitch.x), sp = Math.sin(s.pitch.x), fx = Math.sin(dir) * cp, fz = -Math.cos(dir) * cp;
     // Behind and above, plus the lag of a heavy camera: it is thrown outward in turns and left behind by a surge.
     const lag = this.c.set(s.vx.x - f.vel.x, s.vy.x - f.vel.y, s.vz.x - f.vel.z).multiplyScalar(0.33), L = lag.length(); if (L > 1e-3) lag.multiplyScalar(soft(L, 15) / L);
-    const o = this.a.set(-fx * dist, -sp * dist + dist * mix(0.165, 0.11, s.low.x), -fz * dist).add(lag);
-    // Stay on top of the cloud: lenses may touch the mist, never go under. A tower wall (much higher) is flown through, not climbed.
-    const cx = f.pos.x + o.x, cz = f.pos.z + o.z, under = ctx.env.cloudHeight(cx, cz) + 2 - (f.pos.y + o.y), open = 1 - smooth(60, 130, under); s.lift.to(softplus(under, 3) * open, 9, 1, dt); o.y += s.lift.x + softplus(under - 4 - s.lift.x, 1.5) * open;
+    const o = this.a.set(-fx * dist, -sp * dist + dist * mix(0.165, 0.13, s.low.x), -fz * dist).add(lag);
+    // Stay on top of the cloud: the lens may touch the mist, never go under. The tops are read a fifth of a second ahead and
+    // smoothed by the same time, so bumps do not reach the lens. A tower wall (much higher) is flown through, not climbed.
+    const cx = f.pos.x + o.x + f.vel.x * 0.2, cz = f.pos.z + o.z + f.vel.z * 0.2, under = s.top.to(ctx.env.cloudHeight(cx, cz), 10, 1, dt) + 5 - (f.pos.y + o.y);
+    s.lift.to(soft(softplus(under, 3), 60) * (1 - smooth(45, 110, under)), 9, 1, dt); o.y += s.lift.x + soft(softplus(under - 4 - s.lift.x, 2), 16) * (1 - smooth(30, 80, under));
     // Off the hide: a soft push first, then a hard limit so it can never be inside.
     const p = this.pos.copy(f.pos).add(o); let tx = 0, ty = 0, tz = 0;
     if (f.hideDist < 190) { const h = ctx.creature.project(p), g = softplus(CLEAR + 5 - h.distance, 4); tx = h.normal.x * g; ty = h.normal.y * g; tz = h.normal.z * g;
