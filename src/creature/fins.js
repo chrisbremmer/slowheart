@@ -16,9 +16,9 @@ void main() {
   float out_ = vF.x, id = floor(vF.y), fr = vF.y - id, h0 = shHash(vec2(id, vG.z)), h1 = shHash(vec2(id + 1.0, vG.z));
   // Ragged rim: skin torn back between the ray tips, a few long splits.
   float tear = 0.020 + 0.055 * sin(fr * 3.14159) + 0.05 * (shFbm(vG.xy * 0.16 + vG.z) - 0.35) + 0.16 * step(0.86, h0) * smoothstep(0.30, 0.0, abs(fr - 0.5)); if (out_ > 1.0 - tear * smoothstep(0.02, 0.25, 1.0 - vF.z)) discard;
-  vec3 V = normalize(uCamPos - vW), n0 = normalize(vN); if (!gl_FrontFacing) n0 = -n0;
+  vec3 V = normalize(uCamPos - vW), n0 = normalize(vN); vec3 ng = cross(dFdx(vW), dFdy(vW)); if (dot(n0, ng) < 0.0) n0 = -n0;
   // Rays fork once on the way out.
-  float split = smoothstep(0.42, 0.62, out_), a = min(fr, 1.0 - fr), b = abs(fr - 0.5), wr = mix(0.085, 0.040, out_); float d = min(a, mix(9.0, b + 0.02, split)), ray = exp(-d * d / (wr * wr)), slope = -2.0 * d / wr * ray * ((a < b + 0.02 || split < 0.5) ? (fr < 0.5 ? 1.0 : -1.0) : sign(fr - 0.5));
+  float split = smoothstep(0.42, 0.62, out_), a = min(fr, 1.0 - fr), b = abs(fr - 0.5), wr = mix(0.095, 0.036, out_); float d = min(a, mix(9.0, b + 0.02, split)), ray = exp(-d * d / (wr * wr)), slope = -2.0 * d / wr * ray * ((a < b + 0.02 || split < 0.5) ? (fr < 0.5 ? 1.0 : -1.0) : sign(fr - 0.5));
   vec4 w1 = texture2D(uWrinkle, vG.yx / 27.0), w2 = texture2D(uPore, vG.xy / 9.0); vec2 q = vG.xy * 0.11 + 0.9 * vec2(shNoise(vG.xy * 0.09), shNoise(vG.yx * 0.09 + 7.0));
   float v1 = 1.0 - smoothstep(0.0, 0.075, abs(shNoise(q * vec2(1.5, 0.55)) - 0.5)), v2 = 1.0 - smoothstep(0.0, 0.10, abs(shNoise(q * vec2(3.7, 1.6) + 4.0) - 0.5)), vein = max(v1 * 0.9, v2 * 0.55) * smoothstep(1.0, 0.55, out_);
   vec3 tx = normalize(dFdx(vW) + 1e-6), side_ = normalize(cross(n0, vec3(0.0, 1.0, 0.0)) + 1e-4); vec3 px = dFdx(vW), py = dFdy(vW); float ux = dFdx(vF.y), uy = dFdy(vF.y); vec3 r1 = cross(py, n0), r2 = cross(n0, px); float det = dot(px, r1); vec3 gs = (ux * r1 + uy * r2) * sign(det) / max(abs(det), 1e-7); // direction in which the ray number grows
@@ -28,8 +28,8 @@ void main() {
   vec3 alb = mix(vec3(0.034, 0.017, 0.015), vec3(0.016, 0.020, 0.026), smoothstep(0.1, 0.6, thick)) * mix(0.6, 1.35, w1.b * 0.6 + w2.b * 0.4); alb = mix(alb, vec3(0.055, 0.048, 0.045), smoothstep(0.62, 0.85, shFbm(vG.xy * 0.05 + 3.0)) * 0.6 * thick);
   float film = clamp(0.35 + 0.65 * wet * smoothstep(0.3, 0.7, w1.a + w1.b * 0.7), 0.0, 1.0), rough = crCalm(n, 0.62), rf = crCalm(n, 0.24); vec3 c = crShade(alb, n, normalize(mix(n, n0, 0.6)), n0, V, vW, rough, rf, film, mix(0.7, 1.0, w1.b), 2.0);
   // Sunlight through the skin: the thicker the redder, and strongest when looking toward the sun.
-  float blot = shFbm(vG.xy * 0.045 + vG.z), depth = thick * 6.5 + 0.55 + vein * 1.3 + (1.0 - w1.b) * 0.8 + 1.7 * smoothstep(0.35, 0.7, blot) + 0.5 * (1.0 - w2.b); vec3 through = exp(-depth * vec3(0.46, 1.02, 2.15)) * vec3(1.0, 0.72, 0.42); float back = max(dot(-n0, uSunDir), 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
-  c += shSunColor() * shCloudShadow(vW) * through * (back * 0.26 + sqrt(back) * fwd * 0.62) + shAmbient(-n0) * through * 0.05;
+  float blot = shFbm(vG.xy * 0.045 + vG.z), rim = smoothstep(0.035, 0.0, 1.0 - tear * smoothstep(0.02, 0.25, 1.0 - vF.z) - out_), depth = rim * 1.6 + thick * 6.5 + 0.55 + vein * 1.3 + (1.0 - w1.b) * 0.8 + 1.7 * smoothstep(0.35, 0.7, blot) + 0.5 * (1.0 - w2.b); vec3 through = exp(-depth * vec3(0.46, 1.02, 2.15)) * vec3(1.0, 0.72, 0.42); float back = max(dot(-n0, uSunDir), 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
+  c += shSunColor() * shCloudShadow(vW) * through * (back * 0.26 + sqrt(back) * fwd * 0.62) + shAmbient(-n0) * through * 0.05; c = clamp(c, 0.0, 40.0);
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.0);
 }`;
 
@@ -55,7 +55,7 @@ export class Fins {
   // A long blade: stout knuckled leading edge, thin rayed skin behind it.
   pectoral(side) {
     const U = 130, V = 44, n = (U + 1) * (V + 1), a = new Float32Array(n * 4), b = new Float32Array(n * 3), idx = [], uP = Array.from({ length: NODES }, () => new THREE.Vector3()), uQ = Array.from({ length: NODES }, () => new THREE.Vector4());
-    for (let i = 0, k = 0; i <= U; i++) { const u = i / U, arm = 0.42 + 0.58 * sstep(0.03, 0.20, u), chord = arm * (40 + 15 * Math.sin(Math.min(u * 3.6, 1.57)) - 45 * u ** 1.25) * (1 - sstep(0.90, 1.0, u) * 0.55), lead = (15 * (1 - u) + 5) * (0.55 + 0.45 * arm) + 1.5 * Math.sin(u * 60) * (1 - u * 0.5) * sstep(0.04, 0.15, u) - 26 * u * u;
+    for (let i = 0, k = 0; i <= U; i++) { const u = i / U, arm = 0.42 + 0.58 * sstep(0.03, 0.20, u), chord = arm * (40 + 15 * Math.sin(Math.min(u * 3.6, 1.57)) - 45 * u ** 1.25) * Math.sqrt(Math.max(0.0004, 1 - sstep(0.74, 1.0, u) ** 1.6)), lead = (15 * (1 - u) + 5) * (0.55 + 0.45 * arm) + 1.5 * Math.sin(u * 60) * (1 - u * 0.5) * sstep(0.04, 0.15, u) - 26 * u * u;
       for (let j = 0; j <= V; j++, k++) { const c = (j / V) * 2, lower = c > 1, v = lower ? 2 - c : c, w = v * v * (3 - 2 * v) * 0.35 + v * 0.65; const th = (4.6 * (1 - u) ** 0.8 + 1.0) * Math.sqrt(Math.max(0, Math.min(1, v * 9))) * (1 - v) ** 2.4 + 0.10 + 7.5 * (1 - sstep(0.02, 0.17, u)) * Math.sqrt(Math.max(0, Math.min(1, v * 6))) * (1 - v);
         a.set([u, lead - chord * w, th * (lower ? -1 : 1) * (v > 0.995 ? 0.2 : 1), v], k * 4); b.set([Math.min(1, th / 3.2), side, lower ? 1 : 0], k * 3); } }
     for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) { const p = i * (V + 1) + j, q = p + V + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
@@ -68,8 +68,6 @@ export class Fins {
         float flex = v * v * (1.6 * sin(u * 7.0 - uTime * 1.5) + 0.9 * sin(u * 19.0 - uTime * 2.6 + v * 3.0)) * (0.3 + u) - 5.0 * v * v * u; return p + spin(q, vec3(c, t + flex, 0.0)); }
       void main() { float u = aR.x, v = aR.w; vW = at(u, aR.y, aR.z, v); vec3 du = at(u + 0.008, aR.y, aR.z, v) - at(u - 0.008, aR.y, aR.z, v); float s = aR.z < 0.0 ? -1.0 : 1.0; vec3 dc = at(u, aR.y - 0.5, aR.z, min(v + 0.012, 1.0)) - vW; vec3 nn = normalize(cross(du, dc)) * s; vec3 fore = -normalize(dc); vN = normalize(nn + fore * exp(-v * 16.0) * 1.6) ;
         vF = vec4(v, u * 26.0 + v * (3.0 + 5.0 * u), max(aQ.x * 1.25, (1.0 - smoothstep(0.0, 0.20, u)) * 0.6), crAux(${(FIN.z / L).toFixed(6)}).z); vG = vec3(u * ${SPAN.toFixed(1)}, aR.y, 20.0 + aQ.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }` });
-    // The ribbon shader turns normals toward the viewer by facing; the blade is closed, so its normals already point out.
-    m.fragmentShader = m.fragmentShader.replace('if (!gl_FrontFacing) n0 = -n0;', 'if (dot(n0, V) < 0.0) n0 = normalize(n0 - V * dot(n0, V) * 1.02);');
     const o = new THREE.Mesh(g, m); o.frustumCulled = false; this.object.add(o); return { side, uP, uQ, q: Array.from({ length: NODES }, () => new THREE.Quaternion()), mesh: o };
   }
   // Where a pectoral wants to be: rooted in the shoulder, swept back, beating slowly.

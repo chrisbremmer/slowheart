@@ -32,7 +32,7 @@ function stamps() {
   for (let i = 0; i < 120; i++) { const z = 130 + Math.pow(R(), 1.2) * 1250; rake(z, (R() * 2 - 1) * 2.6, 9 + Math.pow(R(), 2.2) * 75, 0.35 + Math.pow(R(), 2) * 1.5, (R() < 0.7 ? g() * 0.55 : g() * 1.5), 1 + (Math.pow(R(), 1.6) * 5 | 0), 2.2 + R() * 3.6); }
   rake(368, 1.05, 60, 1.9, 0.22, 4, 6.5); rake(430, 0.7, 48, 1.5, -0.35, 3, 5); rake(330, 1.75, 40, 1.3, 0.8, 3, 5);
   // Ring scars where barnacles have dropped off, and old round bites.
-  for (let i = 0; i < 1500; i++) { const c = R() < 0.6 ? COLONIES[R() * COLONIES.length | 0] : null, z = c ? c.z + g() * c.rad * 3.2 : 15 + R() * 1450, th = c ? c.th + g() * c.rad * 3.2 / Math.max(prof(z, 0), 8) : (R() * 2 - 1) * PI; if (z < 6) continue; const s = 0.9 + Math.pow(R(), 3) * 3.4; put(z, th, s, s * (0.75 + R() * 0.25), R() * 3, 1); }
+  for (let i = 0; i < 2900; i++) { const c = R() < 0.72 ? COLONIES[R() * COLONIES.length | 0] : null, z = c ? c.z + g() * c.rad * 3.2 : 15 + R() * 1450, th = c ? c.th + g() * c.rad * 3.2 / Math.max(prof(z, 0), 8) : (R() * 2 - 1) * PI; if (z < 6) continue; const s = 0.75 + Math.pow(R(), 2.2) * 2.1, k = R() < 0.35 ? 1 + (R() * 4 | 0) : 1; for (let j = 0; j < k; j++) { const a = R() * 6.28, d = j ? s * 1.9 : 0; put(z + Math.cos(a) * d, th + Math.sin(a) * d / Math.max(prof(z, 0), 8), s * (0.75 + R() * 0.5), s * (0.7 + R() * 0.5), R() * 3, 1); } }
   // Bumps on brow and chin, each with a pit where a bristle once grew.
   for (const side of [1, -1]) for (let row = 0; row < 4; row++) for (let i = 0; i < 9; i++) { const z = 15 + i * 9.2 + g() * 2.4; put(z, side * (0.16 + row * 0.33 + g() * 0.05), 2.1 + R() * 1.5, 2.0 + R() * 1.2, R() * 3, 2); }
   for (const side of [1, -1]) for (let row = 0; row < 2; row++) for (let i = 0; i < 12; i++) { const z = 9 + i * 8.6 + g() * 2; put(z, side * (mouthTheta(z) + 0.16 + row * 0.15 + g() * 0.03), 1.6 + R() * 1.2, 1.6 + R(), R() * 3, 2); }
@@ -59,8 +59,8 @@ void main() { float sd = vI.z * 91.0; o = vec4(0.0);
     float stitch = pow(abs(sin(vQ.x * 2.1 / max(vH.y, 0.4) + 3.0 * shNoise(vec2(vQ.x * 0.5, sd + 1.0)))), 6.0);
     o.r = on * (-deep * bed + deep * 0.42 * lip - 0.12 * deep * stitch * bed); o.g = on * (lip * 0.95 + bed * 0.75 * step(0.3, vI.z) + stitch * bed * 0.25) * (0.45 + 0.55 * shNoise(vQ * vec2(0.5, 1.6) + sd)); o.a = on * bed * 0.6;
   } else if (vI.y < 1.5) { // ring scar
-    float d = length(vQ / vH), a = atan(vQ.y, vQ.x), k = 0.75 + 0.5 * shNoise(vec2(a * 2.0 + 9.0, sd)); d *= mix(1.0, 1.15, shNoise(vec2(cos(a), sin(a)) * 2.0 + sd)); float ring = exp(-pow((d - 0.82) / 0.16, 2.0));
-    o.r = (0.13 * ring - 0.10 * exp(-d * d * 3.0)) * min(vH.x, 1.6); o.g = (ring * 0.75 * k + 0.22 * exp(-d * d * 4.0)) * (0.35 + 0.65 * vI.z); o.a = 0.3 * exp(-d * d * 3.0);
+    float d = length(vQ / vH), a = atan(vQ.y, vQ.x), k = 0.75 + 0.5 * shNoise(vec2(a * 2.0 + 9.0, sd)); d *= mix(1.0, 1.15, shNoise(vec2(cos(a), sin(a)) * 2.0 + sd)); float ring = smoothstep(0.62, 0.74, d) * smoothstep(1.0, 0.90, d), tick = pow(abs(sin(a * 9.0 + sd)), 5.0) * smoothstep(0.3, 0.7, d) * step(d, 0.8);
+    o.r = (0.13 * ring - 0.10 * exp(-d * d * 3.0)) * min(vH.x, 1.6); o.g = (ring * 1.05 * k + 0.35 * tick + 0.10 * exp(-d * d * 4.0)) * (0.30 + 0.70 * vI.z); o.a = 0.3 * exp(-d * d * 3.0);
   } else if (vI.y < 2.5) { // bump
     float d = length(vQ / vH) + 0.12 * (shNoise(vQ * 0.9 + sd) - 0.5); o.r = 1.35 * exp(-d * d * 1.9) - 0.5 * exp(-d * d * 60.0); o.g = 0.22 * exp(-d * d * 5.0);
   } else if (vI.y < 3.5) { // crust
@@ -96,7 +96,6 @@ float relief(Skin k, vec4 spl) {
   // Backbone, and the V-shaped muscle bands of an eel behind the ribs.
   H += 2.8 * gauss(k.th * k.r, 7.5) * pow(0.5 + 0.5 * cos(6.2832 * (z / 23.0 + 0.5 * shNoise(vec2(z * 0.03, 1.0)))), 1.4) * smoothstep(190.0, 300.0, z) * slim;
   float mus = sin(6.2832 * (z + 15.0 * sin(a * 3.3 + 0.4) + 7.0 * shNoise(p * 0.03)) / 27.0); H += 0.75 * mus * abs(mus) * smoothstep(430.0, 720.0, z) * slim * (0.4 + shNoise(p * 0.02 + 8.0));
-  H -= 1.1 * gauss((a - 1.42 - 0.05 * sin(z * 0.02)) * k.r, 1.3) * smoothstep(290.0, 420.0, z) * slim;               // lateral line
   // Folds: heavy at neck and armpits, lighter elsewhere.
   float neck = gauss(z - 178.0, 46.0), pit = gauss(z - 282.0, 34.0) * gauss(a - 2.0, 0.6), f1 = 0.45 + 1.1 * neck + 1.5 * pit;
   H -= f1 * 0.95 * crease(wp * vec3(0.014, 0.014, 0.042), 0.12) * grow * slim * smoothstep(0.35, 0.62, shNoise(p * 0.013 + 11.0) + 0.35 * neck);
@@ -133,8 +132,8 @@ void main() { ivec2 i = ivec2(gl_FragCoord.xy); vec2 px = 1.0 / vec2(S); float s
   float ao = 1.0 / (1.0 + 2.6 * max(occ / 24.0 - 0.01, 0.0) * 3.0); o = vec4(g / 3.2 + 0.5, ao, min(dot(g, g) * 0.25, 1.0)); }`;
 const MAPB_F = HEAD + /* glsl */`out vec4 o; void main() { Skin k = skinAt(vUv); vec4 s = texture(tSpl, vUv); vec3 p = k.p; float slim = smoothstep(2.0, 14.0, k.r);
   float mot = shFbm(p * 0.034 + 2.0), mot2 = shFbm(p * vec3(0.16, 0.16, 0.09)), under = smoothstep(1.35, 0.55, k.bel + (mot - 0.5) * 1.7) * (1.0 - smoothstep(560.0, 900.0, k.z));
-  float pale = s.g + under * (0.18 + 0.42 * smoothstep(0.42, 0.62, mot2)) + 0.20 * smoothstep(0.60, 0.74, mot2) * smoothstep(0.45, 0.65, mot);
-  pale += 0.35 * pleatEnv(k) * pleatGroove(k); float moss = mossAt(k), rib, r2, w = min(wound(k, 0, rib), wound(k, 1, r2)); rib = max(rib, r2); float in_ = 1.0 - smoothstep(0.78, 0.97, w); pale += 0.7 * gauss(w - 1.14, 0.12);
+  float torn = shFbm(p * vec3(0.55, 0.55, 0.22) + 7.0), white = smoothstep(0.47, 0.53, 0.62 * mot + 0.30 * torn + 0.16 * mot2 + 0.34 * under - 0.21), pe = pleatEnv(k), pale = s.g + white * under * (0.62 + 0.3 * torn) + 0.45 * smoothstep(0.60, 0.66, 0.5 * mot2 + 0.5 * torn) * smoothstep(0.50, 0.62, mot);
+  pale *= 1.0 - 0.95 * pe * smoothstep(0.12, 0.45, pleatGroove(k)); float moss = mossAt(k), rib, r2, w = min(wound(k, 0, rib), wound(k, 1, r2)); rib = max(rib, r2); float in_ = 1.0 - smoothstep(0.78, 0.97, w); pale += 0.7 * gauss(w - 1.14, 0.12);
   o = vec4(clamp(pale, 0.0, 1.0), clamp(s.b - 0.0 * s.a, 0.0, 1.0) * (1.0 - 0.7 * s.a), clamp(moss * (1.0 - s.b), 0.0, 1.0), in_ * mix(0.5, 1.0, smoothstep(0.35, 0.8, rib))); }`;
 
 // ---- tiles --------------------------------------------------------------------------------------------------
@@ -144,7 +143,7 @@ float pn(vec2 p, vec2 per, float s) { vec2 i = floor(p), f = fract(p); f = f * f
 vec3 cells(vec2 p, vec2 per, float s) { vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0, id = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), c = i + g; vec2 q = g + 0.12 + 0.76 * vec2(ph(c, per, s), ph(c, per, s + 1.0)) - f; float d = dot(q, q); if (d < a) { b = a; a = d; id = ph(c, per, s + 2.0); } else b = min(b, d); } return vec3(sqrt(a), sqrt(b), id); }
 float line(float n, float w) { n = abs(2.0 * n - 1.0); return exp(-n * n / (w * w)); }
 float hWrinkle(vec2 u) { vec2 w = u + 0.012 * vec2(pn(u * 9.0, vec2(9), 1.0), pn(u * 9.0, vec2(9), 2.0)); float m = pn(u * 5.0, vec2(5), 3.0), h = 0.0;
-  h -= 0.13 * line(pn(w * vec2(17, 6), vec2(17, 6), 4.0), 0.15) * smoothstep(0.35, 0.75, m); h -= 0.045 * line(pn(w * vec2(44, 17), vec2(44, 17), 5.0), 0.2) * smoothstep(0.7, 0.3, m);
+  h -= 0.13 * line(pn(w * vec2(17, 6), vec2(17, 6), 4.0), 0.15) * smoothstep(0.35, 0.75, m); { float ph_ = 6.2832 * (78.0 * u.x + 3.4 * pn(u * vec2(6, 9), vec2(6, 9), 31.0) + 1.1 * pn(u * vec2(21, 15), vec2(21, 15), 32.0)), br = pn(u * vec2(34, 13), vec2(34, 13), 33.0); h += 0.020 * sin(ph_) * smoothstep(0.25, 0.7, br) + 0.010 * sin(ph_ * 2.0 + 9.0 * br) * smoothstep(0.7, 0.3, br); }
   h -= 0.05 * line(pn(vec2(32.0 * w.x + 16.0 * w.y, 32.0 * w.y - 16.0 * w.x), vec2(16), 6.0), 0.2) + 0.05 * line(pn(vec2(32.0 * w.x - 16.0 * w.y, 32.0 * w.y + 16.0 * w.x), vec2(16), 7.0), 0.2);
   vec3 c = cells(w * vec2(44, 30), vec2(44, 30), 8.0); h -= 0.032 * (1.0 - smoothstep(0.0, 0.25, c.y - c.x)) * smoothstep(0.3, 0.7, pn(u * 7.0, vec2(7), 21.0));
   vec3 d = cells(u * 17.0, vec2(17), 12.0); h -= 0.09 * step(0.72, d.z) * exp(-d.x * d.x * 26.0); h += 0.22 * (pn(u * 12.0, vec2(12), 14.0) - 0.5) + 0.10 * (pn(u * 29.0, vec2(29), 15.0) - 0.5) + 0.030 * (pn(u * 73.0, vec2(73), 16.0) - 0.5); return h; }
@@ -157,14 +156,14 @@ float hAt(vec2 u) { return uKind == 0 ? hWrinkle(u) : uKind == 1 ? hPore(u) : hW
 void main() { float size = uKind == 0 ? 36.0 : uKind == 1 ? 5.0 : 44.0, e = 0.6 / 1024.0; float h = hAt(vUv); vec2 g = vec2(hAt(vUv + vec2(e, 0)) - hAt(vUv - vec2(e, 0)), hAt(vUv + vec2(0, e)) - hAt(vUv - vec2(0, e))) / (2.0 * e * size); float gl = length(g); g *= min(1.0, 1.2 / max(gl, 1e-4));
   float b = uKind == 0 ? h * 2.2 + 0.75 : uKind == 1 ? h * 11.0 + 0.7 : h; o = vec4(g / 2.5 + 0.5, clamp(b, 0.0, 1.0), min(dot(g, g), 1.0)); }`;
 
-export function bakeHide(renderer) {
-  const cap = renderer.capabilities, W = Math.min(8192, cap.maxTextureSize), H = W / 4, uni = { uProf: { value: profTex }, tSpl: { value: null }, tH: { value: null }, uKind: { value: 0 } };
+export function bakeHide(renderer, full = true) {
+  const cap = renderer.capabilities, W = Math.min(full ? 8192 : 4096, cap.maxTextureSize), H = W / 4, uni = { uProf: { value: profTex }, tSpl: { value: null }, tH: { value: null }, uKind: { value: 0 } };
   const cam = new THREE.Camera(), tri = new THREE.PlaneGeometry(2, 2), old = renderer.getRenderTarget(), trash = [tri];
   const target = (w, h, type, format, mip) => { const t = new THREE.WebGLRenderTarget(w, h, { type, format, depthBuffer: false, generateMipmaps: mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter, magFilter: mip ? THREE.LinearFilter : THREE.NearestFilter, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.RepeatWrapping, anisotropy: mip ? Math.min(8, cap.getMaxAnisotropy()) : 1 }); return t; };
   const mat = (vertexShader, fragmentShader, extra) => { const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: uni, vertexShader, fragmentShader, depthTest: false, depthWrite: false, ...extra }); trash.push(m); return m; };
   const draw = (rt, m, g = tri) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; renderer.setRenderTarget(rt); renderer.render(o, cam); };
   // stamps
-  const spl = target(4096, 1024, THREE.HalfFloatType, THREE.RGBAFormat, false); spl.texture.minFilter = spl.texture.magFilter = THREE.LinearFilter; trash.push(spl);
+  const spl = target(W, H, THREE.HalfFloatType, THREE.RGBAFormat, false); spl.texture.minFilter = spl.texture.magFilter = THREE.LinearFilter; trash.push(spl);
   const g = new THREE.InstancedBufferGeometry(), data = new THREE.InstancedInterleavedBuffer(stamps(), 8); g.setAttribute('position', tri.attributes.position); g.index = tri.index; g.setAttribute('aA', new THREE.InterleavedBufferAttribute(data, 4, 0)); g.setAttribute('aB', new THREE.InterleavedBufferAttribute(data, 4, 4)); g.instanceCount = data.count;
   renderer.setRenderTarget(spl); renderer.clear(true, false, false);
   draw(spl, mat(SPLAT_V, SPLAT_F, { side: THREE.DoubleSide, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor }), g); uni.tSpl.value = spl.texture;
@@ -173,7 +172,7 @@ export function bakeHide(renderer) {
   draw(high, mat(FULL, HEIGHT_F)); uni.tH.value = high.texture;
   draw(low, mat(FULL, 'in vec2 vUv; uniform highp sampler2D tH; out vec4 o; void main(){ ivec2 S = textureSize(tH, 0), k = S / ivec2(' + TW + ',' + TH + '), b = ivec2(gl_FragCoord.xy) * k; float a = 0.0; for (int y = 0; y < k.y; y++) for (int x = 0; x < k.x; x++) a += texelFetch(tH, b + ivec2(x, y), 0).r; o = vec4(a / float(k.x * k.y)); }'));
   const px = new Float32Array(TW * TH * 4), table = new Float32Array(TW * TH); renderer.readRenderTargetPixels(low, 0, 0, TW, TH, px); for (let i = 0; i < table.length; i++) table[i] = px[i * 4];
-  const mapA = target(W, H, THREE.UnsignedByteType, THREE.RGBAFormat, true), mapB = target(4096, 1024, THREE.UnsignedByteType, THREE.RGBAFormat, true); draw(mapA, mat(FULL, MAPA_F)); draw(mapB, mat(FULL, MAPB_F));
+  const mapA = target(W, H, THREE.UnsignedByteType, THREE.RGBAFormat, true), mapB = target(W, H, THREE.UnsignedByteType, THREE.RGBAFormat, true); draw(mapA, mat(FULL, MAPA_F)); draw(mapB, mat(FULL, MAPB_F));
   const tiles = [0, 1, 2].map(k => { const t = target(1024, 1024, THREE.UnsignedByteType, THREE.RGBAFormat, true); t.texture.wrapS = THREE.RepeatWrapping; uni.uKind.value = k; draw(t, mat(FULL, TILE)); return t.texture; });
   renderer.setRenderTarget(old); for (const t of trash) t.dispose();
   // Relief at a resting point, in metres: the same numbers the maps were made from.
