@@ -6,7 +6,7 @@ import { clamp, lerp, smooth, wrap, ease, softPlus, Spring, noise } from './math
 
 const DEG = Math.PI / 180;
 export const T = {
-  cruise: 62, minSpeed: 38, diveG: 28, climbG: 13,              // diving pays more than climbing costs
+  cruise: 62, minSpeed: 38, diveG: 28, climbG: 13,              // a real dive pays more than climbing costs
   dragLin: 0.085, dragQuad: 0.0008, recover: 0.55,              // extra speed lingers; lost speed comes back quickly
   bankSlow: 60 * DEG, bankFast: 74 * DEG, rollW: 6.4, rollZ: 0.80, rudder: 0.32, pullInTurn: 0.25, turnBleed: 5, turnBleedFast: 0.16,
   climb: 38 * DEG, dive: 55 * DEG, pitchW: 3.5, pitchWFast: 2.7, pitchZ: 0.9, gripSlow: 5.2, gripFast: 3.4, hands: 26,
@@ -79,7 +79,7 @@ export class Body {
     const cruise = (T.cruise + Math.max(trail, Math.max(0, Math.min(along, 135) - T.cruise) * this.draft * 0.9)) * (1 - 0.08 * smooth(0, 30, this.depth));
 
     // Speed: slopes, drag, turn bleed, boost.
-    const over = this.speed - cruise; let a = -Math.sin(this.pathPitch) * (this.pathPitch < 0 ? T.diveG : T.climbG);
+    const over = this.speed - cruise; const down = -Math.sin(this.pathPitch); let a = down * (down > 0 ? lerp(T.climbG, T.diveG, smooth(0.1, 0.6, down)) : T.climbG);
     a -= over > 0 ? (over * T.dragLin + over * over * T.dragQuad) * (1 + (1 - this.surge) * 1.6 * behind) : over * T.recover;
     a -= Math.abs(lean) ** 3 * (T.turnBleed + T.turnBleedFast * Math.max(0, this.speed - T.cruise)) + 0.5 * this.contact * Math.max(0, this.speed - 45);
     const shove = this.power(!!i.boost, h); a += this.surge * T.thrust * clamp((T.thrustTop - this.speed) / 90, 0, 1);

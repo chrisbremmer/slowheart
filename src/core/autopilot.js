@@ -16,10 +16,10 @@ export class Autopilot {
     this.dodge += (turn * tall - this.dodge) * k(2);
     // A lazy weave, high, with a dip to the cloud tops now and then. Steadier while there is something to look at.
     const p = creature.project(f.pos), d = p.distance, n = p.normal, body = f.pos.y - n.y * d, up = director.phase === 'breach' && t > 12 && d < 900 && body > -90;
-    this.mix += ((up ? 1 : 0) - this.mix) * k(0.6); const free = 1 - this.mix, dip = (smooth(5, 8, t) * smooth(13, 10.5, t) + (t > 60 ? smooth(0.45, 0.8, Math.sin(t * 0.16)) : 0)) * free;
+    this.mix += ((up ? 1 : 0) - this.mix) * k(0.6); const free = 1 - this.mix, dip = (smooth(3.5, 7.5, t) * smooth(11.5, 9, t) + (t > 60 ? smooth(0.45, 0.8, Math.sin(t * 0.16)) : 0)) * free;
     // Near the flank: turn off it, or go under or over when it hangs above or below.
     const close = body > -90 ? smooth(BERTH + 40, BERTH - 50, d) : 0, side = n.x * Math.cos(f.yaw) - n.z * Math.sin(f.yaw); this.off += (clamp(side * 1.4, -1, 1) * close - this.off) * k(1.5);
-    const yaw = this.heading + 0.2 * Math.sin(t * 0.42) * (0.35 + 0.65 * free) + this.dodge - 0.6 * this.off, y = ground + 80 - 68 * dip + 45 * this.mix * (1 - close * smooth(0.2, -0.4, n.y));
+    const yaw = this.heading + 0.2 * Math.sin(t * 0.42) * (0.35 + 0.65 * free) + this.dodge - 0.6 * this.off, y = ground + 80 - 60 * dip + 45 * this.mix * (1 - close * smooth(0.2, -0.4, n.y));
     const wantX = clamp(-wrap(yaw - f.yaw) * 1.7 + f.rate * 0.7, -0.8, 0.8), climb = Math.atan2(y - f.pos.y, 170) - f.pitch * 0.3; this.x += (wantX - this.x) * k(5); this.y += (clamp(climb * 1.6, -0.8, 0.8) - this.y) * k(5);
     // Between breaches: a burst over the cloud tops when there is charge to spend.
     if (this.burst) { if (f.boost < 0.04 || up) this.burst = false; } else if (t > 60 && this.mix < 0.05 && dip > 0.9 && f.boost > 0.8) this.burst = true;
