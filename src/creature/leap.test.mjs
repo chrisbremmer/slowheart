@@ -1,4 +1,4 @@
-// Does every player see the leap? Headless: node src/creature/leap.test.mjs [name] [--list] [--fps 20,60]
+// Does every player see the leap? Headless: node src/creature/leap.test.mjs [name] [--list] [--fps 20,60] [--jobs 2]
 // Some two hundred pilots fly the first minute with the real flight, director, course and motion, among the towers of the real sky, and for each
 // is measured: when the head bursts out, how far off, how far the nearest part ever is until the tail is under, how much of what stands above
 // the clouds is inside the picture, and how much of it no cloud hides from the camera. Exit code 1 when a pilot flying normally misses it.
@@ -7,8 +7,8 @@ import * as THREE from 'three';
 import { Flight } from '../flight/flight.js'; import { Autopilot } from '../core/autopilot.js'; import { Director } from '../core/director.js'; import { Spine } from '../core/spine.js';
 import { Motion } from './motion.js'; import { profile, L } from './shape.js'; import { growTowers } from '../env/cloudfield.js'; import { TILE, Y0, volV, volY } from '../env/lighting.js'; import { Env } from '../env/env.js';
 
-const args = process.argv.slice(2), opt = n => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; }, flag = n => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); };
-const FPS = (opt('--fps') || '60').split(',').map(Number), LIST = flag('--list'), SKY = opt('--sky'), ONLY = args[0];
+const ARGV = process.argv.slice(2), args = [...ARGV], opt = n => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; }, flag = n => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); };
+const FPS = (opt('--fps') || '60').split(',').map(Number), LIST = flag('--list'), JOBS = +(opt('--jobs') || 2), SKY = opt('--sky'), ONLY = args[0];
 
 // ---- the sky: a grid of 32 m, filled from the list of lumps the towers are built of, over gently rolling cloud ----
 const HN = 512, HY = 72, CELL = TILE / HN, solid = new Uint8Array(HN * HN * HY), height = new Float32Array(HN * HN);
@@ -84,7 +84,7 @@ if (process.env.SHARD) { // a helper: every OFth pilot, sent back to the one tha
   for (const [i, P] of pilots.entries()) if (i % OF === K && (!ONLY || P.name.includes(ONLY))) for (const fps of FPS) await new Promise(sent => process.send({ i, group: P.group, name: P.name + (FPS.length > 1 ? ` @${fps}` : ''), normal: P.normal, ...fly(P.hands, fps) }, sent));
   process.disconnect();
 } else if (import.meta.url === 'file://' + fs.realpathSync(process.argv[1])) {
-  const rows = [], OF = ONLY ? 1 : 4; await Promise.all(Array.from({ length: OF }, (_, k) => new Promise(done => fork(fileURLToPath(import.meta.url), process.argv.slice(2), { env: { ...process.env, SHARD: `${k}/${OF}` }, serialization: 'advanced' }).on('message', m => rows.push(m)).on('disconnect', done)))); rows.sort((a, b) => a.i - b.i);
+  const rows = [], OF = ONLY ? 1 : JOBS; await Promise.all(Array.from({ length: OF }, (_, k) => new Promise(done => fork(fileURLToPath(import.meta.url), ARGV, { env: { ...process.env, SHARD: `${k}/${OF}` }, serialization: 'advanced' }).on('message', m => rows.push(m)).on('disconnect', done)))); rows.sort((a, b) => a.i - b.i);
   if (LIST || ONLY) for (const r of rows) console.log(line(r.name, r));
   const by = {}; for (const r of rows) (by[r.group] ||= []).push(r); const col = (a, k, pick) => pick(...a.map(r => Number.isFinite(r[k]) ? r[k] : pick === Math.max ? 999 : 0));
   console.log('\n' + 'group'.padEnd(24) + 'n   burst s      head then m  nearest at most  in picture  free of cloud  sees it  clearance');
