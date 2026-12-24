@@ -155,8 +155,8 @@ void main(){
     vec2 l = vec2(a - W.x, dt * R); if (abs(l.x) > W.z * 2.2) continue; float c = cos(W2.x), s = sin(W2.x); l = vec2(c * l.x + s * l.y, -s * l.x + c * l.y);
     float tear = 0.62 * fbm(p * 0.09 + float(i) * 5.0, 3); vec2 e = l / vec2(W.z, W.w * (1.0 + 0.25 * sin(l.x * 0.21))); float r = length(e) + tear * 0.75 + 0.06 * gn(p * 0.8);
     float in1 = ss(1.02, 0.80, r) * W2.y, rim = gauss(r - 1.12, 0.17), heal = ss(1.9, 1.15, r);
-    float rib = fract((a + 0.25 * l.y) / 7.4) - 0.5; float bone = ss(0.21, 0.10, abs(rib + 0.06 * gn(p * 0.2))) * ss(0.86, 0.55, r + 0.45 * gn(p * 0.16)) * ss(-0.45, 0.0, gn(p * 0.5 + 3.0));
-    h = mix(h, h * 0.25 - 4.6 + 2.9 * bone * sqrt(max(1.0 - rib * rib * 20.0, 0.0)) + 0.7 * ridge(vec3(l.x * 0.12, l.y * 0.5, 1.0), 3), in1); h += rim * 1.0 * W2.y; pale = max(pale * (1.0 - in1), max(heal * 0.10 * (1.0 - in1) * ss(-0.2, 0.3, gn(p * 0.3)), 0.0)); 
+    float rib = fract((a + 0.30 * l.y + 0.030 * l.y * l.y + 0.5 * gn(p * 0.09)) / 8.6) - 0.5, web = fbm(p * vec3(0.22, 0.22, 0.5) + 3.0, 4); float bone = ss(0.20, 0.13, abs(rib)) * ss(0.98, 0.74, r + 0.22 * gn(p * 0.3)) * ss(0.42, 0.05, web);
+    h = mix(h, h * 0.25 - 5.2 + 2.3 * sqrt(max(1.0 - rib * rib * 23.0, 0.0)) * ss(1.0, 0.7, r) + 0.8 * ridge(vec3(l.x * 0.12, l.y * 0.5, 1.0), 3) + 0.35 * bone * gn(p * vec3(1.6, 1.6, 0.5)) + 0.9 * web, in1); h += rim * 1.0 * W2.y; pale = max(pale * (1.0 - in1), max(heal * 0.10 * (1.0 - in1) * ss(-0.2, 0.3, gn(p * 0.3)), 0.0)); 
     raw = max(raw, in1 * (0.5 + 0.5 * bone)); md *= 1.0 - in1; grow *= 1.0 - heal; crust *= 1.0 - heal; cut = max(cut, gauss(r - 0.86, 0.10) * W2.y); }
   h = mix(h, min(h, 0.0) - 0.7, ss(0.25, -0.5, eo) * onLid);
   // channels: height, pale (scar) or crust as 2+, plants as sign-free 0..1, flesh and cut
@@ -191,7 +191,7 @@ void main(){
   float rough = 0.50 + 0.12 * m2 + 0.10 * cut;
   c = mix(c, mix(vec3(0.105, 0.072, 0.040), vec3(0.19, 0.165, 0.125), ss(-0.1, 0.3, fbm(p * 0.9, 3))) * (0.9 + 0.7 * fbm(p * 1.9, 3)), crust); rough = mix(rough, 0.86, crust);
   vec3 mo = mix(vec3(0.040, 0.050, 0.013), vec3(0.090, 0.078, 0.026), ss(-0.25, 0.35, fbm(p * 0.12 + 2.0, 4))); mo = mix(mo, vec3(0.018, 0.022, 0.009), ss(0.0, 0.5, fbm(p * 0.7, 3))); c = mix(c, mo, grow * 0.96); rough = mix(rough, 0.97, grow);
-  float bone = ss(0.72, 0.95, raw), flesh = ss(0.02, 0.35, raw); c = mix(c, vec3(0.024, 0.0075, 0.0065) * (1.0 + 1.0 * m2), flesh); c = mix(c, vec3(0.24, 0.20, 0.145) * (0.8 + 0.8 * m2), bone); rough = mix(rough, 0.34, flesh);
+  float bone = ss(0.72, 0.95, raw), flesh = ss(0.02, 0.35, raw); c = mix(c, vec3(0.017, 0.0062, 0.0058) * (1.0 + 1.0 * m2), flesh); c = mix(c, vec3(0.105, 0.076, 0.047) * (0.55 + 1.1 * m2), bone * 0.9); rough = mix(rough, 0.34, flesh);
   gl_FragColor = vec4(sqrt(clamp(c, 0.0, 0.5) * 2.0), clamp(rough, 0.05, 1.0));
 }`;
 const F_MASK = HEAD4 + /* glsl */`

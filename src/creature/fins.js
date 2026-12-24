@@ -26,7 +26,7 @@ const V_SIDE = COMMON + /* glsl */`
 uniform vec4 uFin[4];
 vec3 at(float p, float an, int k){ vec4 F = uFin[k]; vec3 c = cubic(p * ${(NODES - 1).toFixed(1)}, k * 2, ${NODES}), ch = normalize(cubic(p * ${(NODES - 1).toFixed(1)}, k * 2 + 1, ${NODES})), dir = normalize(cubic(min(p + 0.02, 1.0) * ${(NODES - 1).toFixed(1)}, k * 2, ${NODES}) - cubic(max(p - 0.02, 0.0) * ${(NODES - 1).toFixed(1)}, k * 2, ${NODES})), n = normalize(cross(dir, ch));
   float q = 0.5 - 0.5 * cos(an), sd = sin(an) >= 0.0 ? 1.0 : -1.0;                       // q 0 leading edge, 1 trailing edge
-  float w = F.y * (0.24 + 0.92 * pow(1.0 - p, 0.75) - 0.16 * smoothstep(0.22, 0.0, p)) * sqrt(max(1.0 - pow(p, 7.0), 0.0)) + 0.4; float lead = 1.0 + 0.10 * sin(p * 43.0 + 1.5 * sin(p * 17.0)) * smoothstep(0.08, 0.3, p) * (1.0 - p);
+  float w = F.y * (0.24 + 0.92 * pow(1.0 - p, 0.75) + 0.22 * smoothstep(0.20, 0.0, p)) * sqrt(max(1.0 - pow(p, 7.0), 0.0)) + 0.4; float lead = 1.0 + 0.10 * sin(p * 43.0 + 1.5 * sin(p * 17.0)) * smoothstep(0.08, 0.3, p) * (1.0 - p);
   float th = F.y * 0.17 * pow(1.0 - p, 0.8) * (3.3 * sqrt(q) * pow(1.0 - q, 1.9)) + 0.10; float ripple = sin(p * 21.0 - uTime * 1.35) * q * q * F.y * 0.055 * smoothstep(0.1, 0.4, p) + sin(p * 9.0 - uTime * 0.8 + 2.0) * q * q * F.y * 0.05;
   return c + ch * ((0.36 - q) * w * (q < 0.36 ? lead : 1.0)) + n * (sd * th + ripple); }
 void main(){ int k = int(position.z); float p = position.x, an = position.y; vec3 a = at(p, an, k), dp = at(p + 0.006, an, k) - at(p - 0.006, an, k), da = at(p, an + 0.05, k) - at(p, an - 0.05, k); vN = normalize(cross(da, dp)) ; vW = a;
@@ -49,12 +49,12 @@ void main(){
   // raised rays and leathery grain from screen-space slopes of the maps
   vec4 h1 = texture(tHide, vQ.xy / 15.0), h2 = texture(tHide, vQ.yx / 4.1); float hgt = r.r * 0.65 * (0.35 + 0.65 * mem) + r.g * 0.22 + h1.b * 0.32 + h2.b * 0.08;
   vec3 px = dFdx(vW), py = dFdy(vW); float dx = dFdx(hgt), dy = dFdy(hgt); vec3 r1 = cross(py, n), r2 = cross(n, px); float det = dot(px, r1); vec3 gr = sign(det) * (dx * r1 + dy * r2); n = normalize(abs(det) * n - gr * smoothstep(650.0, 90.0, dist));
-  float root = vF.w, tau = vF.z * 0.70 + 0.62 + r.r * mix(0.4, 1.8, mem) + r.g * 0.38 + (r.a - 0.5) * 0.5 + root * 2.6; tau = max(tau, 0.12);
-  vec3 alb = mix(vec3(0.019, 0.026, 0.034), vec3(0.050, 0.043, 0.045), mem * (1.0 - r.r * 0.5)) * (0.55 + 0.8 * h1.b) * (0.7 + 0.6 * r.a); alb *= 0.6 + 0.4 * h1.a;
+  float root = vF.w, tau = vF.z * 0.70 + 0.62 + r.r * mix(0.4, 1.8, mem) + r.g * 0.38 + (r.a - 0.5) * 0.5 + root * 9.0; tau = max(tau, 0.12);
+  vec3 alb = mix(vec3(0.019, 0.026, 0.034), vec3(0.050, 0.043, 0.045), mem * (1.0 - r.r * 0.5)) * (0.55 + 0.8 * h1.b) * (0.7 + 0.6 * r.a); alb *= 0.6 + 0.4 * h1.a; alb *= mix(1.0, 0.62, mem * (1.0 - r.r));
   float wr = texture(tWater, vQ.xy / 47.0).g, wet = clamp(0.35 + smoothstep(0.38, 0.6, wr), 0.0, 1.0), ao = 1.0 - 0.55 * root * root;
-  vec3 c = hideLight(n, normalize(mix(g, n, 0.6)), V, alb, 0.5, wet * 0.9, 0.24 + 0.2 * (1.0 - wet), ao, vSun, mem * (1.0 - root));
+  vec3 c = hideLight(n, normalize(mix(g, n, 0.6)), V, alb, 0.62, wet * 0.9, 0.24 + 0.2 * (1.0 - wet), ao, vSun, 0.4 * mem * (1.0 - root));
   // light coming through: blood and membrane pass red, thin places orange
-  float back = max(-dot(g, uSunDir), 0.0), side = dot(g, V) * dot(g, uSunDir) < 0.0 ? 1.0 : 0.0; vec3 T = exp(-tau * vec3(0.20, 1.45, 3.1)); float fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
+  float back = max(-dot(g, uSunDir), 0.0), side = dot(g, V) * dot(g, uSunDir) < 0.0 ? 1.0 : 0.0; vec3 T = exp(-tau * vec3(0.20, 1.85, 4.1)); float fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
   c += shSunColor() * vSun * T * (0.34 * back + 0.07 * fwd + 0.30 * back * fwd) * side * vec3(1.0, 0.58, 0.36) + shAmbient(-g) * T * 0.22;
   gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), clamp(vF.y > 0.28 ? e : 1.0, 0.0, 1.0));
 }`;
@@ -67,7 +67,7 @@ export class Fins {
     this.want = new Float64Array(4 * NODES * 3); this.prev = new Float64Array(4 * NODES * 3); this.x = new Float64Array(4 * NODES * 3); this.v = new Float64Array(4 * NODES * 3); this.ch = new Float64Array(4 * NODES * 3); this.tw = new Float64Array(W * 3); this.tp = new Float64Array(W * 3); this.tx = new Float64Array(W * 3); this.tv = new Float64Array(W * 3); this.roots = FINS.map(f => [Math.sin(f.th) * 40, Math.cos(f.th) * 40]); }
   build(maps, tiles) {
     const tRay = maps.bake.target(2048, 1024, { wrapS: THREE.RepeatWrapping, mip: true, aniso: 8 }); tRay.texture.wrapT = THREE.ClampToEdgeWrapping; maps.bake.draw(tRay, T_FIN, {}); this.tex = new THREE.DataTexture(this.data, W, H, THREE.RGBAFormat, THREE.FloatType);
-    FINS.forEach((f, i) => { const o = maps.sample(gToU(f.a), f.th / (Math.PI * 2) + 0.5, [0, 0, 0, 0]); this.roots[i] = [o[0] * 0.80, o[1] * 0.80]; });
+    FINS.forEach((f, i) => { const o = maps.sample(gToU(f.a), f.th / (Math.PI * 2) + 0.5, [0, 0, 0, 0]); this.roots[i] = [o[0] * 0.70, o[1] * 0.70]; });
     const un = { ...LIGHT_UNIFORMS, ...SELF, uSpineTex: U.uSpineTex, tFin: { value: this.tex }, tRay: { value: tRay.texture }, tHide: { value: tiles.hide }, tWater: { value: tiles.water }, uFin: { value: FINS.map(f => new THREE.Vector4(f.span, f.chord, 0, 0)) } }, group = new THREE.Group();
     const add = (g, vs, side) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: FRAG, uniforms: un, side, alphaToCoverage: true })); m.frustumCulled = false; group.add(m); };
     const A = 110, B = 44, pos = [], idx = []; for (let k = 0; k < 4; k++) { const b0 = pos.length / 3; for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) pos.push(i / A, (j + 0.001) / B * Math.PI * 2, k); for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = b0 + i * (B + 1) + j, b = a + B + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); } }
@@ -93,10 +93,13 @@ export class Fins {
     if (!this.cold && Math.abs(want[0] - prev[0]) + Math.abs(want[2] - prev[2]) > 60) this.cold = true; const cold = this.cold;
     if (cold) { x.set(want); prev.set(want); }
     for (let k = 0; k < 4; k++) for (let n = 0; n < NODES; n++) {
-      const o = (k * NODES + n) * 3, p = n / (NODES - 1), w = 5.5 * (1 - p) * (1 - p) + 1.15, b = o - 3, seg = FINS[k].span / (NODES - 1);
+      const o = (k * NODES + n) * 3, p = n / (NODES - 1), w = 5.5 * (1 - p) * (1 - p) + 1.55, b = o - 3, seg = FINS[k].span / (NODES - 1);
       if (n === 0) { for (let c = 0; c < 3; c++) x[o + c] = want[o + c]; continue; }
-      const ax = x[o], ay = x[o + 1], az = x[o + 2]; for (let c = 0; c < 3; c++) { const i = o + c, wv = (want[i] - prev[i]) / dt; if (cold) { v[i] = this.spine.data[W * 12 + 20 * 4 + c]; continue; } v[i] += (w * w * (want[i] - x[i]) + 1.5 * w * (wv - v[i])) * dt; x[i] += v[i] * dt; }
-      const dx = x[o] - x[b], dy = x[o + 1] - x[b + 1], dz = x[o + 2] - x[b + 2], l = seg / Math.hypot(dx, dy, dz); x[o] = x[b] + dx * l; x[o + 1] = x[b + 1] + dy * l; x[o + 2] = x[b + 2] + dz * l;
+      // bones resist: the further a fin is left behind its pose the harder it is pulled, so it sweeps and never hooks
+      const lag = ((want[o] - x[o]) ** 2 + (want[o + 1] - x[o + 1]) ** 2 + (want[o + 2] - x[o + 2]) ** 2) / (0.13 * p * FINS[k].span) ** 2, stiff = 1 + Math.min(2.2 * lag, 40), damp = 1.5 * w * Math.sqrt(stiff);
+      const ax = x[o], ay = x[o + 1], az = x[o + 2]; for (let c = 0; c < 3; c++) { const i = o + c, wv = (want[i] - prev[i]) / dt; if (cold) { v[i] = this.spine.data[W * 12 + 20 * 4 + c]; continue; } v[i] += (w * w * stiff * (want[i] - x[i]) + damp * (wv - v[i])) * dt; x[i] += v[i] * dt; }
+      const dx = x[o] - x[b], dy = x[o + 1] - x[b + 1], dz = x[o + 2] - x[b + 2];
+      const l = seg / Math.hypot(dx, dy, dz); x[o] = x[b] + dx * l; x[o + 1] = x[b + 1] + dy * l; x[o + 2] = x[b + 2] + dz * l;
       if (!cold) { v[o] = (x[o] - ax) / dt; v[o + 1] = (x[o + 1] - ay) / dt; v[o + 2] = (x[o + 2] - az) / dt; }          // keep speed true to the fixed length, or the tip jitters
     }
     // ribbon edge: one spring per spine sample

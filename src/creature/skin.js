@@ -80,13 +80,13 @@ void main(){
   float sun = vK.y * vK.z; vec2 ld = vec2(dot(L3, T), dot(L3, B)); float ll = max(length(ld), 1e-3), rise = dot(L3, n0) / ll; float lod = max(0.0, log2(dist * 0.0011 / 0.33));
   if (rise > -0.25 && rise < 1.6 && sun > 0.0) { ld /= ll; vec2 pm = vec2(1.0 / (1609.0 * (KU + 2.0 * (1.0 - KU) * vUv.x)), 1.0 / (6.2832 * max(length(vP.xy), 2.0))); if (vP.z < FAN) pm.x *= FAN / (1.5708 * max(length(vP - vec3(0, 0, FAN)), 5.0));
     float h0 = M.r * 14.0, oc = 0.0, t = 0.8; for (int i = 0; i < 5; i++) { float h = textureLod(tMask, vUv + ld * t * pm, lod + float(i) * 0.4).r * 14.0; oc = max(oc, (h - h0 - 0.06 - t * max(rise, 0.0)) / (0.12 + t * 0.10)); t *= 1.85; } sun *= 1.0 - clamp(oc, 0.0, 1.0) * 0.96; }
-  alb *= 1.0 - 0.28 * wet * (1.0 - flesh);
+  alb *= 1.0 - 0.15 * wet * (1.0 - flesh);
   float edge = plant * 0.4 + flesh * 0.9 + 0.35;
   vec3 c = hideLight(N, normalize(mix(Fm, N, 0.25)), V, alb, rough, wet, clamp(fr, 0.08, 0.9), ao, sun, edge);
   // light scattering through turf seen against the sun
   c += plant * alb * shSunColor() * sun * pow(max(dot(-V, uSunDir), 0.0), 3.0) * 0.9;
   // the heart, far down behind the ribs
-  c += flesh * (1.0 - smoothstep(0.55, 0.8, flesh) * 0.95) * vec3(1.0, 0.16, 0.035) * uHeart * (0.35 + 0.65 * ti.x);
+  c += flesh * (1.0 - smoothstep(0.55, 0.8, flesh) * 0.95) * vec3(1.0, 0.16, 0.035) * uHeart * 0.45 * (0.25 + 0.75 * ti.x) * smoothstep(0.95, 0.35, ao);
   gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), 1.0);
 }`;
 
