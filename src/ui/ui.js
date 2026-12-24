@@ -6,6 +6,8 @@ import { Dissolve } from './dissolve.js';
 const $ = id => document.getElementById(id);
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const JUMPS = ['glide', 'shape', 'breach-start', 'breach-apex', 'breach-fall', 'after'];
+// What the hands are on decides the hint. ctx.input.device names the last one used.
+const HOLD = { mouse: 'Hold the left button to boost', keys: 'Hold Shift to boost', touch: 'Hold the right side to boost' };
 const FAST = 0.16;   // boost gained per second that counts as filling at full tilt
 const PHASE = { glide: 'Quiet flight', shape: 'Something below', breach: 'Breach', free: 'Free flight' };
 
@@ -52,25 +54,28 @@ export class Ui {
     document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); addEventListener('blur', away);
     document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; document.body.classList.toggle('locked', on); if (!on) away(); });
     document.addEventListener('fullscreenchange', () => this.syncFull());
-    // A resize clears the canvas, and nothing redraws it while the game is paused.
-    addEventListener('resize', () => { if (game.paused) requestAnimationFrame(() => this.ctx.env.render(this.ctx.scene, this.ctx.camera)); });
+    // A resize clears the canvas, and nothing redraws it while the game is paused. A few frames let the clouds settle again.
+    let settle = 0; const redraw = () => { if (!game.paused || settle-- <= 0) { settle = 0; return; } this.ctx.env.render(this.ctx.scene, this.ctx.camera); requestAnimationFrame(redraw); };
+    addEventListener('resize', () => { if (!game.paused) return; const idle = !settle; settle = 40; if (idle) requestAnimationFrame(redraw); });
     renderer.domElement.addEventListener('webglcontextlost', () => {
-      this.pause.open && this.pause.close(); window.SH?.run(false); this.hud.hidden = true; this.menu.hidden = true; $('front').classList.remove('away');
+      this.pause.open && this.pause.close(); window.SH?.run(false); this.hud.hidden = true; this.stop.hidden = true; this.numbers.hidden = true; this.say(''); this.menu.hidden = true;
       window.shBoot.fail('The graphics card let go of the game.', 'This can happen when the computer sleeps or another program needs the card. Reloading brings the sky back.');
     });
   }
 
   // ---- title ----
+  // A mouse click may also take the mouse for steering. A key press (detail 0) or a finger leaves it alone.
+  grab(e) { if (e.detail && (e.pointerType || 'mouse') === 'mouse') this.ctx.input.capture?.(); }
   buildTitle() {
     const verb = this.touch ? 'Tap' : 'Click', row = (a, b) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b }));
     this.steer = this.touch
-      ? el('dl', { id: 'steer' }, row('Steer', 'Drag anywhere'), row('Boost', 'Fly close to cloud or hide to charge it'))
-      : el('dl', { id: 'steer' }, row('Steer', 'Arrow keys or W A S D. Down climbs.'), row('Boost', 'Hold Shift. Fly close to cloud or hide to charge it.'), row('Pause', 'Escape'));
+      ? el('dl', { id: 'steer' }, row('Steer', 'Drag on the left side'), row('Boost', 'Hold the right side. Flying close to the clouds or the creature charges it.'))
+      : el('dl', { id: 'steer' }, row('Steer', 'Mouse, arrow keys or W A S D'), row('Boost', 'Hold the left button or Shift. Flying close to the clouds or the creature charges it.'), row('Pause', 'Escape'));
     this.go = el('button', { id: 'go', type: 'button', className: 'plate', textContent: verb + ' to fly' });
     this.menu = el('div', { id: 'menu', hidden: true }, this.steer, this.go);
     $('front').append(this.menu);
     // The whole picture is the button; the plate is there for the eye and the keyboard. A click event, so sound and mouse capture are allowed.
-    $('front').addEventListener('click', () => this.begin()); $('front').classList.add('live');
+    $('front').addEventListener('click', e => { this.begin(); this.grab(e); }); $('front').classList.add('live');
   }
   begin() { const g = this.ctx.game; if (g.started || !window.shBoot.ready || window.shBoot.failed) return; this.cut.take(); g.start(); this.cut.fade(this.calm.matches ? 200 : 700); }
   onStart() {
@@ -83,15 +88,18 @@ export class Ui {
     this.knots = el('span', { className: 'speed', textContent: '0' }); this.fill = el('i', { className: 'fill' }); this.stream = el('i', { className: 'stream' }); this.fill.append(this.stream);
     this.rule = el('div', { className: 'rule' }, this.fill); this.word = el('div', { className: 'word' });
     this.hud = el('div', { id: 'hud', hidden: true, ariaHidden: 'true' }, el('div', { className: 'line' }, this.knots, el('span', { className: 'unit', textContent: 'km/h' })), this.rule, this.word);
+    this.thumb = el('i'); this.stick = el('div', { id: 'stick', hidden: true }, this.thumb); document.body.append(this.stick);
     this.note = el('div', { id: 'note', role: 'status' });
     this.stop = el('button', { id: 'stop', type: 'button', hidden: true, ariaLabel: 'Pause' }, el('i'), el('i'));
     this.stop.addEventListener('click', () => this.ctx.game.pause(true));
     document.body.append(this.hud, this.note, this.stop);
   }
+  hint() { const d = this.ctx.input.device; return this.touch && d !== 'keys' ? HOLD.touch : HOLD[d] || 'Boost ready'; }
   say(text, seconds = 2.5) { this.note.textContent = text; this.noteLeft = seconds; this.note.classList.toggle('on', !!text); }
 
   // Called once per drawn frame. Touches the page only when something visible changed.
   update(dt) {
+    if (this.jumping) return;   // a jump runs thousands of steps in one go
     if (this.waiting) this.watchFirstFrames();
     const now = performance.now(); if (this.lastNow) { this.frames[this.frameAt] = now - this.lastNow; this.frameAt = (this.frameAt + 1) % this.frames.length; } this.lastNow = now;
     if (this.noteLeft > 0 && (this.noteLeft -= dt) <= 0) this.say('');
@@ -105,7 +113,10 @@ export class Ui {
     if (Math.abs(this.rate - s.rate) > 0.02) { s.rate = this.rate; this.rule.style.setProperty('--rate', this.rate.toFixed(2)); }
     if (this.rate > 0.03 && !this.calm.matches) { this.flow = (this.flow + dt * (20 + 130 * this.rate)) % 40; this.stream.style.transform = 'translateX(' + (this.flow - 40).toFixed(1) + 'px)'; }
     if (this.burning !== f.boosting) { this.burning = f.boosting; this.rule.classList.toggle('burning', f.boosting); }
-    const word = f.boosting ? '' : f.boost > 0.985 ? 'Boost full' : this.rate > 0.12 ? 'Filling' : this.usedBoost || this.ctx.autoplay ? '' : f.boost > 0.25 ? (this.touch ? '' : 'Hold Shift to boost') : 'Fly close to fill the boost';
+    const t = this.ctx.input.touch, held = !!t?.active;   // the stick that appears under a thumb
+    if (held === this.stick.hidden) this.stick.hidden = !held;
+    if (held) { this.stick.style.transform = 'translate(' + t.ox.toFixed(1) + 'px,' + t.oy.toFixed(1) + 'px)'; this.thumb.style.transform = 'translate(' + (t.tx - t.ox).toFixed(1) + 'px,' + (t.ty - t.oy).toFixed(1) + 'px)'; }
+    const word = f.boosting ? '' : f.boost > 0.985 ? 'Boost full' : this.rate > 0.12 ? 'Filling' : this.usedBoost || this.ctx.autoplay ? '' : f.boost > 0.25 ? this.hint() : 'Fly close to fill the boost';
     if (word !== s.word) { s.word = word; if (word) this.word.textContent = word; this.word.classList.toggle('on', !!word); }
   }
 
@@ -143,11 +154,11 @@ export class Ui {
     const later = el('p', { className: 'later', hidden: true }, el('span', { textContent: 'The new quality starts when the page reloads.' }), reload);
     const syncQuality = () => { later.hidden = this.ctx.liveQuality || s.quality === this.builtQuality; };
     const button = (text, cls, fn) => { const b = el('button', { type: 'button', className: cls, textContent: text }); b.addEventListener('click', fn); return b; };
-    this.resume = button('Resume', 'plate', () => g.pause(false));
+    this.resume = button('Resume', 'plate', e => { g.pause(false); this.grab(e); });
     this.full = button('Full screen', 'quiet', () => this.toggleFull()); this.full.hidden = !document.fullscreenEnabled;
     this.pause = el('dialog', { id: 'pause' }, el('div', { className: 'sheet' },
       el('h2', { textContent: 'Paused', id: 'pausehead' }),
-      el('div', { className: 'acts' }, this.resume, button('Restart', 'quiet', () => this.restart()), this.full),
+      el('div', { className: 'acts' }, this.resume, button('Restart', 'quiet', e => { this.restart(); this.grab(e); }), this.full),
       el('div', { className: 'rows' }, toggle('sound', 'Sound'),
         el('div', { className: 'row tall' }, el('label', { textContent: 'Steering sensitivity', htmlFor: range.id }), pct, range),
         toggle('invertY', 'Invert up and down'), toggle('reducedShake', 'Reduce camera shake'),
@@ -184,7 +195,7 @@ export class Ui {
   jump(i) {
     const g = this.ctx.game, had = g.started && this.ctx.autoplay; this.jumping = true; this.cut.take(); if (!g.started) g.start(); this.say('Flying ahead', 60);
     setTimeout(() => {
-      try { window.SH.goto(JUMPS[i]); } finally { this.ctx.autoplay = had; this.jumping = false; this.say(''); this.lastNow = 0; this.lastBoost = this.ctx.flight.boost; this.cut.fade(this.calm.matches ? 200 : 700); }
+      try { window.SH.goto(JUMPS[i]); } finally { this.ctx.autoplay = had; this.jumping = false; this.say(''); this.frames.fill(0); this.lastNow = 0; this.lastBoost = this.ctx.flight.boost; this.cut.fade(this.calm.matches ? 200 : 700); }
     }, 60);
   }
 }
