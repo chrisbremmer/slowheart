@@ -16,10 +16,13 @@ export class Pilot {
   }
   get pos() { return this.ctx.flight.pos; }
   get speed() { return this.ctx.flight.speed; }
-  reset() { this.mean = this.yaw = undefined; this.slack = 0; }
+  // The bare truth, for the moment the leap is placed: the way they move now, and how fast that turns, radians a second.
+  get heading() { return this.now; }
+  reset() { this.mean = this.yaw = this.now = undefined; this.rate = 0; this.slack = 0; }
   // left: seconds to the next breach. since: seconds from the call of one that is still to show, 0 when it is out, less than 0 when none is under way.
   step(dt, left, since) {
-    const now = this.ctx.flight.yaw; if (this.mean === undefined) { this.mean = this.yaw = now; return; }
+    const f = this.ctx.flight, v = f.vel, now = f.yaw, way = v && Math.hypot(v.x, v.z) > 5 ? Math.atan2(-v.x, -v.z) : now; if (this.now === undefined) this.now = way; else if (dt > 0) { this.rate += (Math.max(-2, Math.min(2, wrap(way - this.now) / dt)) - this.rate) * Math.min(1, dt / 0.3); this.now = way; }
+    if (this.mean === undefined) { this.mean = this.yaw = now; return; }
     this.mean += wrap(now - this.mean) * Math.min(1, dt / EASE); const off = wrap(this.mean - this.yaw), slack = since > 0 ? SLACK + LOOSER * Math.max(0, since - LATE) : since === 0 || left < GATHER ? SLACK : 0;
     this.slack = this.slack > slack ? Math.max(slack, this.slack - dt * 0.3) : slack; // given back slowly, so that the course never jumps
     if (Math.abs(off) > this.slack) this.yaw += off - Math.sign(off) * this.slack;
