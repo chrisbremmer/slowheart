@@ -46,23 +46,25 @@ export class Flight {
     const bankMax = lerp(T.bankSlow, T.bankFast, fast);
     this.roll = this.bank.step((-ax + home * 0.22) * bankMax, T.rollW, T.rollZ, h);
     const lean = Math.sin(this.roll) / Math.sin(bankMax), turn = turnRate(this.speed) * (1 + T.pullInTurn * Math.max(0, ay) * Math.abs(lean));
-    this.rate += (turn * ((1 - T.rudder) * lean + T.rudder * (-ax + home * 0.22)) - this.rate) * ease(16, h);
+    this.rate += (turn * ((1 - T.rudder) * lean + T.rudder * (-ax + home * 0.22)) - this.rate) * ease(24, h);
     this.yaw += this.rate * h;
 
     // Nose up and down. Slow wings lose the right to climb; the cloud deck and the ceiling both lean on the target, not on the hands.
     let want = ay > 0 ? ay * T.climb * smooth(34, 54, this.speed) : ay * T.dive;
     want *= 1 - 0.25 * Math.abs(lean) * (ay > 0 ? 1 : 0);
-    const look = T.deckLook * lerp(1, 1.25, fast);
-    const here = Math.max(env.cloudHeight(this.pos.x, this.pos.z), T.deckLow), then = Math.max(env.cloudHeight(this.pos.x + this.vel.x * look, this.pos.z + this.vel.z * look), T.deckLow);
+    const look = T.deckLook * lerp(1, 1.5, fast);
+    // Cloud tops here, half way and at the end of the look-ahead, and under the wing tips' path, so shoulders of cloud are cleared too.
+    const px = this.pos.x, pz = this.pos.z, lx = this.vel.x * look, lz = this.vel.z * look, wx = 16 * Math.cos(this.pathYaw), wz = -16 * Math.sin(this.pathYaw);
+    const here = Math.max(env.cloudHeight(px, pz), T.deckLow), then = Math.max(env.cloudHeight(px + lx, pz + lz), env.cloudHeight(px + lx * 0.4 + wx, pz + lz * 0.4 + wz), env.cloudHeight(px + lx * 0.4 - wx, pz + lz * 0.4 - wz), T.deckLow);
     if (!this.deck) this.deck = new Spring(here);
     this.deck.step(here, 9, 1, h); this.depth = this.deck.x - this.pos.y;
     const alt = -this.depth;
     want = want > 0 ? want * (1 - smooth(T.ceiling, T.ceilingTop, alt)) : want; want -= 0.12 * smooth(T.ceilingTop, T.ceilingTop + 200, alt);
-    const floor = Math.max(here - 4, then) + T.deckGap - T.deckDip * Math.max(0, -ay), rise = (floor - this.pos.y) / (this.speed * look);
+    const floor = Math.max(here, then) + T.deckGap - T.deckDip * Math.max(0, -ay), rise = (floor - this.pos.y) / (this.speed * look);
     const tower = 1 - smooth(70, 190, then - this.pos.y);                     // too tall to hop: fly through it instead
     const need = Math.asin(clamp(rise, -0.75, 0.46)) * tower - (1 - tower) * 0.8;
     if (need > want) want = need;
-    const p0 = this.pitch; this.pitch = this.nose.step(want, need >= want ? 5.2 : lerp(T.pitchW, T.pitchWFast, fast), T.pitchZ, h); this.pitchRate = (this.pitch - p0) / h;
+    const p0 = this.pitch; this.pitch = this.nose.step(want, need >= want ? lerp(5, 3.9, fast) : lerp(T.pitchW, T.pitchWFast, fast), T.pitchZ, h); this.pitchRate = (this.pitch - p0) / h;
 
     // The path chases the nose: that gap is the drift.
     const grip = lerp(T.gripSlow, T.gripFast, fast) * (this.boosting ? 0.85 : 1), g = ease(grip, h);
@@ -88,7 +90,7 @@ export class Flight {
     this.push.multiplyScalar(Math.exp(-2.4 * h));
 
     this.charge(h, env, hit);
-    const g1 = Math.hypot(this.rate * this.speed / 9.81, Math.cos(this.pathPitch) + this.pitchRate * this.speed / 9.81); this.load += (g1 - this.load) * ease(8, h);
+    const g1 = Math.hypot(this.rate * this.speed / 9.81, Math.cos(this.pathPitch) + this.pitchRate * this.speed / 9.81); this.load += (9 * Math.tanh(g1 / 9) - this.load) * ease(8, h);
     const lim = smooth(0.86, 1.08, Math.abs(lean)) * smooth(0.6, 1, Math.abs(ax)) * 0.5 + smooth(138, 185, this.speed) * 0.55 + smooth(2, 26, this.depth) * 0.8 + smooth(16, 2, this.hide) * 0.5;
     this.buffet += (Math.min(lim, 1) - this.buffet) * ease(6, h);
     this.shake = Math.max(0, this.shake - h * (0.7 + 1.1 * this.shake)); this.touch = Math.max(0, this.touch - h);
@@ -137,10 +139,11 @@ export class Flight {
   }
 
   charge(h, env, hit) {
+    // Clouds are the safe place to charge, so they pay less than boost burns; only the hide can feed an endless one.
     const top = env.cloudHeight(this.pos.x, this.pos.z), dc = Math.abs(this.pos.y - T.body * 0.4 - top), over = Math.max(0, top - this.pos.y);
     const cloud = over > 30 ? 45 : dc, useHide = this.hide <= cloud; this.skim = Math.max(0, useHide ? this.hide : cloud); this.skimKind = this.skim < 200 ? (useHide ? hit.kind || 'hide' : 'cloud') : null;
     const c = clamp((T.skimFar - this.skim) / (T.skimFar - T.skimNear), 0, 1); this.charging = Math.pow(c, T.skimPower);
-    this.boost = Math.min(1, this.boost + this.charging * T.skimRate * h);
+    this.boost = Math.min(1, this.boost + this.charging * (useHide ? T.skimRate : T.cloudRate) * h);
   }
 
   place() {

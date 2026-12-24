@@ -42,7 +42,7 @@ export class ChaseCamera {
 
   step(h) {
     const f = this.f, env = f.ctx.env, fast = clamp((f.speed - T.cruise) / 96, 0, 1), ez = fast * fast * (1.6 - 0.6 * fast) * 0.4 + fast * 0.6; this.findCreature(h);
-    this.orbitYaw.step(f.pathYaw, T.orbitW, 1, h); this.orbitPitch.step(f.pathPitch * 0.72, 3.6, 1, h);
+    this.orbitYaw.step(f.pathYaw, T.orbitW, 1, h); this.orbitPitch.step(f.pathPitch * 0.62, 3.6, 1, h);
     this.lead.step(clamp(f.rate * T.lead, -0.2, 0.2), 5, 1, h); this.leadPitch.step(clamp(f.pitchRate * 0.10, -0.09, 0.09), 5, 1, h);
     this.bank.step(clamp(f.roll * T.camRoll, -0.42, 0.42), 4.4, 1, h);
     this.fov.step(lerp(T.fovSlow, T.fovFast, ez), 3.2, 0.85, h); this.pull.step(clamp(f.accel * 0.16, -4, 9), 3.4, 0.9, h);
@@ -54,11 +54,11 @@ export class ChaseCamera {
     this.posed = true;
     const f = this.f, env = f.ctx.env, half = Math.tan(clamp(this.fov.x, 50, 90) * DEG / 2), quick = clamp((this.fov.x - T.fovSlow) / (T.fovFast - T.fovSlow), 0, 1);
     const dist = T.span / (2 * lerp(T.sizeSlow, T.sizeFast, quick) * half * clamp(this.aspect, 1.05, 16 / 9)) + this.pull.x;
-    const yaw = this.orbitYaw.x + this.sideBias.x * 0.62, tilt = T.tilt - 0.055 * this.near.x, below = Math.atan(T.low * half);
+    const yaw = this.orbitYaw.x + this.sideBias.x * 0.62, tilt = T.tilt - 0.025 * this.near.x, below = Math.atan(T.low * half);
     const toGlider = this.orbitPitch.x - tilt + this.upBias.x * 0.45; dirOf(yaw, clamp(toGlider, -1.2, 1.0), this.a);
     this.ideal.copy(f.pos).addScaledVector(this.a, -dist);
     // Over the clouds, brushing the tops, but never far above the glider.
-    const top = env.cloudHeight(this.ideal.x, this.ideal.z), up = clamp(top + 3 - this.ideal.y, 0, 26), soft = up * smooth(0, 3, up);
+    const top = env.cloudHeight(this.ideal.x, this.ideal.z), up = clamp(top + 9 - this.ideal.y, 0, 30), soft = up * smooth(0, 6, up);
     if (h) this.lift.step(soft, 5, 1, h); this.ideal.y += this.lift.x;
     // Clear of the hide: once at the camera, once half way to the glider so nothing comes between.
     const c = f.ctx.creature; this.want.set(0, 0, 0);
