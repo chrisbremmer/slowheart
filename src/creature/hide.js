@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLSL_WARP, L, EYE, warpU, unwarpU, sectionRadius } from './shape.js';
 import { CU, LIT_UNIFORMS, GLSL_ATTACH, GLSL_LIT } from './common.js';
+import { GROWN, GLSL_GROWN } from './growth.js';
 
 export const S = 1200, T = 224, CH = 40; const W = T + 1;
 export const EYE_WIN = side => { const h = 21 / sectionRadius(EYE.a, EYE.theta), t = side * EYE.theta; return [EYE.a - 24, t - h, EYE.a + 26, t + h]; };
@@ -14,7 +15,7 @@ void main() {
   vW = f.pos + r * R * f.scale; vT = f.tan; vUp = f.up; vQ = vec3(s * ${L.toFixed(1)}, R * cos(th), R * sin(th)); vS = vec4(s, th, R, dot(r, K) * R - (f.stretch - 1.0));
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
-const FRAG = GLSL_LIT + GLSL_WARP + /* glsl */`
+const FRAG = GLSL_LIT + GLSL_WARP + GLSL_GROWN + /* glsl */`
 varying vec3 vW, vT, vUp, vQ; varying vec4 vS;
 uniform sampler2D tNrm, tMask, tMore, tHide, tSkin, tWater, tMoss; uniform vec4 uRect; uniform float uWin, uHeart; uniform highp sampler2D uExtra;
 float dryAt(float s) { float f = s * 127.0; int i = int(f); return mix(texelFetch(uExtra, ivec2(i, 0), 0).w, texelFetch(uExtra, ivec2(min(i + 1, 127), 0), 0).w, fract(f)); }
@@ -30,7 +31,7 @@ void main() {
   float s = vS.x, th = vS.y, a = vQ.x; vec2 uv = uWin > 0.5 ? (vec2(a, th) - uRect.xy) / (uRect.zw - uRect.xy) : vec2(shWarpU(s), th / 6.28318531 + 0.5);
   vec3 T = normalize(vT), Y = normalize(vUp - T * dot(vUp, T)), X = cross(T, Y), A = -T, rad = Y * cos(th) + X * sin(th), aro = X * cos(th) - Y * sin(th), V = uCamPos - vW; float dist = length(V); V /= dist;
   vec4 nm = texture(tNrm, uv), m = texture(tMask, uv), e = texture(tMore, uv); float squeeze = clamp(vS.w * 4.0, -0.7, 1.0), flat0 = length(nm.xy);
-  nm.xy *= 1.0 + 0.5 * squeeze; vec3 N = normalize(T * nm.x + aro * nm.y + rad * sqrt(max(0.03, 1.0 - min(dot(nm.xy, nm.xy), 0.97)))), N0 = N; float ao = nm.w;
+  nm.xy *= 1.0 + 0.5 * squeeze; vec3 N = normalize(T * nm.x + aro * nm.y + rad * sqrt(max(0.03, 1.0 - min(dot(nm.xy, nm.xy), 0.97)))), N0 = N; float ao = nm.w; grown(s, th, a, m, ao);
   vec3 w = abs(vec3(dot(N, X), dot(N, Y), dot(N, T))); w = pow(w, vec3(5.0)); w /= w.x + w.y + w.z;
   float fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist), moss = m.y, enc = m.w, wound = m.z, scar = m.x, soft = (1.0 - 0.85 * moss) * (1.0 - 0.5 * enc);
   vec3 G = vec3(0.0), Gm = vec3(0.0); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, fA * soft * (1.0 + 1.3 * squeeze) * (1.0 - 0.55 * scar)), d0 = texture(tHide, vec2(a, vQ.y + vQ.z * 0.7) / 211.0), d2 = vec4(0.5);
@@ -70,7 +71,7 @@ void main() {
   col += vec3(1.0, 0.13, 0.03) * uHeart * wound * (1.0 - e.y) * smoothstep(-2.0, -8.0, nm.z) * (0.4 + 0.6 * d1.z) * 0.10; col += vec3(1.0, 0.16, 0.05) * uHeart * e.z * wound * 0.02;
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;
-export const hideMaterial = (maps, rect = null) => new THREE.ShaderMaterial({ uniforms: { ...LIT_UNIFORMS, tNrm: { value: maps.nrm }, tMask: { value: maps.mask }, tMore: { value: maps.extra }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater, tMoss: CU.tMoss, uHeart: CU.uHeart, uRect: { value: new THREE.Vector4(...(rect || [0, 0, 1, 1])) }, uWin: { value: rect ? 1 : 0 } }, vertexShader: HIDE_VERT, fragmentShader: FRAG });
+export const hideMaterial = (maps, rect = null) => new THREE.ShaderMaterial({ uniforms: { ...LIT_UNIFORMS, ...GROWN, tNrm: { value: maps.nrm }, tMask: { value: maps.mask }, tMore: { value: maps.extra }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater, tMoss: CU.tMoss, uHeart: CU.uHeart, uRect: { value: new THREE.Vector4(...(rect || [0, 0, 1, 1])) }, uWin: { value: rect ? 1 : 0 } }, vertexShader: HIDE_VERT, fragmentShader: FRAG });
 
 // The body in lengthwise pieces. Each piece keeps full detail on its two end rings, so pieces at different detail always meet.
 export function buildBody(grid, maps, group) {
