@@ -107,7 +107,7 @@ checks.clearance = async () => {
         view(pos, look.set(x, y, z).add(pos), 90); const D = eye.shoot(); for (let i = 0; i < 128 * 128; i++) { const z = D[i * 4]; if (z < drawn[0]) { const m = z * eye.ray(i % 128, Math.floor(i / 128), dir).length(); if (m < drawn[0]) drawn = [m, ctx.time]; } }
       }
     }
-    r.ok(hide[0] >= LIM.min && Math.min(hide[0], drawn[0]) >= LIM.min, `${name}: nearest hide ${f1(hide[0])} m (t=${f1(hide[1])}, s=${f1(hide[2])}, theta=${f1(hide[3])}), nearest anything drawn ${f1(drawn[0])} m (t=${f1(drawn[1])}); limit ${LIM.min}`);
+    r.ok(hide[0] >= LIM.min && Math.min(hide[0], drawn[0]) >= LIM.min, `${name}: nearest hide ${f1(hide[0])} m (t=${f1(hide[1])}, s=${f1(hide[2])}, theta=${f1(hide[3])}), nearest anything drawn ${drawn[0] < 1e9 ? `${f1(drawn[0])} m (t=${f1(drawn[1])})` : 'never near'}; limit ${LIM.min}`);
     r.ok(hide[0] <= LIM.far, `${name}: within ${LIM.far} m for ${f1(beside)} s; player height ${f1(low)} to ${f1(high)} m`);
   }
   eye.dispose(); fly(null); return r;
