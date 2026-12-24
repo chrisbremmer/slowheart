@@ -59,12 +59,12 @@ void main(){
   vec2 w = abs(n0.xy); w = w * w * w * w + 1e-4; w /= w.x + w.y; vec2 pa = vec2(vP.z - 0.8 * abs(vP.x), vP.y), pb = vec2(vP.z - 0.8 * abs(vP.y), vP.x) + 7.3;
   vec4 a1 = texture(tHide, pa / 23.0), b1 = texture(tHide, pb / 23.0), a2 = texture(tHide, pa.yx / 5.3 + 0.37), b2 = texture(tHide, pb.yx / 5.3 + 0.37), wa = texture(tWater, vec2(pa.x / 38.0, pa.y / 61.0 + uTime * 0.035)), wb = texture(tWater, pb / 43.0), wr = texture(tWater, vec2(vP.z / 27.0, atan(vP.x, vP.y) * 1.9 + vP.z * 0.004));
   vec2 g1a = a1.rg - 0.5, g1b = b1.rg - 0.5, g2a = (a2.gr - 0.5), g2b = (b2.gr - 0.5);
-  vec2 da = (g1a * 1.15 + g2a * 0.75) * w.x, db = (g1b * 1.15 + g2b * 0.75) * w.y; vec2 ti = (a1.ba * w.x + b1.ba * w.y), tj = (a2.ba * w.x + b2.ba * w.y);
+  vec2 da = (g1a * 0.75 + g2a * 0.60) * w.x, db = (g1b * 0.75 + g2b * 0.60) * w.y; vec2 ti = (a1.ba * w.x + b1.ba * w.y), tj = (a2.ba * w.x + b2.ba * w.y);
   float hideOn = (1.0 - plant) * (1.0 - 0.6 * flesh);
   // wrinkles bite where the body bends inward and are pulled flat where it stretches
-  float squeeze = clamp((1.0 - vK.x) * 5.0 + 0.16, 0.0, 1.0) * hideOn; float ws = (wr.b - 0.5) * squeeze;
+  float squeeze = clamp((1.0 - vK.x) * 5.0 + 0.05, 0.0, 1.0) * hideOn; float ws = (wr.b - 0.5) * squeeze;
   vec3 D = vec3(db.y, da.y, da.x + db.x) * hideOn;
-  vec3 n = normalize(n0 - T * (sl.x + ws * 1.5) - B * sl.y - D), film = normalize(n0 - T * (sl.x * 0.8 + ws * 0.7) - B * sl.y * 0.8 - D * 0.38);
+  vec3 n = normalize(n0 - T * (sl.x + ws * 1.5) - B * sl.y - D), film = normalize(n0 - T * (sl.x * 0.8 + ws * 0.7) - B * sl.y * 0.8 - D * 0.22);
   float cav = mix(1.0, ti.y * (0.55 + 0.45 * tj.y), hideOn); ao *= mix(1.0, cav, 0.75) * (1.0 - 0.35 * squeeze * abs(ws) * 2.0);
   alb *= mix(1.0, (0.62 + 0.62 * ti.x) * (0.74 + 0.46 * tj.x) * (0.45 + 0.55 * cav), hideOn);
   // posed
@@ -104,7 +104,7 @@ export class Skin {
   }
   // Pick patches for this camera. Runs whenever the scene is about to be drawn.
   select(cam) {
-    this.fr.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); this.count = 0; this.cam = cam.position; this.scale = 78 * Math.min(1.6, 0.52 / Math.tan(cam.fov * Math.PI / 360)); this.uniforms.uRange.value = this.scale;
+    this.fr.setFromProjectionMatrix(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); this.count = 0; this.cam = cam.position; this.scale = 64 * Math.min(1.6, 0.52 / Math.tan(cam.fov * Math.PI / 360)); this.uniforms.uRange.value = this.scale;
     const t = this.tree[LEVELS - 1]; for (let v = 0; v < t.nv; v++) for (let u = 0; u < t.nu; u++) this.visit(LEVELS - 1, u, v); this.geo.instanceCount = this.count; this.nodes.needsUpdate = true;
   }
   visit(l, u, v) {

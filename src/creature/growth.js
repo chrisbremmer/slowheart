@@ -1,0 +1,72 @@
+// What has settled on it over the centuries: house-size barnacles, turf, small trees bent by the wind of its passing, and old iron.
+import * as THREE from 'three';
+import { U, GLSL_SPINE, GLSL_NOISE } from '../core/shared.js';
+import { rng, gToU, L } from './anatomy.js';
+import { SELF, GLSL_LIGHT, LIGHT_UNIFORMS, GLSL_SELF_SHADOW, GLSL_HIDE_LIGHT } from './shade.js';
+
+const CHUNKS = 14;
+// aP resting position and scale, aN resting normal and spin, aS seed and sink. up = out of the skin, forward = toward the head.
+const VERT = GLSL_SPINE + GLSL_LIGHT + GLSL_SELF_SHADOW + /* glsl */`
+attribute vec4 aP, aN; attribute vec2 aS; attribute vec4 aC; varying vec3 vW, vN, vL; varying vec4 vC; varying vec2 vS; varying float vSun; uniform float uSway, uUpright;
+void main(){ SpineFrame f = shSpine(aP.z / 1609.0); vec3 n = normalize(f.right * aN.x + f.up * aN.y - f.tan * aN.z); n = normalize(mix(n, f.up, uUpright)); vec3 z = normalize(f.tan - n * dot(f.tan, n)), x = cross(n, z); float c = cos(aN.w), s = sin(aN.w); vec3 a = x * c + z * s, b = z * c - x * s;
+  vec3 p = position; float hh = max(p.y, 0.0); p.z -= uSway * hh * hh * 0.012 * (0.7 + 0.5 * sin(uTime * 2.6 + aS.x * 40.0 + p.y * 0.3)); p.x += uSway * hh * 0.012 * sin(uTime * 3.7 + aS.x * 90.0 + position.x * 2.0);
+  vec3 o = f.pos + f.right * aP.x + f.up * aP.y; vW = o + (a * p.x + n * (p.y - aS.y) + b * p.z) * aP.w; vN = normalize(a * normal.x + n * normal.y + b * normal.z); vL = position; vC = aC; vS = aS;
+  vSun = selfShadow(o + n * 3.0, aP.z / 1609.0) * shCloudShadow(o); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
+const HEAD = GLSL_NOISE + GLSL_LIGHT + GLSL_HIDE_LIGHT + `varying vec3 vW, vN, vL; varying vec4 vC; varying vec2 vS; varying float vSun;
+vec3 bump(vec3 n, float h, float k){ vec3 px = dFdx(vW), py = dFdy(vW), a = cross(py, n), b = cross(n, px); float d = dot(px, a); return normalize(abs(d) * n - sign(d) * (dFdx(h) * a + dFdy(h) * b) * k); }`;
+const F_SHELL = HEAD + /* glsl */`void main(){ vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 q = vL * 3.0 + vS.x * 50.0; float near = smoothstep(500.0, 60.0, dist);
+  float ang = atan(vL.x, vL.z), st = shNoise(vec3(ang * 14.0, vL.y * 3.0, vS.x * 9.0)), gr = shFbm(q * 1.7), lines = 0.5 + 0.5 * sin(vL.y * 60.0 + 5.0 * gr); n = bump(n, (st * 0.35 + gr * 0.45 + lines * 0.06) * near, 1.0);
+  vec3 alb = mix(vec3(0.27, 0.245, 0.205), vec3(0.12, 0.115, 0.095), smoothstep(0.35, 0.7, gr)); alb = mix(alb, vec3(0.055, 0.060, 0.024), smoothstep(0.50, 0.72, shNoise(q * 0.55 + 7.0)) * 0.75 * (1.0 - vC.r)); alb *= (0.65 + 0.5 * st) * mix(1.0, 0.10, vC.r); alb *= mix(0.45, 1.0, smoothstep(-0.02, 0.35, vL.y));
+  float ao = mix(1.0, 0.15, vC.r) * mix(0.45, 1.0, smoothstep(0.0, 0.4, vL.y)); vec3 c = hideLight(n, n, V, alb, 0.72, 0.30, 0.38, ao, vSun * (1.0 - vC.r * 0.75), 0.25); gl_FragColor = vec4(shAtmosphere(c, vW), 1.0); }`;
+const F_PLANT = HEAD + /* glsl */`void main(){ vec3 V = uCamPos - vW; V = normalize(V); vec3 n = normalize(vN); float leaf = vC.g; if (!gl_FrontFacing && leaf < 0.5) n = -n; float h = shHash(vec2(vS.x * 91.0, floor(vC.b * 60.0)));
+  vec3 alb = mix(vec3(0.030, 0.024, 0.017), mix(vec3(0.022, 0.034, 0.010), vec3(0.075, 0.074, 0.020), h * 0.7 + 0.3 * vS.x), leaf); float ao = mix(0.35, 1.0, vC.a), nl = dot(n, uSunDir);
+  vec3 c = alb * (shSunColor() * vSun * (max(nl, 0.0) * 0.75 + leaf * vec3(0.9, 0.85, 0.35) * (0.22 + 0.9 * pow(max(dot(-V, uSunDir), 0.0), 4.0)) * vC.a) + shAmbient(n) * ao); gl_FragColor = vec4(shAtmosphere(c, vW), 1.0); }`;
+const F_IRON = HEAD + /* glsl */`void main(){ vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 n = normalize(vN); vec3 q = vL * vec3(1.6, 0.55, 1.6) + vS.x * 30.0; float a = shFbm(q), b = shFbm(q * 3.1 + 4.0); n = bump(n, (a * 0.5 + b * 0.3) * smoothstep(700.0, 60.0, dist), 1.0);
+  vec3 alb = mix(vec3(0.17, 0.062, 0.022), vec3(0.055, 0.026, 0.017), smoothstep(0.38, 0.62, a)); alb = mix(alb, vec3(0.24, 0.115, 0.040), smoothstep(0.55, 0.75, b) * 0.7); alb = mix(alb, vec3(0.05, 0.055, 0.02), smoothstep(0.55, 0.75, shNoise(q * 0.6)) * smoothstep(16.0, 0.0, vL.y));
+  gl_FragColor = vec4(shAtmosphere(hideLight(n, n, V, alb * (0.6 + 0.7 * b), 0.78, 0.22, 0.4, 0.55 + 0.45 * smoothstep(0.0, 7.0, vL.y), vSun, 0.0), vW), 1.0); }`;
+
+class Mesh3 { // small geometry builder with per-vertex tint
+  constructor() { this.p = []; this.n = []; this.c = []; this.i = []; }
+  v(x, y, z, nx, ny, nz, c) { this.p.push(x, y, z); const l = Math.hypot(nx, ny, nz) || 1; this.n.push(nx / l, ny / l, nz / l); this.c.push(...c); return this.p.length / 3 - 1; }
+  tube(pts, sides, c) { let prev = null; pts.forEach(([x, y, z, r], k) => { const a = pts[Math.max(k - 1, 0)], b = pts[Math.min(k + 1, pts.length - 1)], d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), u = new THREE.Vector3(0.3, 0.1, 1).cross(d).normalize(), w = d.clone().cross(u), ring = []; for (let s = 0; s <= sides; s++) { const t = s / sides * Math.PI * 2, q = u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w, Math.sin(t)); ring.push(this.v(x + q.x * r, y + q.y * r, z + q.z * r, q.x, q.y, q.z, c)); } if (prev) for (let s = 0; s < sides; s++) this.i.push(prev[s], prev[s + 1], ring[s], prev[s + 1], ring[s + 1], ring[s]); prev = ring; }); }
+  smooth() { const g = this.geo(); g.computeVertexNormals(); this.n = Array.from(g.attributes.normal.array); return this; }
+  geo() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(this.c, 4)); g.setIndex(this.i); return g; }
+}
+function barnacle(rand) { // a volcano of overlapping plates, about 1 high and 1.3 wide, with a dark throat
+  const m = new Mesh3(), S = 24, prof = [[1.02, -0.25, 0], [0.98, 0.0, 0], [0.86, 0.22, 0], [0.70, 0.48, 0], [0.56, 0.74, 0], [0.44, 0.96, 0], [0.36, 0.97, 0.25], [0.31, 0.80, 0.7], [0.27, 0.55, 1], [0.0, 0.50, 1]], ph = rand() * 6, rows = [];
+  for (const [r, y, d] of prof) { const row = []; for (let s = 0; s <= S; s++) { const t = (s % S) / S * Math.PI * 2, pl = Math.abs(((t * 6 / (Math.PI * 2) + ph) % 1) - 0.5) * 2, rib = 1 + 0.11 * (1 - pl ** 3) - 0.09 + 0.05 * Math.sin(t * 17 + ph), lip = y > 0.7 ? 0.16 * (Math.sin(t * 3 + ph) * 0.6 + (1 - pl) * 0.7 - 0.5) : 0, el = 1 + 0.13 * Math.cos(2 * t + ph); row.push(m.v(Math.sin(t) * r * rib * el, y + lip, Math.cos(t) * r * rib / el, 0, 1, 0, [d, 0, 0, 0])); } rows.push(row); }
+  for (let k = 0; k < rows.length - 1; k++) for (let s = 0; s < S; s++) m.i.push(rows[k][s], rows[k][s + 1], rows[k + 1][s], rows[k][s + 1], rows[k + 1][s + 1], rows[k + 1][s]);
+  return m.smooth().geo();
+}
+function tree(rand) { // about 10 high; the crown is dragged toward the tail (-z)
+  const m = new Mesh3(), pts = []; let x = 0, z = 0; for (let k = 0; k <= 7; k++) { const t = k / 7; pts.push([x, t * 7.2, z, 0.34 * (1 - t * 0.8)]); x += (rand() - 0.5) * 0.55; z -= 0.25 + t * 0.75; } m.tube(pts, 6, [0, 0, 0, 0.6]);
+  const pads = []; for (let b = 0; b < 11; b++) { const t = 0.38 + 0.62 * b / 10, q = pts[Math.min(7, Math.round(t * 7))], a = rand() * 6.28, len = (1.2 + rand() * 2.0) * (1.3 - t * 0.55), e = [q[0] + Math.sin(a) * len, q[1] + 0.5 + rand() * 0.9, q[2] + Math.cos(a) * len * 0.7 - 1.7]; m.tube([[q[0], q[1], q[2], 0.12], [(q[0] + e[0]) / 2, (q[1] + e[1]) / 2 - 0.15, (q[2] + e[2]) / 2, 0.08], [...e, 0.03]], 4, [0, 0, 0, 0.6]); pads.push([...e, 1.0 + rand() * 1.1]); }
+  for (const [px, py, pz, r] of pads) for (let k = 0; k < 24; k++) { const a = rand() * 6.28, u = Math.sqrt(rand()), h = (rand() - 0.35) * 0.75, cx = px + Math.sin(a) * u * r * 1.15, cy = py + h * r * 0.6, cz = pz + Math.cos(a) * u * r * 1.7 - 0.3, s = 0.26 + rand() * 0.32, n = [cx - px, (cy - py) * 1.6 + 0.8, (cz - pz) * 0.7], t = [rand() - 0.5, (rand() - 0.5) * 0.7, -0.8 - rand()], b = [rand() - 0.5, rand() - 0.5, rand() - 0.5], c = [0, 1, rand(), 0.35 + 0.65 * Math.min(1, Math.max(0, h + 0.5) * 0.7 + u * 0.4)], tl = Math.hypot(...t), bl = Math.hypot(...b);
+    const i0 = m.v(cx, cy, cz, ...n, c), i1 = m.v(cx + b[0] / bl * s * 0.6 + t[0] / tl * s, cy + b[1] / bl * s * 0.6 + t[1] / tl * s, cz + b[2] / bl * s * 0.6 + t[2] / tl * s, ...n, c), i2 = m.v(cx + t[0] / tl * s * 2.3, cy + t[1] / tl * s * 2.3, cz + t[2] / tl * s * 2.3, ...n, c), i3 = m.v(cx - b[0] / bl * s * 0.6 + t[0] / tl * s, cy - b[1] / bl * s * 0.6 + t[1] / tl * s, cz - b[2] / bl * s * 0.6 + t[2] / tl * s, ...n, c); m.i.push(i0, i1, i2, i0, i2, i3); }
+  return m.geo();
+}
+function tuft(rand) { const m = new Mesh3(); for (let k = 0; k < 16; k++) { const a = rand() * 6.28, r = Math.sqrt(rand()) * 1.1, x = Math.sin(a) * r, z = Math.cos(a) * r, h = 0.7 + rand() * 1.0, w = 0.05 + rand() * 0.05, l = 0.25 + rand() * 0.5, c = rand(), sx = Math.cos(a * 3) * w, sz = Math.sin(a * 3) * w, q = []; for (const [t, f] of [[0, 1], [0.55, 0.75], [1, 0]]) for (const d of f ? [-1, 1] : [0]) q.push(m.v(x + sx * d * f, h * t * (1 - 0.25 * t), z + sz * d * f - l * t * t * h, 0.15, 1, 0.25, [0, 1, c, 0.3 + 0.7 * t])); m.i.push(q[0], q[1], q[2], q[1], q[3], q[2], q[2], q[3], q[4]); } return m.geo(); }
+function harpoon() { const m = new Mesh3(), c = [0, 0, 0, 1]; m.tube([[0, -8, 0, 0.95], [0, 10, 0, 1.0], [0.25, 27, 0, 0.95], [0.9, 44, 0.3, 0.9]], 12, c); m.tube([[0.9, 43, 0.3, 1.0], [0.92, 43.4, 0.3, 1.75], [1.0, 46.5, 0.35, 1.75], [1.02, 47, 0.35, 0.4]], 12, c); for (const y of [9, 19, 33]) { const x = y > 30 ? 0.45 : 0.1; m.tube([[x, y, 0.1, 0.9], [x, y + 0.1, 0.1, 1.5], [x, y + 1.3, 0.1, 1.5], [x, y + 1.4, 0.1, 0.9]], 12, c); } const ring = []; for (let k = 0; k <= 20; k++) { const t = k / 20 * 6.283; ring.push([1.0 + Math.sin(t) * 2.9, 48.6 + Math.cos(t) * 2.9, 0.35, 0.55]); } m.tube(ring, 8, c); return m.geo(); }
+
+export class Growth {
+  constructor(ctx, spine) { this.ctx = ctx; this.spine = spine; this.sets = []; this.f = { pos: new THREE.Vector3(), tan: new THREE.Vector3(), up: new THREE.Vector3(), right: new THREE.Vector3(), vel: new THREE.Vector3(), scale: 1, stretch: 1 }; this.sph = new THREE.Sphere(); }
+  // Rest position and normal at texture point (u, v).
+  spot(maps, u, v) { const S = maps.sample, e = 0.0025, g = 0.004, p = S(u, v, [0, 0, 0, 0]), a = S(u - e, v, [0, 0, 0, 0]), b = S(u + e, v, [0, 0, 0, 0]), c = S(u, v - g, [0, 0, 0, 0]), d = S(u, v + g, [0, 0, 0, 0]), n = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(d[0] - c[0], d[1] - c[1], d[2] - c[2])).normalize(); return { p, n }; }
+  // One mesh per kind and stretch of body, so far or hidden stretches cost nothing.
+  add(group, base, items, frag, o) {
+    const un = { ...LIGHT_UNIFORMS, ...SELF, uSpineTex: U.uSpineTex, uSway: { value: o.sway || 0 }, uUpright: { value: o.upright || 0 } }, mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: un, side: o.double ? THREE.DoubleSide : THREE.FrontSide }), by = new Map();
+    for (const it of items) { const k = Math.min(CHUNKS - 1, Math.floor(Math.sqrt(Math.max(it.p[2], 0) / L) * CHUNKS)); (by.get(k) || by.set(k, []).get(k)).push(it); }
+    for (const list of by.values()) { const g = new THREE.InstancedBufferGeometry(); for (const n in base.attributes) g.setAttribute(n, base.attributes[n]); g.setIndex(base.index); const P = [], N = [], S = []; let lo = 1e9, hi = 0; for (const it of list) { P.push(it.p[0], it.p[1], it.p[2], it.size); N.push(it.n.x, it.n.y, it.n.z, it.spin); S.push(it.seed, it.sink || 0); lo = Math.min(lo, it.p[2]); hi = Math.max(hi, it.p[2]); }
+      g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(P), 4)); g.setAttribute('aN', new THREE.InstancedBufferAttribute(new Float32Array(N), 4)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(S), 2)); g.instanceCount = list.length; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; group.add(m); this.sets.push({ m, s: (lo + hi) / 2 / L, r: (hi - lo) / 2 + 75, far: o.far || 1e9 }); }
+  }
+  build(maps) {
+    const group = new THREE.Group(), R = rng(4242), T = Math.PI * 2, shells = [[], []];
+    maps.colonies.forEach((c, k) => { const v0 = Math.atan2(c.x, c.y) / T + 0.5, u0 = gToU(c.z), n = Math.round(c.w * 1.7); for (let i = 0; i < n; i++) { const r = Math.pow(R(), 0.65), a = R() * T, R0 = Math.max(Math.hypot(c.x, c.y), 8), g = c.z + Math.cos(a) * r * c.w * 0.85; if (g < 14) continue; let u = gToU(g); const v = v0 + Math.sin(a) * r * c.w * 0.85 / R0 / T; if (c.z < 130) { let l = 0, h = 0.35; for (let q = 0; q < 12; q++) { const m = (l + h) / 2; if (maps.sample(m, v)[2] < g) l = m; else h = m; } u = l; } const s = this.spot(maps, u, v); if (Math.hypot(Math.abs(s.p[0]) - 40.5, s.p[1] - 5.5, s.p[2] - 127) < 23) continue; const size = (1.0 + 3.6 * Math.pow(R(), 2.6)) * (1.25 - 0.75 * r) * Math.min(1, c.w / 16) + 0.4; shells[R() < 0.5 ? 0 : 1].push({ ...s, size, spin: R() * T, seed: R(), sink: 0.05 }); } });
+    shells.forEach(l => this.add(group, barnacle(R), l, F_SHELL, {}));
+    const trees = [[], []], tufts = []; for (let i = 0; i < 9000 && tufts.length < 5200; i++) { const g = 270 + R() * 1000, th = (R() + R() - 1) * 0.95, s = this.spot(maps, gToU(g), th / T + 0.5); if (s.p[3] < 0.55 || Math.abs(s.p[0]) < 1.5) continue; if (tufts.length % 21 === 0 && trees[0].length + trees[1].length < 210) trees[R() < 0.5 ? 0 : 1].push({ ...s, size: 0.55 + R() * R() * 1.15, spin: (R() - 0.5) * 0.9, seed: R(), sink: 0.5 }); tufts.push({ ...s, size: 1.0 + R() * 1.6, spin: (R() - 0.5) * 1.2, seed: R(), sink: 0.08 }); }
+    trees.forEach(l => this.add(group, tree(R), l, F_PLANT, { sway: 1, upright: 0.45, double: true, far: 2600 })); this.add(group, tuft(R), tufts, F_PLANT, { sway: 1.5, double: true, far: 420 });
+    const iron = [[318, 0.42, 0.35, 0.95], [496, -0.5, -0.5, 1.15], [655, 0.62, 0.7, 1.0], [905, -0.35, 0.2, 0.85]].map(([g, th, tilt, size], i) => { const s = this.spot(maps, gToU(g), th / T + 0.5); s.n.add(new THREE.Vector3(tilt * 0.5, 0.2, 0.55)).normalize(); return { ...s, size, spin: i, seed: i * 0.23 + 0.1, sink: 2 }; }); this.iron = iron; this.add(group, harpoon(), iron, F_IRON, {});
+    return group;
+  }
+  select(cam, frustum) { for (const s of this.sets) { this.spine.frame(s.s, this.f); this.sph.center.copy(this.f.pos); this.sph.radius = s.r; s.m.visible = this.sph.center.distanceTo(cam.position) - s.r < s.far && frustum.intersectsSphere(this.sph); } }
+}

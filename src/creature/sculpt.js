@@ -51,7 +51,7 @@ float body(vec3 p){
   float ly = B.x, jh = p.y > ly - 11.0 ? 11.0 : B.z - 11.0 + ly;
   float jaw = loft(vec2(p.x, p.y - (ly - 11.0)), a, B.y, max(jh, 4.0), 2.35, 1.0, 44.0);
   jaw = smin(jaw, ball(q, vec3(43.5, -30, 152), vec3(13.5, 18, 32)), 12.0);              // jaw muscle
-  float lip = p.y - ly; float along = ss(158.0, 92.0, a); jaw += 30.0 * ss(150.0, 236.0, a);
+  float lip = p.y - ly; float along = ss(158.0, 92.0, a); jaw += 26.0 * ss(140.0, 250.0, a);
   jaw -= along * (1.5 * gauss(lip + 3.8, 2.7) - 0.9 * gauss(lip + 9.0, 2.6));
   d -= along * (1.0 * gauss(lip - 3.4, 2.3) - 0.7 * gauss(lip - 8.0, 2.4)) * ss(6.0, 30.0, a);
   d = smin(d, jaw, mix(1.8, 24.0, ss(92.0, 160.0, a)));

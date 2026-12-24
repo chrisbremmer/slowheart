@@ -5,25 +5,36 @@ import { Motion } from './motion.js';
 import { sculpt } from './sculpt.js';
 import { Skin, bakeTiles } from './skin.js';
 import { SELF, SHADOW_N } from './shade.js';
+import { Eyes } from './eye.js';
+import { Fins } from './fins.js';
+import { Growth } from './growth.js';
 import { gToU, EYE, L } from './anatomy.js';
 
 const TAU = Math.PI * 2;
 export class Creature {
   constructor(ctx) {
     this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx); this.skin = new Skin(ctx, this.spine);
-    this.emitters = []; this._f = Spine.makeFrame(); this._o = [0, 0, 0, 0]; this._a = [0, 0, 0, 0]; this._b = [0, 0, 0, 0];
+    this.eyes = new Eyes(ctx, this.spine); this.fins = new Fins(ctx, this.spine, this.motion); this.growth = new Growth(ctx, this.spine);
+    // where water leaves the body, for the effects builder. width in metres along the body.
+    this.emitters = [
+      { s: 0.063, theta: 0.1, kind: 'blowhole', width: 9 }, { s: 0.063, theta: -0.1, kind: 'blowhole', width: 9 },
+      ...[[0.03, 1.75, 34], [0.075, 1.95, 40], [0.12, 1.5, 46], [0.2, 1.7, 60], [0.3, 1.6, 70], [0.4, 1.65, 66], [0.52, 1.6, 60], [0.66, 1.6, 50]].flatMap(([s, theta, width]) => [{ s, theta, kind: 'waterfall', width }, { s, theta: -theta, kind: 'waterfall', width }]),
+      ...[[0.01, Math.PI, 30], [0.16, 2.0, 50], [0.16, -2.0, 50], [0.35, 0, 60], [0.6, 0, 50], [0.8, 0, 40], [0.96, 0, 60]].map(([s, theta, width]) => ({ s, theta, kind: 'spray', width })),
+    ]; this._f = Spine.makeFrame(); this._o = [0, 0, 0, 0]; this._a = [0, 0, 0, 0]; this._b = [0, 0, 0, 0];
     // detail follows whichever camera is about to draw, including the critics' fixed ones
-    const g = this.object, base = g.updateMatrixWorld; g.updateMatrixWorld = force => { base.call(g, force); if (this.ready) this.skin.select(ctx.camera); };
+    const g = this.object, base = g.updateMatrixWorld; g.updateMatrixWorld = force => { base.call(g, force); if (this.ready) { this.skin.select(ctx.camera); this.growth.select(ctx.camera, this.skin.fr); } };
   }
   async build(progress = () => {}) {
     const t0 = performance.now(), r = this.ctx.renderer, maps = this.maps = await sculpt(r, this.ctx.quality, x => progress(x * 0.7)), tiles = this.tiles = bakeTiles(maps.bake);
     for (let i = 0; i < SHADOW_N; i++) { const s = i / (SHADOW_N - 1); SELF.uRad.value[i] = (this.radius(s, 1.57) + this.radius(s, 0) + this.radius(s, 3.14)) / 3 * 0.97; }
-    this.object.add(this.skin.build(maps, tiles)); this.ready = true; this.buildMs = performance.now() - t0; if (this.ctx.test) console.log('creature build ms', Math.round(this.buildMs));
+    this.object.add(this.skin.build(maps, tiles), this.eyes.build(), this.fins.build(maps, tiles), this.growth.build(maps)); this.ready = true; this.buildMs = performance.now() - t0; if (this.ctx.test) console.log('creature build ms', Math.round(this.buildMs));
   }
-  reset() { this.motion.reset(); }
+  reset() { this.motion.reset(); this.eyes.reset(); this.fins.reset(); this.beat = 0; }
   breach(playerPos, playerYaw) { this.motion.breach(playerPos, playerYaw); this.ctx.events.dispatchEvent(new Event('breach')); }
-  step(dt) { this.motion.step(dt); }
-  update(dt) {}
+  step(dt) { this.motion.step(dt); this.eyes.step(dt); this.fins.step(dt); this.beat += dt; }
+  update(dt) {
+    this.fins.update(); const t = this.beat % 4.6, k = x => Math.exp(-x * x); if (this.ready) this.skin.uniforms.uHeart.value = 0.10 + 0.55 * k((t - 0.5) / 0.28) + 0.32 * k((t - 1.25) / 0.36);
+  }
   // Texture coordinate of a body station: columns fan out at the head, so search along the column.
   uAt(s, v) { const a = s * L; if (a > 260) return gToU(a); let lo = 0, hi = gToU(300); for (let i = 0; i < 15; i++) { const m = (lo + hi) / 2; if (this.maps.sample(m, v, this._o)[2] < a) lo = m; else hi = m; } return (lo + hi) / 2; }
   radius(s, th) { const o = this.maps.sample(this.uAt(s, th / TAU + 0.5), th / TAU + 0.5, this._o); return Math.hypot(o[0], o[1]); }
