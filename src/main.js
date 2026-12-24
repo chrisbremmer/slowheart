@@ -89,8 +89,12 @@ async function boot() {
   ctx.scene.add(ctx.creature.object, ctx.flight.object, ctx.fx.object); addEventListener('resize', resize); resize(); reset();
   // Compile and draw everything once before play, so nothing compiles in the air.
   ctx.ui.progress(jobs.length / (jobs.length + 1), 'Almost there'); await renderer.compileAsync(ctx.scene, ctx.camera);
-  ctx.scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine) { o.userData.fc = o.frustumCulled; o.frustumCulled = false; } }); simulate(1 / 60); draw(); draw();
-  ctx.scene.traverse(o => { if ('fc' in o.userData) o.frustumCulled = o.userData.fc; });
+  // Everything is drawn once at full, also what would skip itself from here (no instances in view, an empty draw range, hidden until a hard turn):
+  // the graphics card only finishes building a material at its first real draw, and in the air that is a stop of a tenth of a second.
+  simulate(1 / 60); const kept = [];
+  ctx.scene.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isLine) return; const g = o.geometry, own = Object.hasOwn(o, 'onBeforeRender'); kept.push([o, o.frustumCulled, o.visible, own ? o.onBeforeRender : null, g.instanceCount, g.drawRange.start, g.drawRange.count]); o.frustumCulled = false; o.visible = true; if (own) o.onBeforeRender = () => {}; if (g.instanceCount === 0) g.instanceCount = 1; g.setDrawRange(0, Infinity); });
+  draw(); draw();
+  for (const [o, culled, seen, hook, n, start, count] of kept.reverse()) { o.frustumCulled = culled; o.visible = seen; if (hook) o.onBeforeRender = hook; if (n === 0) o.geometry.instanceCount = 0; o.geometry.setDrawRange(start, count); }
   reset(); ctx.ui.progress(1, ''); ctx.ui.ready(); SH.isReady = true; if (!TEST) { ctx.autoplay = true; run(true); }
 }
 boot().catch(e => { console.error(e); ctx.ui.failed('Slowheart could not start: ' + e.message); });
