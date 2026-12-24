@@ -16,8 +16,10 @@ export const curve = (pts, n) => { const x = pts.map(p => p.x), y = pts.map(p =>
 export const line = (a, b, n) => { const o = []; for (let i = 0; i <= n; i++) o.push(a.clone().lerp(b, i / n)); return o; };
 
 const FINE = 0.84; // one dial for how round the round things are
+const thin = p => { const o = []; for (let i = 0; i < p.length - 1; i += 3) o.push(p[i]); if (o.length < 2) o.splice(0, 9, p[0]); o.push(p.at(-1)); return o; };
 export class Kit {
-  constructor() { this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.j = []; this.far = []; this.near = []; this.seed = 1; }
+  // lite: the craft as the chase camera sees it, a few pixels per bar. Few-sided bars, open ends, no small fittings.
+  constructor(lite = false) { this.lite = lite; this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.j = []; this.far = []; this.near = []; this.seed = 1; }
   // Small parts are drawn but do not go into the shadow map: they move from list i to list j.
   small(from) { for (const k of this.i.splice(from)) this.j.push(k); return this; }
   get count() { return this.p.length / 3; }
@@ -27,11 +29,11 @@ export class Kit {
 
   // A bar swept along a path. r(t) gives half sizes [across, along up]; e < 1 squares the section off with soft corners.
   tube(path, { r, sides = 8, e = 1, mat = MAT.WOOD, rig = RIG.FIXED, up = V(0, 1, 0), ao = 1, round = 0.7, u0 = 0 }) {
-    this.next(); if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const N = path.length - 1, size = typeof r === 'function' ? r : () => Array.isArray(r) ? r : [r, r], rings = [];
+    this.next(); if (this.lite) { const n = path.length - 1; path = n > 3 ? thin(path) : [path[0], path[n]]; sides = Math.min(sides, 4); } else if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const N = path.length - 1, size = typeof r === 'function' ? r : () => Array.isArray(r) ? r : [r, r], rings = [];
     let len = u0; const T = V(), S = V(), Uv = V(), Q = V();
     for (let i = 0; i <= N; i++) { if (i) len += path[i].distanceTo(path[i - 1]); T.copy(path[Math.min(i + 1, N)]).sub(path[Math.max(i - 1, 0)]).normalize(); rings.push({ p: path[i], t: T.clone(), r: size(i / N), l: len, k: 1, d: 0 }); }
     const a = rings[0], b = rings[N], ra = Math.min(...a.r) * round, rb = Math.min(...b.r) * round, cap = (q, s, h) => [0.01, 0.62, 0.9].map((k, j) => ({ ...q, k, d: s * h * (1 - [0, 0.22, 0.6][j]), nz: s * [1, 0.8, 0.4][j] }));
-    const all = [...cap(a, -1, ra), { ...a, nz: 0 }, ...rings.slice(1, N), { ...b, nz: 0 }, ...cap(b, 1, rb).reverse()], o = this.count;
+    const all = this.lite ? rings : [...cap(a, -1, ra), { ...a, nz: 0 }, ...rings.slice(1, N), { ...b, nz: 0 }, ...cap(b, 1, rb).reverse()], o = this.count;
     for (const q of all) {
       S.crossVectors(up, q.t); if (S.lengthSq() < 1e-6) S.set(1, 0, 0); S.normalize(); Uv.crossVectors(q.t, S).normalize();
       const nz = q.nz || 0, nr = Math.sqrt(1 - nz * nz);
@@ -47,7 +49,8 @@ export class Kit {
   }
   // A turned part. profile = [[radius, height], ...]; corners sharper than 35 degrees stay crisp.
   turn(at, axis, profile, { sides = 12, mat = MAT.BRASS, rig = RIG.FIXED, ao = 1 } = {}) {
-    const from = this.i.length; this.next(); if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const A = axis.clone().normalize(), S = V(Math.abs(A.y) < 0.9 ? 0 : 1, Math.abs(A.y) < 0.9 ? 1 : 0, 0).cross(A).normalize(), B = V().crossVectors(A, S), n = profile.length;
+    this.next(); if (this.lite) { let r = 0, h = 0; for (const q of profile) { r = Math.max(r, q[0]); h = Math.max(h, q[1]); } if (r < 0.034 || h < 0.03) return this; profile = [[r * 0.9, profile[0][1]], [r * 0.9, h]]; sides = 5; }
+    const from = this.i.length; if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const A = axis.clone().normalize(), S = V(Math.abs(A.y) < 0.9 ? 0 : 1, Math.abs(A.y) < 0.9 ? 1 : 0, 0).cross(A).normalize(), B = V().crossVectors(A, S), n = profile.length;
     const seg = []; for (let i = 0; i < n - 1; i++) { const dr = profile[i + 1][0] - profile[i][0], dh = profile[i + 1][1] - profile[i][1], l = Math.hypot(dr, dh) || 1; seg.push([dh / l, -dr / l]); }
     const rows = []; for (let i = 0; i < n; i++) { const a = seg[Math.max(i - 1, 0)], b = seg[Math.min(i, n - 2)], soft = a[0] * b[0] + a[1] * b[1] > 0.82; if (soft) { const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y); rows.push([i, x / l, y / l, 1]); } else { rows.push([i, a[0], a[1], 1]); rows.push([i, b[0], b[1], 0]); } }
     const o = this.count;
@@ -58,9 +61,10 @@ export class Kit {
     for (let k = 0; k < rows.length - 1; k++) { if (rows[k][0] === rows[k + 1][0]) continue; for (let j = 0; j < sides; j++) { const a = o + k * (sides + 1) + j, b = a + sides + 1; this.i.push(a, a + 1, b, b, a + 1, b + 1); } }
     return this.small(from);
   }
-  rivet(at, n, r = 0.007, rig = 0, mat = MAT.BRASS) { return this.turn(at, n, [[r * 1.05, -r * 0.3], [r, r * 0.18], [r * 0.72, r * 0.52], [0.0002, r * 0.68]], { sides: 5, rig, mat }); }
+  rivet(at, n, r = 0.007, rig = 0, mat = MAT.BRASS) { return this.lite ? this : this.turn(at, n, [[r * 1.05, -r * 0.3], [r, r * 0.18], [r * 0.72, r * 0.52], [0.0002, r * 0.68]], { sides: 5, rig, mat }); }
   // A flat cut plate with a bevelled rim: outline in the plane of (ax, ay), thickness along their cross product.
   plate(at, ax, ay, outline, th, { mat = MAT.BRASS, rig = 0, bevel = 0.003, rivets = [], rr = 0.007 } = {}) {
+    if (this.lite) return this;
     const from = this.i.length; this.next(); const X = ax.clone().normalize(), Z = V().crossVectors(X, ay).normalize(), Y = V().crossVectors(Z, X), n = outline.length, P = V(), N = V();
     const ring = (inset, h, nh) => { const o = this.count; for (let j = 0; j <= n; j++) { const a = outline[(j + n - 1) % n], c = outline[j % n], b = outline[(j + 1) % n]; let ex = b[0] - a[0], ey = b[1] - a[1]; const l = Math.hypot(ex, ey) || 1; ex /= l; ey /= l; const nx = ey, ny = -ex, k = Math.sqrt(1 - nh * nh);
       P.copy(at).addScaledVector(X, c[0] - nx * inset).addScaledVector(Y, c[1] - ny * inset).addScaledVector(Z, h); N.set(0, 0, 0).addScaledVector(X, nx * k).addScaledVector(Y, ny * k).addScaledVector(Z, nh); this.vert(P.x, P.y, P.z, N.x, N.y, N.z, c[0], c[1], mat, rig); } return o; };
@@ -73,16 +77,19 @@ export class Kit {
   }
   // Cord wound round a bar: a tight coil.
   whip(a, b, r, { turns = 9, cord = 0.0035, rig = 0, mat = MAT.CORD } = {}) {
+    if (this.lite) return this;
     const T = b.clone().sub(a), L = T.length(); T.normalize(); const S = V(Math.abs(T.y) < 0.9 ? 0 : 1, Math.abs(T.y) < 0.9 ? 1 : 0, 0).cross(T).normalize(), B = V().crossVectors(T, S), n = turns * 7, path = [];
     for (let i = 0; i <= n; i++) { const th = i / 7 * Math.PI * 2; path.push(a.clone().addScaledVector(T, L * i / n).addScaledVector(S, Math.cos(th) * r).addScaledVector(B, Math.sin(th) * r)); }
     const from = this.i.length; return this.tube(path, { r: cord, sides: 3, mat, rig, up: T }).small(from);
   }
   // Join a mesh made elsewhere: {p, n, i, info(k) -> [mat, rig, ao, seed]}
   add(m, list = this.i) { const o = this.count; for (let k = 0; k < m.p.length / 3; k++) { const f = m.info(k); this.vert(m.p[k * 3], m.p[k * 3 + 1], m.p[k * 3 + 2], m.n[k * 3], m.n[k * 3 + 1], m.n[k * 3 + 2], m.p[k * 3 + 2], m.p[k * 3], ...f); } for (const i of m.i) list.push(o + i); return this; }
-  geometry() {
+  // chase: a second kit whose parts go into the same buffers as one more stretch of the index list.
+  geometry(chase) {
+    const own = this.far.length + this.i.length + this.j.length + this.near.length, extra = []; if (chase) { const o = this.count; for (const k of ['p', 'n', 't', 'f']) for (const x of chase[k]) this[k].push(x); for (const k of chase.i) extra.push(k + o); for (const k of chase.j) extra.push(k + o); }
     const g = new THREE.BufferGeometry(), a = (n, d, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(d), s));
-    a('position', this.p, 3); a('normal', this.n, 3); a('uv', this.t, 2); a('aInfo', this.f, 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.far.concat(this.i, this.j, this.near)), 1));
+    a('position', this.p, 3); a('normal', this.n, 3); a('uv', this.t, 2); a('aInfo', this.f, 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.far.concat(this.i, this.j, this.near, extra)), 1));
     // One index list, three uses, each an unbroken stretch: what throws a shadow, what is drawn from afar, what is drawn close up.
-    const f = this.far.length, c = f + this.i.length, s = c + this.j.length; g.userData = { casters: c, afar: [0, s], close: [f, s - f + this.near.length] }; return g;
+    const f = this.far.length, c = f + this.i.length, s = c + this.j.length; g.userData = { casters: c, afar: [0, s], close: [f, s - f + this.near.length], chase: [own, extra.length], chaseCasters: [own, chase ? chase.i.length : 0] }; return g;
   }
 }
