@@ -2,7 +2,9 @@
 // per texel, close windows round the eyes, repeating skin, water and moss, and the fin membranes.
 import * as THREE from 'three';
 import { GLSL_NOISE } from '../core/shared.js';
-import { GLSL_SHAPE, shapeUniforms, L } from './shape.js';
+import { GLSL_SHAPE, GLSL_WARP, shapeUniforms, warpU, L } from './shape.js';
+
+const JOIN = 9; // metres over which a close window turns into the body maps
 
 const VERT = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
 export class Baker {
@@ -13,8 +15,9 @@ export class Baker {
     this.body = mat({ ...shapeUniforms(), uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() }, uMode: { value: 0 } }, GLSL_SHAPE + /* glsl */`
       layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; uniform vec2 uSize; uniform vec4 uRect; uniform int uMode;
       void main() {
-        vec2 q = uMode == 1 ? (gl_FragCoord.xy - 0.5) / (uSize - 1.0) : gl_FragCoord.xy / uSize; vec2 at; float fw;
-        if (uMode == 2) { at = mix(uRect.xy, uRect.zw, q); fw = (uRect.z - uRect.x) / uSize.x; }
+        vec2 q = uMode == 1 ? (gl_FragCoord.xy - 0.5) / vec2(uSize.x - 1.0, uSize.y) : gl_FragCoord.xy / uSize; vec2 at; float fw;
+        if (uMode == 3) q = clamp((gl_FragCoord.xy - 1.5) / (uSize - 3.0), 0.0, 1.0); // the outer ring of a window is its skirt
+        if (uMode >= 2) { at = mix(uRect.xy, uRect.zw, q); fw = (uRect.z - uRect.x) / uSize.x; }
         else { at = vec2(LEN * shUnwarpU(q.x), q.y * 6.28318531 - 3.14159265); fw = uMode == 1 ? 1.5 : 0.4; }
         vec4 m, e; float R = body(at, fw, m, e); o0 = vec4(R, section(at.x, at.y), 0.0, 1.0); o1 = m; o2 = e;
       }`);
@@ -29,6 +32,13 @@ export class Baker {
         for (int k = 0; k < 3; k++) { float r = k == 0 ? 1.3 : k == 1 ? 4.0 : 11.0; for (int i = 0; i < 8; i++) { float t = (float(i) + 0.4 * float(k)) * 0.785398; vec2 d = vec2(cos(t), sin(t)) * r; vec2 h = H(p + ivec2(round(d.x / sx), round(d.y / sy)));
           float up = (h.x - c.x) - (h.y - c.y); ao += clamp(up / r - 0.04, 0.0, 1.0) ; w += 1.0; } }
         o0 = vec4(n.xy, c.x - c.y, exp(-3.4 * ao / w));
+      }`);
+    // Hands a close window over to the body maps toward its edge, so that both say exactly the same where they meet.
+    this.join = mat({ a0: { value: null }, a1: { value: null }, a2: { value: null }, b0: { value: null }, b1: { value: null }, b2: { value: null }, uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() } }, GLSL_WARP + /* glsl */`
+      layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; uniform sampler2D a0, a1, a2, b0, b1, b2; uniform vec2 uSize; uniform vec4 uRect;
+      void main() {
+        vec2 q = gl_FragCoord.xy / uSize, at = mix(uRect.xy, uRect.zw, q), uv = vec2(shWarpU(at.x / ${L.toFixed(1)}), at.y / 6.28318531 + 0.5), e = min(q, 1.0 - q) * vec2(uRect.z - uRect.x, (uRect.w - uRect.y) * 50.0); ivec2 p = ivec2(gl_FragCoord.xy);
+        float k = smoothstep(1.0, ${JOIN.toFixed(1)}, min(e.x, e.y)); o0 = mix(textureLod(b0, uv, 0.0), texelFetch(a0, p, 0), k); o1 = mix(textureLod(b1, uv, 0.0), texelFetch(a1, p, 0), k); o2 = mix(textureLod(b2, uv, 0.0), texelFetch(a2, p, 0), k);
       }`);
     this.tileH = mat({ uMode: { value: 0 }, uSize: { value: new THREE.Vector2() }, uTile: { value: 1 } }, GLSL_NOISE + /* glsl */`
       layout(location = 0) out vec4 o0; uniform int uMode; uniform vec2 uSize; uniform float uTile;
@@ -72,13 +82,23 @@ export class Baker {
     for (const i of [1, 2]) { const t = a.textures[i]; t.type = THREE.UnsignedByteType; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; }
     a.textures[0].generateMipmaps = false;
     for (const m of [this.body, this.norm]) { m.uniforms.uSize.value.set(w, h); m.uniforms.uMode.value = rect ? 2 : 0; if (rect) m.uniforms.uRect.value.set(...rect); }
-    this.run(this.body, a); this.norm.uniforms.tH.value = a.textures[0]; this.run(this.norm, n);
-    return { nrm: n.texture, mask: a.textures[1], extra: a.textures[2], big: a };
+    this.run(this.body, a); this.norm.uniforms.tH.value = a.textures[0]; this.run(this.norm, n); const maps = { nrm: n.texture, mask: a.textures[1], extra: a.textures[2] };
+    if (!rect) return this.whole = maps;
+    const o = this.rt(w, h, THREE.HalfFloatType, { count: 3, mips: true, wrapT }), u = this.join.uniforms; for (const i of [1, 2]) { o.textures[i].type = THREE.UnsignedByteType; o.textures[i].anisotropy = 4; }
+    ['nrm', 'mask', 'extra'].forEach((k, i) => { u['a' + i].value = maps[k]; u['b' + i].value = this.whole[k]; }); u.uSize.value.set(w, h); u.uRect.value.set(...rect); this.run(this.join, o); a.dispose(); n.dispose();
+    return { nrm: o.textures[0], mask: o.textures[1], extra: o.textures[2] };
   }
   // Radii on the mesh grid, read back so that the drawn mesh and the collision query share the same numbers.
+  // A window [a0, theta0, a1, theta1] must start and end on lines of the body mesh. Its rim takes the radii of that mesh; the outermost ring is a skirt that hides hairline gaps.
   grid(w, h, rect = null) {
-    const a = this.rt(w, h, THREE.FloatType, { count: 3, near: true }); for (const i of [1, 2]) a.textures[i].type = THREE.UnsignedByteType; const u = this.body.uniforms; u.uSize.value.set(w, h); u.uMode.value = rect ? 2 : 1; if (rect) u.uRect.value.set(...rect); this.run(this.body, a);
-    const out = new Float32Array(w * h * 4); this.r.readRenderTargetPixels(a, 0, 0, w, h, out, undefined, 0); a.dispose(); return out;
+    const a = this.rt(w, h, THREE.FloatType, { count: 3, near: true }); for (const i of [1, 2]) a.textures[i].type = THREE.UnsignedByteType; const u = this.body.uniforms; u.uSize.value.set(w, h); u.uMode.value = rect ? 3 : 1; if (rect) u.uRect.value.set(...rect); this.run(this.body, a);
+    const out = new Float32Array(w * h * 4); this.r.readRenderTargetPixels(a, 0, 0, w, h, out, undefined, 0); a.dispose(); if (!rect) { this.mesh = { out, w, h }; return out; }
+    const m = this.mesh, at = (x, y) => { const i = Math.min(Math.floor(x + 1e-4), m.w - 2), j = Math.floor(y + 1e-4), fx = Math.max(x - i, 0), fy = Math.max(y - j, 0), k = (j * m.w + i) * 4, n = (((j + 1) % m.h) * m.w + i) * 4; return (m.out[k] * (1 - fx) + m.out[k + 4] * fx) * (1 - fy) + (m.out[n] * (1 - fx) + m.out[n + 4] * fx) * fy; };
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const p = Math.min(Math.max((i - 1) / (w - 3), 0), 1), q = Math.min(Math.max((j - 1) / (h - 3), 0), 1), e = Math.min(Math.min(p, 1 - p) * (rect[2] - rect[0]), Math.min(q, 1 - q) * (rect[3] - rect[1]) * 50), x = Math.min(e / JOIN, 1), t = x * x * (3 - 2 * x), k = (j * w + i) * 4;
+      if (t < 1) out[k] = out[k] * t + (1 - t) * at(warpU((rect[0] + (rect[2] - rect[0]) * p) / L) * (m.w - 1), ((rect[1] + (rect[3] - rect[1]) * q) / (2 * Math.PI) + 0.5) * m.h); if (i === 0 || j === 0 || i === w - 1 || j === h - 1) out[k] -= 2.5;
+    }
+    return out;
   }
   tile(mode, size, metres) {
     const a = this.rt(size, size, THREE.FloatType, { near: true }), b = this.rt(size, size, THREE.UnsignedByteType, { mips: true, wrapS: THREE.RepeatWrapping });

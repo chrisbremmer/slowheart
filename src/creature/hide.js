@@ -4,7 +4,8 @@ import { GLSL_WARP, L, EYE, warpU, unwarpU, sectionRadius } from './shape.js';
 import { CU, LIT_UNIFORMS, GLSL_ATTACH, GLSL_LIT } from './common.js';
 
 export const S = 1200, T = 224, CH = 40; const W = T + 1;
-export const EYE_WIN = side => { const h = 21 / sectionRadius(EYE.a, EYE.theta), t = side * EYE.theta; return [EYE.a - 24, t - h, EYE.a + 26, t + h]; };
+// Window of close detail round an eye. It starts and ends on every fourth line of the body mesh, so it fits the hole at each level of detail.
+export const EYE_WIN = side => { const h = 30 / sectionRadius(EYE.a, EYE.theta), t = side * EYE.theta, A = a => unwarpU(Math.round(warpU(a / L) * S / 4) * 4 / S) * L, H = x => (Math.round((x / (Math.PI * 2) + 0.5) * T / 4) * 4 / T - 0.5) * Math.PI * 2; return [A(EYE.a - 32), H(t - h), A(EYE.a + 38), H(t + h)]; };
 
 export const HIDE_VERT = GLSL_ATTACH + /* glsl */`
 varying vec3 vW, vT, vUp, vQ; varying vec4 vS;
@@ -76,7 +77,7 @@ export const hideMaterial = (maps, rect = null) => new THREE.ShaderMaterial({ un
 export function buildBody(grid, maps, group) {
   const pos = new Float32Array((S + 1) * W * 3), rad = new Float32Array((S + 1) * W);
   for (let i = 0; i <= S; i++) { const s = unwarpU(i / S); for (let j = 0; j <= T; j++) { const k = i * W + j, R = grid[((j === T ? 0 : j) * (S + 1) + i) * 4]; pos[k * 3] = s; pos[k * 3 + 1] = (j / T) * Math.PI * 2 - Math.PI; pos[k * 3 + 2] = rad[k] = R; } }
-  const attr = new THREE.BufferAttribute(pos, 3), mat = hideMaterial(maps), chunks = [], win = [EYE_WIN(1), EYE_WIN(-1)], hole = (i, j, k) => { const a = unwarpU((i + k / 2) / S) * L, t = ((j + k / 2) / T) * Math.PI * 2 - Math.PI, m = 1.5 + k; return win.some(q => a > q[0] + m && a < q[2] - m && t > q[1] + m / 46 && t < q[3] - m / 46); };
+  const attr = new THREE.BufferAttribute(pos, 3), mat = hideMaterial(maps), chunks = [], win = [EYE_WIN(1), EYE_WIN(-1)], hole = (i, j, k) => { const a = unwarpU((i + k / 2) / S) * L, t = ((j + k / 2) / T) * Math.PI * 2 - Math.PI; return win.some(q => a > q[0] && a < q[2] && t > q[1] && t < q[3]); };
   const all = [];
   for (let c = 0; c < S; c += CH) {
     const idx = [], ranges = [];
@@ -98,8 +99,8 @@ export function buildBody(grid, maps, group) {
   return { chunks, rad, shadowGeometry: sg, material: mat };
 }
 export function eyePatch(grid, w, h, rect, maps) {
-  const pos = new Float32Array(w * h * 3), idx = []; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3] = (rect[0] + (rect[2] - rect[0]) * i / (w - 1)) / L; pos[k * 3 + 1] = rect[1] + (rect[3] - rect[1]) * j / (h - 1); pos[k * 3 + 2] = grid[k * 4]; if (i < w - 1 && j < h - 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const hi = idx.length; for (let j = 0; j < h - 1; j += 3) for (let i = 0; i < w - 1; i += 3) { const k = j * w + i, x = Math.min(3, w - 1 - i), y = Math.min(3, h - 1 - j) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); }
+  const pos = new Float32Array(w * h * 3), idx = [], ring = (i, n) => Math.min(Math.max((i - 1) / (n - 3), 0), 1); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3] = (rect[0] + (rect[2] - rect[0]) * ring(i, w)) / L; pos[k * 3 + 1] = rect[1] + (rect[3] - rect[1]) * ring(j, h); pos[k * 3 + 2] = grid[k * 4]; if (i < w - 1 && j < h - 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const hi = idx.length, next = (i, n) => i === 0 || i === n - 2 ? 1 : Math.min(3, n - 2 - i); for (let j = 0; j < h - 1; j += next(j, h)) for (let i = 0; i < w - 1; i += next(i, w)) { const k = j * w + i, x = next(i, w), y = next(j, h) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); }
   g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const c = g.boundingSphere.center, e = cam.position, n = m.userData.out, far = c.distanceTo(e) > 230 || (n && (e.x - c.x) * n.x + (e.y - c.y) * n.y + (e.z - c.z) * n.z < 0); g.setDrawRange(far ? hi : 0, far ? idx.length - hi : hi); }; return m;
 }
 // Smooth radius lookup from the same numbers the mesh was made of.
