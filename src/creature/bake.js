@@ -85,8 +85,8 @@ float H(vec2 q, bool full){
   // Small round bites everywhere.
   for (int o = 0; o < 2; o++) { vec3 u = p/(o==0?15.:6.5)+float(o)*13., i = floor(u); vec3 hs = shHash3(i); float r = length(u-i-.3-.4*hs)*(o==0?15.:6.5), m = (o==0?1.7:.7)*(.6+.8*hs.y); if (hs.z > (o==0?.45:.35)) { float k = smoothstep(m, m*.55, r+.3*(shNoise(p/.6)-.5)); h -= .28*k*m*.6; pale = max(pale, .62*k*hs.x); } }
   // Rings left by old barnacles: small, pale, crowded in places and absent in others.
-  float ck = smoothstep(.50,.62, shNoise(p/19.+53.) + .30*smoothstep(.13,.04,s) - .30*smoothstep(.5,.8,s) - .35*smoothstep(1.0,.5,at));
-  if (ck > 0.) for (int o = 0; o < 2; o++) { float cs = o==0 ? 4.7 : 3.3; vec3 u = p/cs + float(o)*7.3, i = floor(u), hs = shHash3(i+5.); if (hs.x > .30 + .7*(1.-ck)) { float r = length(u-i-.5-(hs-.5)*.36)*cs, r0 = cs*(.17+.13*hs.z), k = (r-r0)/(.075*cs*.5+.10); float ring = exp(-k*k); pale = max(pale, ring*(.55+.45*hs.y)); h += .10*ring - .07*smoothstep(r0, r0*.6, r); } }
+  float ck = smoothstep(.50,.62, shNoise(p/19.+53.) + .30*smoothstep(.13,.04,s) - .30*smoothstep(.5,.8,s) - .35*smoothstep(1.0,.5,at) - .5*smoothstep(34.,22.,length(vec2(q.x-${F(EYE.s * L)}, (at-${F(EYE.theta)})*R))));
+  if (ck > 0.) for (int o = 0; o < 2; o++) { float cs = o==0 ? 4.7 : 3.3; vec3 u = p/cs + float(o)*7.3, i = floor(u), hs = shHash3(i+5.); if (hs.x > .30 + .7*(1.-ck)) { float r = length(u-i-.5-(hs-.5)*.36)*cs, r0 = cs*(.17+.13*hs.z), k = (r-r0+.25*(shNoise(p/.9)-.5))/(.13+.05*hs.y); float ring = exp(-k*k)*smoothstep(.15,.55,shNoise(p/1.7+hs.z*9.)); pale = max(pale, ring*(.22+.55*hs.y*hs.y)); h += .10*ring - .07*smoothstep(r0, r0*.6, r); } }
   return h;
 }
 vec4 bake(vec2 uv){

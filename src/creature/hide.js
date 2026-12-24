@@ -32,7 +32,7 @@ vec3 wetSkin(vec3 alb, vec3 n, vec3 nw, vec3 ng, vec3 v, float cav, float rough,
   c += sun*nl*ng_l*dGGX(nh, rough*rough)*vSm(nv, nl, rough*rough)*(.035+.965*fr)*cav*(1.-film*.6);
   vec3 r = reflect(-v, n); c += envLight(r, rough)*(.030+.35*pow(1.-nv,5.))*so*(1.-film*.7);
   if (film > .004) { float nlw = max(dot(nw,uSunDir),0.), nhw = max(dot(nw,h),0.), a = filmRough*filmRough; c = c*(1.-.18*film) + film*sun*nlw*ng_l*min(dGGX(nhw, a)*vSm(nvw, nlw, a), 60.)*(.028+.972*fr);
-    vec3 rw = reflect(-v, nw); rw = normalize(rw + ng*max(0., -dot(rw,ng))*1.6); c += film*envLight(rw, filmRough)*(.035+.90*pow(1.-nvw,mix(3.6,4.6,smoothstep(.12,.35,filmRough))))*so; }
+    vec3 rw = reflect(-v, nw); rw = normalize(rw + ng*max(0., -dot(rw,ng))*1.6); c += film*envLight(rw, filmRough)*(.055+.88*pow(1.-nvw,mix(3.6,4.6,smoothstep(.12,.35,filmRough))))*so; }
   return c; }
 `;
 
@@ -93,16 +93,16 @@ void main(){
   float growth = max(B.x*.92, B.y*.6), film = mix(mix(.22,.55,wet), 1., sheet)*(1.-growth)*mix(.5, 1., cav), filmR = mix(.36, .115, sheet) + .16*smoothstep(.03, .6, px);
   gw = mix(gw*1.25, gw*.30, sheet); vec3 nw = normalize(ng - (gw - ng*dot(gw,ng)) - cir*r1.z*.05*wc - gT*r2.z*.05*wa);
   // Colour. Slate blue, darker above, a little paler under the throat; old wounds heal pale.
-  float at = abs(th), belly = smoothstep(1.7, 2.6, at); vec3 alb = mix(vec3(.0085,.0125,.0175), vec3(.0290,.0385,.0490), B.w*B.w*1.2); alb *= .75+.5*d1.w;
+  float at = abs(th), belly = smoothstep(1.7, 2.6, at); vec3 alb = mix(vec3(.0085,.0150,.0250), vec3(.0270,.0440,.0690), B.w*B.w*1.2); alb *= .75+.5*d1.w;
   // Throat and belly are piebald: pale ridges in torn patches over black.
   float pie = belly*smoothstep(.42,.56, B.w + .30*(d1.w-.5) + .18*(d2.w-.5) + .10*smoothstep(.02,.12,s) - .14*smoothstep(.3,.6,s)); alb = mix(alb, vec3(.150,.158,.160)*(.65+.6*d2.w), pie*mix(.15,1.,smoothstep(.55,.95,A.z)));
   alb = mix(alb, vec3(.255,.245,.235)*(.6+.7*d2.w), clamp(A.w*1.05-.04, 0., 1.)*.85); alb *= mix(.62, 1., cav); alb = mix(alb, vec3(.13,.128,.122)*(.6+.8*d2.w), smoothstep(.03,.22,B.y)*(1.-smoothstep(.3,.5,B.y))*.6);
   vec3 sss = vec3(.22,.10,.06); float rough = mix(.50, .40, A.w) + .16*(1.-d1.z) + .12*smoothstep(.05,1.2,px);
-  if (B.x > .01) { float t = B.x; vec3 mo = mix(vec3(.016,.026,.006), vec3(.060,.072,.016), clamp(d2.w*1.5-.2+.4*(B.w-.5),0.,1.)); mo = mix(mo, vec3(.075,.060,.022), smoothstep(.55,.75,d1.w)*.6); alb = mix(alb, mo*mix(.5,1.,d2.z), t); rough = mix(rough, .92, t); }
+  if (B.x > .01) { float t = B.x; vec3 mo = mix(vec3(.013,.019,.008), vec3(.044,.051,.020), clamp(d2.w*1.5-.2+.4*(B.w-.5),0.,1.)); mo = mix(mo, vec3(.052,.044,.024), smoothstep(.55,.75,d1.w)*.45); alb = mix(alb, mo*mix(.5,1.,d2.z), t); rough = mix(rough, .92, t); }
   if (B.y > .01) { float ck = smoothstep(.25,.55,B.y); vec3 cr = mix(vec3(.050,.032,.021), vec3(.225,.155,.100), crustH)*(.65+.7*d2.w); alb = mix(alb, cr, ck*.95); rough = mix(rough, .78, ck); }
   vec3 glow = vec3(0.);
-  if (B.z > .01) { float f = fract((vQ.z + at*26.)/8.6), rb = smoothstep(.30,.12,abs(f-.5)-.0) ; rb = (1.-smoothstep(.11,.22,min(f,1.-f)))*smoothstep(.34,.60,d1.w+.35*(B.w-.35))*smoothstep(.45,.95,B.z); vec3 fl = mix(vec3(.034,.012,.011), vec3(.011,.006,.007), d1.w), bone = vec3(.165,.142,.108)*(.55+.6*d2.w)*mix(.5,1.,d1.z);
-    alb = mix(alb, mix(fl, bone, rb), B.z); rough = mix(rough, .34, B.z*(1.-rb)); sss = mix(sss, vec3(.55,.16,.08), B.z); glow = vec3(1.,.20,.045)*uBeat*(1.-rb)*smoothstep(.55,1.,B.z)*pow(d1.w,2.5)*1.5; cav *= mix(1., mix(.55,1.,rb), B.z); }
+  if (B.z > .01) { float f = fract((vQ.z + at*26.)/8.6), rb = smoothstep(.30,.12,abs(f-.5)-.0) ; rb = (1.-smoothstep(.11,.22,min(f,1.-f)))*smoothstep(.34,.60,d1.w+.35*(B.w-.35))*smoothstep(.45,.95,B.z); vec3 fl = mix(vec3(.015,.0065,.0065), vec3(.006,.0045,.0055), d1.w), bone = vec3(.120,.106,.086)*(.40+.7*d2.w)*mix(.5,1.,d1.z);
+    alb = mix(alb, mix(fl, bone, rb), B.z); rough = mix(rough, .34, B.z*(1.-rb)); sss = mix(sss, vec3(.30,.10,.06), B.z); glow = vec3(1.,.20,.045)*uBeat*(1.-rb)*smoothstep(.55,1.,B.z)*pow(d1.w,2.5)*1.5; cav *= mix(1., mix(.55,1.,rb), B.z); }
   float shadow = shCloudShadow(vW);
   vec3 c = wetSkin(alb, n, nw, ng, v, cav, rough, film, filmR, shadow, sss) + glow;
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.);

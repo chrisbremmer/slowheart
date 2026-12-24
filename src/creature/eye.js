@@ -62,7 +62,7 @@ export function buildBalls(centre, aux) {
       vec3 p = vec3(dot(n0,ex), dot(n0,ey), d); float tear = (shNoise(p.xy*26.+uTime*.05)-.5)*.02; vec3 nw = normalize(n + (ex*tear + ey*tear));
       // White of the eye: dark, wet, threaded with vessels.
       float ang = atan(p.y, p.x), rr = length(p.xy); float vs = 0.; vec3 q = n0*4.; vs = pow(1.-abs(shNoise(rad(ang,9.,rr*3.)+shNoise(q*5.)*1.1)*2.-1.), 14.) + .5*pow(1.-abs(shNoise(rad(ang,19.,rr*7.)+shNoise(q*9.)+7.)*2.-1.), 12.);
-      vec3 scl = mix(vec3(.0125,.0100,.0095), vec3(.034,.010,.009), clamp(vs,0.,1.)*.55); scl *= mix(1., .3, smoothstep(.82,.68,rr)); 
+      vec3 scl = mix(vec3(.0085,.0075,.0078)*(.7+.6*shNoise(n0*9.)), vec3(.034,.010,.009), clamp(vs,0.,1.)*.14); scl *= mix(1., .3, smoothstep(.82,.68,rr)); 
       // Look through the cornea at a disc set well behind it.
       vec3 rd = refract(-v, n, .75); float irR = .66*R, pl = .66*R, dn = dot(rd, g); vec3 ro = vW - vC; float t = (pl - dot(ro,g))/min(dn, -.05); vec3 h = ro + rd*max(t,0.); vec2 e = vec2(dot(h,ex), dot(h,ey))/irR; float r = length(e), a = atan(e.y, e.x);
       float fib = shNoise(rad(a,14.,r*2.2))*.55 + shNoise(rad(a,37.,r*3.5+4.))*.32 + shNoise(rad(a,83.,r*5.))*.2, cry = smoothstep(.45,.75, shNoise(rad(a,6.3,r*5.5)));
