@@ -51,7 +51,7 @@ function simulate(dt) {
   const n = steps(dt), h = dt / n;
   for (let i = 0; i < n; i++) { ctx.time += h; ctx.input.step(h); if (ctx.autoplay) ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
   U.uTime.value = ctx.time; U.uDt.value = dt; ctx.creature.update(dt); ctx.env.update(dt);
-  ctx.flight.updateCamera(ctx.camera, dt); ctx.glider.update(dt, ctx.flight); ctx.fx.update(dt); if (running && !ctx.replaying) { ctx.audio.update(dt); ctx.ui.update(dt); }
+  ctx.flight.updateCamera(ctx.camera, dt); ctx.glider.update(dt, ctx.flight); ctx.fx.update(dt); if (ctx.replaying) ctx.audio.follow(dt); else if (running) { ctx.audio.update(dt); ctx.ui.update(dt); }
 }
 function draw() {
   if (fixedCam) { ctx.camera.position.copy(fixedCam.pos); ctx.camera.up.set(0, 1, 0); ctx.camera.lookAt(fixedCam.look); ctx.camera.fov = fixedCam.fov; ctx.camera.updateProjectionMatrix(); }
@@ -97,7 +97,7 @@ window.SH = {
       if (!TEST) for (; i + 3 <= frames - 2 * warm; i += 3) simulate(1 / 20); // players wait for this: same steps of flight, fewer updates of wake and shadow
       for (; i < frames; i++) { simulate(1 / 60); if (cam === 'chase' && frames - i <= warm) draw(); }
       if (cam !== 'chase') { fixedCam = cam(ctx); ctx.env.reset(); for (let i = 0; i < warm; i++) draw(); }
-    } finally { ctx.replaying = false; last = 0; ctx.audio.reset(); }
+    } finally { ctx.replaying = false; last = 0; } // reset() has silenced the sound; its next update() comes in where the flight now is
   },
   camera(pos, look, fov = 55) { fixedCam = pos ? { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), fov } : null; ctx.env.reset(); for (let i = 0; i < 45; i++) draw(); },
   advance(sec) { const n = Math.max(1, Math.round(sec * 60)); for (let i = 0; i < n; i++) { simulate(1 / 60); if (!fixedCam || n - i < 30) draw(); } },

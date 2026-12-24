@@ -43,7 +43,7 @@ export class Audio {
       this.ready = true; if (this.wanted) this.open(); else if (this.ac) this.makeEcho(this.ac, 80);
     }, () => { this.dead = !this.live; ok(); }));
     if (!ctx.test) this.prepare();
-    ctx.events?.addEventListener('splash', e => { if (this.live) this.splash(e.detail?.strength ?? 1); });
+    ctx.events?.addEventListener('splash', e => { if (this.live || ctx.replaying) this.splash(e.detail?.strength ?? 1); });
     // The loop stops when the page is hidden, so the wind must stop too. Phones may also interrupt sound: any touch brings it back.
     const again = () => { if (this.live && this.ac.state !== 'running') this.breathe(); }; ctx.events?.addEventListener('padpress', again);
     if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => { this.hidden = document.hidden; this.breathe(); }); for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, again, { passive: true }); }
@@ -191,6 +191,8 @@ export class Audio {
     if (was !== false || !above || nvy <= 8 || T - this.lastBurst <= 12 || T < this.called - 2) return false; // gathering itself, it may show its nose in a hollow of the clouds: that is not the breach
      this.lastBurst = T; this.bellowAt = T + 9.4; this.massAt = T + 2.3; this.masses = 0; this.wet = 1; this.lastSplash = Math.min(this.lastSplash, T - 8); return true;
   }
+  // For each frame of a jump, in place of update(): makes no sound, but the burst, the cry and the falling water keep their times.
+  follow(dt) { if (!this.dead) this.track(dt, this.ctx.time); }
   track(dt, T) {
     const S = this.ctx.creature.spine?.data; if (!S) return; const ny = S[9]; if (this.ctx.env.cloudHeight && Math.abs(ny) < 200) this.deck += (clamp(this.ctx.env.cloudHeight(S[8], S[10]) || 0, -120, 120) - this.deck) * Math.min(1, dt * 1.5);
     this.sawCall(T); this.sawBurst(T, ny, S[N * 12 + 9]); if (T > this.bellowAt) { this.roaredAt = T; this.bellowAt = Infinity; } while (T > this.massAt) this.massNext(); this.wet = Math.max(this.wet * Math.exp(-dt / 16), 0); this.beatWas = this.ctx.creature.heart ?? 0;

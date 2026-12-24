@@ -11,7 +11,7 @@ Units are metres, seconds, radians. Y is up. The player starts flying toward -Z.
 | `src/flight/` | flight (physics, chase camera) | `Flight` in flight.js |
 | `src/glider/` | glider model | `buildGlider(ctx) -> { object, update(dt, flight) }` |
 | `src/fx/` | spray, falling water, cloud wisps, speed streaks | `Fx`: `build()`, `object`, `reset()`, `update(dt)` |
-| `src/audio/` | wind, creature call | `Audio`: `start()` (from a click), `update(dt)`, `reset()`, `setMuted(b)`, `setPaused(b)` |
+| `src/audio/` | wind, creature call | `Audio`: `start()` (from a click), `update(dt)`, `follow(dt)` (a frame of a jump), `reset()`, `setMuted(b)`, `setPaused(b)` |
 | `src/ui/` | loading, start, pause, readouts, the player's settings | `Ui`: `build()`, `progress(f, text)`, `ready()`, `failed(message)`, `update(dt)`; `loadSettings()` in settings.js |
 | `src/input/` | keyboard, mouse, pad and touch | `Input`: `state`, `device`, `capture()`, `step(dt)`, `reset()` |
 | `src/core/`, `src/main.js`, `index.html`, `tools/` | lead | |
@@ -22,7 +22,7 @@ Change only your own folder. If you need something from another part, write it i
 `input.step, autopilot.step, director.step, creature.step, flight.step` run in equal steps of about 1/120 s (`steps(dt)` in core/shared.js says how many). Then once per frame:
 `creature.update, env.update, flight.updateCamera, fx.update, audio.update, ui.update`, then `env.render(scene, camera)`.
 A frame longer than 50 ms is flown as 50 ms; after a gap of over 250 ms (hidden tab, stall) the flight goes on from where it stopped.
-While `SH.goto` replays the flight up to a moment `ctx.replaying` is true: `audio.update` and `ui.update` are not called, and `audio.reset()` follows at the end.
+While `SH.goto` replays the flight up to a moment `ctx.replaying` is true: `audio.update` and `ui.update` are not called; `audio.follow(dt)` silently takes note of what the creature does, so the sound can come in at the right place.
 Events still fire during a replay, so a listener that makes a sound or shows a word must look at `ctx.replaying`.
 `reset()` must put a part back exactly to its start, with no leftovers. The same time steps must always give the same result: use seeded randomness, never `Math.random()` or the wall clock in anything that is drawn or simulated.
 Never allocate per frame in hot paths. Never compile a shader or upload a big texture after `build()`.
