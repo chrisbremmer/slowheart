@@ -147,8 +147,9 @@ void main() {
   float fine = 1.0 - smoothstep(0.002, 0.010, px), mid = 1.0 - smoothstep(0.010, 0.05, px);
   // Cloths: every bay is pieced from two or three lengths, each its own batch of dye and wax.
   float cut = 0.34 + 0.30 * fract(sd * 9.7), cut2 = cut + 0.30, pc = step(cut, vF.y) + step(cut2, vF.y), tone = fract(sd * 13.7 + pc * 0.381), chord = edge + along;
-  vec3 linen = mix(vec3(0.56, 0.485, 0.365), vec3(0.66, 0.590, 0.470), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
-  vec3 tr = mix(vec3(0.56, 0.425, 0.245), vec3(0.42, 0.080, 0.026), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
+  // Barked linen, as fishermen boiled their sails in oak bark: darker and redder than any sunlit cloud, so the wing stands out against all of them.
+  vec3 linen = mix(vec3(0.270, 0.128, 0.058), vec3(0.370, 0.190, 0.090), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
+  vec3 tr = mix(vec3(0.36, 0.165, 0.066), vec3(0.42, 0.080, 0.026), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
   float s1 = (vF.y - cut) * chord, s2 = (vF.y - cut2) * chord, seam = min(abs(s1), abs(s2)), sg = abs(s1) < abs(s2) ? s1 : s2;
   float felled = line(sg, 0.011, px); layers += felled; thread = max(thread, line(abs(sg) - 0.007, 0.0011, px) * dashes(vF.x * vB.z, 0.011, px));
   // Pinked tape over every rib, sewn down each side, and laced through to the wood.
@@ -158,12 +159,12 @@ void main() {
   float hem = line(edge, 0.034, px), cord = smoothstep(0.010, 0.002, abs(edge - 0.006)); layers += hem * 1.3; thread = max(thread, line(edge - 0.030, 0.0012, px) * dashes(vF.x * vB.z, 0.012, px)); raise += cord;
   // Patches: different cloth, turned a little, whip-stitched round the rim.
   for (int i = 0; i < 8 && vB.w == 1.0; i++) { vec4 a = uPatch[i], b = uPatchB[i]; vec2 d = vP.xz - a.xy; if (dot(d, d) > 0.2) continue; float c = cos(b.x), s = sin(b.x); d = mat2(c, -s, s, c) * d + (vec2(shNoise(d * 40.0 + b.x), shNoise(d * 40.0 + 7.0)) - 0.5) * 0.006; vec2 e = a.zw - abs(d); float m = min(e.x, e.y), in_ = clamp(m / px + 0.5, 0.0, 1.0); if (in_ <= 0.0) continue;
-    alb = mix(alb, mix(vec3(0.50, 0.40, 0.265), vec3(0.36, 0.335, 0.285), b.y) * (0.9 + 0.2 * b.y), in_ * 0.92); layers += in_; float along2 = e.x < e.y ? d.y : d.x; thread = max(thread, clamp((0.013 - m) / px + 0.5, 0.0, 1.0) * in_ * dashes(along2, 0.017, px)); }
+    alb = mix(alb, mix(vec3(0.42, 0.30, 0.18), vec3(0.22, 0.10, 0.05), b.y) * (0.9 + 0.2 * b.y), in_ * 0.92); layers += in_; float along2 = e.x < e.y ? d.y : d.x; thread = max(thread, clamp((0.013 - m) / px + 0.5, 0.0, 1.0) * in_ * dashes(along2, 0.017, px)); }
   // Life: wax rubbed thin, water marks with a hard rim, soot and hand marks, streaks blown back from the front edge.
   float a1 = soft_(q * 2.3 + sd * 3.0), a2 = soft_(q * 8.0 + 4.0), str = px < 0.055 ? soft_(vec2(q.x * 11.0, q.y * 1.1)) : 0.5; float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
   alb *= 0.54 + 0.66 * a1 + 0.26 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.07 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 14.0) * 0.18 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
   tr *= 0.60 + 0.55 * a1 + 0.25 * a2; float weave = (sin(vF.x * vB.z * 2600.0) * sin(along * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); alb *= 1.0 + 0.10 * weave;
-  vec3 yarn = mix(vec3(0.66, 0.55, 0.38), vec3(0.50, 0.30, 0.17), vB.y); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
+  vec3 yarn = mix(vec3(0.60, 0.44, 0.27), vec3(0.50, 0.30, 0.17), vB.y); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
   // From the chase camera a crease is smaller than a pixel, so none are worked out.
   // Tension: creases run from the lacing and fan out of the corners, plus slack puckers beside every seam.
   float across = vF.x * vB.z, w = max(vB.z, 0.05); vec2 hd = vec2(0.0);
