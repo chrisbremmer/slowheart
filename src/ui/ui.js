@@ -238,7 +238,7 @@ export class Ui {
     const g = this.ctx.game, c = e.code; if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !window.shBoot.ready || window.shBoot.failed || this.jumping) return;
     if (c === 'F3' || c === 'KeyF') { e.preventDefault(); this.showNumbers(this.numbers.hidden); return; }
     if (/^(Digit|Numpad)[1-6]$/.test(c)) return this.jump(+c.slice(-1) - 1);
-    if (!g.started) { if (/^(Enter|NumpadEnter|Space)$/.test(c)) { e.preventDefault(); this.begin(); } return; }
+    if (!g.started) { if (/^(Enter|NumpadEnter|Space)$/.test(c) && !document.activeElement?.closest('button:not(#go)')) { e.preventDefault(); this.begin(); } return; }
     if (c === 'Escape' || c === 'KeyP') { e.preventDefault(); g.pause(!g.paused); }   // preventDefault, or the same press would close the panel again
     else if (c === 'KeyR') this.restart();
     else if (c === 'KeyO') { this.ctx.autoplay = !this.ctx.autoplay; this.say(this.ctx.autoplay ? 'Autopilot on' : 'You have the controls'); }

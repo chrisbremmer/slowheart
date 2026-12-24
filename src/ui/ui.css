@@ -103,3 +103,6 @@ fieldset.row{display:block;padding:12px 0 14px;min-width:0}
 @media (max-height:560px) and (min-width:640px){#menu{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:30px}#menu .steer{margin:0}#menu .acts{flex:none;flex-wrap:nowrap}}
 @media (max-width:480px){#numbers{width:calc(100vw - 2*var(--edge));font-size:14px}}
 @media (prefers-reduced-motion:reduce){#front,#front.away,#front.away header{transition-duration:.01s;transform:none}#hud{animation:none}.word,#note{transition:none}input[type=checkbox],input[type=checkbox]::before{transition:none}}
+
+/* Short, wide screens: the words run along the foot of the picture, so the whole foot is darker, and the numbers stay clear of the glider. */
+@media (max-height:560px) and (min-width:640px){#shade{background:linear-gradient(#8d95a6,#fff 44%),linear-gradient(0deg,#77706f,#8a8587 22%,#fff 52%)}#numbers{width:290px;font-size:14px}}
