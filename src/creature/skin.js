@@ -4,7 +4,7 @@ import { U, GLSL_SPINE } from '../core/shared.js';
 import { GLSL_BAKE } from './glsl.js';
 import { GLSL_ANATOMY, uToG, L } from './anatomy.js';
 import { REST_W, REST_H } from './sculpt.js';
-import { SELF, GLSL_LIGHT, LIGHT_UNIFORMS, GLSL_SELF_SHADOW, GLSL_HIDE_LIGHT } from './shade.js';
+import { SELF, GLSL_LIGHT, LIGHT_UNIFORMS, GLSL_SKIN_SHADOW, GLSL_HIDE_LIGHT } from './shade.js';
 
 const CELLS = 32, LEVELS = 6, MAX = 900;
 // ---------------------------------------------------------------- close-up detail, repeating tiles
@@ -35,7 +35,7 @@ export function bakeTiles(b) {
 }
 
 // ---------------------------------------------------------------- material
-const VERT = GLSL_SPINE + GLSL_LIGHT + GLSL_SELF_SHADOW + /* glsl */`
+const VERT = GLSL_SPINE + GLSL_LIGHT + GLSL_SKIN_SHADOW + /* glsl */`
 attribute vec3 aNode; uniform sampler2D tRest; uniform float uRange;
 varying vec3 vP, vW, vR, vU, vT; varying vec2 vUv; varying vec3 vK;
 vec4 rest(vec2 c){ return texelFetch(tRest, ivec2(clamp(int(c.x), 0, ${REST_W - 1}), int(c.y) & ${REST_H - 1}), 0); }
@@ -47,11 +47,11 @@ void main(){
   vec3 q = mix(p, p2, k); w += f.right * (q.x - p.x) + f.up * (q.y - p.y) - f.tan * (q.z - p.z);
   vec2 cc = mix(c, c2, k); vUv = (cc + 0.5) / vec2(${REST_W}.0, ${REST_H}.0); vP = q; vW = w; vR = f.right; vU = f.up; vT = f.tan;
   vec3 dT = (shSpineRow(p.z / 1609.0 + 0.012, 1).xyz - shSpineRow(p.z / 1609.0 - 0.012, 1).xyz) / (0.024 * 1609.0);
-  float lam = 1.0 + dot(f.right * q.x + f.up * q.y, dT); vK = vec3(lam * f.stretch, selfShadow(w, p.z / 1609.0), shCloudShadow(w));
+  float lam = 1.0 + dot(f.right * q.x + f.up * q.y, dT); vK = vec3(lam * f.stretch, skinShadow(vUv), shCloudShadow(w));
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 const FRAG = GLSL_ANATOMY + GLSL_LIGHT + GLSL_HIDE_LIGHT + /* glsl */`
-uniform sampler2D tSlope, tColour, tMask, tNormal, tHide, tWater; uniform float uHeart, uWet; uniform vec4 uEyeUp; uniform float uDbg;
+uniform sampler2D tSlope, tColour, tMask, tNormal, tHide, tWater; uniform float uHeart, uWet;
 varying vec3 vP, vW, vR, vU, vT; varying vec2 vUv; varying vec3 vK;
 void main(){
   vec3 V = uCamPos - vW; float dist = length(V); V /= dist;
@@ -82,8 +82,6 @@ void main(){
     float h0 = M.r * 14.0, oc = 0.0, t = 0.8; for (int i = 0; i < 5; i++) { float h = textureLod(tMask, vUv + ld * t * pm, lod + float(i) * 0.4).r * 14.0; oc = max(oc, (h - h0 - 0.06 - t * max(rise, 0.0)) / (0.12 + t * 0.10)); t *= 1.85; } sun *= 1.0 - clamp(oc, 0.0, 1.0) * 0.96; }
   alb *= 1.0 - 0.28 * wet * (1.0 - flesh);
   float edge = plant * 0.4 + flesh * 0.9 + 0.35;
-  if (uDbg == 1.0) { gl_FragColor = vec4(alb * 8.0, 1.0); return; } if (uDbg == 2.0) { gl_FragColor = vec4(vec3(sun), 1.0); return; } if (uDbg == 3.0) { gl_FragColor = vec4(N * 0.5 + 0.5, 1.0); return; } if (uDbg == 4.0) { gl_FragColor = vec4(Fm * 0.5 + 0.5, 1.0); return; } if (uDbg == 5.0) { gl_FragColor = vec4(wet, fr, ao, 1.0); return; }
-  if (uDbg == 6.0) wet = 0.0;
   vec3 c = hideLight(N, normalize(mix(Fm, N, 0.25)), V, alb, rough, wet, clamp(fr, 0.08, 0.9), ao, sun, edge);
   // light scattering through turf seen against the sun
   c += plant * alb * shSunColor() * sun * pow(max(dot(-V, uSunDir), 0.0), 3.0) * 0.9;
@@ -99,7 +97,7 @@ export class Skin {
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { pos[(j * n + i) * 3] = i; pos[(j * n + i) * 3 + 1] = j; }
     for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; if ((i + j) & 1) idx.push(a, b, d, a, d, c); else idx.push(a, b, c, b, d, c); }
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); this.nodes = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); this.nodes.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aNode', this.nodes); g.instanceCount = 1; this.geo = g;
-    this.uniforms = { ...LIGHT_UNIFORMS, ...SELF, uSpineTex: U.uSpineTex, tRest: { value: maps.rest }, uRange: { value: 78 }, tSlope: { value: maps.slope }, tColour: { value: maps.colour }, tMask: { value: maps.mask }, tNormal: { value: maps.normal }, tHide: { value: tiles.hide }, tWater: { value: tiles.water }, uHeart: { value: 0 }, uWet: { value: 1 }, uDbg: { value: 0 } };
+    this.uniforms = { ...LIGHT_UNIFORMS, ...SELF, uSpineTex: U.uSpineTex, tRest: { value: maps.rest }, uRange: { value: 78 }, tSlope: { value: maps.slope }, tColour: { value: maps.colour }, tMask: { value: maps.mask }, tNormal: { value: maps.normal }, tHide: { value: tiles.hide }, tWater: { value: tiles.water }, uHeart: { value: 0 }, uWet: { value: 1 } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms })); this.mesh.frustumCulled = false;
     // resting centre and radius of every patch, for choosing detail
     this.tree = []; const o = [0, 0, 0, 0];

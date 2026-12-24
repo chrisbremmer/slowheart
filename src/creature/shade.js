@@ -1,10 +1,10 @@
 // Light on wet hide, shared by everything that belongs to the animal, and the shadow its own body throws.
 import * as THREE from 'three';
-import { SPINE_N } from '../core/shared.js';
+import { SPINE_N, U, GLSL_SPINE } from '../core/shared.js';
 import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
 
 export const SHADOW_N = 40;
-export const SELF = { uRad: { value: new Float32Array(SHADOW_N) } };
+export const SELF = { uRad: { value: new Float32Array(SHADOW_N) }, uShadowMap: { value: null } };
 export { LIGHT_UNIFORMS, GLSL_LIGHT };
 
 // Vertex stage: is the sun behind another part of the body? Spheres strung on the spine, softened with distance.
@@ -19,6 +19,18 @@ float selfShadow(vec3 w, float s){
   }
   return lit;
 }`;
+// The same answer for points on the hide, worked out once per frame into a small map over the resting skin.
+export const GLSL_SKIN_SHADOW = /* glsl */`
+uniform sampler2D uShadowMap; float skinShadow(vec2 uv){ return textureLod(uShadowMap, uv, 0.0).r; }`;
+export class ShadowMap {
+  constructor(renderer, rest) {
+    this.r = renderer; this.rt = new THREE.WebGLRenderTarget(256, 64, { depthBuffer: false, wrapT: THREE.RepeatWrapping }); SELF.uShadowMap.value = this.rt.texture;
+    const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uSpineTex: U.uSpineTex, uSunDir: U.uSunDir, uRad: SELF.uRad, tRest: { value: rest } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: GLSL_SPINE + 'uniform vec3 uSunDir; uniform sampler2D tRest; varying vec2 vUv;' + GLSL_SELF_SHADOW + 'void main(){ vec3 p = textureLod(tRest, vUv, 0.0).xyz; SpineFrame f = shSpine(p.z / 1609.0); gl_FragColor = vec4(selfShadow(f.pos + f.right * p.x + f.up * p.y, p.z / 1609.0)); }' });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); this.quad.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(this.quad); this.cam = new THREE.Camera();
+  }
+  draw() { const old = this.r.getRenderTarget(); this.r.setRenderTarget(this.rt); this.r.render(this.scene, this.cam); this.r.setRenderTarget(old); }
+}
 export const GLSL_HIDE_LIGHT = /* glsl */`
 float hGgx(float nh, float a){ float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
 float hVis(float nl, float nv, float a){ float k = a * 0.5; return 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)); }

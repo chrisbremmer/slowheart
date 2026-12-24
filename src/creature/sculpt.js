@@ -191,7 +191,7 @@ void main(){
   float rough = 0.50 + 0.12 * m2 + 0.10 * cut;
   c = mix(c, mix(vec3(0.105, 0.072, 0.040), vec3(0.19, 0.165, 0.125), ss(-0.1, 0.3, fbm(p * 0.9, 3))) * (0.9 + 0.7 * fbm(p * 1.9, 3)), crust); rough = mix(rough, 0.86, crust);
   vec3 mo = mix(vec3(0.040, 0.050, 0.013), vec3(0.090, 0.078, 0.026), ss(-0.25, 0.35, fbm(p * 0.12 + 2.0, 4))); mo = mix(mo, vec3(0.018, 0.022, 0.009), ss(0.0, 0.5, fbm(p * 0.7, 3))); c = mix(c, mo, grow * 0.96); rough = mix(rough, 0.97, grow);
-  float bone = ss(0.72, 0.95, raw), flesh = ss(0.02, 0.35, raw); c = mix(c, vec3(0.040, 0.011, 0.010) * (1.0 + 1.0 * m2), flesh); c = mix(c, vec3(0.24, 0.20, 0.145) * (0.8 + 0.8 * m2), bone); rough = mix(rough, 0.34, flesh);
+  float bone = ss(0.72, 0.95, raw), flesh = ss(0.02, 0.35, raw); c = mix(c, vec3(0.024, 0.0075, 0.0065) * (1.0 + 1.0 * m2), flesh); c = mix(c, vec3(0.24, 0.20, 0.145) * (0.8 + 0.8 * m2), bone); rough = mix(rough, 0.34, flesh);
   gl_FragColor = vec4(sqrt(clamp(c, 0.0, 0.5) * 2.0), clamp(rough, 0.05, 1.0));
 }`;
 const F_MASK = HEAD4 + /* glsl */`

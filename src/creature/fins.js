@@ -50,9 +50,9 @@ void main(){
   vec4 h1 = texture(tHide, vQ.xy / 15.0), h2 = texture(tHide, vQ.yx / 4.1); float hgt = r.r * 0.65 * (0.35 + 0.65 * mem) + r.g * 0.22 + h1.b * 0.32 + h2.b * 0.08;
   vec3 px = dFdx(vW), py = dFdy(vW); float dx = dFdx(hgt), dy = dFdy(hgt); vec3 r1 = cross(py, n), r2 = cross(n, px); float det = dot(px, r1); vec3 gr = sign(det) * (dx * r1 + dy * r2); n = normalize(abs(det) * n - gr * smoothstep(650.0, 90.0, dist));
   float root = vF.w, tau = vF.z * 0.70 + 0.62 + r.r * mix(0.4, 1.8, mem) + r.g * 0.38 + (r.a - 0.5) * 0.5 + root * 2.6; tau = max(tau, 0.12);
-  vec3 alb = mix(vec3(0.030, 0.042, 0.056), vec3(0.060, 0.050, 0.052), mem * (1.0 - r.r * 0.5)) * (0.55 + 0.8 * h1.b) * (0.7 + 0.6 * r.a); alb *= 0.6 + 0.4 * h1.a;
+  vec3 alb = mix(vec3(0.019, 0.026, 0.034), vec3(0.050, 0.043, 0.045), mem * (1.0 - r.r * 0.5)) * (0.55 + 0.8 * h1.b) * (0.7 + 0.6 * r.a); alb *= 0.6 + 0.4 * h1.a;
   float wr = texture(tWater, vQ.xy / 47.0).g, wet = clamp(0.35 + smoothstep(0.38, 0.6, wr), 0.0, 1.0), ao = 1.0 - 0.55 * root * root;
-  vec3 c = hideLight(n, normalize(mix(g, n, 0.6)), V, alb, 0.5, wet * 0.9, 0.24 + 0.2 * (1.0 - wet), ao, vSun, 1.0);
+  vec3 c = hideLight(n, normalize(mix(g, n, 0.6)), V, alb, 0.5, wet * 0.9, 0.24 + 0.2 * (1.0 - wet), ao, vSun, mem * (1.0 - root));
   // light coming through: blood and membrane pass red, thin places orange
   float back = max(-dot(g, uSunDir), 0.0), side = dot(g, V) * dot(g, uSunDir) < 0.0 ? 1.0 : 0.0; vec3 T = exp(-tau * vec3(0.20, 1.45, 3.1)); float fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
   c += shSunColor() * vSun * T * (0.34 * back + 0.07 * fwd + 0.30 * back * fwd) * side * vec3(1.0, 0.58, 0.36) + shAmbient(-g) * T * 0.22;
@@ -95,8 +95,9 @@ export class Fins {
     for (let k = 0; k < 4; k++) for (let n = 0; n < NODES; n++) {
       const o = (k * NODES + n) * 3, p = n / (NODES - 1), w = 5.5 * (1 - p) * (1 - p) + 1.15, b = o - 3, seg = FINS[k].span / (NODES - 1);
       if (n === 0) { for (let c = 0; c < 3; c++) x[o + c] = want[o + c]; continue; }
-      for (let c = 0; c < 3; c++) { const i = o + c, wv = (want[i] - prev[i]) / dt; if (cold) { v[i] = this.spine.data[W * 12 + 20 * 4 + c]; continue; } v[i] += (w * w * (want[i] - x[i]) + 1.5 * w * (wv - v[i])) * dt; x[i] += v[i] * dt; }
+      const ax = x[o], ay = x[o + 1], az = x[o + 2]; for (let c = 0; c < 3; c++) { const i = o + c, wv = (want[i] - prev[i]) / dt; if (cold) { v[i] = this.spine.data[W * 12 + 20 * 4 + c]; continue; } v[i] += (w * w * (want[i] - x[i]) + 1.5 * w * (wv - v[i])) * dt; x[i] += v[i] * dt; }
       const dx = x[o] - x[b], dy = x[o + 1] - x[b + 1], dz = x[o + 2] - x[b + 2], l = seg / Math.hypot(dx, dy, dz); x[o] = x[b] + dx * l; x[o + 1] = x[b + 1] + dy * l; x[o + 2] = x[b + 2] + dz * l;
+      if (!cold) { v[o] = (x[o] - ax) / dt; v[o + 1] = (x[o + 1] - ay) / dt; v[o + 2] = (x[o + 2] - az) / dt; }          // keep speed true to the fixed length, or the tip jitters
     }
     // ribbon edge: one spring per spine sample
     const { tw, tp, tx, tv } = this, d = this.spine.data, U2 = W * 8, w = 1.7; tp.set(tw);

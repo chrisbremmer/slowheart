@@ -1,17 +1,17 @@
 // What has settled on it over the centuries: house-size barnacles, turf, small trees bent by the wind of its passing, and old iron.
 import * as THREE from 'three';
 import { U, GLSL_SPINE, GLSL_NOISE } from '../core/shared.js';
-import { rng, gToU, L } from './anatomy.js';
-import { SELF, GLSL_LIGHT, LIGHT_UNIFORMS, GLSL_SELF_SHADOW, GLSL_HIDE_LIGHT } from './shade.js';
+import { rng, gToU, L, GLSL_ANATOMY } from './anatomy.js';
+import { SELF, GLSL_LIGHT, LIGHT_UNIFORMS, GLSL_SKIN_SHADOW, GLSL_HIDE_LIGHT } from './shade.js';
 
 const CHUNKS = 14;
 // aP resting position and scale, aN resting normal and spin, aS seed and sink. up = out of the skin, forward = toward the head.
-const VERT = GLSL_SPINE + GLSL_LIGHT + GLSL_SELF_SHADOW + /* glsl */`
+const VERT = GLSL_SPINE + GLSL_LIGHT + GLSL_ANATOMY + GLSL_SKIN_SHADOW + /* glsl */`
 attribute vec4 aP, aN; attribute vec2 aS; attribute vec4 aC; varying vec3 vW, vN, vL; varying vec4 vC; varying vec2 vS; varying float vSun; uniform float uSway, uUpright;
 void main(){ SpineFrame f = shSpine(aP.z / 1609.0); vec3 n = normalize(f.right * aN.x + f.up * aN.y - f.tan * aN.z); n = normalize(mix(n, f.up, uUpright)); vec3 z = normalize(f.tan - n * dot(f.tan, n)), x = cross(n, z); float c = cos(aN.w), s = sin(aN.w); vec3 a = x * c + z * s, b = z * c - x * s;
   vec3 p = position; float hh = max(p.y, 0.0); p.z -= uSway * hh * hh * 0.012 * (0.7 + 0.5 * sin(uTime * 2.6 + aS.x * 40.0 + p.y * 0.3)); p.x += uSway * hh * 0.012 * sin(uTime * 3.7 + aS.x * 90.0 + position.x * 2.0);
   vec3 o = f.pos + f.right * aP.x + f.up * aP.y; vW = o + (a * p.x + n * (p.y - aS.y) + b * p.z) * aP.w; vN = normalize(a * normal.x + n * normal.y + b * normal.z); vL = position; vC = aC; vS = aS;
-  vSun = selfShadow(o + n * 3.0, aP.z / 1609.0) * shCloudShadow(o); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
+  vSun = skinShadow(vec2(gToU(aP.z), atan(aP.x, aP.y) / 6.28318 + 0.5)) * shCloudShadow(o); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
 const HEAD = GLSL_NOISE + GLSL_LIGHT + GLSL_HIDE_LIGHT + `varying vec3 vW, vN, vL; varying vec4 vC; varying vec2 vS; varying float vSun;
 vec3 bump(vec3 n, float h, float k){ vec3 px = dFdx(vW), py = dFdy(vW), a = cross(py, n), b = cross(n, px); float d = dot(px, a); return normalize(abs(d) * n - sign(d) * (dFdx(h) * a + dFdy(h) * b) * k); }`;
 const F_SHELL = HEAD + /* glsl */`void main(){ vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 q = vL * 3.0 + vS.x * 50.0; float near = smoothstep(500.0, 60.0, dist);
@@ -36,14 +36,15 @@ function barnacle(rand) { // a volcano of overlapping plates, about 1 high and 1
   const m = new Mesh3(), S = 24, prof = [[1.02, -0.25, 0], [0.98, 0.0, 0], [0.86, 0.22, 0], [0.70, 0.48, 0], [0.56, 0.74, 0], [0.44, 0.96, 0], [0.36, 0.97, 0.25], [0.31, 0.80, 0.7], [0.27, 0.55, 1], [0.0, 0.50, 1]], ph = rand() * 6, rows = [];
   for (const [r, y, d] of prof) { const row = []; for (let s = 0; s <= S; s++) { const t = (s % S) / S * Math.PI * 2, pl = Math.abs(((t * 6 / (Math.PI * 2) + ph) % 1) - 0.5) * 2, rib = 1 + 0.11 * (1 - pl ** 3) - 0.09 + 0.05 * Math.sin(t * 17 + ph), lip = y > 0.7 ? 0.16 * (Math.sin(t * 3 + ph) * 0.6 + (1 - pl) * 0.7 - 0.5) : 0, el = 1 + 0.13 * Math.cos(2 * t + ph); row.push(m.v(Math.sin(t) * r * rib * el, y + lip, Math.cos(t) * r * rib / el, 0, 1, 0, [d, 0, 0, 0])); } rows.push(row); }
   for (let k = 0; k < rows.length - 1; k++) for (let s = 0; s < S; s++) m.i.push(rows[k][s], rows[k][s + 1], rows[k + 1][s], rows[k][s + 1], rows[k + 1][s + 1], rows[k + 1][s]);
-  return m.smooth().geo();
+  const g = m.smooth().geo(), far = [], K = [0, 3, 5, 8]; for (let k = 0; k < 3; k++) for (let s = 0; s < S; s += 4) far.push(rows[K[k]][s], rows[K[k]][s + 4], rows[K[k + 1]][s], rows[K[k]][s + 4], rows[K[k + 1]][s + 4], rows[K[k + 1]][s]);
+  g.userData.far = far; return g;
 }
 function tree(rand) { // about 10 high; the crown is dragged toward the tail (-z)
   const m = new Mesh3(), pts = []; let x = 0, z = 0; for (let k = 0; k <= 7; k++) { const t = k / 7; pts.push([x, t * 7.2, z, 0.34 * (1 - t * 0.8)]); x += (rand() - 0.5) * 0.55; z -= 0.25 + t * 0.75; } m.tube(pts, 6, [0, 0, 0, 0.6]);
-  const pads = []; for (let b = 0; b < 11; b++) { const t = 0.38 + 0.62 * b / 10, q = pts[Math.min(7, Math.round(t * 7))], a = rand() * 6.28, len = (1.2 + rand() * 2.0) * (1.3 - t * 0.55), e = [q[0] + Math.sin(a) * len, q[1] + 0.5 + rand() * 0.9, q[2] + Math.cos(a) * len * 0.7 - 1.7]; m.tube([[q[0], q[1], q[2], 0.12], [(q[0] + e[0]) / 2, (q[1] + e[1]) / 2 - 0.15, (q[2] + e[2]) / 2, 0.08], [...e, 0.03]], 4, [0, 0, 0, 0.6]); pads.push([...e, 1.0 + rand() * 1.1]); }
+  const pads = [];  for (let b = 0; b < 11; b++) { const t = 0.38 + 0.62 * b / 10, q = pts[Math.min(7, Math.round(t * 7))], a = rand() * 6.28, len = (1.2 + rand() * 2.0) * (1.3 - t * 0.55), e = [q[0] + Math.sin(a) * len, q[1] + 0.5 + rand() * 0.9, q[2] + Math.cos(a) * len * 0.7 - 1.7]; m.tube([[q[0], q[1], q[2], 0.12], [(q[0] + e[0]) / 2, (q[1] + e[1]) / 2 - 0.15, (q[2] + e[2]) / 2, 0.08], [...e, 0.03]], 4, [0, 0, 0, 0.6]); pads.push([...e, 1.0 + rand() * 1.1]); }
   for (const [px, py, pz, r] of pads) for (let k = 0; k < 24; k++) { const a = rand() * 6.28, u = Math.sqrt(rand()), h = (rand() - 0.35) * 0.75, cx = px + Math.sin(a) * u * r * 1.15, cy = py + h * r * 0.6, cz = pz + Math.cos(a) * u * r * 1.7 - 0.3, s = 0.26 + rand() * 0.32, n = [cx - px, (cy - py) * 1.6 + 0.8, (cz - pz) * 0.7], t = [rand() - 0.5, (rand() - 0.5) * 0.7, -0.8 - rand()], b = [rand() - 0.5, rand() - 0.5, rand() - 0.5], c = [0, 1, rand(), 0.35 + 0.65 * Math.min(1, Math.max(0, h + 0.5) * 0.7 + u * 0.4)], tl = Math.hypot(...t), bl = Math.hypot(...b);
     const i0 = m.v(cx, cy, cz, ...n, c), i1 = m.v(cx + b[0] / bl * s * 0.6 + t[0] / tl * s, cy + b[1] / bl * s * 0.6 + t[1] / tl * s, cz + b[2] / bl * s * 0.6 + t[2] / tl * s, ...n, c), i2 = m.v(cx + t[0] / tl * s * 2.3, cy + t[1] / tl * s * 2.3, cz + t[2] / tl * s * 2.3, ...n, c), i3 = m.v(cx - b[0] / bl * s * 0.6 + t[0] / tl * s, cy - b[1] / bl * s * 0.6 + t[1] / tl * s, cz - b[2] / bl * s * 0.6 + t[2] / tl * s, ...n, c); m.i.push(i0, i1, i2, i0, i2, i3); }
-  return m.geo();
+  const g = m.geo(); g.userData.far = m.i.filter((_, k) => k < 7 * 36 || Math.floor((k - 7 * 36) / 6) % 5 < 2); return g;
 }
 function tuft(rand) { const m = new Mesh3(); for (let k = 0; k < 16; k++) { const a = rand() * 6.28, r = Math.sqrt(rand()) * 1.1, x = Math.sin(a) * r, z = Math.cos(a) * r, h = 0.7 + rand() * 1.0, w = 0.05 + rand() * 0.05, l = 0.25 + rand() * 0.5, c = rand(), sx = Math.cos(a * 3) * w, sz = Math.sin(a * 3) * w, q = []; for (const [t, f] of [[0, 1], [0.55, 0.75], [1, 0]]) for (const d of f ? [-1, 1] : [0]) q.push(m.v(x + sx * d * f, h * t * (1 - 0.25 * t), z + sz * d * f - l * t * t * h, 0.15, 1, 0.25, [0, 1, c, 0.3 + 0.7 * t])); m.i.push(q[0], q[1], q[2], q[1], q[3], q[2], q[2], q[3], q[4]); } return m.geo(); }
 function harpoon() { const m = new Mesh3(), c = [0, 0, 0, 1]; m.tube([[0, -8, 0, 0.95], [0, 10, 0, 1.0], [0.25, 27, 0, 0.95], [0.9, 44, 0.3, 0.9]], 12, c); m.tube([[0.9, 43, 0.3, 1.0], [0.92, 43.4, 0.3, 1.75], [1.0, 46.5, 0.35, 1.75], [1.02, 47, 0.35, 0.4]], 12, c); for (const y of [9, 19, 33]) { const x = y > 30 ? 0.45 : 0.1; m.tube([[x, y, 0.1, 0.9], [x, y + 0.1, 0.1, 1.5], [x, y + 1.3, 0.1, 1.5], [x, y + 1.4, 0.1, 0.9]], 12, c); } const ring = []; for (let k = 0; k <= 20; k++) { const t = k / 20 * 6.283; ring.push([1.0 + Math.sin(t) * 2.9, 48.6 + Math.cos(t) * 2.9, 0.35, 0.55]); } m.tube(ring, 8, c); return m.geo(); }
@@ -57,7 +58,7 @@ export class Growth {
     const un = { ...LIGHT_UNIFORMS, ...SELF, uSpineTex: U.uSpineTex, uSway: { value: o.sway || 0 }, uUpright: { value: o.upright || 0 } }, mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag, uniforms: un, side: o.double ? THREE.DoubleSide : THREE.FrontSide }), by = new Map();
     for (const it of items) { const k = Math.min(CHUNKS - 1, Math.floor(Math.sqrt(Math.max(it.p[2], 0) / L) * CHUNKS)); (by.get(k) || by.set(k, []).get(k)).push(it); }
     for (const list of by.values()) { const g = new THREE.InstancedBufferGeometry(); for (const n in base.attributes) g.setAttribute(n, base.attributes[n]); g.setIndex(base.index); const P = [], N = [], S = []; let lo = 1e9, hi = 0; for (const it of list) { P.push(it.p[0], it.p[1], it.p[2], it.size); N.push(it.n.x, it.n.y, it.n.z, it.spin); S.push(it.seed, it.sink || 0); lo = Math.min(lo, it.p[2]); hi = Math.max(hi, it.p[2]); }
-      g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(P), 4)); g.setAttribute('aN', new THREE.InstancedBufferAttribute(new Float32Array(N), 4)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(S), 2)); g.instanceCount = list.length; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; group.add(m); this.sets.push({ m, s: (lo + hi) / 2 / L, r: (hi - lo) / 2 + 75, far: o.far || 1e9 }); }
+      g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(P), 4)); g.setAttribute('aN', new THREE.InstancedBufferAttribute(new Float32Array(N), 4)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(S), 2)); g.instanceCount = list.length; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; group.add(m); let low = null; if (base.userData.far) { const h = new THREE.InstancedBufferGeometry(); for (const n in g.attributes) h.setAttribute(n, g.attributes[n]); h.setIndex(base.userData.far); h.instanceCount = list.length; low = new THREE.Mesh(h, mat); low.frustumCulled = false; group.add(low); } this.sets.push({ m, low, s: (lo + hi) / 2 / L, r: (hi - lo) / 2 + 75, far: o.far || 1e9 }); }
   }
   build(maps) {
     const group = new THREE.Group(), R = rng(4242), T = Math.PI * 2, shells = [[], []];
@@ -68,5 +69,7 @@ export class Growth {
     const iron = [[318, 0.42, 0.35, 0.95], [496, -0.5, -0.5, 1.15], [655, 0.62, 0.7, 1.0], [905, -0.35, 0.2, 0.85]].map(([g, th, tilt, size], i) => { const s = this.spot(maps, gToU(g), th / T + 0.5); s.n.add(new THREE.Vector3(tilt * 0.5, 0.2, 0.55)).normalize(); return { ...s, size, spin: i, seed: i * 0.23 + 0.1, sink: 2 }; }); this.iron = iron; this.add(group, harpoon(), iron, F_IRON, {});
     return group;
   }
-  select(cam, frustum) { for (const s of this.sets) { this.spine.frame(s.s, this.f); this.sph.center.copy(this.f.pos); this.sph.radius = s.r; s.m.visible = this.sph.center.distanceTo(cam.position) - s.r < s.far && frustum.intersectsSphere(this.sph); } }
+  // The first two frames after build() draw everything once, so nothing uploads in the air.
+  select(cam, frustum) { if ((this.warm ??= 2) > 0) { this.warm--; for (const s of this.sets) { s.m.visible = true; if (s.low) s.low.visible = true; } return; }
+    for (const s of this.sets) { this.spine.frame(s.s, this.f); this.sph.center.copy(this.f.pos); this.sph.radius = s.r; const d = (this.sph.center.distanceTo(cam.position) - s.r) * Math.tan(cam.fov * Math.PI / 360) / 0.6, on = d < s.far && frustum.intersectsSphere(this.sph), far = s.low && d > 330; s.m.visible = on && !far; if (s.low) s.low.visible = !!(on && far); } }
 }

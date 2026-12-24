@@ -18,7 +18,7 @@ export class Motion {
     this.q = [0, 0, 0, 0, 0, 0, 0]; this.pp = new THREE.Vector3(); this.reset();
   }
   reset() {
-    this.t = 0; this.wave = 0; this.speed = START.speed; this.accel = 0; this.mode = 'cruise'; this.planEnd = 0; this.pp.set(0, 95, 0); this.pyaw = 0; this.pspeed = 62; this.breaches = 0; this.fresh = true;
+    this.t = 0; this.wave = 0; this.speed = START.speed; this.accel = 0; this.mode = 'cruise'; this.planEnd = 0; this.pp.set(0, 95, 0); this.pyaw = 0; this.pspeed = 62; this.breaches = 0; this.staged = 0; this.fresh = true;
     this.layStraight(START.side, START.y, -START.back, 0); this.write(0);
   }
   // A straight trail that ends at (x, y, z), heading by yaw as the glider does: forward is (-sin, 0, -cos).
@@ -42,7 +42,7 @@ export class Motion {
   extend() {
     while (this.last * DS < this.S + 16) {
       const k = this.last, x = this.get(k, 0), y = this.get(k, 1), z = this.get(k, 2), r = this.get(k, 3), P = this.pp, sy = Math.sin(this.pyaw), cy = Math.cos(this.pyaw);
-      const rise = this.nextBreach() < 9 || this.breaches === 0, side = rise ? LEFT : -120, dx = x - P.x, dz = z - P.z;
+      const rise = this.nextBreach() < 14.5 || this.breaches === 0, side = rise ? LEFT : -120, dx = x - P.x, dz = z - P.z;
       const right = dx * cy - dz * sy, want = Math.atan(clamp((side - right) / 430, -0.9, 0.9)); let e = this.pyaw - want - this.gyaw; e -= TAU * Math.round(e / TAU);
       const kw = clamp(e / 240, -1 / 430, 1 / 430), step = DS / (430 * 130); this.ky += clamp(kw - this.ky, -step, step); this.gyaw += this.ky * DS;
       const nb = this.nextBreach(), yw = rise ? (nb < 2.6 ? 80 : nb < 7 ? -160 : NEAR) : DEEP,        // gathers itself: sinks a little, then lifts its head
@@ -50,11 +50,11 @@ export class Motion {
       const c = Math.cos(this.gpitch); this.put(k + 1, x - Math.sin(this.gyaw) * c * DS, y + Math.sin(this.gpitch) * DS, z - Math.cos(this.gyaw) * c * DS, r + (this.ky * 95 - r) * 0.02); this.last++;
     }
   }
-  hidden() { let top = -1e9; for (let i = 0; i < SPINE_N; i++) top = Math.max(top, this.pos[i * 3 + 1]); return top < -85 && this.pp.y > -20; }
+  hidden(depth = -85) { let top = -1e9; for (let i = 0; i < SPINE_N; i++) top = Math.max(top, this.pos[i * 3 + 1]); return top < depth && this.pp.y > -20; }
   breach(P, yaw) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), vp = clamp(this.pspeed, 58, 78), W = (r, f, y) => [P.x + rx * r + fx * f, y, P.z + rz * r + fz * f];
     const o = [0, 0, 0, 0, 0, 0, 0]; this.at(this.S, o); const want = W(LEFT, AHEAD, NEAR - 26);
-    if (Math.hypot(o[0] - want[0], o[2] - want[2]) > 750 && this.hidden()) { this.layStraight(want[0], want[1], want[2], yaw); this.fresh = true; }
+    if (Math.hypot(o[0] - want[0], o[2] - want[2]) > 450 && this.hidden()) { this.layStraight(want[0], want[1], want[2], yaw); this.fresh = true; }
     // the path from here: turn up, one tall arch from left to right across the player's way, and down to the deep
     const k0 = this.last, a = [this.get(k0, 0), this.get(k0, 1), this.get(k0, 2)], b = [this.get(k0 - 1, 0), this.get(k0 - 1, 1), this.get(k0 - 1, 2)], dir = [0, 1, 2].map(i => (a[i] - b[i]) / DS), H = ARCH.h;
     let T = 2.9, B, E; const D = Math.hypot(ARCH.right - ARCH.left, ARCH.reach);
@@ -79,6 +79,8 @@ export class Motion {
   step(dt) {
     const f = this.ctx.flight; if (f) { this.pp.copy(f.pos); this.pyaw = f.yaw || 0; this.pspeed = f.speed || 62; }
     this.t += dt; let want;
+    // Before a later breach it starts its run from behind the player again. It only moves there while all of it is deep and out of sight.
+    const nb = this.nextBreach(); if (nb < 17.2 && nb > 14 && this.breaches && this.mode === 'cruise' && this.staged !== this.breaches && this.hidden(-190)) { this.staged = this.breaches; const y = this.pyaw, sx = -Math.sin(y), cz = -Math.cos(y); this.layStraight(this.pp.x + sx * START.back + Math.cos(y) * START.side, START.y - 60, this.pp.z + cz * START.back - Math.sin(y) * START.side, y); this.speed = START.speed; this.accel = 0; this.fresh = true; }
     if (this.mode === 'breach') {
       let m = 0, w = 0; for (let i = 0; i < 62; i += 4) { const q = i < 36 ? 1 : 0.4; m += q * Math.max(this.pos[i * 3 + 1], -120); w += q; } m = m / w + 120;
       want = Math.sqrt(Math.max(ARCH.v0 * ARCH.v0 - 2 * ARCH.g * 1.25 * m, 60 * 60));
