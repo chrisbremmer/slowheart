@@ -55,7 +55,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   // ---- colour of the skin itself: close to black, a little slate where it has bleached ----
   vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (d1.z - 0.5)); vec3 white = vec3(0.130, 0.160, 0.225);
   float torn = 0.46 * var + 0.22 * d0.w + 0.32 * var2 + 0.14 * (d1.z - 0.5) + 0.12 * (d2.z - 0.5), under = smoothstep(1.55, 2.0, at) * smoothstep(1500.0, 1000.0, a), throat = smoothstep(1.75, 2.35, at) * smoothstep(620.0, 380.0, a);
-  float pale = under * smoothstep(0.40 - 0.05 * throat, 0.74 + 0.10 * throat, torn + 0.10 * throat + 0.10 * exp(-pow((at - 1.95) / 0.28, 2.0)) - 0.10 * smoothstep(2.2, 2.9, at)) * (1.0 - 0.9 * e.w); // mottled edge of the belly
+  float pale = under * smoothstep(0.40 - 0.10 * throat, 0.74 - 0.02 * throat, torn + 0.10 * throat + 0.10 * exp(-pow((at - 1.95) / 0.28, 2.0)) - 0.10 * smoothstep(2.2, 2.9, at)) * (1.0 - 0.9 * e.w); // mottled edge of the belly
   float halo = gwn.y * smoothstep(0.34, 0.60, 0.55 * d1.z + 0.45 * d0.z + 0.16 * (d2.z - 0.5) + 0.05); // scarred skin round a colony
   alb = mix(alb, white * (0.45 + 0.8 * d1.z) * (1.0 + 1.5 * throat), pale * (0.75 + 0.15 * throat));
   // rings where barnacles sat: crowded in some places, absent in others
