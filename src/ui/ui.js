@@ -1,6 +1,6 @@
 // Everything the player reads or presses: loading, title, pause, the boost and speed readout, the numbers panel and the messages.
 // The words live in index.html until this file arrives. One graduated rule runs through it all: load progress, then boost charge.
-import { loadSettings, saveSettings, isPhone } from './settings.js';
+import { loadSettings, saveSettings } from './settings.js';
 import { Dissolve } from './dissolve.js';
 import { PadMenu } from './pad.js';
 
@@ -28,7 +28,7 @@ export class Ui {
     this.builtQuality = ctx.quality;
     this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = false; this.hintLeft = 14; this.noteLeft = 0;
     this.frames = new Float32Array(90); this.frameAt = 0; this.lastNow = 0;
-    this.touch = matchMedia('(pointer: coarse)').matches; this.phone = this.touch && isPhone(); this.hasPad = false; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
+    this.touch = matchMedia('(pointer: coarse)').matches; this.phone = this.touch && Math.min(screen.width, screen.height) < 600; this.hasPad = false; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
   }
 
   // ---- loading ----
@@ -58,6 +58,8 @@ export class Ui {
     events.addEventListener('restart', () => { this.lastBoost = this.ctx.flight.boost; this.rate = 0; });
     events.addEventListener('pause', () => this.onPause(game.paused));
     addEventListener('keydown', e => this.onKey(e));
+    // The input part also offers start, pause and resume from a pad. The menus here need the same buttons for more, so they answer.
+    events.addEventListener('command', e => { if (this.pad.find()) e.preventDefault(); });
     // Leaving the page, or the mouse being let go by Escape, should never fly the glider into the sea.
     const away = () => { if (game.started && !game.paused && !this.ctx.autoplay && !this.ctx.test && !this.jumping) game.pause(true); };
     document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); addEventListener('blur', away);
