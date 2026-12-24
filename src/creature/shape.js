@@ -7,7 +7,7 @@ export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79
 
 // metres from nose: half width, height above the spine, depth below it, squareness of the section
 const PROFILE = [
-  [0, 12, 6.5, 11, 2.2], [30, 23, 11, 25, 2.35], [62, 33, 15.5, 39, 2.5], [100, 42, 22.5, 50, 2.5], [140, 47.5, 30, 55, 2.45], [185, 51, 37, 56, 2.35], [230, 53, 40.5, 55, 2.25], [300, 57.5, 43.5, 54, 2.2], [380, 57, 45, 52, 2.15],
+  [0, 14, 7.5, 12, 2.2], [30, 24, 11.5, 25, 2.35], [62, 33, 15.5, 39, 2.5], [100, 42, 22.5, 50, 2.5], [140, 47.5, 30, 55, 2.45], [185, 51, 37, 56, 2.35], [230, 53, 40.5, 55, 2.25], [300, 57.5, 43.5, 54, 2.2], [380, 57, 45, 52, 2.15],
   [500, 51, 43, 45, 2.1], [680, 41, 36, 36, 2.05], [880, 30, 29, 27, 2], [1080, 20.5, 23, 20.5, 2], [1260, 13, 17.5, 15, 2], [1420, 8, 12.5, 10.5, 2], [1520, 5.6, 8.2, 7, 2], [1560, 4.6, 5.2, 4.4, 2], [1588, 2.2, 2.4, 2.1, 2], [1609, 0.25, 0.3, 0.3, 2],
 ];
 export const PROF_N = 1024, HEAD_END = 340;
@@ -17,7 +17,7 @@ function monotone(xs, ys) { // Fritsch-Carlson: smooth, never overshoots
   return x => { let i = 0; while (i < n - 2 && x > xs[i + 1]) i++; const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * ys[i + 1] + (t3 - t2) * h * m[i + 1]; };
 }
 // Lower jaw: metres from nose, height of the closed mouth, half width, depth below the spine
-const JAW = [[0, 0, 13, 11], [25, 1.8, 25, 23.5], [55, 3.8, 37, 37], [85, 4.4, 45, 47], [108, 2.4, 49.5, 54], [128, -3.6, 51.5, 56], [146, -12.5, 52.5, 57], [164, -22.5, 53, 57.5], [180, -29, 53, 57], [240, -40, 52, 55], [330, -44, 52, 53]];
+const JAW = [[0, 0, 15, 12.5], [25, 1.8, 26.5, 24.5], [55, 3.8, 37.5, 37], [85, 4.4, 45, 47], [108, 2.4, 49.5, 54], [128, -3.6, 51.5, 56], [146, -12.5, 52.5, 57], [164, -22.5, 53, 57.5], [180, -29, 53, 57], [240, -40, 52, 55], [330, -44, 52, 53]];
 const xs = PROFILE.map(p => p[0]), cols = [1, 2, 3, 4].map(k => monotone(xs, PROFILE.map(p => p[k])));
 const jaw = [1, 2, 3].map(k => monotone(JAW.map(p => p[0]), JAW.map(p => p[k])));
 export const profile = a => cols.map(f => f(Math.min(Math.max(a, 0), L)));
@@ -205,7 +205,7 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
     float w2 = abs(fract(ph * 3.0 + 0.5 * n3(E * 0.3)) - 0.5) * 2.0; R1 -= 0.10 * reach * smoothstep(0.55, 1.0, w2) * smoothstep(3.0 * fw, 9.0 * fw, gapW) * smoothstep(2.0, 5.0, bag) * min(gapW * 0.3, 1.0); // hairline creases between the folds
     R1 -= 1.5 * gauss((p.x - 10.4) / 2.8) * gauss((p.y + 0.4) / 1.5) + 0.9 * gauss((p.x + 11.0) / 3.6) * gauss((p.y - 0.2) / 1.1);   // sunken corners
     R1 += 0.55 * gauss((bag - 1.9) / 1.0) * smoothstep(1.0, 0.6, abs(p.x) / 10.0);                                             // rolled rims
-    float bR = eyeBall(a, th, EYE_R - 0.45); if (dot(E, EYE_A) > 0.0) { float t = clamp(bag / 2.3, 0.0, 1.0); R1 = mix(bR, max(R1, bR), sqrt(max(0.0, 1.0 - (1.0 - t) * (1.0 - t)))); }
+    float bR = eyeBall(a, th, EYE_R - 0.45); if (dot(E, EYE_A) > 0.0) { float t = clamp(bag / 2.3, 0.0, 1.0); R1 = mix(bR, max(R1, bR - 60.0 * smoothstep(1.6, 2.3, bag)), sqrt(max(0.0, 1.0 - (1.0 - t) * (1.0 - t)))); }
     e.x = max(e.x, 0.45 * smoothstep(0.9, 0.1, bag)); e.z = max(e.z, 0.07 * gauss((bag - 0.3) / 0.35));
   }
   m = clamp(m, 0.0, 1.0); m.w = clamp(enc, 0.0, 1.0); m.y = clamp(moss, 0.0, 1.0) * (1.0 - m.z); e = clamp(e, 0.0, 1.0);

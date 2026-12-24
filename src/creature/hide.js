@@ -17,7 +17,7 @@ void main() {
 }`;
 const FRAG = GLSL_LIT + GLSL_WARP + /* glsl */`
 varying vec3 vW, vT, vUp, vQ; varying vec4 vS;
-uniform sampler2D tNrm, tMask, tMore, tHide, tSkin, tWater, tMoss; uniform vec4 uRect; const vec2 EYE_AT = vec2(${EYE.a.toFixed(2)}, ${EYE.theta.toFixed(4)}); uniform float uWin, uHeart; uniform highp sampler2D uExtra;
+uniform sampler2D tNrm, tMask, tMore, tHide, tSkin, tWater, tMoss; uniform vec4 uRect; uniform float uWin, uHeart; uniform highp sampler2D uExtra;
 float dryAt(float s) { float f = s * 127.0; int i = int(f); return mix(texelFetch(uExtra, ivec2(i, 0), 0).w, texelFetch(uExtra, ivec2(min(i + 1, 127), 0), 0).w, fract(f)); }
 // Repeating detail laid on from the side, from above and from the front of the resting body, so nothing stretches or seams.
 vec4 tri(sampler2D t, vec3 q, vec3 w, float inv, vec3 A, vec3 X, vec3 Y, inout vec3 G, float amt) {
@@ -33,7 +33,7 @@ void main() {
   vec4 nm = texture(tNrm, uv), m = texture(tMask, uv), e = texture(tMore, uv); float squeeze = clamp(vS.w * 4.0, -0.7, 1.0), flat0 = length(nm.xy);
   nm.xy *= 1.0 + 0.5 * squeeze; vec3 N = normalize(T * nm.x + aro * nm.y + rad * sqrt(max(0.03, 1.0 - min(dot(nm.xy, nm.xy), 0.97)))), N0 = N; float ao = nm.w;
   vec3 w = abs(vec3(dot(N, X), dot(N, Y), dot(N, T))); w = pow(w, vec3(5.0)); w /= w.x + w.y + w.z;
-  float fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist), moss = m.y, enc = m.w, wound = m.z, scar = m.x, lids = 1.0 - smoothstep(12.0, 40.0, length(vec2(a - EYE_AT.x, (abs(th) - EYE_AT.y) * vS.z))), soft = (1.0 - 0.85 * moss) * (1.0 - 0.5 * enc) * (1.0 - 0.72 * lids); // thin smooth skin round the eye
+  float fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist), moss = m.y, enc = m.w, wound = m.z, scar = m.x, soft = (1.0 - 0.85 * moss) * (1.0 - 0.5 * enc);
   vec3 G = vec3(0.0), Gm = vec3(0.0); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, fA * soft * (1.0 + 1.3 * squeeze) * (1.0 - 0.55 * scar)), d0 = texture(tHide, vec2(a, vQ.y + vQ.z * 0.7) / 211.0), d2 = vec4(0.5);
   G += (A * (d0.x * 2.0 - 1.0) + aro * (d0.y * 2.0 - 1.0)) * 0.35 * soft;
   if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 5.0, A, X, Y, G, fB * soft * 0.9);
@@ -51,7 +51,7 @@ void main() {
   // ---- water: a broken film everywhere, running sheets for some seconds after it leaves the clouds ----
   float age = dryAt(s), fresh = exp(-age / 7.0) * step(age, 90.0), up0 = clamp(1.0 - moss * 1.2, 0.0, 1.0) * (1.0 - 0.6 * enc), slope = clamp(1.0 - abs(rad.y), 0.0, 1.0); vec3 g = -vec3(dot(vec3(0, 1, 0), A), dot(vec3(0, 1, 0), Y), dot(vec3(0, 1, 0), X));
   float run = 0.0, lace = 0.0; { float hang = sign(g.y) * max(abs(g.y), 0.30), k = clamp(g.x / hang, -1.6, 1.6); vec2 f1 = vec2(a - vQ.y * k, vQ.y * -sign(g.y) * 0.55) / 24.0; float t = uTime * 0.36; vec4 q1 = texture(tWater, f1 + vec2(0.0, -t)), q2 = texture(tWater, f1 * 2.7 + vec2(0.4, -t * 1.9)), q3 = texture(tWater, vec2(f1.x * 0.31 + 0.11, f1.y * 0.23 - t * 0.31)); 
-    run = max(q1.x, q2.x * 0.8) * (0.35 + 0.65 * smoothstep(0.2, 0.6, q3.z)); lace = (1.0 - lids) * (q1.y * 0.6 + q2.y * 0.5) * smoothstep(0.30, 0.62, q3.x * 0.5 + q3.z * 0.5) ; }
+    run = max(q1.x, q2.x * 0.8) * (0.35 + 0.65 * smoothstep(0.2, 0.6, q3.z)); lace = (q1.y * 0.6 + q2.y * 0.5) * smoothstep(0.30, 0.62, q3.x * 0.5 + q3.z * 0.5) ; }
   float film = up0 * smoothstep(0.50, 0.56, 0.40 * d0.z + 0.35 * var2 + 0.25 * d1.z + 0.22 * fresh + 0.26 * run * (0.3 + fresh)) * (1.0 - 0.7 * wound), white = clamp(up0 * lace * fresh * 0.42 * smoothstep(0.12, 0.6, slope) * smoothstep(0.35, 0.8, run), 0.0, 0.3);
   alb *= mix(1.0, 0.72, film * (1.0 - moss)); alb = mix(alb, vec3(0.62, 0.66, 0.70), white);
   vec3 Nf = normalize(mix(N0, N, 0.42) + (aro * (run - 0.3) * 0.10 + A * (d2.x - 0.5) * 0.06));
