@@ -8,12 +8,12 @@ import { GLSL_WATER, BODY, PREMUL, NEAREST } from './light.js';
 const LIFE = 9, VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_WATER + GLSL_HISTORY + /* glsl */`
 attribute vec4 aA, aB; attribute vec3 aC;       // aA: s, age 0..1, along metres, seed.  aB: offset right, up, tan, amount.  aC: normal right, up; ring 0/1
 uniform sampler2D tFall;
-varying vec4 vI; varying vec4 vUv; varying vec3 vSun, vAmb, vHaze, vThru, vN;
+varying vec4 vI; varying vec4 vUv; varying vec3 vSun, vAmb, vHaze, vThru, vN, vP;
 void main() {
   float age = ${LIFE.toFixed(1)} * pow(aA.y, 1.5), tb = uNow - age; bool fin = aC.z > 1.5; Birth b; if (fin) { vec3 fv; vec4 f = finAt(aB.x, aA.x, tb, fv), e = finAt(aB.x, aA.x + 0.05, tb, fv); f = finAt(aB.x, aA.x, tb, fv); b.pos = f.xyz; b.vel = fv; b.dry = f.w; b.tan = normalize(e.xyz - f.xyz + 1e-4); b.up = vec3(0, 1, 0); b.right = normalize(cross(b.tan, b.up) + 1e-4); b.top = -40.0; b.scale = 1.0; } else b = birthAt(aA.x, tb);
   float steep = abs(b.tan.y), amount = aB.w * pour(b.dry) * (fin ? 1.0 : aC.z > 0.5 ? smoothstep(0.30, 0.75, steep) : smoothstep(0.88, 0.55, steep));
   // Fold away only what is dry well before and after, or the triangles beside it would stretch across the picture.
-  if (fin ? b.dry < 0.0 && dot(b.pos, b.pos) < 1.0 : b.dry <= 0.0 && dryAt(aA.x, tb + 0.7) < -0.3 && dryAt(aA.x, tb - 0.7) < -0.3 && dryAt(aA.x + 0.012, tb) < -0.3 && dryAt(aA.x - 0.012, tb) < -0.3) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vI = vec4(0.0); vUv = vec4(0.0); vSun = vAmb = vHaze = vThru = vN = vec3(0.0); return; }
+  if (fin ? b.dry < 0.0 && dot(b.pos, b.pos) < 1.0 : b.dry <= 0.0 && dryAt(aA.x, tb + 0.7) < -0.3 && dryAt(aA.x, tb - 0.7) < -0.3 && dryAt(aA.x + 0.012, tb) < -0.3 && dryAt(aA.x - 0.012, tb) < -0.3) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vI = vec4(0.0); vUv = vec4(0.0); vSun = vAmb = vHaze = vThru = vN = vP = vec3(0.0); return; }
   vec3 n = fin ? vec3(0.0) : b.right * aC.x + b.up * aC.y, p0 = b.pos + (fin ? vec3(0.0) : (b.right * aB.x + b.up * aB.y) * b.scale + b.tan * aB.z);
   // Gusts and folds: strands of different weight fall at different speeds.
   vec2 q = vec2(aA.z / 340.0, tb * 0.085) + aA.w; vec4 g = 0.5 + 1.7 * (textureLod(tFall, q, 6.0) - vec4(0.42, 0.3, 0.3, 0.5)), h = 0.5 + 1.5 * (textureLod(tFall, q * 1.7 + 0.37, 6.0) - vec4(0.42, 0.3, 0.3, 0.5));
@@ -22,17 +22,17 @@ void main() {
   float sway = 0.55 * pow(age, 1.25); p += sway * (vec3(g.r, g.a, h.r) - 0.5) * vec3(3.4, 1.0, 3.4) + n * sway * (h.a - 0.5) * 2.0;
   float low = smoothstep(b.top - 45.0, b.top + 25.0, p.y);
   vI = vec4(amount * low * smoothstep(1.0, 0.72, aA.y) * smoothstep(0.0, aC.z > 0.5 ? 0.9 : 0.25, age), age, length(v - b.vel), aA.w); vUv = vec4(aA.z, tb, distance(p, uCamPos), dot(aC.z > 0.5 && !fin ? cross(b.tan, n) : b.tan, uSunDir)); vec3 along = aC.z > 0.5 && !fin ? cross(b.tan, n) : b.tan, rel = v - b.vel; vN = cross(along, rel) / max(length(rel), 1.0); vN = vec3(dot(normalize(vN + 1e-5), normalize(uCamPos - p)), 0.0, 0.0);
-  Lit l = lightWater(p, 1.0); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru;
+  vP = p; Lit l = lightWater(p, 1.0); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
-const FRAG = /* glsl */`
-uniform sampler2D tFall; uniform vec3 uCamPos;
-varying vec4 vI; varying vec4 vUv; varying vec3 vSun, vAmb, vHaze, vThru, vN;
+const FRAG = GLSL_LIGHT + GLSL_WATER + /* glsl */`
+uniform sampler2D tFall;
+varying vec4 vI; varying vec4 vUv; varying vec3 vSun, vAmb, vHaze, vThru, vN, vP;
 void main() {
   if (vI.x < 0.004) discard;
   float age = vI.y, sd = vI.w, mid = smoothstep(0.2, 1.3, age); vec2 q = vUv.xy; vec4 w = texture(tFall, vec2(q.x / 90.0, q.y / 3.4) + sd * 2.9, 3.5);
   q.x += (w.a - 0.5) * 7.0 * min(age * 0.55, 1.6);           // eddies tangle the threads the longer they fall
-  vec4 a = texture(tFall, vec2(q.x / 52.0, q.y / 3.1) + sd), c = texture(tFall, vec2(q.x / 15.0, q.y / 0.62) + sd * 1.7);
+  vec4 c = texture(tFall, vec2(q.x / 15.0, q.y / 0.62) + sd * 1.7); q.x += (c.a - 0.5) * 5.0 * min(age * 0.5, 1.5); vec4 a = texture(tFall, vec2(q.x / 52.0, q.y / 3.1) + sd);
   float sheet = smoothstep(0.40 + 0.12 * min(age, 1.6), 0.90, a.r * 0.62 + c.r * 0.38), fall = a.g * (0.30 + 1.1 * c.r * c.r) + 0.6 * a.g * c.g, gust = smoothstep(0.32, 0.64, a.a), old = smoothstep(2.2, 7.0, age);
   float tau = mix(sheet * 1.0, fall * 2.6, mid) * mix(1.0, 0.25 + 1.2 * gust, mid * 0.8); tau = mix(tau, (a.g * 0.7 + a.a * 0.5) * gust, old * 0.8) * exp(-age * 0.24) * mix(1.0, 0.25 + 1.5 * smoothstep(0.34, 0.66, c.a), mid);
   tau *= smoothstep(w.a * 1.5 - 0.35, w.a * 1.5 + 0.35, age);                                    // it leaves the skin here sooner, there later
@@ -43,9 +43,9 @@ void main() {
   tau *= mix(1.0, 0.30 + 2.6 * w2, grain * 0.75);
   if (near > 0.0) { float w1 = texture(tFall, vec2(q.x / 5.3, q.y / 0.42) + sd * 3.1).b; tau *= mix(1.0, w1 * 2.9 + 0.12, near * (0.35 + 0.6 * mid)); glint = near * w1 * w1; }
   // Seen along its own surface a sheet would show as a hard line: let it go instead.
-  tau *= vI.x * smoothstep(0.0, 0.22, abs(vN.x)) * smoothstep(3.0, 14.0, d);
+  tau *= vI.x * smoothstep(0.04, 0.36, abs(vN.x)) * smoothstep(6.0, 40.0, d) * 1.25;
   float al = 1.0 - exp(-tau * 1.5); if (al < 0.003) discard;
-  vec3 col = vSun * (shade + 0.9 * glint) + vAmb * (0.7 + 0.3 * shade); gl_FragColor = vec4((col * vThru + vHaze) * al, al);
+  vec3 col = vSun * (shade + 0.9 * glint + 1.5 * bow(normalize(vP - uCamPos)) * mid) + vAmb * (0.7 + 0.3 * shade); gl_FragColor = vec4((col * vThru + vHaze) * al, al);
 }`;
 // Distance only, for the stamp that tells the clouds where the water is (see mist.js).
 const FLAT = 'varying vec4 vI; varying vec4 vUv; void main() { if (vI.x < 0.05) discard; gl_FragColor = vec4(vUv.z * 0.999); }';

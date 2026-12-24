@@ -9,11 +9,11 @@ const VERT = '#define BALLS 4\n' + GLSL_LIGHT + GLSL_WATER + /* glsl */`
 attribute vec4 iA; attribute vec2 iB; uniform vec3 uCamVel; uniform vec4 uNear; uniform vec2 uPix; varying vec3 vQ; varying vec4 vCol;
 void main() {
   bool wisp = iB.x > 0.5; float B = wisp ? 230.0 : 46.0; vec3 vel = wisp ? vec3(1.6, 0.4, -0.9) : vec3(1.0, -7.0 - 5.0 * iA.w, -0.5); vec3 p = mod(iA.xyz * B + vel * uTime - uCamPos, B) - 0.5 * B; float d = length(p); p += uCamPos;
-  float amt = wisp ? uNear.y * smoothstep(B * 0.5, B * 0.30, d) * smoothstep(14.0, 45.0, d) * smoothstep(uNear.w + 55.0, uNear.w + 5.0, p.y) * smoothstep(uNear.w - 40.0, uNear.w - 5.0, p.y) : uNear.x * smoothstep(B * 0.5, B * 0.3, d) * smoothstep(0.8, 2.5, d) * step(iB.y, uNear.x);
+  float amt = wisp ? uNear.y * smoothstep(B * 0.5, B * 0.30, d) * smoothstep(14.0, 45.0, d) * smoothstep(uNear.w + 55.0, uNear.w + 5.0, p.y) * smoothstep(uNear.w - 40.0, uNear.w - 5.0, p.y) : uNear.x * smoothstep(B * 0.5, B * 0.3, d) * smoothstep(1.8, 6.0, d) * step(iB.y, uNear.x);
   if (amt < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 view = (uCamPos - p) / d, rel = vel - uCamVel, ax = rel - view * dot(rel, view); float sp = length(ax); ax = sp > 0.1 ? ax / sp : normalize(cross(view, vec3(0.3, 1.0, 0.2))); vec3 side = cross(ax, view);
-  float w = wisp ? 0.8 + 2.4 * iA.w : 0.004 + 0.011 * iA.w * iA.w, wide = max(w, d * uPix.x * 0.6), len = wisp ? 9.0 + 16.0 * iB.y : max(sp * 0.0055, wide); Lit l = lightWater(p, wisp ? 0.7 : 1.3);
-  float al = amt * (wisp ? 0.13 : 0.75 * (w / wide) * mix(1.0, sqrt(wide / len), 0.6)); vCol = vec4(((l.sun * (wisp ? 1.0 : 1.8) + l.amb) * l.thru + l.haze) * al, al); vQ = vec3(position.xy, wisp ? 1.0 + iA.w : 0.0); gl_Position = projectionMatrix * viewMatrix * vec4(p + side * position.x * wide * (wisp ? 1.0 : 1.6) + ax * position.y * (len + wide), 1.0);
+  float w = wisp ? 0.8 + 2.4 * iA.w : 0.0025 + 0.0055 * iA.w * iA.w, wide = max(w, d * uPix.x * 0.6), len = wisp ? 9.0 + 16.0 * iB.y : max(sp * 0.010, wide); Lit l = lightWater(p, wisp ? 0.7 : 1.3);
+  float al = amt * (wisp ? 0.13 : 0.85 * min(1.0, 1.6 * w / wide) * mix(1.0, sqrt(wide / len), 0.45)); vCol = vec4(((l.sun * (wisp ? 1.0 : 1.8) + l.amb) * l.thru + l.haze) * al, al); vQ = vec3(position.xy, wisp ? 1.0 + iA.w : 0.0); gl_Position = projectionMatrix * viewMatrix * vec4(p + side * position.x * wide * (wisp ? 1.0 : 1.6) + ax * position.y * (len + wide), 1.0);
 }`;
 const FRAG = /* glsl */`uniform sampler2D tFall; varying vec3 vQ; varying vec4 vCol; void main() { float a = (exp(-3.0 * vQ.x * vQ.x) - 0.05) * (1.0 - vQ.y * vQ.y) * (1.0 - vQ.y * vQ.y);
   if (vQ.z > 0.5) { float n = texture(tFall, vec2(vQ.x * 0.05 + vQ.z * 7.3, vQ.y * 0.22 + vQ.z * 3.1)).r, m = texture(tFall, vec2(vQ.y * 0.16, vQ.x * 0.05) + vQ.z * 1.7).a; a *= smoothstep(0.30, 0.75, n) * smoothstep(0.36, 0.64, m) * 1.6; } if (a < 0.004) discard; gl_FragColor = vCol * a; }`;
