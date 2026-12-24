@@ -129,7 +129,7 @@ export function harpoonGeometry(o, low = false) {
 // ---- Puckered hide round an entry: a collar in resting (s, theta) space, so it bends with the body.
 // Attributes: aRest (s, theta, radius, height), normal (along, out, round), aMat (ridge, raw flesh, cover, ambient), uv in metres.
 export function woundGeometry(o, hide, bodyLen) {
-  const na = 200, nr = 34, seed = o.seed, P = [], r0 = o.r * 0.55, big = o.size; hide.at(o.s, o.theta); const R0 = hide.R;
+  const na = 144, nr = 24, seed = o.seed, P = [], r0 = o.r * 0.55, big = o.size; hide.at(o.s, o.theta); const R0 = hide.R;
   const H = (x, z) => { // height over the hide at x along the body, z round it
     const a = Math.atan2(z, x * 0.72), d = Math.hypot(x * 0.72, z), ca = Math.cos(a), sa = Math.sin(a), n = noise3(ca * 2.2, sa * 2.2, 1.5, seed);
     // Fine drawn-in wrinkles that merge outward, over one low swollen mound.

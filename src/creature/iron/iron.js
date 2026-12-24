@@ -67,7 +67,7 @@ export function buildIron(ctx, creature) {
         // Underside of a link lying on the hide: the gap closes.
         float ao = vMat.w * mix(1.0, smoothstep(-0.1, 1.1, vHide.w), 0.75 * smoothstep(0.3, -0.7, dot(N, vHide.xyz)));
         gl_FragColor = vec4(shAtmosphere(lightIron(m, N, v, vW, vis, ao, vHide.xyz, near), vW), 1.0); }` });
-  const mNear = linkMat(true), mFar = linkMat(false), LODS = [[60, 16], [30, 9], [14, 5]];
+  const mNear = linkMat(true), mFar = linkMat(false), LODS = [[52, 14], [26, 8], [12, 5], [8, 3]];
   for (let kind = 0; kind < 3; kind++) kinds.push(LODS.map(([a, b], l) => {
     const src = linkGeometry(a, b, { ring: kind === 1 ? 1.6 : 0, broken: kind === 2, seed: 3 + kind }), g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); for (const n in src.attributes) g.setAttribute(n, src.attributes[n]);
     const ids = new THREE.InstancedBufferAttribute(new Float32Array(kind ? count : elems), 1); ids.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aId', ids); g.instanceCount = 0;
@@ -136,7 +136,7 @@ export function buildIron(ctx, creature) {
         c += sun * nl * (0.03 + 0.97 * pow(1.0 - max(dot(v, hh), 0.0), 5.0)) * a2 / (d * d) * 0.25; c += shSky(reflect(-v, n)) * (0.03 + 0.7 * pow(1.0 - nv, 5.0)) * ao;
         float cov = smoothstep(0.30, 0.95, vMat.z + 0.9 * (h - 0.55) * smoothstep(1.0, 0.8, vMat.z)); if (cov < 0.01) discard;
         gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * cov; }` });
-  poles.forEach((p, k) => { const m = new THREE.Mesh(woundGeometry({ s: p.h.s, theta: p.h.theta, r: p.h.r, size: 8.6 + (k % 3) * 0.7, lift: 0.9 + 0.35 * ((k * 0.618) % 1), seed: 50 + k }, hide, BODY_LENGTH), woundMat); m.frustumCulled = false; m.renderOrder = 1; object.add(m); own.push(m.geometry); });
+  poles.forEach((p, k) => { const m = new THREE.Mesh(woundGeometry({ s: p.h.s, theta: p.h.theta, r: p.h.r, size: 8.6 + (k % 3) * 0.7, lift: 0.9 + 0.35 * ((k * 0.618) % 1), seed: 50 + k }, hide, BODY_LENGTH), woundMat); m.frustumCulled = false; m.renderOrder = 1; m.onBeforeRender = (r, sc, cam) => m.geometry.setDrawRange(0, cam.position.distanceTo(p.pos) * Math.tan(cam.fov * Math.PI / 360) > 420 ? 0 : Infinity); object.add(m); own.push(m.geometry); });
 
   const MULT = { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: false, depthWrite: false };
   // What is left of the light when the sun is blocked by `sh` and the sky by `ao`; haze in front of the hide is not darkened.
@@ -226,7 +226,7 @@ export function buildIron(ctx, creature) {
   function sort(cam) { // which links are in view, and how finely to draw them
     M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(M4); seen.p.copy(cam.position); seen.q.copy(cam.quaternion); seen.fov = cam.fov;
     for (const k of kinds) for (const l of k) l.n = 0; const px = 1080 / (2 * Math.tan(cam.fov * Math.PI / 360));
-    for (let e = 0; e < elems; e++) { const o = e * 4; ball.center.set(data[o], data[o + 1], data[o + 2]); ball.radius = 4 * eD[e] + 10; if (!frustum.intersectsSphere(ball)) continue; const s = eD[e] * px / Math.max(ball.center.distanceTo(cam.position), 1), L = kinds[eKind[e]][s > 15 ? 0 : s > 5 ? 1 : 2]; L.ids.array[L.n++] = e; }
+    for (let e = 0; e < elems; e++) { const o = e * 4; ball.center.set(data[o], data[o + 1], data[o + 2]); ball.radius = 4 * eD[e] + 10; if (!frustum.intersectsSphere(ball)) continue; const s = eD[e] * px / Math.max(ball.center.distanceTo(cam.position), 1), L = kinds[eKind[e]][s > 20 ? 0 : s > 7 ? 1 : s > 2.2 ? 2 : 3]; L.ids.array[L.n++] = e; }
     // Both detail levels stay in the scene, so both are uploaded at the start; the one not needed draws nothing.
     for (const p of poles) { const near = p.eyeW.distanceTo(cam.position) * Math.tan(cam.fov * Math.PI / 360) < 75; p.m.geometry.setDrawRange(0, near ? Infinity : 0); p.ml.geometry.setDrawRange(0, near ? 0 : Infinity); }
     let w = 0; for (let e = 0; e < width; e++) { const o = e * 4; if (data[2 * width * 4 + o + 3] < 0.43) continue; ball.center.set(data[o], data[o + 1], data[o + 2]); ball.radius = 22; if (ball.center.distanceTo(cam.position) < 420 && frustum.intersectsSphere(ball)) wIds.array[w++] = e; } wGeo.instanceCount = w; if (w) wIds.needsUpdate = true;
