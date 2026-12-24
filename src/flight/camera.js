@@ -31,7 +31,7 @@ export class ChaseCamera {
     const lag = this.c.set(s.vx.x - f.vel.x, s.vy.x - f.vel.y, s.vz.x - f.vel.z).multiplyScalar(0.33), L = lag.length(); if (L > 1e-3) lag.multiplyScalar(soft(L, 15) / L);
     const o = this.a.set(-fx * dist, -sp * dist + dist * mix(0.165, 0.11, s.low.x), -fz * dist).add(lag);
     // Stay on top of the cloud: lenses may touch the mist, never go under. A tower wall (much higher) is flown through, not climbed.
-    const cx = f.pos.x + o.x, cz = f.pos.z + o.z, under = ctx.env.cloudHeight(cx, cz) + 2 - (f.pos.y + o.y); open = 1 - smooth(60, 130, under); s.lift.to(softplus(under, 3) * open, 9, 1, dt); o.y += s.lift.x + softplus(under - 4 - s.lift.x, 1.5) * open;
+    const cx = f.pos.x + o.x, cz = f.pos.z + o.z, under = ctx.env.cloudHeight(cx, cz) + 2 - (f.pos.y + o.y), open = 1 - smooth(60, 130, under); s.lift.to(softplus(under, 3) * open, 9, 1, dt); o.y += s.lift.x + softplus(under - 4 - s.lift.x, 1.5) * open;
     // Off the hide: a soft push first, then a hard limit so it can never be inside.
     const p = this.pos.copy(f.pos).add(o); let tx = 0, ty = 0, tz = 0;
     if (f.hideDist < 190) { const h = ctx.creature.project(p), g = softplus(CLEAR + 5 - h.distance, 4); tx = h.normal.x * g; ty = h.normal.y * g; tz = h.normal.z * g;
@@ -42,7 +42,7 @@ export class ChaseCamera {
     const lead = wrap(heading - s.yaw.x) * 0.15, ya0 = dir + lead + s.pan.x, pa0 = s.pitch.x * 0.93 - 3.2 * DEG + s.tilt.x;
     // Whatever the camera had to dodge, the glider keeps its place in the lower middle: it may drift inside a soft box, not leave it.
     const gx = f.pos.x - p.x, gy = f.pos.y - p.y, gz = f.pos.z - p.z, half = fov * DEG / 2, wide = Math.atan(Math.tan(half) * clamp(this.aspect, 0.6, 1.9));
-    const yg = Math.atan2(gx, -gz), pg = Math.atan2(gy, Math.hypot(gx, gz)), ya = yg - soft(wrap(yg - ya0), wide * 0.36), mid = -0.24 * half, pa = pg - mid - soft(pg - pa0 - mid, half * 0.36);
+    const yg = Math.atan2(gx, -gz), pg = Math.atan2(gy, Math.hypot(gx, gz)), ya = yg - soft(wrap(yg - ya0), wide * 0.36), mid = -0.3 * half, pa = pg - mid - soft(pg - pa0 - mid, half * 0.27);
     // Shake: turned, not slid, and always a smooth curve in time.
     const T = f.time * 21, k = this.trauma * this.trauma, b = f.buffet * 0.0011 * smooth(50, 140, V), yaw = ya + wobble(T, 1) * (k * 0.045 + b), pit = pa + wobble(T * 1.13, 2) * (k * 0.05 + b);
     this.look.set(Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit));
