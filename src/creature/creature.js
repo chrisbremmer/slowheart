@@ -45,7 +45,7 @@ export class Creature {
   }
   reset() { this.motion.reset(); this.blink = 0; this.eyeT = 0; this.pupil = 0.5; this.eyes(0); this.eyes(0); }
   breach(playerPos, playerYaw) { this.motion.breach(playerPos, playerYaw); this.ctx.events.dispatchEvent(new Event('breach')); }
-  step(dt) { this.motion.step(dt); this.eyes(dt); }
+  step(dt) { this.motion.step(dt); if (this.eyeT === 0) this.eyes(0); this.eyes(dt); }
 
   eyeAt(side, out) { const f = this.spine.frame(EYE.s, this._f), c = this.eyeCentre || [40, 4, 0], a = this.motion.aux, w = fleshWeight(c[0], c[1]), i = Math.round(EYE.s * (SPINE_N - 1)) * 4; return out.copy(f.pos).addScaledVector(f.right, c[0] * side * f.scale + a[i] * w).addScaledVector(f.up, c[1] * f.scale + a[i + 1] * w); }
   // The eye follows the player: slow, heavy, a little behind. It never leaves its socket.

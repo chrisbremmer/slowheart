@@ -14,11 +14,11 @@ void main(){
   vec3 n = normalize(ng - (t*(d.x-.5) + b*(d.y-.5))*mix(.24,.55,arm) + t*(texture(uFin, vec2(q.x*vF.w+.004, q.y)).r - texture(uFin, vec2(q.x*vF.w-.004, q.y)).r)*-.9*(1.-arm));
   float bone = smoothstep(.45,.85,f.r)*mix(1.,.45,q.y); float thick = mix(.62 - .28*q.y + 1.1*f.r*f.r + 2.2*bone + .55*f.g + .45*(f.b-.4), 13., arm) + .9*smoothstep(.022,.0,rim); 
   float sh = shCloudShadow(vW), ndl = dot(ng,uSunDir); vec3 sun = shSunColor()*sh;
-  vec3 alb = mix(vec3(.030,.036,.046), vec3(.030,.034,.042), 1.-arm)*(.55+.9*d.z*d.w*1.6); alb = mix(alb, vec3(.12,.11,.10), smoothstep(.62,.78,f.b)*.35);
+  vec3 alb = mix(vec3(.030,.036,.046), vec3(.030,.034,.042), 1.-arm)*(.26+.55*d.z*d.w); alb = mix(alb, vec3(.12,.11,.10), smoothstep(.62,.78,f.b)*.16);
   vec3 c = wetSkin(alb, n, normalize(mix(ng,n,.45)), ng, v, mix(.6,1.,d.z), .50, .50*smoothstep(.35,.65,d.w), .24, sh, vec3(.16,.07,.045));
   // Light from behind: absorbed blue first, then green, so thin web burns orange and thick rays go deep red to black.
   vec3 T = exp(-thick*vec3(.62,1.65,2.9))*(1.-.8*smoothstep(.55,.95,f.r)*(1.-.5*q.y)); float fw = max(dot(-v,uSunDir),0.), ph = .42 + .62*pow(fw,3.) + .45*pow(fw,14.);
-  float thru = smoothstep(.02,.55,-ndl) + .10*fw; c += sun*T*vec3(1.0,.62,.40)*ph*thru*.36; c += shSky(-ng)*T*vec3(.5,.30,.2)*.13;
+  float thru = smoothstep(.02,.55,-ndl) + .10*fw; c += sun*T*vec3(1.0,.62,.40)*ph*thru*.36; c += shSky(-ng)*T*vec3(.5,.30,.2)*.07;
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.); }`;
 
 // Rays fan back from the arm and fork; vessels wander between them; the rim is ragged. f.a is the tatter threshold.

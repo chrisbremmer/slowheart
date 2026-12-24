@@ -76,6 +76,7 @@ void main(){
   vec4 d1 = lay(uLeather, 1./21., mix(.24,.70,rg), 0., gd), d2 = lay(uLeather, 1./5.3, mix(.26,.60,rg), .21, gd); gd *= smoothSkin*mix(1., bunch, .5); g += gd; gw += gd*.12;
   float cav = A.z*mix(1., d1.z, .40*rg)*mix(1., d2.z, .22), crustH = 0.;
   if (px < .02) { vec4 d3 = lay(uLeather, 1./1.45, .42*smoothstep(.02,.008,px), .43, g); cav *= mix(1., d3.z, .22); }
+  float tuft = .5; if (B.x > .02) { vec3 gm = vec3(0.); vec4 m1 = lay(uCrust, 1./3.3, .9, .6, gm), m2 = lay(uLeather, 1./2.3, 1.1, .1, gm); float mk = smoothstep(.1,.6,B.x); g = mix(g, (g-gd*.8) + gm, mk); tuft = .5*m1.z + .5*m2.z; cav *= mix(1., .45+.65*m1.z, mk); }
   if (B.y > .02) { vec3 gc = vec3(0.); vec4 c1 = lay(uCrust, 1./11., 2.2, 0., gc), c2 = lay(uCrust, 1./3.7, 1.6, .3, gc); float ck = smoothstep(.25,.55,B.y); g += gc*ck; gw += gc*ck*.7; crustH = ck*(.4+.6*max(c1.z, c2.z)); cav *= mix(1., (.35+.65*c1.z)*mix(.35,1.,c1.w), ck); }
   cav *= vAO.x;
 #ifdef LID
@@ -93,12 +94,12 @@ void main(){
   float growth = max(B.x*.92, B.y*.6), film = mix(mix(.22,.55,wet), 1., sheet)*(1.-growth)*mix(.5, 1., cav), filmR = mix(.36, .115, sheet) + .16*smoothstep(.03, .6, px);
   gw = mix(gw*1.25, gw*.30, sheet); vec3 nw = normalize(ng - (gw - ng*dot(gw,ng)) - cir*r1.z*.05*wc - gT*r2.z*.05*wa);
   // Colour. Slate blue, darker above, a little paler under the throat; old wounds heal pale.
-  float at = abs(th), belly = smoothstep(1.7, 2.6, at); vec3 alb = mix(vec3(.0085,.0150,.0250), vec3(.0270,.0440,.0690), B.w*B.w*1.2); alb *= .75+.5*d1.w;
+  float at = abs(th), belly = smoothstep(1.7, 2.6, at); vec3 alb = mix(vec3(.0085,.0135,.0210), vec3(.0290,.0415,.0590), B.w*B.w*1.2); alb *= .75+.5*d1.w;
   // Throat and belly are piebald: pale ridges in torn patches over black.
   float pie = belly*smoothstep(.42,.56, B.w + .30*(d1.w-.5) + .18*(d2.w-.5) + .10*smoothstep(.02,.12,s) - .14*smoothstep(.3,.6,s)); alb = mix(alb, vec3(.150,.158,.160)*(.65+.6*d2.w), pie*mix(.15,1.,smoothstep(.55,.95,A.z)));
   alb = mix(alb, vec3(.255,.245,.235)*(.6+.7*d2.w), clamp(A.w*1.05-.04, 0., 1.)*.85); alb *= mix(.62, 1., cav); alb = mix(alb, vec3(.13,.128,.122)*(.6+.8*d2.w), smoothstep(.03,.22,B.y)*(1.-smoothstep(.3,.5,B.y))*.6);
   vec3 sss = vec3(.22,.10,.06); float rough = mix(.50, .40, A.w) + .16*(1.-d1.z) + .12*smoothstep(.05,1.2,px);
-  if (B.x > .01) { float t = B.x; vec3 mo = mix(vec3(.013,.019,.008), vec3(.044,.051,.020), clamp(d2.w*1.5-.2+.4*(B.w-.5),0.,1.)); mo = mix(mo, vec3(.052,.044,.024), smoothstep(.55,.75,d1.w)*.45); alb = mix(alb, mo*mix(.5,1.,d2.z), t); rough = mix(rough, .92, t); }
+  if (B.x > .01) { float t = B.x; vec3 mo = mix(vec3(.010,.015,.006), vec3(.046,.054,.020), clamp(tuft*1.25-.2+.5*(B.w-.5)+.3*(d2.w-.5),0.,1.)); mo = mix(mo, vec3(.052,.044,.024), smoothstep(.55,.75,d1.w)*.45); alb = mix(alb, mo, t); rough = mix(rough, .92, t); }
   if (B.y > .01) { float ck = smoothstep(.25,.55,B.y); vec3 cr = mix(vec3(.050,.032,.021), vec3(.225,.155,.100), crustH)*(.65+.7*d2.w); alb = mix(alb, cr, ck*.95); rough = mix(rough, .78, ck); }
   vec3 glow = vec3(0.);
   if (B.z > .01) { float f = fract((vQ.z + at*26.)/8.6), rb = smoothstep(.30,.12,abs(f-.5)-.0) ; rb = (1.-smoothstep(.11,.22,min(f,1.-f)))*smoothstep(.34,.60,d1.w+.35*(B.w-.35))*smoothstep(.45,.95,B.z); vec3 fl = mix(vec3(.015,.0065,.0065), vec3(.006,.0045,.0055), d1.w), bone = vec3(.120,.106,.086)*(.40+.7*d2.w)*mix(.5,1.,d1.z);

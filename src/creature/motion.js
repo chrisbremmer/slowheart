@@ -45,7 +45,7 @@ export class Motion {
   }
 
   reset() {
-    this.t = 0; this.phase = 0.6; this.phase2 = 2.1; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.spread = 0.25; this.breath = 0; this.beat = 0; this.yawS = this.player().yaw || 0;
+    this.t = 0; this.phase = 0.6; this.phase2 = 2.1; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.spread = 0.25; this.breath = 0; this.beat = 0; this.yawS = undefined; // taken from the player on the first step: the flight may reset after us
     // Start deep under the player's left, moving with them.
     const x = -150, y = -372, z = -262, n = 640;
     for (let k = 0; k < PN; k++) { this.px[k] = x; this.py[k] = y; this.pz[k] = z; this.pr[k] = 0; this.pw[k] = 0; this.pt[k] = -1e4; }
@@ -139,7 +139,7 @@ export class Motion {
   }
 
   breach(p, facing) {
-    const yaw = this.yawS + 0.35 * wrap(facing - this.yawS);
+    const c0 = this.yawS ?? facing, yaw = c0 + 0.35 * wrap(facing - c0);
     // Is the nose where it can reach the launch point in one clean sweep?
     const sn = Math.sin(yaw), cs = Math.cos(yaw), k = Math.floor(this.h) + 3, x = this.px[k & PM] - p.x, y = this.py[k & PM], z = this.pz[k & PM] - p.z;
     const f = -sn * x - cs * z, r = cs * x - sn * z, head = wrap(this.headYaw() - yaw);
@@ -160,7 +160,7 @@ export class Motion {
 
   // ---- one step ----
   step(dt) {
-    this.t += dt; const pl = this.player(); this.yawS += wrap(pl.yaw - this.yawS) * Math.min(1, dt / 6); const tb = this.timeToBreach(), k = this.h, a = this.arch;
+    this.t += dt; const pl = this.player(); if (this.yawS === undefined) this.yawS = pl.yaw || 0; this.yawS += wrap(pl.yaw - this.yawS) * Math.min(1, dt / 6); const tb = this.timeToBreach(), k = this.h, a = this.arch;
     // Speed: gather, launch, hang, fall, coast.
     let want;
     if (a && k < a.D + 2100 / DS) {

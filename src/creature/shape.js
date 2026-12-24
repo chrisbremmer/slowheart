@@ -73,7 +73,7 @@ export const pleatPhase = (s, th) => th * PLEATS / (PI * 2) + 0.35 * noise(s * L
 export const pleatMask = (s, at) => sstep(0.012, 0.035, s) * (1 - sstep(0.37, 0.44, s)) * sstep(0, 0.16, at - Math.max(2.02 + 0.10 * sstep(0.1, 0.4, s), s < MOUTH_END ? mouth(s) + 0.17 : 0));
 
 // ---- the grid ----
-const ROWS = 780, COLS = 236;
+const ROWS = 720, COLS = 232;
 export class Body {
   constructor() {
     // Rows close together on the head, wider toward the tail.
