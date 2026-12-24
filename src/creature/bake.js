@@ -15,9 +15,9 @@ export class Baker {
     this.body = mat({ ...shapeUniforms(), uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() }, uMode: { value: 0 } }, GLSL_SHAPE + /* glsl */`
       layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; uniform vec2 uSize; uniform vec4 uRect; uniform int uMode;
       void main() {
-        vec2 q = uMode == 1 ? (gl_FragCoord.xy - 0.5) / vec2(uSize.x - 1.0, uSize.y) : gl_FragCoord.xy / uSize; vec2 at; float fw;
-        if (uMode == 3) { vec2 c = 2.0 * clamp((gl_FragCoord.xy - 1.5) / (uSize - 3.0), 0.0, 1.0) - 1.0; q = 0.5 + 0.5 * c * (0.42 + 0.58 * c * c); } // the outer ring of a window is its skirt
-        if (uMode >= 2) { at = mix(uRect.xy, uRect.zw, q); fw = (uRect.z - uRect.x) / uSize.x * (uMode == 3 ? 0.6 : 1.0); }
+        float cell = 1.0; vec2 q = uMode == 1 ? (gl_FragCoord.xy - 0.5) / vec2(uSize.x - 1.0, uSize.y) : gl_FragCoord.xy / uSize; vec2 at; float fw;
+        if (uMode == 3) { vec2 c = 2.0 * clamp((gl_FragCoord.xy - 1.5) / (uSize - 3.0), 0.0, 1.0) - 1.0; q = 0.5 + 0.5 * c * (0.42 + 0.58 * c * c); cell = 0.42 + 1.74 * max(c.x * c.x, c.y * c.y); } // the outer ring of a window is its skirt
+        if (uMode >= 2) { at = mix(uRect.xy, uRect.zw, q); fw = (uRect.z - uRect.x) / uSize.x * cell; }
         else { at = vec2(LEN * shUnwarpU(q.x), q.y * 6.28318531 - 3.14159265); fw = uMode == 1 ? 1.5 : 0.4; }
         vec4 m, e; float R = body(at, fw, m, e); o0 = vec4(R, section(at.x, at.y), 0.0, 1.0); o1 = m; o2 = e;
       }`);

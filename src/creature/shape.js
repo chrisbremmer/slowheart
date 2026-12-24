@@ -122,7 +122,7 @@ vec3 cones(vec2 p) {
 // Relief of the whole animal. at = (metres from nose, theta); fw = metres per sample, so detail too fine to hold is left out.
 // Returns the radius. m: pale scar tissue, moss, wound, encrusted.   e: folded lid tissue / inside of mouth, bone, blood pink, pleat
 float body(vec2 at, float fw, out vec4 m, out vec4 e) {
-  float a = at.x, th = at.y, at1 = abs(th), sg = th < 0.0 ? -1.0 : 1.0, mesh = smoothstep(0.7, 1.3, fw), R0 = headRadius(a, th, 7.0 * mesh), y = cos(th) * R0, x = sin(th) * R0; vec3 Q = vec3(a, y, x), P3 = vec3(abs(x), y, a); m = vec4(0.0); e = vec4(0.0);
+  float a = at.x, th = at.y, at1 = abs(th), sg = th < 0.0 ? -1.0 : 1.0, mesh = smoothstep(0.7, 1.3, fw), R0 = headRadius(a, th, 9.0 * mesh), y = cos(th) * R0, x = sin(th) * R0; vec3 Q = vec3(a, y, x), P3 = vec3(abs(x), y, a); m = vec4(0.0); e = vec4(0.0);
   vec3 E = P3 - EYE_C; float near = a < 260.0 ? length(E) : 999.0, calm = 1.0 - smoothstep(20.0, 52.0, near), bag = 99.0;
   if (near < 60.0) { float z = dot(E, EYE_A); vec3 l = E - EYE_A * z; float t = 116.0 - dot(l, l); bag = eyeOpen(l + EYE_A * (6.0 + sqrt(0.5 * (t - 36.0 + sqrt((t - 36.0) * (t - 36.0) + 400.0))) * 0.55)); } // measured where the lids lie, not on the bare skull
   float below = 99.0; // metres above the closed mouth
@@ -145,7 +145,7 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
     float bx = (at1 * R0 - 4.2), by = a - 118.0, bl = length(vec2(bx * 1.9 + by * 0.35, by * 0.62)) - 2.7; h -= 5.0 * (1.0 - smoothstep(-1.4, 0.7, bl)); h += 1.5 * gauss((bl - 1.5) / 1.2); e.x = max(e.x, 1.0 - smoothstep(-1.0, 0.6, bl));
     // the closed mouth: rolled lips either side of one dark line that sinks under the eye
     float ly = jawAt(a).x, slope = (jawAt(a + 1.0).x - jawAt(a - 1.0).x) * 0.5, lip = (y - ly + 0.8 * n3(vec3(a * 0.05, sg, 0.0))) / sqrt(1.0 + slope * slope), mEnd = 1.0 - smoothstep(160.0, 184.0, a), in0 = smoothstep(1.0, 14.0, a), lw = max(0.62, fw * 1.6), gap = gauss(lip / lw); below = mix(99.0, lip, mEnd);
-    h += mEnd * in0 * (1.3 * gauss((lip + 4.2) / 2.7) - 0.7 * gauss((lip + 9.5) / 2.8) + 0.9 * gauss((lip - 3.6) / 2.4)); h -= mEnd * in0 * (mix(2.6, 0.9, mesh) * gap + 0.9 * gauss(lip / 2.2)); e.x = max(e.x, gap * mEnd * (1.0 - 0.6 * mesh));
+    h += (1.0 - 0.4 * mesh) * mEnd * in0 * (1.3 * gauss((lip + 4.2) / 2.7) - 0.7 * gauss((lip + 9.5) / 2.8) + 0.9 * gauss((lip - 3.6) / 2.4)); h -= mEnd * in0 * (mix(2.6, 0.9, mesh) * gap + 0.9 * gauss(lip / 2.2)); e.x = max(e.x, 0.45 * gap * mEnd);
     h -= 0.5 * mEnd * smoothstep(0.35, 0.9, abs(n3(vec3(a * 0.42, lip * 0.12, sg)))) * gauss((lip + 2.6) / 2.2) * (1.0 - mesh);
     // blunt knobs, one hair in each: along the upper lip, the rostrum edge, its ridge, and down the lower jaw
     float kr = smoothstep(10.0, 22.0, a) * (1.0 - smoothstep(98.0, 122.0, a)), c = a / 14.0 + 0.4 * sg, id = floor(c); h += kr * knob(vec2((fract(c) - 0.5) * 14.0, lip - 8.6), id + 20.0 * sg, 2.5);
@@ -199,9 +199,9 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   float R1 = R0 + h * smoothstep(0.0, 10.0, a) * smoothstep(1609.0, 1596.0, a);
   if (near < 60.0) {
     vec3 ex, uu; eyeAxes(ex, uu); vec2 p = vec2(dot(E, ex), dot(E, uu)); p += 0.7 * vec2(n3(E * 0.13 + 3.0 * sg), n3(E * 0.13 + 13.0)); float ay = abs(p.y + 0.3), rb = length(vec2(p.x + 8.6, ay)), rf = length(vec2(p.x - 8.6, ay)), tb = atan(ay, -(p.x + 8.6)), tf = atan(ay, p.x - 8.6);
-    float wb = smoothstep(17.0, 4.0, p.x), wf = smoothstep(-17.0, -4.0, p.x), G = tb * wb + tf * wf, fr = p.y > 0.0 ? 1.75 : 1.5, ph = G * fr + 0.30 * n3(E * 0.10 + 7.0) + 0.10 * n3(E * 0.33), ft = fract(ph), id = floor(ph), gapW = min(rb, rf) / fr;
-    float fold = smoothstep(0.0, 0.66, ft) * (1.0 - smoothstep(0.70, 1.0, ft)), st = 0.45 + 0.75 * shHash(vec2(id + (p.y > 0.0 ? 9.0 : 0.0), 3.0)), amp = min(0.26 * gapW, 1.0) * smoothstep(1.2 * fw, 3.5 * fw, gapW) * smoothstep(1.4, 3.6, bag);
-    float reach = exp(-max(bag - 3.0, 0.0) / mix(9.0, 21.0, smoothstep(2.0, -14.0, p.x))) * smoothstep(56.0, 34.0, near) * smoothstep(1.5, 7.0, below) * (0.6 + 0.6 * shNoise(E * 0.11 + 20.0)); R1 += amp * st * reach * (1.5 * fold - 0.55);
+    float wb = smoothstep(17.0, 4.0, p.x), wf = smoothstep(-17.0, -4.0, p.x), G = tb * wb + tf * wf, fr = p.y > 0.0 ? 1.75 : 1.5, ph = G * fr + 0.42 * n3(E * 0.075 + 7.0) + 0.12 * n3(E * 0.30), ft = fract(ph), id = floor(ph), gapW = min(rb, rf) / fr;
+    float fold = smoothstep(0.0, 0.66, ft) * (1.0 - smoothstep(0.70, 1.0, ft)), st = 0.18 + 0.95 * shHash(vec2(id + (p.y > 0.0 ? 9.0 : 0.0), 3.0)), amp = min(0.24 * gapW, 0.95 - 0.35 * smoothstep(-8.0, -24.0, p.x)) * smoothstep(1.6 * fw, 5.0 * fw, gapW) * smoothstep(1.4, 3.6, bag);
+    float reach = exp(-max(bag - 3.0, 0.0) / mix(9.0, 21.0, smoothstep(2.0, -14.0, p.x))) * smoothstep(56.0, 34.0, near) * smoothstep(1.5, 7.0, below) * smoothstep(0.22, 0.62, shNoise(E * 0.075 + 20.0) + 0.30 * smoothstep(16.0, 4.0, bag)); R1 += amp * st * reach * (1.5 * fold - 0.55);
     float w2 = abs(fract(ph * 3.0 + 0.5 * n3(E * 0.3)) - 0.5) * 2.0; R1 -= 0.10 * reach * smoothstep(0.55, 1.0, w2) * smoothstep(3.0 * fw, 9.0 * fw, gapW) * smoothstep(2.0, 5.0, bag) * min(gapW * 0.3, 1.0); // hairline creases between the folds
     R1 -= 1.5 * gauss((p.x - 10.4) / 2.8) * gauss((p.y + 0.4) / 1.5) + 0.9 * gauss((p.x + 11.0) / 3.6) * gauss((p.y - 0.2) / 1.1);   // sunken corners
     R1 += 0.55 * gauss((bag - 1.9) / 1.0) * smoothstep(1.0, 0.6, abs(p.x) / 10.0);                                             // rolled rims

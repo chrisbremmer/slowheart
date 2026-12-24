@@ -75,6 +75,9 @@ export const hideMaterial = (maps, rect = null) => new THREE.ShaderMaterial({ un
 
 // The body in lengthwise pieces. Each piece keeps full detail on its two end rings, so pieces at different detail always meet.
 export function buildBody(grid, maps, group) {
+  // Along the rim of the eye windows three points in four lie on a straight line, so the rim is the same at every level of detail.
+  for (const q of [EYE_WIN(1), EYE_WIN(-1)]) { const I = a => Math.round(warpU(a / L) * S), J = t => Math.round((t / (Math.PI * 2) + 0.5) * T), row = (S + 1) * 4, ease = (k, d) => { for (let n = 1; n < 4; n++) grid[k + n * d] = grid[k] + (grid[k + 4 * d] - grid[k]) * n / 4; };
+    for (const i of [I(q[0]), I(q[2])]) for (let j = J(q[1]); j < J(q[3]); j += 4) ease(j * row + i * 4, row); for (const j of [J(q[1]), J(q[3])]) for (let i = I(q[0]); i < I(q[2]); i += 4) ease(j * row + i * 4, 4); }
   const pos = new Float32Array((S + 1) * W * 3), rad = new Float32Array((S + 1) * W);
   for (let i = 0; i <= S; i++) { const s = unwarpU(i / S); for (let j = 0; j <= T; j++) { const k = i * W + j, R = grid[((j === T ? 0 : j) * (S + 1) + i) * 4]; pos[k * 3] = s; pos[k * 3 + 1] = (j / T) * Math.PI * 2 - Math.PI; pos[k * 3 + 2] = rad[k] = R; } }
   const attr = new THREE.BufferAttribute(pos, 3), mat = hideMaterial(maps), chunks = [], win = [EYE_WIN(1), EYE_WIN(-1)], hole = (i, j, k) => { const a = unwarpU((i + k / 2) / S) * L, t = ((j + k / 2) / T) * Math.PI * 2 - Math.PI; return win.some(q => a > q[0] && a < q[2] && t > q[1] && t < q[3]); };
