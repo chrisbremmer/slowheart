@@ -10,6 +10,12 @@ const N = SPINE_N, L = BODY_LENGTH, SEG = L / (N - 1), DS = 4, PN = 4096, PM = P
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 const smooth = x => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
 const mix = (a, b, t) => a + (b - a) * t;
+// Rolling average whose reach may change from place to place; reach 1 leaves a point alone. Past the end it repeats the last value.
+function blur(v, reach) {
+  const n = v.length, out = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const h = reach(i), r = Math.min(Math.floor(h), i), q = 1 / (h * h); let a = v[i], w = 1; for (let j = 1; j <= r; j++) { let g = 1 - j * j * q; g *= g * g; a += g * (v[i - j] + v[i + j < n ? i + j : n - 1]); w += 2 * g; } out[i] = a / w; }
+  return out;
+}
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 export const FIN_NODES = 10;                               // joints in each fin chain
@@ -75,7 +81,7 @@ export class Motion {
 
   // A smooth curve through way points, starting just ahead of the nose with the direction it has. Even steps of DS.
   curve(points) {
-    const k0 = Math.floor(this.h) + 3, a = k0 & PM, b = (k0 - 1) & PM, S = [this.px[a], this.py[a], this.pz[a]], t = [S[0] - this.px[b], S[1] - this.py[b], S[2] - this.pz[b]], tl = Math.hypot(...t);
+    const k0 = Math.floor(this.h) + 3, a = k0 & PM, b = (k0 - 1) & PM, e = (k0 - 2) & PM, S = [this.px[a], this.py[a], this.pz[a]], t = [this.px, this.py, this.pz].map(v => 1.5 * v[a] - 2 * v[b] + 0.5 * v[e]), tl = Math.hypot(...t); // its direction there, bend included
     const P = [S, ...points], n = P.length, u = [0]; for (let i = 1; i < n; i++) u.push(u[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]) * 1.015);
     // C2 cubic spline: solve for the tangents, given at the start, straight at the end
     const al = [0], be = [t.map(v => v / tl)], D = [];
@@ -84,12 +90,14 @@ export class Motion {
       const h1 = u[i + 1] - u[i], A = 1 / h0, C = 1 / h1, w = 1 / (2 * (A + C) - A * al[i - 1]); al.push(C * w); be.push([0, 1, 2].map(c => (3 * ((P[i][c] - P[i - 1][c]) / (h0 * h0) + (P[i + 1][c] - P[i][c]) / (h1 * h1)) - A * be[i - 1][c]) * w));
     }
     D[n - 1] = be[n - 1]; for (let i = n - 2; i >= 0; i--) D[i] = i ? [0, 1, 2].map(c => be[i][c] - al[i] * D[i + 1][c]) : be[0];
-    const X = [S[0]], Y = [S[1]], Z = [S[2]], marks = []; let lx = S[0], ly = S[1], lz = S[2];
+    const X = [S[0]], Y = [S[1]], Z = [S[2]], marks = []; let lx = S[0], ly = S[1], lz = S[2], ox = lx, oy = ly, oz = lz, dp = 0;
     for (let i = 0; i < n - 1; i++) {
-      const h = u[i + 1] - u[i], m = Math.ceil(h / 0.5), A = P[i], B = P[i + 1], E = D[i], F = D[i + 1];
+      const h = u[i + 1] - u[i], m = Math.ceil(h), A = P[i], B = P[i + 1], E = D[i], F = D[i + 1];
       for (let j = 1; j <= m; j++) {
-        const t = j / m, t2 = t * t, t3 = t2 * t, a0 = 2 * t3 - 3 * t2 + 1, a1 = (t3 - 2 * t2 + t) * h, b0 = 1 - a0, b1 = (t3 - t2) * h, x = a0 * A[0] + a1 * E[0] + b0 * B[0] + b1 * F[0], y = a0 * A[1] + a1 * E[1] + b0 * B[1] + b1 * F[1], z = a0 * A[2] + a1 * E[2] + b0 * B[2] + b1 * F[2], d = Math.hypot(x - lx, y - ly, z - lz);
-        if (d >= DS) { const q = DS / d; X.push(lx += (x - lx) * q); Y.push(ly += (y - ly) * q); Z.push(lz += (z - lz) * q); }
+        const t = j / m, t2 = t * t, t3 = t2 * t, a0 = 2 * t3 - 3 * t2 + 1, a1 = (t3 - 2 * t2 + t) * h, b0 = 1 - a0, b1 = (t3 - t2) * h, x = a0 * A[0] + a1 * E[0] + b0 * B[0] + b1 * F[0], y = a0 * A[1] + a1 * E[1] + b0 * B[1] + b1 * F[1], z = a0 * A[2] + a1 * E[2] + b0 * B[2] + b1 * F[2], d = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz));
+        // The even step ends between this sample and the last one: find it there, not on the long chord, which would leave a fine zigzag.
+        if (d >= DS) { const q = d > dp ? (DS - dp) / (d - dp) : 1; X.push(lx = ox + (x - ox) * q); Y.push(ly = oy + (y - oy) * q); Z.push(lz = oz + (z - oz) * q); dp = Math.sqrt((x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz)); } else dp = d;
+        ox = x; oy = y; oz = z;
       }
       marks.push(X.length - 1);
     }
@@ -97,9 +105,9 @@ export class Motion {
   }
   // Round the curve off so its bend changes slowly, and leave the join with the bend it arrived with.
   soften(c) {
-    const { k0 } = c, n = c.X.length, J = 110; for (const [key, old] of [['X', this.px], ['Y', this.py], ['Z', this.pz]]) {
+    const { k0 } = c, n = c.X.length, J = 110, reach = i => 1 + 27 * smooth(Math.min(i, n - 1 - i) / 190); for (const [key, old] of [['X', this.px], ['Y', this.py], ['Z', this.pz]]) {
       let v = c[key]; const g = j => old[(k0 + j) & PM], dk = (g(0) - 2 * g(-2) + g(-4)) / 4 - (v[5] - 2 * v[3] + v[1]) / 4; for (let i = 1; i < J && i < n; i++) v[i] += 0.5 * dk * i * i * (1 - i / J) ** 3;
-      for (let pass = 0; pass < 3; pass++) { const s = v.slice(); for (let i = 1; i < n - 1; i++) { const h = 1 + 27 * smooth(Math.min(i, n - 1 - i) / 190), r = Math.min(Math.floor(h), i, n - 1 - i); let a = 0, w = 0; for (let j = -r; j <= r; j++) { const g = (1 - (j / h) ** 2) ** 3; a += v[i + j] * g; w += g; } s[i] = a / w; } v = s; }
+      v = blur(blur(blur(v, reach), reach), reach);
       c[key] = v;
     }
     return c;
@@ -127,7 +135,7 @@ export class Motion {
       for (let b = 0; b <= 1; b += 0.025) {
         const k = h - b * L / DS, n = Math.round(k - c.k0); let x, y, z; if (n >= 0) { const j = Math.min(n, c.X.length - 1); x = c.X[j]; y = c.Y[j]; z = c.Z[j]; } else { const j = Math.round(k) & PM; x = this.px[j]; y = this.py[j]; z = this.pz[j]; }
         const w = this.hang(c, k), age = b * L / v, g = w * (1 - Math.exp(-age * age / 95)); y -= g * SAG; x += c.dx * g * SLIDE; z += c.dz * g * SLIDE;
-        const R = 58 * Math.min(1, 1.15 - b) + 46 * b ** 1.6; for (const s of [v0 - 4, v0 + 10]) { const q = s * (t + 0.5 - tb), d = Math.hypot(x - pos.x + sn * q, y - pos.y, z - pos.z + cs * q) - R; if (d < best) best = d; }
+        const R = 58 * Math.min(1, 1.15 - b) + 46 * b ** 1.6; for (const s of [v0 - 4, v0 + 10]) { const q = s * (t + 0.5 - tb), ax = x - pos.x + sn * q, ay = y - pos.y, az = z - pos.z + cs * q, d = Math.sqrt(ax * ax + ay * ay + az * az) - R; if (d < best) best = d; }
       }
     }
     return best;
@@ -139,20 +147,26 @@ export class Motion {
     set(0, -380, 112); set(1, -60, 142); set(2, top * 0.5, 134); set(3, top + 60, 92); set(4, top + 330, 88); set(5, end + 60, 116); set(6, end + 420, 134); set(7, end + 1000, 134); set(8, end + 1550, 116); set(9, end + 2100, 66);
     let w = K[0][1]; for (let i = 1; i < 10; i++) if (m > K[i - 1][0]) w = mix(K[i - 1][1], K[i][1], smooth((m - K[i - 1][0]) / (K[i][0] - K[i - 1][0]))); return w;
   }
+  // How fast the back is rolling at a path point, radians a step: what is left of its turn once the bend is taken out.
+  spin(k) {
+    const { px, py, pz, ux, uy, uz } = this, at = i => { const a = (i + 1) & PM, b = (i - 1) & PM, x = px[a] - px[b], y = py[a] - py[b], z = pz[a] - pz[b], l = 1 / Math.hypot(x, y, z); return [x * l, y * l, z * l]; }, S = at(k - 4), T = at(k - 1);
+    const a = (k - 4) & PM, b = (k - 1) & PM, d = (ux[a] * T[0] + uy[a] * T[1] + uz[a] * T[2]) / (1 + S[0] * T[0] + S[1] * T[1] + S[2] * T[2]), x = ux[a] - d * (S[0] + T[0]), y = uy[a] - d * (S[1] + T[1]), z = uz[a] - d * (S[2] + T[2]);
+    return clamp(((T[1] * z - T[2] * y) * ux[b] + (T[2] * x - T[0] * z) * uy[b] + (T[0] * y - T[1] * x) * uz[b]) / 3, -0.0021 * DS, 0.0021 * DS);
+  }
   // Write the curve into the path, with the way its back faces. The back is carried along without twisting and then eased
   // toward where it should face, so no part ever spins, however steep the climb.
   lay(c) {
-    const { k0, X, Y, Z, E, A, D } = c, n = X.length, ang = new Float64Array(n), ref = []; let last = 0, j = k0 & PM, u = [this.ux[j], this.uy[j], this.uz[j]], hx = 0, hz = 0;
+    const { k0, X, Y, Z, E, A, D } = c, n = X.length, ang = new Float64Array(n), ref = []; let last = 0, j = k0 & PM, u = [this.ux[j], this.uy[j], this.uz[j]], hx = 0, hz = 0; const spin = this.spin(k0);
     const roll = k => 0.40 * smooth((k - E - 10) / (A - E)) * (1 - smooth((k - A - 30) / (D - A + 80))) - 0.14 * smooth((k - E + 120) / 110) * (1 - smooth((k - E) / 130));
-    const T = i => { const a = Math.max(i - 1, 0), b = Math.min(i + 1, n - 1), x = X[b] - X[a], y = Y[b] - Y[a], z = Z[b] - Z[a], l = 1 / Math.hypot(x, y, z); return [x * l, y * l, z * l]; };
+    const dirs = Array.from({ length: n }, (_, i) => { const a = Math.max(i - 1, 0), b = Math.min(i + 1, n - 1), x = X[b] - X[a], y = Y[b] - Y[a], z = Z[b] - Z[a], l = 1 / Math.sqrt(x * x + y * y + z * z); return [x * l, y * l, z * l]; }), T = i => dirs[i];
     for (let i = 0; i < n; i++) {
       const [tx, ty, tz] = T(i), d = u[0] * tx + u[1] * ty + u[2] * tz; u = [u[0] - d * tx, u[1] - d * ty, u[2] - d * tz]; const l = 1 / Math.hypot(...u); u = u.map(v => v * l); ref.push(u);
       hx = 0; hz = 0; for (let q = -45; q <= 45; q += 5) { const t = T(clamp(i + q, 0, n - 1)), w = 0.5 + 0.5 * Math.cos(q * Math.PI / 50); hx += t[0] * w; hz += t[2] * w; } // heading of a long stretch
       let rx = -hz, ry = 0, rz = hx; const e = rx * tx + rz * tz; rx -= tx * e; ry -= ty * e; rz -= tz * e; const m = 1 / Math.hypot(rx, ry, rz); rx *= m; ry *= m; rz *= m;
       const vx = ry * tz - rz * ty, vy = rz * tx - rx * tz, vz = rx * ty - ry * tx, r = roll(k0 + i), wx = vx * Math.cos(r) + rx * Math.sin(r), wy = vy * Math.cos(r) + ry * Math.sin(r), wz = vz * Math.cos(r) + rz * Math.sin(r);
-      const cx = ty * u[2] - tz * u[1], cy = tz * u[0] - tx * u[2], cz = tx * u[1] - ty * u[0], a = Math.atan2(wx * cx + wy * cy + wz * cz, wx * u[0] + wy * u[1] + wz * u[2]); last = i ? last + wrap(a - last) : a; ang[i] = last * smooth(i / 130);
+      const cx = ty * u[2] - tz * u[1], cy = tz * u[0] - tx * u[2], cz = tx * u[1] - ty * u[0], a = Math.atan2(wx * cx + wy * cy + wz * cz, wx * u[0] + wy * u[1] + wz * u[2]); last = i ? last + wrap(a - last) : a; ang[i] = last * smooth(i / 130) + spin * i * (1 - smooth(i / 90));
     }
-    const lim = 0.0021 * DS; let soft = ang; for (let pass = 0; pass < 3; pass++) { const s = soft.slice(); for (let i = 0; i < n; i++) { const h = 1 + 41 * smooth(i / 170), r = Math.min(Math.floor(h), i); let a = 0, w = 0; for (let q = -r; q <= r; q++) { const g = (1 - (q / h) ** 2) ** 3; a += soft[Math.min(i + q, n - 1)] * g; w += g; } s[i] = a / w; } if (!pass) for (let i = 1; i < n; i++) s[i] = s[i - 1] + clamp(s[i] - s[i - 1], -lim, lim); soft = s; }
+    const reach = i => 1 + 41 * smooth(i / 170), lim = 0.0021 * DS; let soft = blur(ang, reach); for (let i = 1; i < n; i++) soft[i] = soft[i - 1] + clamp(soft[i] - soft[i - 1], -lim, lim); soft = blur(blur(soft, reach), reach);
     const w0 = this.pw[k0 & PM]; for (let i = 1; i < n; i++) {
       const t = T(i), r = ref[i], a = soft[i], s = Math.sin(a), q = Math.cos(a), k = k0 + i;
       this.put(k, X[i], Y[i], Z[i], r[0] * q + (t[1] * r[2] - t[2] * r[1]) * s, r[1] * q + (t[2] * r[0] - t[0] * r[2]) * s, r[2] * q + (t[0] * r[1] - t[1] * r[0]) * s, this.hang(c, k) + w0 * (1 - smooth(i / 110)), 1e9);
