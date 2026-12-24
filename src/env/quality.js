@@ -2,7 +2,7 @@
 //   scale: cloud rays per screen pixel edge. steps: longest ray. fine: smallest octaves of detail. relight: metres between light samples.
 //   field, light, lobe: sizes of the baked volumes. shaft: sunlit-air atlas tile. msaa: samples on objects. sky: high-cloud panorama. bloom: levels.
 export const QUALITY = {
-  high: { scale: 0.39, steps: 130, fine: 2, relight: 9, field: [1024, 128], light: [512, 88], lobe: 128, shaft: [160, 90], msaa: 4, sky: [4096, 768], bloom: 7 },
+  high: { scale: 0.38, steps: 130, fine: 2, relight: 12, field: [1024, 128], light: [512, 88], lobe: 128, shaft: [160, 90], msaa: 4, sky: [4096, 768], bloom: 7 },
   medium: { scale: 0.34, steps: 110, fine: 1, relight: 14, field: [1024, 112], light: [512, 72], lobe: 128, shaft: [128, 72], msaa: 4, sky: [3072, 576], bloom: 6 },
   low: { scale: 0.28, steps: 110, fine: 0, relight: 26, field: [512, 96], light: [256, 56], lobe: 96, shaft: [80, 45], msaa: 2, sky: [2048, 384], bloom: 5 },
 };

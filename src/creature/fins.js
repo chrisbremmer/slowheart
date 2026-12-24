@@ -47,7 +47,7 @@ vec3 finPoint(float q, float v, float side) {
 }`.replace('vec3 section(', 'float thickScale() { return aFin.y < 0.5 ? 1.0 : 0.4; }\nvec3 section(');
 const FIN_VERT = GLSL_FIN + /* glsl */`
 #ifdef LIMB
-varying vec3 vT, vUp, vQ; varying vec4 vS;
+varying vec3 vT, vUp, vQ; varying vec4 vS; varying float vLift;
 #endif
 void main() {
   float q = position.x, v = position.y, sd = position.z, e = 0.012, ub = pick(${vec(UB)}), u = ub + max(q, 0.0) * (1.0 - ub); vW = finPoint(q, v, sd);
@@ -58,7 +58,7 @@ void main() {
   { // where on the resting body this piece of shoulder lies, so the hide's own maps run on over it
     float ph = 3.14159265 * pow(v, 0.55), s = pick(${vec(FINS.map(f => f.s))}) + (pick(${vec(RING, 1)}) - pick(${vec(RING, 0)}) * cos(ph)) / ${L.toFixed(1)}, t0 = aFin.z * (pick(${vec(FINS.map(f => f.theta))}) - sd * pick(${vec(RING, 2)}) * sin(ph) * (sd > 0.0 ? 1.0 : pick(vec3(0.62, 0.8, 1.0))));
     SpineFrame f = shSpine(s); vec3 p = (vW - f.pos) / f.scale, K = (shSpineRow(max(s - 0.008, 0.0), 1).xyz - shSpineRow(min(s + 0.008, 1.0), 1).xyz) / (0.016 * ${L.toFixed(1)}); float x = dot(p, f.right), y = dot(p, f.up), t1 = atan(x, y); t1 = t0 + mod(t1 - t0 + 9.42477796, 6.28318531) - 3.14159265;
-    float s1 = s - dot(p, f.tan) / ${L.toFixed(1)}, R = length(vec2(x, y)); vT = f.tan; vUp = f.up; vQ = vec3(s1 * ${L.toFixed(1)}, y, x); vS = vec4(s1, t1, R, dot(f.up * cos(t1) + f.right * sin(t1), K) * R - (f.stretch - 1.0));
+    float s1 = s - dot(p, f.tan) / ${L.toFixed(1)}, R = length(vec2(x, y)); vT = f.tan; vUp = f.up; vQ = vec3(s1 * ${L.toFixed(1)}, y, x); vS = vec4(s1, t1, R, dot(f.up * cos(t1) + f.right * sin(t1), K) * R - (f.stretch - 1.0)); vLift = R - aSkin.x - aSkin.y * (v - position.y);
   }
 #endif
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
@@ -75,6 +75,9 @@ const FRAG = /* glsl */`
 varying vec3 vW; uniform sampler2D tHide, tSkin, tWater;
 #endif
 varying vec3 vN, vC, vD; varying vec4 vF, vUv; uniform sampler2D tFin;
+#ifdef LIMB
+varying float vLift; // metres above the hide it grew from
+#endif
 void main() {
   vec4 t = texture(tFin, vUv.xy); if (t.w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; // t: slope, slope, optical depth / 4, metres to the torn edge
   vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 C = normalize(vC), D = normalize(vD), N0 = normalize(vN), N; if (dot(N0, V) < 0.0) N0 = -N0;
@@ -96,7 +99,7 @@ void main() {
   col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px, film, (1.0 - 0.5 * T.r) * mix(0.40, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat), 1.0);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
-  col = mix(col, hideShade(N0, 1.0 - vF.y), smoothstep(0.12, 0.60, vF.y));
+  float up = smoothstep(1.5, 13.0, vLift); col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), max(smoothstep(0.12, 0.60, vF.y), 1.0 - up));
 #endif
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;
@@ -186,7 +189,7 @@ export function buildFins(baker, noise, radius, shadow, group, quality, maps, pi
   mk(fa, blades, FIN_VERT, tFan); mk(fa, roots, FIN_VERT, tFan, true); // the shoulders wear the hide itself
   // ribbon on the back, low folds along the flanks, a keel under the tail
   const rp = [], rr = [], waves = [], strip = (s0, s1, n, dir, H, m = 12) => { const b = rp.length / 3; for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n, x = i / n, R = radius(s, dir); for (let j = 0; j <= m; j++) { rp.push(s, j / m, dir); rr.push(R - 1.2, H(x)); } }
-    for (let i = 0; i < n; i += 60) { const p = { lod: [[], []], s0: s0 + (s1 - s0) * i / n, s1: s0 + (s1 - s0) * (i + 60) / n, pad: 90 }; weave(p.lod[0], b, m + 1, i, i + 60, m, 1); weave(p.lod[1], b, m + 1, i, i + 60, m, low ? 1 : 2); waves.push(p); } };
+    for (let i = 0; i < n; i += 60) { const q = Math.min(i + 60, n), p = { lod: [[], []], s0: s0 + (s1 - s0) * i / n, s1: s0 + (s1 - s0) * q / n, pad: 90 }; weave(p.lod[0], b, m + 1, i, q, m, 1); weave(p.lod[1], b, m + 1, i, q, m, low ? 1 : 2); waves.push(p); } };
   const up = (x, a) => { const t = Math.min(1, x / a); return t * t * (3 - 2 * t); }, sway = (x, a, b, c) => 1 + a * (0.5 * Math.sin(x * 11 + b) + 0.3 * Math.sin(x * 23.7 + c) + 0.2 * Math.sin(x * 41.3 + b * 2));
   strip(0.425, 0.975, 520, 0, x => (7 + 29 * Math.sin(Math.PI * Math.min(1, x * 0.92 + 0.02)) ** 0.8) * up(x, 0.14) * sway(x, 0.22, 1, 4) * up(1 - x, 0.16) + 0.3);
   for (const d of [1.72, -1.72]) strip(0.44, 0.94, 360, d, x => 9 * Math.sin(Math.PI * Math.min(1, x * 0.96 + 0.03)) ** 0.8 * up(x, 0.12) * sway(x, 0.45, 2 + d, d) * up(1 - x, 0.2) + 0.3, 6);

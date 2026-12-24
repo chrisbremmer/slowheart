@@ -126,7 +126,7 @@ void main() {
   float away = smoothstep(25.0, 90.0, d / vI.y); alb *= mix(1.0, mix(1.08, 0.66, fan) * (0.72 + 0.6 * t1.z), away * (1.0 - inside));
   float ao = mix(0.30, 1.0, smoothstep(-0.05, 0.45 + 0.25 * away, y)) * mix(1.0, mix(0.50, 0.95, smoothstep(0.42, 0.18, r)), inside) * (1.0 - 0.35 * groove * fine) * (1.0 - 0.3 * edge * fine);
   float wet = mix(smoothstep(0.35, 0.65, t1.z * 0.6 + 0.4 * t2.w), 1.0, inside) * (1.0 - 0.85 * away), s = shCloudShadow(vW) * selfShadow(vW, N0) * mix(1.0, smoothstep(0.0, 0.5, dot(normalize(mix(vAx, N0, 0.3)), uSunDir) + 0.25), inside); vec3 S = shSunColor() * s;
-  vec3 col = alb * (S * max(dot(N, uSunDir), 0.0) * mix(0.55, 1.0, ao) + shAmbient(N) * ao); float nv = max(dot(N, V), 0.0); col += (S * sunSpec(N, V, uSunDir, mix(0.62, 0.26, wet), 0.03) + mix(shAmbient(N), shSky(reflect(-V, N)), 0.6) * fres(nv, 0.03, mix(0.7, 0.35, wet)) * smoothstep(-0.2, 0.3, dot(reflect(-V, N0), vAx))) * ao;
+  alb *= vec3(0.78, 0.87, 1.0); vec3 col = alb * (S * max(dot(N, uSunDir), 0.0) * mix(0.55, 1.0, ao) + shAmbient(N) * ao); float nv = max(dot(N, V), 0.0); col += (S * 0.45 * sunSpec(N, V, uSunDir, mix(0.62, 0.34, wet), 0.03) + mix(shAmbient(N), shSky(reflect(-V, N)), 0.6) * fres(nv, 0.03, mix(0.7, 0.35, wet)) * smoothstep(-0.2, 0.3, dot(reflect(-V, N0), vAx))) * ao;
   gl_FragColor = vec4(shAtmosphere(col, vW), 1.0);
 }`;
 // rows: [radius, height]; four meshes of falling detail in one index, so a stretch of body picks one by draw range

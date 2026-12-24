@@ -44,7 +44,7 @@ void main() {
     float wo = 1.0 / (1.0 + dot(ob, vec3(0.3)) / max(al, 0.02)), wb = 1.0 / (1.0 + dot(bg, vec3(0.3)));
     col = al >= 0.999 ? ob : (ob * wo + bg * (1.0 - al) * wb) / (al * wo + (1.0 - al) * wb);
   }
-  o = vec4(clamp(col, 0.0, 600.0), 1.0);
+  o = vec4(clamp(col, 0.0, 600.0), cl.a * (1.0 - al) * smoothstep(0.35, -0.35, dot(rd, uSunDir)));   // a: bare sky away from the sun, for the grade
 }`;
 const DOWN = `precision highp float; layout(location=0) out vec4 o; uniform sampler2D t; uniform vec2 uPx; uniform float uFirst;
 void main(){ vec3 s = vec3(0.); float w = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 c = texture(t, vUv + vec2(x, y) * uPx * 1.35).rgb; float k = (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); if (uFirst > .5) k /= 1. + max(c.r, max(c.g, c.b)) * .25; s += c * k; w += k; } o = vec4(s / w, 1.); }`;
@@ -56,6 +56,7 @@ float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 vec3 curve(vec3 x){ const float A = 0.24, B = 0.30, C = 0.12, D = 0.24, E = 0.015, F = 0.30; return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F; }
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void main(){
+  float sk = texture(t, vUv).a;   // bare sky opposite the sun runs from rose to blue: cross over slowly, or the change shows as a line
   vec2 d = vUv - .5; float r2 = dot(d, d); vec2 ca = d * r2 * .0011;
   vec3 c = vec3(texture(t, vUv + ca).r, texture(t, vUv).g, texture(t, vUv - ca).b), b = texture(tBloom, vUv).rgb;
   c = mix(c, b, .075) + b * .014; c *= uExp * (1. - r2 * .36);
@@ -65,7 +66,7 @@ void main(){
   l = lum(c); c = mix(vec3(l), c, 1.24 - .10 * l);
   c = mix(c, c * c * (3. - 2. * c), .32);
   // Split toning: shade leans to sea blue instead of violet, light to old gold.
-  l = lum(c); c *= mix(mix(vec3(.92, .97, .96), vec3(.50, 1.05, 1.04), smoothstep(-.01, .06, c.b - c.r)), vec3(1.05, .985, .83), smoothstep(.02, .42, l)); c = max(c, 0.); c.g -= .13 * max(min(c.r, c.g) - c.b, 0.) * smoothstep(.62, .10, l);   // no olive where gold light meets blue shade
+  l = lum(c); c *= mix(mix(vec3(.92, .97, .96), vec3(.50, 1.05, 1.04), smoothstep(mix(-.01, -.03, sk), mix(.06, .20, sk), c.b - c.r)), vec3(1.05, .985, .83), smoothstep(.02, .42, l)); c = max(c, 0.); c.g -= .13 * max(min(c.r, c.g) - c.b, 0.) * smoothstep(.62, .10, l);   // no olive where gold light meets blue shade
   c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
   float n = hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 71.3) - 1.; o = vec4(c + n * .75 / 255., 1.);
 }`;

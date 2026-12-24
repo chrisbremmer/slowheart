@@ -1,7 +1,7 @@
 # Slowheart: shared interfaces
 
 Plain ES modules, WebGL2, three.js 0.187.0 from `vendor/`. No build step, no other libraries. Everything is made in code.
-Units are metres, seconds, radians. Y is up. The player starts flying toward -Z. The sun is ahead and to the right (`SUN_DIR`, 7.8 degrees up).
+Units are metres, seconds, radians. Y is up. The player starts flying toward -Z. The sun is ahead and to the right (`SUN_DIR`, 4.2 degrees up; clouds are shaded by a light 8.2 degrees up, see `LIGHT_DIR` in `src/env/lighting.js`).
 
 ## Who owns what
 | Folder | Owner | Must export |
@@ -36,7 +36,7 @@ Never allocate per frame in hot paths. Never compile a shader or upload a big te
 Every world material includes `GLSL_LIGHT`, spreads `LIGHT_UNIFORMS`, and outputs linear HDR radiance: `shSunColor()`, `shSky(dir)`, `shAmbient(n)`, `shCloudShadow(worldPos)`, `shAtmosphere(col, worldPos)`. No tone mapping, gamma or private light colours in materials. Do not hard-code brightness to suit the baseline sky: use physical ratios (wet dark skin albedo 0.02 to 0.12, rust 0.05 to 0.25).
 
 ## Clouds
-Mean cloud top y = 0, towers to about +900, base about -350, dark ocean at -1400. `env.cloudHeight(x, z)` and `env.cloudDensity(p)` must roughly match what is drawn. Clouds read the spine and part around the body, with a wake that closes over 10 to 20 s, updated in `env.update(dt)` even for frames that are not drawn.
+Mean cloud top y = 0, towers mostly +400 to +1700 with a few giants near +2600, thin anvil sheets at about +2660, base about -350, dark ocean at -1400. `env.cloudHeight(x, z)` and `env.cloudDensity(p)` must roughly match what is drawn. Clouds read the spine and part around the body, with a wake that closes over 10 to 20 s, updated in `env.update(dt)` even for frames that are not drawn.
 The scene is drawn into an HDR target with a depth texture; camera near 1, far 40000. Transparent effects write premultiplied radiance.
 
 ## Budget at 1080p on an M1 Pro, uncapped: 13.5 ms in the worst second
@@ -62,6 +62,7 @@ Known faults seen in the merged version at 7722f5b. Critics: check each one and 
 - Major: in the wide view it reads as an eel, not as something a mile long.
 - Minor: the iris has turned a cloudy tan; it was darker and better on wip/cf-head at ac19202.
 - Minor: small barnacles read as gold beads; some chains stick out in stiff, sharp angles instead of hanging with weight.
+- Lead, before fixing: merge the newest wip/env-final (17ac55f or later). It puts solid cloud where the body dives back in; the sky owner is now adding the hole, rim and shreds round the body. Do not judge the dive on the older sky.
 
 ## Notes for the opening merge: water effects (wip/fx at 818c10a, finished)
 - Merge all of `src/fx/` from `wip/fx`. It has never run with `wip/creature-final`: check pictures, a 1/60 s strip near the body's outline (flicker) and frame time after merging.
