@@ -3,7 +3,7 @@
 // bumpy height field with canyons. Out of that solid come a far-distance volume (big safe steps), a sunlight volume
 // (optical depth toward the sun) and a sky-openness volume, so the renderer never needs long light marches.
 import * as THREE from 'three';
-import { TILE, Y0, Y1, LIGHT_DIR, GLSL_WARP, volY } from './lighting.js';
+import { TILE, Y0, Y1, LIGHT_DIR, GLSL_CAST, GLSL_WARP, volY } from './lighting.js';
 import { pass, draw, target, volume, floatType, mipmap, rng, GLSL_TILE_NOISE } from './pass.js';
 
 const K = 12, PAD = 112;                                     // smoothing of the union, reach of a lump, metres
@@ -125,6 +125,9 @@ export function bakeField(renderer, Q) {
     // Where the creature goes back in (it leaps where the player is heading, so this is a wide patch) there must be cloud to dive into.
     float dive = smoothstep(1.3, .75, length((pw - vec2(340., -3190.)) / vec2(540., 600.))); gap = mix(gap, min(gap, -420.), dive);
     h -= 105. * smoothstep(-420., 60., gap);   // the sheet sags toward its openings
+    // Behind the start: a sunken, wandering valley between the banks, a lower floor that the low sun never reaches.
+    vec2 vq = pw + 330. * vec2(tNoise2(p * 17., 17, 111), tNoise2(p * 17., 17, 112)) + 120. * vec2(tNoise2(p * 47., 47, 113), tNoise2(p * 47., 47, 114)); vec2 vs = vec2(dot(vq, vec2(-.667, .741)), dot(vq, vec2(.741, .667)));
+    float vale = max(smoothstep(1.2, .55, length((vs - vec2(1500., -160.)) / vec2(520., 1500.))), smoothstep(1.2, .5, length((vs - vec2(820., 520.)) / vec2(700., 300.)))); h = mix(h, .55 * h - 210., vale * smoothstep(-200., 200., pw.y));
     h = mix(h, .65 * h - 42., dive);   // kept at the height of the deck around it
     o = vec4(h, -330. + 70. * tNoise2(w * 17., 17, 31), gap, 1.); }`);
   draw(renderer, mDeck, deck);
@@ -183,15 +186,6 @@ export function bakeField(renderer, Q) {
   for (let z = 0; z < LY; z++) { renderer.setRenderTarget(sum, z); renderer.clear(); }
   const dirs = [[0, 1, 0, 0.3], [0.8, 0.6, 0, 0.175], [-0.8, 0.6, 0, 0.175], [0, 0.6, 0.8, 0.175], [0, 0.6, -0.8, 0.175]];
   for (const [x, y, z, w] of dirs) { depth(new THREE.Vector3(x, y, z).normalize(), 36, 4); mAdd.uniforms.t.value = p.texture; mAdd.uniforms.tS.value = sum.texture; mAdd.uniforms.uW.value = w; each(mAdd, sum2); [sum, sum2] = [sum2, sum]; }
-  // Past the breach the great towers would leave the whole deck in shade for kilometres. There the light finds gaps between them:
-  // in patches, each followed down its own beam, only cloud within 2 km casts a shadow.
-  depth(LIGHT_DIR, 32, 6); [p, sum2] = [sum2, p]; depth(LIGHT_DIR, 32, 8);
-  const mPack = pass({ t: { value: p.texture }, tN: { value: sum2.texture }, tS: { value: sum.texture }, uZ: { value: 0 }, uD: { value: LIGHT_DIR } }, HEAD + NOISE + uvw + `uniform sampler3D t, tS, tN; uniform float uZ; uniform vec3 uD; void main(){ vec3 c = vec3(vUv, uZ); float d = textureLod(t, c, 0.).r;
-    float y = volY(uZ); vec2 g = fract(vUv - uD.xz / uD.y * y / TILE), w = (g - .5) * TILE; float k = smoothstep(1.2, .7, length((w - vec2(0., -4700.)) / vec2(1900., 1250.))) * smoothstep(190., 80., y) * smoothstep(-.10, .10, tNoise2(g * 23., 23, 101) + .4 * tNoise2(g * 61., 61, 102) + .04); d = mix(d, min(d, textureLod(tN, c, 0.).r), k);
-    // Behind the start, clouds nearer the sun lay long shadows over the deck, all running away from it.
-    vec2 sd = normalize(uD.xz), e = vec2(dot(w, sd), dot(w, vec2(-sd.y, sd.x))); e += 90. * vec2(tNoise2(e / 330. + 40., 256, 106), tNoise2(e / 330. + 80., 256, 107)); float lane = tNoise2(vec2(e.y / 330., e.x / 2300.) + 20., 64, 103) + .5 * tNoise2(vec2(e.y / 150., e.x / 700.) + 60., 128, 104) + .45 * tNoise2(e / 120. + 90., 256, 105) - max(y - 30., 0.) / 300.;
-    d += 13. * smoothstep(.07, .16, lane) * smoothstep(-330., 60., w.y) * smoothstep(7600., 6000., w.y) * smoothstep(7000., 5500., abs(w.x)); o = vec4(exp(-.10 * d), textureLod(tS, c, 0.).r, 0., 1.); }`);
-  each(mPack, sun);
   // Lobes: three octaves of packed round bumps (r), wisps (g), slow variation (b).
   const lobe = volume(LN, LN, LN, { minFilter: THREE.LinearMipmapLinearFilter }, THREE.RepeatWrapping);
   const mLobe = pass({ uZ: { value: 0 } }, HEAD + NOISE + `uniform float uZ; void main(){ vec3 p = vec3(vUv, uZ);
@@ -201,6 +195,15 @@ export function bakeField(renderer, Q) {
     o = vec4(b, f, .5 + .9 * tNoise(p * 2., 2, 17) + .4 * tNoise(p * 5., 5, 18), 1.); }`);
   for (let z = 0; z < LN; z++) { mLobe.uniforms.uZ.value = (z + 0.5) / LN; draw(renderer, mLobe, lobe, z); }
   mipmap(renderer, lobe);
+  // Past the breach the great towers would leave the whole deck in shade for kilometres. There the light finds gaps between them:
+  // in patches, each followed down its own beam, only cloud within 2 km casts a shadow.
+  depth(LIGHT_DIR, 32, 6); [p, sum2] = [sum2, p]; depth(LIGHT_DIR, 32, 8);
+  const mPack = pass({ t: { value: p.texture }, tN: { value: sum2.texture }, tS: { value: sum.texture }, tL: { value: lobe.texture }, uZ: { value: 0 }, uD: { value: LIGHT_DIR } }, HEAD + NOISE + uvw + GLSL_CAST + `uniform sampler3D t, tS, tN, tL; uniform float uZ; uniform vec3 uD; void main(){ vec3 c = vec3(vUv, uZ); float d = textureLod(t, c, 0.).r;
+    float y = volY(uZ); vec2 g = fract(vUv - uD.xz / uD.y * y / TILE), w = (g - .5) * TILE; float k = smoothstep(1.2, .7, length((w - vec2(0., -4700.)) / vec2(1900., 1250.))) * smoothstep(190., 80., y) * smoothstep(-.10, .10, tNoise2(g * 23., 23, 101) + .4 * tNoise2(g * 61., 61, 102) + .04); d = mix(d, min(d, textureLod(tN, c, 0.).r), k);
+    // Behind the start the shadows of banks nearer the sun are part of the solid light.
+    vec3 q = vec3(w.x, y, w.y), jw = vec3(tNoise(q / 260. + 40., 256, 105), 0., 0.) * 2.2;
+    d += 26. * castShade(tL, vec3((vUv.x - .5) * TILE, y, (vUv.y - .5) * TILE), jw) * smoothstep(-330., 60., (vUv.y - .5) * TILE) * smoothstep(7900., 6800., (vUv.y - .5) * TILE); o = vec4(exp(-.10 * d), textureLod(tS, c, 0.).r, 0., 1.); }`);
+  each(mPack, sun);
   // The high veil: anvils blown off the tallest crowns, seen as one thin sheet of ice far above. r: thickness, 0 to 1.
   const veil = target(1024, 1024, { type: THREE.UnsignedByteType, format: THREE.RedFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
   const mVeil = pass({ uA: { value: anvils.map(a => new THREE.Vector4(...a)) } }, HEAD + NOISE + `uniform vec4 uA[${anvils.length}]; void main(){ vec2 p = (vUv - .5) * ${TILE.toFixed(1)}; float T = 0.; vec2 u = vUv;

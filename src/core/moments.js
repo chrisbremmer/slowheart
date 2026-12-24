@@ -16,7 +16,7 @@ export const MOMENTS = [
   { name: 'sky-side', t: 5, cam: c => fromPlayer(c, v(0, 120, 0), v(-700, -40, -900)) },
   { name: 'sky-down', t: 5, cam: c => fromPlayer(c, v(0, 260, 0), v(200, -500, -700)) },
   { name: 'shape', t: 13, cam: 'chase' },
-  { name: 'breach-start', t: 19, cam: 'chase' },
+  { name: 'breach-start', t: 20.5, cam: 'chase' },
   { name: 'breach-rise', t: 23, cam: 'chase' },
   { name: 'breach-apex', t: 28, cam: 'chase' },
   { name: 'breach-over', t: 34, cam: 'chase' },

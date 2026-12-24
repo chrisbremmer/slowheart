@@ -1,0 +1,108 @@
+/* Title controls, readout, pause panel and numbers. Colours and type are set in index.html. */
+#cut{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+
+/* Title: lettering in the sky, instructions over the deck. */
+#front.live{pointer-events:auto;cursor:pointer}
+#front{transition:opacity .5s ease-out}
+#front.away,#front.away~#shade,.panel :is(#front,#shade){opacity:0;pointer-events:none;visibility:hidden;transition:opacity .5s ease-out,visibility 0s .5s}
+#front.away header{transform:translateY(-14px);transition:transform .5s ease-in}
+#front{text-shadow:0 1px 14px #0c162480,0 1px 2px #0c162466}#front button{text-shadow:none}
+#menu .acts{margin:0}
+#menu dt{color:#f3cd86}
+#menu .quiet{background:#0d1a3059}
+.steer{margin:0 0 22px;font-size:clamp(17px,1.05vw,20px);line-height:1.4}
+.steer div{display:flex;gap:14px;padding:3px 0}
+.steer dt{width:3.4em;flex:none;font-style:italic;color:var(--brass)}
+.steer dd{margin:0}
+
+/* In flight. */
+#hud{text-shadow:0 0 14px #122242b3,0 1px 3px #12224299;position:fixed;left:var(--edge);bottom:calc(clamp(18px,3.6vh,40px) + var(--foot));z-index:2;width:190px;pointer-events:none;animation:arrive .6s .25s both}
+/* Less light in the corner keeps the figures readable over bright cloud. It multiplies, so the cloud keeps its colour. */
+#dusk{position:fixed;left:0;bottom:0;width:min(620px,100vw);height:330px;z-index:1;pointer-events:none;mix-blend-mode:multiply;background:radial-gradient(farthest-side at 0 100%,#77706f,#8f8a8a 34%,#c4c1c2 62%,#fff)}
+/* Steering without the pointer lock. */
+#aim{position:fixed;inset:0;z-index:2;pointer-events:none}
+#aim i,#aim b{position:absolute;left:0;top:0;border-radius:50%}
+#aim i{width:26px;height:26px;margin:-13px;border:1.5px solid #f8edd8a6;box-shadow:0 0 5px #0c162459,inset 0 0 5px #0c162459}
+#aim b{width:4px;height:4px;margin:-2px;background:#f8edd8b3;box-shadow:0 0 4px #0c162480}
+@keyframes arrive{from{opacity:0}}
+.line{display:flex;align-items:baseline;gap:7px}
+.speed{font-size:30px;line-height:1;font-weight:500;font-variant-numeric:lining-nums tabular-nums}
+.unit{font-size:15px}
+.rule{--rate:0;position:relative;height:16px;margin-top:7px;color:#f8edd8d9;filter:drop-shadow(0 0 3px #12224280);background:var(--ticks) 0 0/100% 6px no-repeat,linear-gradient(currentColor,currentColor) 100% 0/1px 6px no-repeat}
+.rule::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:currentColor}
+.fill{position:absolute;left:0;bottom:0;width:100%;height:calc(3px + 5px*var(--rate));transform-origin:0 100%;transform:scaleX(0);overflow:hidden;background:var(--brass)}
+.stream{position:absolute;inset:0 -40px 0 0;opacity:var(--rate);background:repeating-linear-gradient(90deg,#fff3d600 0 2px,#fff3d6a6 24px,#fff3d600 40px)}
+.burning .fill{background:var(--sail)}
+.word{height:20px;white-space:nowrap;margin-top:5px;font-size:15px;line-height:20px;font-style:italic;opacity:0;transition:opacity .3s}
+.word.on{opacity:1}
+#note{position:fixed;z-index:3;left:50%;top:calc(clamp(20px,5vh,56px) + var(--top));transform:translateX(-50%);padding:7px 18px 9px;border-radius:3px;background:#0d1a30cc;font-size:17px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#note.on{opacity:1}
+#stop{position:fixed;z-index:3;right:calc(var(--edge) - 12px);top:calc(clamp(8px,2.4vh,30px) + var(--top));width:48px;height:48px;display:flex;gap:6px;align-items:center;justify-content:center;border:0;border-radius:50%;background:#0d1a3073;cursor:pointer;opacity:.75;transition:opacity .2s}
+#stop i{width:3px;height:16px;background:var(--sail)}
+#stop:hover,#stop:focus-visible{opacity:1}
+.locked #stop{opacity:0}
+.paused :is(#aim,#dusk,#hud,#numbers,#stop,#note,#stick){visibility:hidden}
+
+#stick{position:fixed;z-index:2;left:-62px;top:-62px;width:124px;height:124px;border:1px solid #f8edd899;border-radius:50%;box-shadow:0 0 12px #12224240,inset 0 0 12px #12224240;pointer-events:none}
+#stick i{position:absolute;left:39px;top:39px;width:44px;height:44px;border-radius:50%;background:#f8edd8a6}
+
+/* Phones: one short note, and a word about turning it while it is upright. */
+#phone{display:flex;align-items:center;gap:6px;max-width:360px;margin:0 0 18px;padding:2px 2px 2px 16px;border-radius:3px;background:#0d1a30c7;font-size:16px;line-height:1.3;text-shadow:none;cursor:default}
+#phone button{flex:none;width:48px;height:48px;margin-left:auto;border:0;background:none;color:inherit;font-size:26px;line-height:1;cursor:pointer}
+#turn{display:none;margin:14px 0 0;font-size:16px}
+@media (orientation:portrait){#turn{display:block}}
+@media (orientation:landscape){#phone{position:absolute;right:var(--edge);top:calc(clamp(14px,3.6vh,40px) + var(--top));max-width:260px}}
+/* Numbers. */
+#numbers{position:fixed;z-index:3;left:var(--edge);top:calc(clamp(14px,3.6vh,40px) + var(--top));width:min(340px,calc(100vw - 2*var(--edge) - 52px));padding:12px 16px 13px;border-radius:3px;background:#0d1a30d1;font-size:15px;line-height:1.5;pointer-events:none;font-variant-numeric:lining-nums tabular-nums}
+#numbers dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:0 16px}
+#numbers dt{color:var(--dim)}
+#numbers dd{margin:0;white-space:nowrap;text-align:right}
+#numbers p{margin:8px 0 0;font-size:14px;line-height:1.35;color:var(--dim)}
+
+/* Pause: a sheet at the left edge, the stopped picture stays in view. */
+#pause{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;background:none;color:var(--sail);overflow:hidden}
+#pause::backdrop{background:#0d1a3040}
+.sheet{width:min(400px,100%);height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:calc(clamp(18px,5vh,60px) + var(--top)) clamp(20px,2.4vw,40px) calc(28px + var(--foot)) var(--edge);box-sizing:content-box;max-width:100%;background:#0e1a2cf0}
+@media (max-width:560px){.sheet{box-sizing:border-box;width:100%}}
+.sheet h2{margin:0 0 .4em;font-size:44px;line-height:1.1;font-weight:600;font-style:italic;letter-spacing:-.015em}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+.quiet{font:500 17px/1.2 var(--serif);min-height:48px;padding:9px 18px 11px;border:1px solid #f8edd866;border-radius:3px;background:none;color:var(--sail);cursor:pointer}
+.quiet:hover{border-color:var(--sail);background:#f8edd814}
+.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px;min-height:54px;margin:0;padding:0;border:0;border-top:1px solid #f8edd826}
+label.row{cursor:pointer}
+.row.tall{padding:12px 0 4px}
+.row output{font-variant-numeric:lining-nums tabular-nums;color:var(--dim)}
+input[type=checkbox]{appearance:none;flex:none;width:50px;height:28px;margin:0;border:1px solid #f8edd880;border-radius:14px;cursor:pointer;position:relative;transition:background .15s}
+input[type=checkbox]::before{content:"";position:absolute;left:4px;top:4px;width:18px;height:18px;border-radius:50%;background:var(--dim);transition:transform .15s}
+input[type=checkbox]:checked{background:var(--brass);border-color:var(--brass)}
+input[type=checkbox]:checked::before{transform:translateX(22px);background:var(--ink)}
+input[type=range]{appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer;--at:.5}
+input[type=range]::-webkit-slider-runnable-track{height:16px;color:#f8edd880;background:linear-gradient(90deg,var(--brass) calc(var(--at)*100%),#f8edd840 0) 0 100%/100% 3px no-repeat,var(--ticks) 0 0/100% 6px no-repeat,linear-gradient(currentColor,currentColor) 100% 0/1px 6px no-repeat}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:24px;margin-top:-1px;border:0;border-radius:2px;background:var(--sail)}
+input[type=range]::-moz-range-track{height:16px;color:#f8edd880;background:linear-gradient(90deg,var(--brass) calc(var(--at)*100%),#f8edd840 0) 0 100%/100% 3px no-repeat,var(--ticks) 0 0/100% 6px no-repeat,linear-gradient(currentColor,currentColor) 100% 0/1px 6px no-repeat}
+input[type=range]::-moz-range-thumb{width:14px;height:24px;border:0;border-radius:2px;background:var(--sail)}
+fieldset.row{display:block;padding:12px 0 14px;min-width:0}
+.row legend{float:left;width:100%;padding:0;margin-bottom:8px}
+.pick{clear:both;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #f8edd866;border-radius:3px}
+.pick label{position:relative;cursor:pointer}
+.pick label+label{border-left:1px solid #f8edd866}
+.pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pick span{display:grid;place-items:center;min-height:44px;padding-bottom:2px}
+.pick label:hover span{background:#f8edd814}
+.pick input:checked+span{background:var(--sail);color:var(--ink);font-weight:600}
+.pick input:focus-visible+span{outline:3px solid var(--brass);outline-offset:3px}
+.later{display:flex;align-items:center;gap:14px;margin:0;font-size:15px;line-height:1.35;color:var(--dim)}
+.later .quiet{flex:none;font-size:16px}
+
+/* The controls again, under the settings. */
+.sheet .steer{margin:14px 0 0;padding-top:14px;border-top:1px solid #f8edd826;font-size:16px;color:var(--dim)}
+
+/* Thumbs rest at the bottom of a touch screen: move the readout up out of their way. */
+@media (pointer:coarse){#hud{bottom:auto;top:calc(clamp(14px,3vh,32px) + var(--top));width:150px}#dusk{bottom:auto;top:0;height:230px;background:radial-gradient(farthest-side at 0 0,#77706f,#8f8a8a 34%,#c4c1c2 62%,#fff)}#numbers{top:calc(120px + var(--top))}#numbers .keys{display:none}}
+@media (max-height:520px){#menu .steer{margin-bottom:12px;font-size:15px}h1{font-size:clamp(48px,20vh,90px)}#front{padding-bottom:calc(18px + var(--foot))}}
+@media (max-height:560px) and (min-width:640px){#menu{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:30px}#menu .steer{margin:0}#menu .acts{flex:none;flex-wrap:nowrap}}
+@media (max-width:480px){#numbers{width:calc(100vw - 2*var(--edge));font-size:14px}}
+@media (prefers-reduced-motion:reduce){#front,#front.away,#front.away header{transition-duration:.01s;transform:none}#hud{animation:none}.word,#note{transition:none}input[type=checkbox],input[type=checkbox]::before{transition:none}}
+
+/* Short, wide screens: the words run along the foot of the picture, so the whole foot is darker, and the numbers stay clear of the glider. */
+@media (max-height:560px) and (min-width:640px){#shade{background:linear-gradient(#8d95a6,#fff 44%),linear-gradient(0deg,#77706f,#8a8587 22%,#fff 52%)}#numbers{width:290px;font-size:14px}}

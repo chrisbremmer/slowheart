@@ -13,6 +13,15 @@ float volV(float y) { float h = max(y - (${Y0.toFixed(1)}), 0.0) * ${(1 / (Y1 - 
 `;
 // The light that shapes the clouds stands a little higher than the drawn sun, or every tower would black out the deck for 20 km.
 export const LIGHT_DIR = (() => { const e = 8.2 * Math.PI / 180, h = Math.hypot(SUN_DIR.x, SUN_DIR.z); return new THREE.Vector3(SUN_DIR.x / h * Math.cos(e), Math.sin(e), SUN_DIR.z / h * Math.cos(e)); })();
+// Shadows of cloud banks nearer the sun, seen with the sun behind you: they run away from it over the deck for kilometres and climb the towers,
+// so feet stand in blue shade while crowns still burn. L: the lobe volume. Returns 0 in sun, 1 in full shade.
+export const GLSL_CAST = `const vec2 CD = vec2(${(LIGHT_DIR.x / Math.hypot(LIGHT_DIR.x, LIGHT_DIR.z)).toFixed(5)}, ${(LIGHT_DIR.z / Math.hypot(LIGHT_DIR.x, LIGHT_DIR.z)).toFixed(5)});
+float castShade(highp sampler3D L, vec3 p, vec3 j) {
+  float v = ${(Math.hypot(LIGHT_DIR.x, LIGHT_DIR.z) / LIGHT_DIR.y).toFixed(3)} * p.y - dot(p.xz, CD), a = dot(p.xz, vec2(-CD.y, CD.x));   // where this beam would reach the deck
+  float n = textureLod(L, vec3(a / 5200.0 + 0.40, v / 36000.0 + 0.62, 0.37), 1.0).b + 0.90 * (textureLod(L, vec3(a / 1500.0, v / 17000.0, 0.31), 1.0).b - 0.5);
+  return smoothstep(0.38, 0.66, n + 0.05 * j.x - 0.04 * smoothstep(0.0, 900.0, p.y));
+}
+`;
 export const LIGHT_UNIFORMS = {
   uSunDir: U.uSunDir, uCamPos: U.uCamPos, uTime: U.uTime,
   uSunCol: { value: new THREE.Vector3(8.9, 6, 3.7) }, uSH: { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
