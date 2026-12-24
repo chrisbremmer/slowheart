@@ -101,3 +101,6 @@ The computer is also in use for other work, so frame times can read too slow. Pr
 
 ## Sky: one more merge
 wip/env-final is final for this round at d3ca398 (only src/env/). Merge it before the next set of pictures: it removes the outline of the hidden head at 34 s and has a leaner cloud shader when the sun is ahead. Then check the timing of the spray against the cloud: collar at 35 to 37 s, torn well at 43 to 46 s.
+
+## Creature: polished version ready
+Merge wip/creature-final at 1973396 or later before the next set of pictures: bending tail with broad flukes, wetter hide, slack chains, blunter head. The 'wide' moment in src/core/moments.js now sees the leap end on; use t 29, f = spine.frame(0.35), pos = f.pos + (1000, 30, 570), look = f.pos + (20, -110, 20), fov 54. Re-check clearance with the real flight code while steering at the creature. A global lift of the sky fill was tried and declined: it changes the approved sunrise colors.
