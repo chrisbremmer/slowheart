@@ -182,7 +182,7 @@ export class Motion {
       const b = this._g ||= [0, 0, 0]; this.ask++; if (!n && v >= 99.5) { this.ask = 0; this.rest = 0.2; w[0] = w[1] = w[2] = 0; } // clear without leaning: look again in a moment
       if (v > this._top) { this._top = v; b[0] = x; b[1] = y; b[2] = z; } if (n === LEAN.length - 1) for (let i = 0; i < 3; i++) w[i] = b[i];
     }
-    for (let i = 0; i < 3; i++) { this.agive[i] += clamp(clamp(1.1 * (w[i] - this.give[i]) - 2.1 * this.vgive[i], -36, 36) - this.agive[i], -130 * dt, 130 * dt); this.vgive[i] += this.agive[i] * dt; this.give[i] += this.vgive[i] * dt; }
+    for (let i = 0; i < 3; i++) { this.agive[i] += clamp(clamp(1.1 * (w[i] - this.give[i]) - 2.1 * this.vgive[i], -24, 24) - this.agive[i], -75 * dt, 75 * dt); this.vgive[i] += this.agive[i] * dt; this.give[i] += this.vgive[i] * dt; }
   }
   // How far a place on its way takes part in that, and how soon after the nose: over several hundred metres, or its neck would bend like a tap.
   loose(c, k, age) { return smooth((k - c.E + 90) / 130) * (1 - smooth((k - c.D - 40) / 260)) * smooth(age / 11); }
@@ -281,7 +281,7 @@ export class Motion {
       this.look = 0.3; if (!this.holds()) { const left = this.toBurst(), c = left > 2 && this.h < a.E - 60 ? this.bend(left - 2, KEEP - this.less()) : null; if (c) this.take(c); else { this.cancel(); this.pending = { t: 0 }; } }
     } else if (!this.arch && tb < 17 && tb > 11 && this.top() < -190) { const st = this.station(tb, this._s3 ||= {}); if (Math.hypot(st.x - this.X[0], st.z - this.X[2]) > 420) this.relocate(st.x, st.z, st.yaw); }
     if (this.windup && !this.arch) this.windup = false;
-    const sT = this.pending ? -420 : 0, wS = this.pending ? 0.9 : 1.5; const hidden = this.pending ? smooth((-70 - this.top()) / 70) : 0, most = mix(58, 340, hidden), slew = mix(110, 1500, hidden); // gently while its back still shows through the cloud, fast once it does not
+    const sT = this.pending ? -420 : 0, wS = this.pending ? 0.9 : 1.5; const hidden = this.pending ? smooth((-95 - this.top()) / 80) : 0, most = mix(58, 340, hidden), slew = mix(110, 1500, hidden); // gently while its back still shows through the cloud, fast once it does not
     this.asink += clamp(clamp(wS * wS * (sT - this.sink) - 2 * wS * this.vsink, -most, most) - this.asink, -slew * dt, slew * dt); this.vsink += this.asink * dt; this.sink += this.vsink * dt;
     this.phase += K1 * (this.speed + SLIP) * dt; this.phase2 += K1 * 0.8 * (this.speed + SLIP) * dt; this.breath += dt * (0.55 + 0.004 * this.speed);
     this.shy(dt); this.Xp.set(this.X); this.pose(dt); this.trail(dt); this.write(dt);
@@ -307,7 +307,7 @@ export class Motion {
       // The arch sinks and slides forward the longer it hangs in the air: the tail crests lower than the head did.
       const g = q[9] * (1 - Math.exp(-(q[10] * q[10]) / 95)), away = arch ? this.loose(arch, this.h - back / DS, q[10]) : 0, sag = g * SAG - away * give[1], slide = g * SLIDE;
       // Swimming: mostly up and down like a whale, with a sideways eel part a little out of step.
-      const env = Math.pow(s, 1.7) * (0.85 + 0.70 * smooth((s - 0.36) / 0.3) - 0.80 * smooth((s - 0.68) / 0.4)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), still = 1 - 0.72 * q[9] * (1 - 0.25 * smooth((s - 0.66) / 0.30)), wu = 36 * calm * still * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * calm * still * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
+      const env = Math.pow(s, 1.7) * (0.85 + 0.70 * smooth((s - 0.36) / 0.3) - 1.10 * smooth((s - 0.68) / 0.4)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), still = 1 - 0.72 * q[9] * (1 - 0.05 * smooth((s - 0.66) / 0.30)), wu = 36 * calm * still * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * calm * still * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
       X[j] = q[0] + ux * wu + rx * wr + dx * slide + away * give[0]; X[j + 1] = q[1] + uy * wu + ry * wr - sag + this.sink; X[j + 2] = q[2] + uz * wu + rz * wr + dz * slide + away * give[2];
       if (i) grow = clamp(Math.hypot(X[j] - X[j - 3], X[j + 1] - X[j - 2], X[j + 2] - X[j - 1]) / adv, 0.7, 1.4); // waves and sag change its length: give it back
       Up[j] = ux; Up[j + 1] = uy; Up[j + 2] = uz; T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; // for now, the path's own direction
