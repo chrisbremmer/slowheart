@@ -51,7 +51,8 @@ void main() { ivec2 p = ivec2(gl_FragCoord.xy), hi = ivec2(uLow) - 1; float d = 
   float z = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { float s = texelFetch(tSolid, clamp(p + ivec2(x, y), ivec2(0), hi), 0).r; if (s < 50000.0) z = max(z, s); }
   if (z == 0.0 && (p.x + 2 * p.y + uTick) % 5 == 0) for (int k = 0; k < 9; k++) if (k != 4 && texelFetch(tSolid, clamp(p + ivec2(k % 3 - 1, k / 3 - 1) * (k % 2 == 0 ? 5 : 11), ivec2(0), hi), 0).r < 50000.0) return;
   o = vec4(max(d, z * 1.03)); }`;
-const STAMP = 'uniform sampler2D tMark; uniform vec4 uNF; uniform vec2 uLow; in vec2 vUv; layout(location = 0) out vec4 o; void main() { float d = texelFetch(tMark, min(ivec2(gl_FragCoord.xy) / 2, ivec2(uLow) - 1), 0).r; if (d > 30000.0) discard; o = vec4(0.0); gl_FragDepth = uNF.y / (uNF.y - uNF.x) * (1.0 - uNF.x / d); }';
+// One pixel in five stays open: a sky that skips the cloud behind filled depth (it looks 16 px away on both diagonals) then always finds a gap.
+const STAMP = 'uniform sampler2D tMark; uniform vec4 uNF; uniform vec2 uLow; in vec2 vUv; layout(location = 0) out vec4 o; void main() { ivec2 q = ivec2(gl_FragCoord.xy); if ((q.x + 2 * q.y) % 5 == 0) discard; float d = texelFetch(tMark, min(q / 2, ivec2(uLow) - 1), 0).r; if (d > 30000.0) discard; o = vec4(0.0); gl_FragDepth = uNF.y / (uNF.y - uNF.x) * (1.0 - uNF.x / d); }';
 // Depth of solids at reduced size, from last frame's depth, seen from where the camera is now.
 const SOLID = /* glsl */`uniform highp sampler2D tDepth; uniform sampler2D tMark; uniform mat4 uInvVP, uPrevVP; uniform vec4 uNF; uniform vec2 uFull; in vec2 vUv; layout(location = 0) out vec4 o;
 float eye(float z) { return z >= 1.0 ? 60000.0 : uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }
