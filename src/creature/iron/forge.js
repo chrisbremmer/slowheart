@@ -79,8 +79,9 @@ export function linkGeometry(na, nb, { ring = 0, broken = false, ao = true, seed
 }
 
 // ---- One harpoon in metres. Y points out of the hide, the origin is where it enters, X is the plane of the barbs.
-export function harpoonGeometry(o) {
-  const g = new Forge(true), rnd = mulberry(o.seed), { top, bend, r } = o, k = o.seed, uL = TAU * r * 2;
+// low: a third of the detail for harpoons far away.
+export function harpoonGeometry(o, low = false) {
+  const g = new Forge(true), rnd = mulberry(o.seed), NR = low ? 12 : 40, { top, bend, r } = o, k = o.seed, uL = TAU * r * 2;
   // Centre line: straight through the hide, then bent by loads it has carried, with one sharper kink.
   const line = y => { const q = Math.max(y - o.kink, 0) / (top - o.kink), j = Math.max(q - 0.52, 0), a = bend[0] * q * q + bend[2] * j * 2, b = bend[1] * q * q * (1.6 - 0.6 * q); return V(a, y - (a * a + b * b) / (2.4 * top), b); };
   const T = y => line(y + 0.05).sub(line(y - 0.05)).normalize(), S = (y, f) => { const t = T(y), s = V(0, 0, 1).addScaledVector(t, -t.z).normalize(), u = V().crossVectors(t, s); return s.multiplyScalar(Math.cos(f)).addScaledVector(u, Math.sin(f)); };
@@ -90,38 +91,38 @@ export function harpoonGeometry(o) {
   const flat = f => { const q = ((f / TAU * 8) % 1 + 1) % 1 - 0.5; return 0.12 + 0.88 * Math.cos(Math.PI / 8) / Math.cos(q * TAU / 8); };
   const forged = (y, f) => 1 + 0.016 * noise3(Math.cos(f) * 1.6, y * 0.8, Math.sin(f) * 1.6, k) - 0.05 * Math.max(0, noise3(Math.cos(f) * 2.2, y * 0.7, Math.sin(f) * 2.2, k + 9) - 0.45);
   const below = y => { let j = 0, run = 0.3 * sm(5, 0, y); for (const [c, w] of bands) { const d = Math.abs(y - c) - w * 0.5; j = Math.max(j, sm(0.28, 0.0, d)); if (y < c) run = Math.max(run, sm(6.5, 0.2, c - y)); } return [j, run]; };
-  const y0 = -5, na = Math.round((top - y0) * 2.6);
-  g.tube(na, 40, t => { const y = y0 + (top - y0) * t; return { c: line(y), T: T(y) }; }, (t, f) => { const y = y0 + (top - y0) * t; return shank(y) * flat(f + 0.2) * forged(y, f); },
+  const y0 = -5, na = Math.round((top - y0) * (low ? 0.7 : 2.6));
+  g.tube(na, NR, t => { const y = y0 + (top - y0) * t; return { c: line(y), T: T(y) }; }, (t, f) => { const y = y0 + (top - y0) * t; return shank(y) * flat(f + 0.2) * forged(y, f); },
     (t, f) => { const y = y0 + (top - y0) * t, [j, run] = below(y), q = Math.abs(((f + 0.2) / TAU * 8 % 1 + 1) % 1 - 0.5) * 2; return [0.42 * sm(0.72, 0.98, q), j * 0.8, run, (1 - 0.45 * j) * (0.45 + 0.55 * sm(0.2, 5, y))]; }, { uLen: uL });
   // Shrunk-on bands: a bevelled hoop each, every face its own strip.
   for (const [c, w, h] of bands) { const R = Math.max(shank(c - w / 2), shank(c + w / 2)), e = 0.05, prof = [[-w / 2, R * 0.9], [-w / 2, R + h - e], [-w / 2 + e, R + h], [w / 2 - e, R + h], [w / 2, R + h - e], [w / 2, R * 0.9]];
-    for (let q = 0; q < 5; q++) { const A = prof[q], B = prof[q + 1], m = q === 2 ? 3 : 1; g.grid(m, 40, (a, b0, b) => { const t = a / m, y = c + A[0] + (B[0] - A[0]) * t, f = b0 / 40 * TAU, rr = (A[1] + (B[1] - A[1]) * t) * (1 + 0.010 * noise3(Math.cos(f) * 2, c, Math.sin(f) * 2, k + 5)); return { p: line(y).addScaledVector(S(y, f), rr), u: y / uL + 0.31, m: [q === 1 || q === 3 ? 0.8 : 0.12, q === 0 || q === 4 ? 0.7 : 0, 0.45, q === 0 || q === 4 ? 0.6 : 1] }; }); }
-    const n = 10; for (let q = 0; q < n; q++) { const f = (q + 0.5) / n * TAU, d = S(c, f); if (rnd() < 0.06) continue; g.dome(line(c).addScaledVector(d, R + h - 0.01), d, r * 0.13, r * 0.085); } }
+    for (let q = 0; q < 5; q++) { const A = prof[q], B = prof[q + 1], m = q === 2 ? 3 : 1; g.grid(low ? 1 : m, NR, (a, b0, b) => { const t = a / (low ? 1 : m), y = c + A[0] + (B[0] - A[0]) * t, f = b0 / NR * TAU, rr = (A[1] + (B[1] - A[1]) * t) * (1 + 0.010 * noise3(Math.cos(f) * 2, c, Math.sin(f) * 2, k + 5)); return { p: line(y).addScaledVector(S(y, f), rr), u: y / uL + 0.31, m: [q === 1 || q === 3 ? 0.8 : 0.12, q === 0 || q === 4 ? 0.7 : 0, 0.45, q === 0 || q === 4 ? 0.6 : 1] }; }); }
+    const n = 10; for (let q = 0; q < n; q++) { const f = (q + 0.5) / n * TAU, d = S(c, f); if (rnd() < 0.06 || low) continue; g.dome(line(c).addScaledVector(d, R + h - 0.01), d, r * 0.13, r * 0.085); } }
   // Two long straps riveted up from the socket.
   for (const f0 of [Math.PI / 2, -Math.PI / 2]) { const ya = sock + 0.9, yb = sock + 5.6, W = r * 0.36, H = 0.10;
-    g.prism(18, t => { const y = ya + (yb - ya) * t, d = S(y, f0), s = S(y, f0 + Math.PI / 2), R = shank(y) * 0.985, c = line(y), w = W; const P = (a, b) => c.clone().addScaledVector(s, a).addScaledVector(d, b); return [P(-w, R * 0.80), P(w, R * 0.80), P(w, R + H - 0.03), P(w - 0.04, R + H), P(-w + 0.04, R + H), P(-w, R + H - 0.03)].reverse(); }, yb - ya, uL, (t, b, q) => [q === 0 || q === 2 ? 0.75 : 0.1, q === 1 ? 0.05 : 0.45, 0.5, q === 1 ? 1 : 0.75]);
-    for (let q = 0; q < 6; q++) { const y = ya + 0.65 + q * 0.72, d = S(y, f0); g.dome(line(y).addScaledVector(d, shank(y) + H - 0.02), d, r * 0.12, r * 0.08); } }
+    g.prism(low ? 5 : 18, t => { const y = ya + (yb - ya) * t, d = S(y, f0), s = S(y, f0 + Math.PI / 2), R = shank(y) * 0.985, c = line(y), w = W; const P = (a, b) => c.clone().addScaledVector(s, a).addScaledVector(d, b); return [P(-w, R * 0.80), P(w, R * 0.80), P(w, R + H - 0.03), P(w - 0.04, R + H), P(-w + 0.04, R + H), P(-w, R + H - 0.03)].reverse(); }, yb - ya, uL, (t, b, q) => [q === 0 || q === 2 ? 0.75 : 0.1, q === 1 ? 0.05 : 0.45, 0.5, q === 1 ? 1 : 0.75]);
+    for (let q = 0; q < 6 && !low; q++) { const y = ya + 0.65 + q * 0.72, d = S(y, f0); g.dome(line(y).addScaledVector(d, shank(y) + H - 0.02), d, r * 0.12, r * 0.08); } }
   // Barbs: plate blades with a ridge, ground edges and a cut shoulder, leaving the head deep in the flesh and standing back out through the hide.
   for (const [ang, len, sp] of o.barbs) {
     const dx = V(Math.cos(ang), 0, Math.sin(ang)), sd = V(-Math.sin(ang), 0, Math.cos(ang)), c = t => V(0, -4.6 + (len + 4.6) * t, 0).addScaledVector(dx, 0.2 + sp * (t + 0.05 * Math.sin(t * Math.PI))), L = Math.hypot(len + 4.6, sp);
     const outer = t => t < 0.90 ? 0.62 : 0.62 * (1 - (t - 0.90) / 0.10), inner = t => t < 0.62 ? 1.05 : t < 0.655 ? 1.05 - (t - 0.62) / 0.035 * 0.42 : 0.63 * Math.pow(1 - (t - 0.655) / 0.345, 0.85);
-    g.prism(46, t => { const C = c(t), Tn = c(t + 0.01).sub(c(t - 0.01)).normalize(), O = V().crossVectors(sd, Tn).normalize(), chip = (f, z) => 1 - 0.30 * Math.max(0, noise3(t * f, z, len, k + 21) - 0.25);
+    g.prism(low ? 14 : 46, t => { const C = c(t), Tn = c(t + 0.01).sub(c(t - 0.01)).normalize(), O = V().crossVectors(sd, Tn).normalize(), chip = (f, z) => 1 - 0.30 * Math.max(0, noise3(t * f, z, len, k + 21) - 0.25);
       const wo = r * outer(t) * chip(17, 1) + 0.012, wi = r * inner(t) * chip(13, 5) + 0.012, th = r * (0.13 + 0.17 * (1 - t)) * sm(1.0, 0.95, t) + 0.012, P = (a, b) => C.clone().addScaledVector(O, a).addScaledVector(sd, b);
       return [P(wo, 0.02), P(wo * 0.45, th * 0.8), P(0, th), P(-wi * 0.62, th * 0.7), P(-wi, 0.02), P(-wi, -0.02), P(-wi * 0.62, -th * 0.7), P(0, -th), P(wo * 0.45, -th * 0.8), P(wo, -0.02)]; },
-    L, uL, (t, b, q, p) => { const near = [1 - b, 0, 0, b, 1, 1 - b, 0, 0, b, 1][q]; return [Math.max(0.62 * sm(0.45, 1, near), 0.7 * sm(0.95, 1, t)), 0.35 * sm(0.5, 0.2, t), 0.15, 0.4 + 0.6 * sm(-0.5, 3, p.y)]; }, 3);
+    L, uL, (t, b, q, p) => { const near = [1 - b, 0, 0, b, 1, 1 - b, 0, 0, b, 1][q]; return [Math.max(0.62 * sm(0.45, 1, near), 0.7 * sm(0.95, 1, t)), 0.35 * sm(0.5, 0.2, t), 0.15, 0.4 + 0.6 * sm(-0.5, 3, p.y)]; }, low ? 1 : 3);
   }
   // The eye: the shaft splits and closes again round a hole.
   const eyeR = o.eye, C = line(top).addScaledVector(T(top), eyeR + 0.10), ax = T(top), ex = S(top, Math.PI / 2), ez = V().crossVectors(ex, ax);
-  g.tube(44, 16, t => { const f = t * TAU - Math.PI / 2; return { c: C.clone().addScaledVector(ex, Math.cos(f) * eyeR).addScaledVector(ax, Math.sin(f) * eyeR), T: ex.clone().multiplyScalar(-Math.sin(f)).addScaledVector(ax, Math.cos(f)), side: ez }; }, (t, f) => { const low = Math.abs(((t + 0.5) % 1) - 0.5) * 2; return r * (0.46 + 0.26 * sm(0.45, 0, low)) * (1 + 0.05 * noise3(Math.cos(t * TAU) * 2, Math.sin(t * TAU) * 2, f, k + 31)); },
+  g.tube(low ? 18 : 44, low ? 7 : 16, t => { const f = t * TAU - Math.PI / 2; return { c: C.clone().addScaledVector(ex, Math.cos(f) * eyeR).addScaledVector(ax, Math.sin(f) * eyeR), T: ex.clone().multiplyScalar(-Math.sin(f)).addScaledVector(ax, Math.cos(f)), side: ez }; }, (t, f) => { const low = Math.abs(((t + 0.5) % 1) - 0.5) * 2; return r * (0.46 + 0.26 * sm(0.45, 0, low)) * (1 + 0.05 * noise3(Math.cos(t * TAU) * 2, Math.sin(t * TAU) * 2, f, k + 31)); },
     (t, f, l, p) => { const q = p.clone().sub(C), up = q.dot(ax), rad = Math.hypot(up, q.dot(ex)); return [sm(eyeR, eyeR - r * 0.5, rad) * sm(-0.1, 0.9, up / eyeR), sm(-0.55, -1.0, up / eyeR) * 0.9, 0.5, 0.7 + 0.3 * sm(eyeR - 0.3, eyeR + 0.3, rad)]; }, { closed: true, uLen: TAU * r });
   // Rope: turns wound under a band, then torn ends that hang and stream (placed in the vertex shader from aHang).
   const rr = 0.155, turns = o.turns, ry = o.ropeAt, wob = f => ry + f / TAU * rr * 2.02 + 0.09 * noise3(f * 0.35, k, 0, 5);
   const rp = f => { const y = wob(f), s = S(y, f); return line(y).addScaledVector(s, shank(y) * 0.98 + rr * 0.72 + 0.03 * noise3(f, 1, k, 6)); };
-  g.tube(turns * 26, 7, t => { const f = t * turns * TAU; return { c: rp(f), T: rp(f + 0.03).sub(rp(f - 0.03)).normalize(), side: S(wob(f), f) }; }, () => rr, (t, f) => [-1, 0, 0, 0.35 + 0.65 * sm(-0.2, 0.9, Math.cos(f))], { uLen: TAU * rr });
+  g.tube(turns * (low ? 9 : 26), low ? 4 : 7, t => { const f = t * turns * TAU; return { c: rp(f), T: rp(f + 0.03).sub(rp(f - 0.03)).normalize(), side: S(wob(f), f) }; }, () => rr, (t, f) => [-1, 0, 0, 0.35 + 0.65 * sm(-0.2, 0.9, Math.cos(f))], { uLen: TAU * rr });
   const strand = (root, len, rad, l0, spread, seg, seed, fibre) => {
-    const base = g.count, nb = 6; for (let a = 0; a <= seg; a++) for (let b = 0; b <= nb; b++) { const l = l0 + (len - l0) * a / seg, f = b / nb * TAU, taper = a === seg ? 0.15 : 1; g.p.push(root.x, root.y, root.z); g.n.push(Math.cos(f), Math.sin(f), rad * taper); g.t.push(fibre, 1, 0); g.uv.push(l / (TAU * rr), b / nb); g.m.push(-1, 0, 0, 0.9); g.h.push(l, spread, seed, l0); }
+    const base = g.count, nb = low ? 3 : 6; for (let a = 0; a <= seg; a++) for (let b = 0; b <= nb; b++) { const l = l0 + (len - l0) * a / seg, f = b / nb * TAU, taper = a === seg ? 0.15 : 1; g.p.push(root.x, root.y, root.z); g.n.push(Math.cos(f), Math.sin(f), rad * taper); g.t.push(fibre, 1, 0); g.uv.push(l / (TAU * rr), b / nb); g.m.push(-1, 0, 0, 0.9); g.h.push(l, spread, seed, l0); }
     for (let a = 0; a < seg; a++) for (let b = 0; b < nb; b++) { const q = base + a * (nb + 1) + b, w = q + nb + 1; g.i.push(q, q + 1, w, w, q + 1, w + 1); } g.count += (seg + 1) * (nb + 1); };
-  for (let q = 0; q < o.ends.length; q++) { const len = o.ends[q], root = rp(q ? turns * TAU - 0.3 - q : 0.2), sd = rnd(); strand(root, len, rr, 0, 0, 26, sd, 0); for (let j = 0; j < 20; j++) strand(root, len + 0.3 + rnd() * rnd() * 2.2, rr * (0.10 + 0.16 * rnd()), len - 0.5, 0.03 + rnd() * rnd() * 0.42, 6, sd, j * 2.4 + rnd()); }
+  for (let q = 0; q < o.ends.length; q++) { const len = o.ends[q], root = rp(q ? turns * TAU - 0.3 - q : 0.2), sd = rnd(); strand(root, len, rr, 0, 0, low ? 12 : 26, sd, 0); for (let j = 0; j < (low ? 5 : 20); j++) strand(root, len + 0.3 + rnd() * rnd() * 2.2, rr * (0.10 + 0.16 * rnd()), len - 0.5, 0.03 + rnd() * rnd() * 0.42, 6, sd, j * 2.4 + rnd()); }
   const geo = g.geometry(); geo.boundingSphere.radius += 14; geo.userData = { eye: C.addScaledVector(ax, 0), axis: ax.clone(), line }; return geo;
 }
 

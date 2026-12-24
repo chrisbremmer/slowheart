@@ -67,7 +67,7 @@ export function buildIron(ctx, creature) {
         // Underside of a link lying on the hide: the gap closes.
         float ao = vMat.w * mix(1.0, smoothstep(-0.1, 1.1, vHide.w), 0.75 * smoothstep(0.3, -0.7, dot(N, vHide.xyz)));
         gl_FragColor = vec4(shAtmosphere(lightIron(m, N, v, vW, vis, ao, vHide.xyz, near), vW), 1.0); }` });
-  const mNear = linkMat(true), mFar = linkMat(false), LODS = [[64, 18], [32, 10], [16, 6]];
+  const mNear = linkMat(true), mFar = linkMat(false), LODS = [[60, 16], [30, 9], [14, 5]];
   for (let kind = 0; kind < 3; kind++) kinds.push(LODS.map(([a, b], l) => {
     const src = linkGeometry(a, b, { ring: kind === 1 ? 1.6 : 0, broken: kind === 2, seed: 3 + kind }), g = new THREE.InstancedBufferGeometry(); g.setIndex(src.index); for (const n in src.attributes) g.setAttribute(n, src.attributes[n]);
     const ids = new THREE.InstancedBufferAttribute(new Float32Array(kind ? count : elems), 1); ids.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aId', ids); g.instanceCount = 0;
@@ -100,17 +100,17 @@ export function buildIron(ctx, creature) {
         gl_FragColor = vec4(shAtmosphere(lightIron(m, N, v, vW, vis, ao, hn, near), vW), 1.0); }`;
   const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), rootQ = new THREE.Quaternion(), f = spine.constructor.makeFrame(), a = new X(), b = new X(), c = new X(), n = new X(), t = new X(), side = new X();
   const poles = HARPOONS.map((h, k) => {
-    const g = harpoonGeometry({ seed: 11 + k * 7, top: h.top, bend: h.bend, r: h.r, kink: 5, socket: 7.4 + (k % 3) * 0.8, eye: h.r * 1.75, turns: h.turns, ropeAt: h.top - 4.6 + (k % 2) * 1.1 - h.turns * 0.31, ends: h.ends, barbs: [[0, 5.6, 4.0], [Math.PI, 4.6, 3.6], ...(k % 2 ? [] : [[Math.PI / 2, 3.4, 3.0]])] });
+    const shape = { seed: 11 + k * 7, top: h.top, bend: h.bend, r: h.r, kink: 5, socket: 7.4 + (k % 3) * 0.8, eye: h.r * 1.75, turns: h.turns, ropeAt: h.top - 4.6 + (k % 2) * 1.1 - h.turns * 0.31, ends: h.ends, barbs: [[0, 5.6, 4.0], [Math.PI, 4.6, 3.6], ...(k % 2 ? [] : [[Math.PI / 2, 3.4, 3.0]])] }, g = harpoonGeometry(shape), gl = harpoonGeometry(shape, true);
     const uni = { ...light, uHang: { value: new X(0, -1, 0) }, uHideN: { value: new THREE.Vector4(0, 1, 0, 0.2 + 0.6 * ((k * 0.618) % 1)) }, uBodyP: { value: new X() }, uBodyT: { value: new X(0, 0, 1) }, uBody: { value: new THREE.Vector2(50, 1) } };
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni, vertexShader: poleVS, fragmentShader: poleFS })); m.matrixAutoUpdate = false; m.renderOrder = 4; object.add(m); own.push(g); hide.at(h.s, h.theta);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni, vertexShader: poleVS, fragmentShader: poleFS })); const ml = new THREE.Mesh(gl, m.material); ml.matrix = m.matrix; for (const x of [m, ml]) { x.matrixAutoUpdate = false; x.renderOrder = 4; object.add(x); own.push(x.geometry); } hide.at(h.s, h.theta);
     // Resting tilt in the frame (along the body, out, round), then a spin so the barbs face different ways.
     const tilt = new THREE.Quaternion().setFromUnitVectors(new X(0, 1, 0), new X(-Math.sin(h.lean), Math.cos(h.lean), h.side).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(new X(0, 1, 0), h.spin * 0.35));
-    return { h, m, uni, tilt, R: hide.R, eye: g.userData.eye, axis: g.userData.axis, eyeR: h.r * 1.75 - h.r * 0.5, line: g.userData.line, taps: [0.30, 0.42, 0.55, 0.68, 0.80, 0.93, 1.03].map(q => g.userData.line(q * h.top)), pull: new X(0, -1, 0), pos: new X(), normal: new X(), eyeW: new X(), eyeN: new X(), hang: new X(0, -1, 0), vel: new X(), wet: 1, last: new X() };
+    return { h, m, ml, uni, tilt, R: hide.R, eye: g.userData.eye, axis: g.userData.axis, eyeR: h.r * 1.75 - h.r * 0.5, line: g.userData.line, taps: [0.30, 0.42, 0.55, 0.68, 0.80, 0.93, 1.03].map(q => g.userData.line(q * h.top)), pull: new X(0, -1, 0), pos: new X(), normal: new X(), eyeW: new X(), eyeN: new X(), hang: new X(0, -1, 0), vel: new X(), wet: 1, last: new X() };
   });
   // Pose of a harpoon on the present spine.
   function place(p) {
     spine.frame(p.h.s, f); const co = Math.cos(p.h.theta), si = Math.sin(p.h.theta); n.copy(f.up).multiplyScalar(co).addScaledVector(f.right, si); side.copy(f.up).multiplyScalar(-si).addScaledVector(f.right, co);
-    p.pos.copy(f.pos).addScaledVector(n, p.R * f.scale); p.normal.copy(n); p.vel.copy(f.vel); M4.makeBasis(f.tan, n, side); q.setFromRotationMatrix(M4).multiply(p.tilt); p.m.matrix.compose(p.pos, q, a.set(1, 1, 1)); p.m.matrixWorldNeedsUpdate = true;
+    p.pos.copy(f.pos).addScaledVector(n, p.R * f.scale); p.normal.copy(n); p.vel.copy(f.vel); M4.makeBasis(f.tan, n, side); q.setFromRotationMatrix(M4).multiply(p.tilt); p.m.matrix.compose(p.pos, q, a.set(1, 1, 1)); p.m.matrixWorldNeedsUpdate = p.ml.matrixWorldNeedsUpdate = true;
     p.eyeW.copy(p.eye).applyMatrix4(p.m.matrix); p.eyeN.set(0, 0, 1).applyQuaternion(q); a.copy(p.axis).applyQuaternion(q); p.eyeN.addScaledVector(a, -p.eyeN.dot(a)).normalize();
     p.uni.uBodyP.value.copy(f.pos); p.uni.uBodyT.value.copy(f.tan); p.uni.uBody.value.x = p.R * f.scale;
   }
@@ -125,11 +125,12 @@ export function buildIron(ctx, creature) {
       float far = 0.0;
       float bump(vec2 p){ float a = atan(p.y, p.x), r = length(p); vec2 q = p + 0.35 * vec2(shNoise(p * 1.1), shNoise(p * 1.1 + 7.0)); float c = shNoise(vec2(a * 9.0 + 2.0 * shNoise(p * 0.5), r * 0.55)), k = shNoise(q * 1.6);
         return 0.45 * k + 0.45 * (1.0 - abs(2.0 * c - 1.0)) + 0.16 * (1.0 - abs(2.0 * shNoise(vec2(a * 31.0, r * 1.3)) - 1.0)) * smoothstep(1.0, 3.0, r) + 0.10 * shNoise(q * 6.5) + 0.05 * shNoise(q * 15.0); }
-      void main(){ far = smoothstep(50.0, 260.0, length(uCamPos - vW)); float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.09;
+      void main(){ far = smoothstep(40.0, 200.0, length(uCamPos - vW)); float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.09;
         vec3 n = normalize(mix(normalize(vN) - (vT * g.x + vB * g.y) * (1.0 - far), normalize(cross(vB, vT)), 0.75 * far)), v = normalize(uCamPos - vW);
         float scar = smoothstep(0.35, 0.95, vMat.x * 0.9 + 0.5 * (h - 0.45)) , r = length(vUv);
-        vec3 alb = mix(vec3(0.012, 0.014, 0.018), vec3(0.034, 0.037, 0.044), h); alb = mix(alb, vec3(0.115, 0.098, 0.097), scar * 0.42 * smoothstep(8.0, 2.0, r) * (1.0 - 0.7 * far)); alb = mix(alb, vec3(0.050, 0.014, 0.012) * (0.5 + h), raw);
-        float rustRun = smoothstep(0.45, 0.8, shNoise(vec2(atan(vUv.y, vUv.x) * 7.0, r * 0.25)) + 0.25 * h) * smoothstep(7.5, 1.0, r); alb = mix(alb, vec3(0.075, 0.032, 0.018), rustRun * 0.45 * (1.0 - raw));
+        vec3 alb = mix(vec3(0.012, 0.014, 0.018), vec3(0.034, 0.037, 0.044), h); alb = mix(alb, vec3(0.082, 0.076, 0.079), scar * 0.42 * smoothstep(8.0, 2.0, r) * (1.0 - 0.7 * far)); alb = mix(alb, vec3(0.050, 0.014, 0.012) * (0.5 + h), raw);
+        float rustRun = smoothstep(0.45, 0.8, shNoise(vec2(atan(vUv.y, vUv.x) * 7.0, r * 0.25)) + 0.25 * h) * smoothstep(7.5, 1.0, r); alb = mix(alb, vec3(0.055, 0.028, 0.019), rustRun * 0.34 * (1.0 - raw) * (1.0 - 0.75 * far));
+        float g0 = dot(alb, vec3(0.3, 0.5, 0.2)); alb = mix(alb, vec3(0.85, 0.98, 1.2) * g0 * 0.8, 0.7 * far);
         float ao = vMat.w, nl = max(dot(n, uSunDir), 0.0), nv = max(dot(n, v), 0.02); vec3 sun = shSunColor() * shCloudShadow(vW) * smoothstep(0.1, 0.6, ao);
         vec3 c = alb * (sun * nl + shAmbient(n) * ao), hh = normalize(uSunDir + v); float ro = mix(mix(0.42, 0.3, raw), 0.6, far), a2 = ro * ro * ro * ro, nh = max(dot(n, hh), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
         c += sun * nl * (0.03 + 0.97 * pow(1.0 - max(dot(v, hh), 0.0), 5.0)) * a2 / (d * d) * 0.25; c += shSky(reflect(-v, n)) * (0.03 + 0.7 * pow(1.0 - nv, 5.0)) * ao;
@@ -158,11 +159,13 @@ export function buildIron(ctx, creature) {
 
   // The long low-sun shadow of each shaft, laid over the curve of the body.
   const strip = new THREE.BufferGeometry(); { const at = [], idx = [], NA = 28, NC = 6; for (let k = 0; k < count; k++) for (let i = 0; i <= NA; i++) for (let j = 0; j <= NC; j++) at.push(k, i / NA, j / NC * 2 - 1); for (let k = 0; k < count; k++) for (let i = 0; i < NA; i++) for (let j = 0; j < NC; j++) { const p = k * (NA + 1) * (NC + 1) + i * (NC + 1) + j, r = p + NC + 1; idx.push(p, p + 1, r, r, p + 1, r + 1); } strip.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); strip.setIndex(idx); own.push(strip); }
-  const vec4s = () => Array.from({ length: count }, () => new THREE.Vector4()), sU = { uRoot: { value: vec4s() }, uDir: { value: vec4s() }, uA: { value: vec4s() }, uB: { value: vec4s() }, uC: { value: vec4s() } };
+  const hideTex = new THREE.DataTexture(hide.r, hide.nt, hide.ns + 1, THREE.RedFormat, THREE.FloatType); hideTex.minFilter = hideTex.magFilter = THREE.NearestFilter; hideTex.needsUpdate = true;
+  const vec4s = () => Array.from({ length: count }, () => new THREE.Vector4()), sU = { uRoot: { value: vec4s() }, uDir: { value: vec4s() }, uA: { value: vec4s() }, uB: { value: vec4s() }, uC: { value: vec4s() }, tHideR: { value: hideTex } };
   const stripMesh = new THREE.Mesh(strip, new THREE.ShaderMaterial({ ...MULT, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, uSpineTex: U.uSpineTex, ...sU },
-    vertexShader: GLSL_SPINE + GLSL_BIAS + `uniform vec4 uRoot[${count}], uDir[${count}], uA[${count}], uB[${count}], uC[${count}]; varying vec3 vW, vN; varying vec3 vC; flat varying vec4 fA, fB, fC;
+    vertexShader: GLSL_SPINE + GLSL_BIAS + `uniform vec4 uRoot[${count}], uDir[${count}], uA[${count}], uB[${count}], uC[${count}]; varying vec3 vW, vN; varying vec3 vC; flat varying vec4 fA, fB, fC; uniform highp sampler2D tHideR;
+      float hideR(float s, float th) { float a = clamp(s, 0.0, 1.0) * float(${hide.ns}), b = fract(th / 6.2831853 + 0.5) * float(${hide.nt}); int i = min(int(a), ${hide.ns - 1}), j = int(b) % ${hide.nt}, l = (j + 1) % ${hide.nt}; vec2 f = vec2(a - float(i), fract(b)); return mix(mix(texelFetch(tHideR, ivec2(j, i), 0).r, texelFetch(tHideR, ivec2(l, i), 0).r, f.y), mix(texelFetch(tHideR, ivec2(j, i + 1), 0).r, texelFetch(tHideR, ivec2(l, i + 1), 0).r, f.y), f.x); }
       void main(){ int k = int(position.x + 0.5); vec4 r = uRoot[k], d = uDir[k]; float l = position.y * d.z - 1.0, x = position.z * (2.4 + l * 0.03); vec2 q = d.xy * l + vec2(-d.y, d.x) * x;
-        SpineFrame f = shSpine(r.x - q.x / ${BODY_LENGTH.toFixed(1)}); float th = r.y + q.y / r.z; vN = f.up * cos(th) + f.right * sin(th); vW = f.pos + vN * (r.z + r.w * q.x) * f.scale; vC = vec3(position.yz, d.w); fA = uA[k]; fB = uB[k]; fC = uC[k]; gl_Position = biased(vW, 0.9); }`,
+        SpineFrame f = shSpine(r.x - q.x / ${BODY_LENGTH.toFixed(1)}); float th = r.y + q.y / r.z; vN = f.up * cos(th) + f.right * sin(th); vW = f.pos + vN * hideR(r.x - q.x / ${BODY_LENGTH.toFixed(1)}, th) * f.scale; vC = vec3(position.yz, d.w); fA = uA[k]; fB = uB[k]; fC = uC[k]; float foot = 1.0 - smoothstep(1.0, 8.0, l); vW += vN * 1.1 * foot * foot; gl_Position = biased(vW, 1.5 + 0.9 * foot); }`,
     fragmentShader: GLSL_LIGHT + GLSL_DIM + `varying vec3 vW, vN; varying vec3 vC; flat varying vec4 fA, fB, fC;
       float bar(vec3 p, vec4 a, vec4 b){ vec3 u = b.xyz - a.xyz, w = p - a.xyz; float uu = dot(u, u), ud = dot(u, uSunDir), wu = dot(w, u), wd = dot(w, uSunDir), t = clamp((wu - wd * ud) / max(uu - ud * ud, 1e-3), 0.0, 1.0); vec3 q = w - u * t; float s = max(-dot(q, uSunDir), 0.0); float d = length(q + uSunDir * s), r = mix(a.w, b.w, t), k = 0.06 + s * 0.012; return 1.0 - smoothstep(r - k, r + k, d); }
       void main(){ vec3 n = normalize(vN); float sh = max(bar(vW, fA, fB), bar(vW, fB, fC)) * smoothstep(0.0, 0.06, dot(n, uSunDir)) * vC.z * smoothstep(1.0, 0.8, vC.x); if (sh < 0.01) discard; gl_FragColor = vec4(dim(vW, n, sh, 1.0 - 0.25 * sh, vec3(1.0)), 1.0); }` }));
@@ -171,7 +174,7 @@ export function buildIron(ctx, creature) {
   // ---- Water trailing off the iron. A stream is the path of drops shed over the last second or so: seen from the iron they fall and are blown back,
   // so p(t) = start + half * pull * t^2, whatever the iron itself is doing. Beads and gaps run down it.
   const wGeo = new THREE.InstancedBufferGeometry(), SEG = 9, STR = 5; { const at = [], idx = []; for (let k = 0; k < STR; k++) for (let i = 0; i <= SEG; i++) for (const x of [-1, 1]) at.push(x, i / SEG, k); for (let k = 0; k < STR; k++) for (let i = 0; i < SEG; i++) { const p = (k * (SEG + 1) + i) * 2; idx.push(p, p + 1, p + 2, p + 2, p + 1, p + 3); } wGeo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); wGeo.setIndex(idx); }
-  wGeo.setAttribute('aId', new THREE.InstancedBufferAttribute(Float32Array.from({ length: width }, (_, i) => i), 1)); wGeo.instanceCount = width; own.push(wGeo);
+  const wIds = new THREE.InstancedBufferAttribute(new Float32Array(width), 1); wIds.setUsage(THREE.DynamicDrawUsage); wGeo.setAttribute('aId', wIds); wGeo.instanceCount = 0; own.push(wGeo);
   const wU = { ...LIGHT_UNIFORMS, tLinks: { value: tex }, uPull: { value: new X(0, -9.81, 0) } };
   const water = new THREE.Mesh(wGeo, new THREE.ShaderMaterial({ uniforms: wU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: GLSL_NOISE + GLSL_LINKS + `attribute float aId; uniform vec3 uPull; varying vec3 vW; varying vec4 vC; varying vec2 vS;
@@ -180,10 +183,10 @@ export function buildIron(ctx, creature) {
         // Leave from the low side of the bar.
         vec3 D = normalize(uPull), s0 = a.xyz + b.xyz * (h.y - 0.5) * 4.4 * a.w; float dn = dot(D, c.xyz); s0 += c.xyz * (abs(dn) > 0.25 ? sign(dn) : h.z - 0.5) * 1.55 * a.w * sqrt(1.0 - pow(2.0 * abs(h.y - 0.5), 4.0)) + D * 0.40 * a.w;
         float t = position.y * mix(0.7, 1.75, rs.x) * (0.55 + 0.45 * wet); vec3 p = s0 + 0.5 * uPull * t * t + (shHash3(vec3(aId, position.z, 1.0)) - 0.5) * t * 0.9, v = normalize(uPull * (t + 0.15)), eye = cameraPosition - p; float dist = length(eye); vec3 sd = normalize(cross(v, eye));
-        float w = mix(0.022, 0.075, rs.y * rs.y) * (1.0 + 0.9 * t), px = max(w, dist * 0.0008); vW = p + sd * px * position.x; vC = vec4(position.x, position.y, wet * w / px, rs.z); vS = vec2(t, length(p - s0)); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
+        float w = mix(0.018, 0.055, rs.y * rs.y) * (1.0 + 0.9 * t), px = max(w, dist * 0.0008); vW = p + sd * px * position.x; vC = vec4(position.x, position.y, wet * w / px, rs.z); vS = vec2(t, length(p - s0)); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
     fragmentShader: GLSL_NOISE + GLSL_LIGHT + `varying vec3 vW; varying vec4 vC; varying vec2 vS;
       void main(){ // A thread at first, pulled apart into beads that keep their place in time since shedding, so they slide down as uTime grows.
-        float q = (vS.x - uTime) * 11.0 + vC.w * 97.0, i = floor(q), y = q - i - 0.5, h = shHash(vec2(i, vC.w * 511.0)), bead = smoothstep(1.0, 0.45, length(vec2(vC.x / (0.5 + 0.5 * h), y / (0.14 + 0.34 * h)))) * step(0.30, h);
+        float q = (vS.x - uTime) * 11.0 + vC.w * 97.0, i = floor(q), y = q - i - 0.5, h = shHash(vec2(i, vC.w * 511.0)), bead = smoothstep(1.0, 0.45, length(vec2(vC.x / (0.35 + 0.5 * h), y / (0.20 + 0.28 * h)))) * step(0.30, h);
         float thread = exp(-5.0 * vC.x * vC.x) * (0.55 + 0.45 * shNoise(vec2(q * 1.7, vC.w * 9.0))), m = h, a = mix(thread, bead, smoothstep(0.08, 0.34, vC.y + 0.2 * (h - 0.5)));
         a *= smoothstep(1.0, 0.5, vC.y) * smoothstep(0.0, 0.02, vC.y) * vC.z * 0.62; if (a < 0.004) discard;
         vec3 d = normalize(vW - uCamPos); float f = max(dot(d, uSunDir), 0.0), core = smoothstep(0.55, 0.9, m);
@@ -223,7 +226,10 @@ export function buildIron(ctx, creature) {
   function sort(cam) { // which links are in view, and how finely to draw them
     M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(M4); seen.p.copy(cam.position); seen.q.copy(cam.quaternion); seen.fov = cam.fov;
     for (const k of kinds) for (const l of k) l.n = 0; const px = 1080 / (2 * Math.tan(cam.fov * Math.PI / 360));
-    for (let e = 0; e < elems; e++) { const o = e * 4; ball.center.set(data[o], data[o + 1], data[o + 2]); ball.radius = 4 * eD[e] + 10; if (!frustum.intersectsSphere(ball)) continue; const s = eD[e] * px / Math.max(ball.center.distanceTo(cam.position), 1), L = kinds[eKind[e]][s > 13 ? 0 : s > 4.5 ? 1 : 2]; L.ids.array[L.n++] = e; }
+    for (let e = 0; e < elems; e++) { const o = e * 4; ball.center.set(data[o], data[o + 1], data[o + 2]); ball.radius = 4 * eD[e] + 10; if (!frustum.intersectsSphere(ball)) continue; const s = eD[e] * px / Math.max(ball.center.distanceTo(cam.position), 1), L = kinds[eKind[e]][s > 15 ? 0 : s > 5 ? 1 : 2]; L.ids.array[L.n++] = e; }
+    // Both detail levels stay in the scene, so both are uploaded at the start; the one not needed draws nothing.
+    for (const p of poles) { const near = p.eyeW.distanceTo(cam.position) * Math.tan(cam.fov * Math.PI / 360) < 75; p.m.geometry.setDrawRange(0, near ? Infinity : 0); p.ml.geometry.setDrawRange(0, near ? 0 : Infinity); }
+    let w = 0; for (let e = 0; e < width; e++) { const o = e * 4; if (data[2 * width * 4 + o + 3] < 0.43) continue; ball.center.set(data[o], data[o + 1], data[o + 2]); ball.radius = 22; if (ball.center.distanceTo(cam.position) < 420 && frustum.intersectsSphere(ball)) wIds.array[w++] = e; } wGeo.instanceCount = w; if (w) wIds.needsUpdate = true;
     for (const k of kinds) for (const l of k) { l.g.instanceCount = l.n; if (l.n) l.ids.needsUpdate = true; }
   }
   kinds[0][0].m.onBeforeRender = () => {}; ribbonMesh.onBeforeRender = (r, s, cam) => { if (cam === ctx.camera && (cam.position.distanceToSquared(seen.p) > 100 || Math.abs(cam.quaternion.dot(seen.q)) < 0.9995 || cam.fov !== seen.fov)) sort(cam); }; // a cut: corrected from the next frame on
@@ -252,7 +258,7 @@ export function buildIron(ctx, creature) {
     },
     // Beside the best harpoon on the sunny flank, looking along the shaft and down its chain.
     chainView() {
-      const p = poles[0]; spine.frame(p.h.s, f); side.crossVectors(f.tan, p.normal); const pos = p.pos.clone().addScaledVector(p.normal, 23).addScaledVector(side, 30).addScaledVector(f.tan, 4), look = p.pos.clone().addScaledVector(p.normal, 12).addScaledVector(f.tan, -14);
+      const p = poles[0]; spine.frame(p.h.s, f); side.crossVectors(f.tan, p.normal); const mid = p.pos.clone().lerp(p.eyeW, 0.52), pos = mid.clone().addScaledVector(side, 31).addScaledVector(p.normal, 9).addScaledVector(f.tan, 12), look = mid.addScaledVector(f.tan, -2.5);
       return { pos, look, fov: 52 };
     },
     // Gap in metres from a point to the nearest link, for skimming. out gets the link's velocity.
