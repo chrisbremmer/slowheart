@@ -48,7 +48,7 @@ const FIN_VERT = GLSL_FIN + /* glsl */`
 void main() {
   float q = position.x, v = position.y, sd = position.z, e = 0.012, ub = pick(${vec(UB)}), u = ub + max(q, 0.0) * (1.0 - ub); vW = finPoint(q, v, sd);
   vec3 a = finPoint(min(q + e * 1.6, 1.0), v, sd) - finPoint(max(q - e * 1.6, -1.0), v, sd), b = finPoint(q, min(v + e, 1.0), sd) - finPoint(q, max(v - e, 0.0), sd);
-  vN = normalize(cross(a, b)) * -aFin.z * sd; vC = normalize(b); vD = normalize(a); float l, ch, th; outline(u, l, ch, th); float k = clamp(-q, 0.0, 1.0);
+  vN = normalize(cross(a, b)) * -aFin.z * sd; vC = normalize(b); vD = normalize(a); float l, ch, th; outline(u, l, ch, th); float k = clamp(-q, 0.0, 1.0); k *= mix(1.0, k * k, smoothstep(0.35, 0.85, v)); // the web stays thin until it meets the hide
   vF = vec4(mix(flesh(u, v, th), 12.0, k), k, v, exRow(u, int(aFin.x) + 1, ${FIN_NODES}).w); vUv = vec4(aSkin.zw, pick(${vec(FINS.map(f => f.s * L))}) + v * ch - l, sd * (ub + q * (q < 0.0 ? ub : 1.0 - ub)) * aFin.w); vUv.z += 0.8 * th * sqrt(min(v * 9.0, 1.0));
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
@@ -65,8 +65,8 @@ void main() {
   vec4 t = texture(tFin, vUv.xy); if (t.w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; // t: slope, slope, optical depth / 4, metres to the torn edge
   vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 C = normalize(vC), D = normalize(vD), N0 = normalize(vN), N; if (dot(N0, V) < 0.0) N0 = -N0;
   float meat = max(smoothstep(0.7, 4.0, vF.x), smoothstep(0.0, 0.4, vF.y)), fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist); vec2 q = vUv.zw;
-  vec4 h1 = texture(tHide, q.yx / 36.0), h2 = texture(tHide, q / 17.0 + 0.3), hb = texture(tHide, q / 211.0), h3 = fB > 0.01 ? texture(tSkin, q / 5.0) : vec4(0.5);
-  vec2 g = (t.xy - 0.5) * mix(1.0, 0.45, vF.y) + (h1.yx * 2.0 - 1.0) * fA * mix(0.30, 0.62, meat) + (h2.xy * 2.0 - 1.0) * fA * 0.22 + (hb.xy * 2.0 - 1.0) * 0.3 + (h3.xy * 2.0 - 1.0) * fB * 0.5;
+  vec4 h1 = texture(tHide, q.yx / 36.0), h2 = texture(tHide, q.yx / 17.0 + 0.3), hb = texture(tHide, q / 211.0), h3 = fB > 0.01 ? texture(tSkin, q / 5.0) : vec4(0.5);
+  vec2 g = (t.xy - 0.5) * mix(1.0, 0.45, vF.y) + (h1.yx * 2.0 - 1.0) * fA * mix(0.30, 0.62, meat) + (h2.yx * 2.0 - 1.0) * fA * 0.22 + (hb.xy * 2.0 - 1.0) * 0.3 + (h3.xy * 2.0 - 1.0) * fB * 0.5;
   vec3 G = D * g.x + C * g.y; N = normalize(N0 - (G - N0 * dot(G, N0))); if (dot(N, V) < 0.04) N = normalize(N + V * (0.04 - dot(N, V)));
   float nv = max(dot(N, V), 0.0), nl = dot(N, uSunDir), n0l = dot(N0, uSunDir), sun = shCloudShadow(vW) * selfShadow(vW + uSunDir * 7.0, vec3(0.0)); vec3 S = shSunColor() * sun;
   // ---- the hide's own dark skin, a little thinner and redder on the sheet ----
@@ -116,8 +116,8 @@ function growMembrane(row, line, rib) {
   for (let g = 0; g < (rib ? 14 : 13); g++) { const u = r(), y = (0.18 + 0.4 * r()) * ref, m = 3 + Math.floor(r() * 6), gap = 1.8 + 1.6 * r(); for (let i = 0; i < m; i++) put(walk(u * len + i * gap, y + r() * 4, lean(u) + 0.08 * (r() - 0.5), 0, 0.42, 0.2, 0.16 + 0.12 * r(), 0.012, y / ref + 0.15 + 0.25 * r()).concat([[-99, -99, 0, 0]]).slice(0, -1), 0, dome); }
   // veins
   const taken = new Map(); let vid = 0; // a vein that meets an older one joins it and stops
-  const vein = (x, y, a, r0, depth) => { const me = ++vid; const p = [], base = a; let w = 0, m = 14 + r() * 34 * (depth + 1) / 3; for (let i = 0; i < m && y < ref && y > 0; i++) { const cell = Math.round(x / 1.3) + ':' + Math.round(y / 1.3), was = taken.get(cell); taken.set(cell, me); p.push([x, y, r0 * (1 - 0.65 * i / m), 0.50 + 0.50 * r0 / 0.7]); if (was && was !== me && i > 2) break; w = w * 0.72 + (r() - 0.5) * 0.62; a += w * 0.5 + (base - a) * 0.10; x += Math.sin(a) * 1.1; y += Math.cos(a) * 1.1; if (depth > 0 && i > 3 && r() < 0.15) vein(x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + 0.5 * r()), r0 * 0.62, depth - 1); } if (p.length > 2) put(p, 1, dome); };
-  for (let i = 0; i < (rib ? 9 : row < 2 ? 11 : 8); i++) { const u = (i + r()) / (rib ? 9 : row < 2 ? 11 : 8); vein(u * len, (0.08 + 0.12 * r()) * ref, lean(u) + 0.7 * (r() - 0.5), 0.70, 3); }
+  const vein = (x, y, a, r0, depth) => { const me = ++vid; const p = [], base = a; let w = 0, m = 14 + r() * 34 * (depth + 1) / 3; for (let i = 0; i < m && y < ref && y > 0; i++) { const cell = Math.round(x / 1.3) + ':' + Math.round(y / 1.3), was = taken.get(cell); taken.set(cell, me); p.push([x, y, r0 * (1 - 0.65 * i / m), 0.50 + 0.50 * r0 / 0.7]); if (was && was !== me && i > 5) break; w = w * 0.72 + (r() - 0.5) * 0.62; a += w * 0.5 + (base - a) * 0.10; x += Math.sin(a) * 1.1; y += Math.cos(a) * 1.1; if (depth > 0 && i > 3 && r() < 0.15) vein(x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + 0.5 * r()), r0 * 0.62, depth - 1); } if (p.length > 2) put(p, 1, dome); };
+  for (let i = 0; i < (rib ? 11 : row < 2 ? 17 : 12); i++) { const u = (i + r()) / (rib ? 11 : row < 2 ? 17 : 12); vein(u * len, (0.08 + 0.12 * r()) * ref, lean(u) + 0.7 * (r() - 0.5), 0.70, 3); }
   // a few old tears, closed to a point, following the fingers
   const tears = rib ? [0.13, 0.42, 0.71, 0.88] : row === 0 ? [0.34, 0.61, 0.80] : row === 1 ? [0.27, 0.52, 0.86] : row === 2 ? [0.36, 0.70] : [0.52];
   for (const u of tears) { const deep = (0.10 + 0.16 * r()), a = lean(u) * 0.8; let x = u * len, y = ref * (1 - deep), p = [], m = 12, w = (0.7 + 0.9 * r()) * Math.max(k, 0.7), h = 0; for (let i = 0; i <= m; i++) { const t = i / m; p.push([x, y, w * (0.04 + 0.96 * t ** 1.6) - 0.12, 1]); h += (r() - 0.5) * 0.16; x += Math.sin(a + h) * deep * ref / m; y += Math.cos(a + h) * deep * ref / m * 1.15; } put(p, 2, cut); }
@@ -130,8 +130,8 @@ vec4 web(vec2 uv) { // height, optical depth, metres to the edge
   float row = floor(uv.y * uRows), v = fract(uv.y * uRows), sd = row * 31.0; if (mod(row, 2.0) > 0.5) v = 1.0 - v; int k = int(row); vec2 m = vec2(uLen[k], uRef[k]), p = vec2(uv.x, v) * m; vec4 l = texture(tLines, uv);
   float big = fb2(p, 0.05, sd), mid = fb2(p, 0.20, sd + 7.0), fin = fb2(p, 1.0, sd + 3.0), soft = smoothstep(0.0, 1.0, l.a);
   float calm = uRows > 1.5 && row > 1.5 ? 0.42 : 1.0, ed = m.y * (0.030 + 0.066 * (1.0 - soft) * calm) + calm * (6.0 * pow(wrapN(p.x, 0.05, sd), 2.0) + 2.2 * wrapN(p.x, 0.2, sd + 2.0) + 0.5 * wrapN(p.x, 0.8, sd + 4.0) + 0.14 * wrapN(p.x, 2.4, sd + 5.0));
-  float e = (1.0 - v) * m.y - ed; if (uRows > 1.5) e = min(e, (1.0 - uv.x) * m.x - 1.0); if (l.b > 0.004) e = min(e, (0.5 - l.b) * 4.0 + 0.25 * (fin - 0.5));
-  float od = mix(1.10, 0.42, smoothstep(0.12, 0.92, v)) * (0.45 + 1.1 * big) + 0.55 * (mid - 0.45) + 0.30 * (fin - 0.45) + l.r * 1.9 * mix(1.0, 0.55, v) + l.g * 0.62 + 0.8 * smoothstep(0.7, 0.0, e);
+  if (uRows > 1.5) ed *= mix(0.12, 1.0, smoothstep(0.02, 0.24, uv.x)); float e = (1.0 - v) * m.y - ed; if (uRows > 1.5) e = min(e, (1.0 - uv.x) * m.x - 1.0); if (l.b > 0.004) e = min(e, (0.5 - l.b) * 4.0 + 0.25 * (fin - 0.5));
+  float od = mix(1.10, 0.42, smoothstep(0.12, 0.92, v)) * (0.45 + 1.1 * big) + 0.55 * (mid - 0.45) + 0.30 * (fin - 0.45) + l.r * 1.9 * mix(1.0, 0.55, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
   float speck = smoothstep(0.72, 0.80, fb2(p + 40.0, 1.4, sd + 11.0)); od = max(od - 0.35 * speck, 0.12);
   float h = 1.0 * l.r * mix(1.0, 0.5, v) + 0.16 * l.g + 1.3 * soft + 1.1 * mid + 0.22 * fin; return vec4(h, od, e, 0.0);
 }
