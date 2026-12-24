@@ -6,8 +6,8 @@ const W = { rig: RIG.WING }, T = { rig: RIG.TAIL };
 const oval = (a, b, n = 14, e = 1) => Array.from({ length: n }, (_, i) => { const t = i / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); return [a * Math.sign(c) * Math.abs(c) ** e, b * Math.sign(s) * Math.abs(s) ** e]; });
 export const MAST = V(0, 1.72, -0.62), KEEL = V(0, -0.62, -0.72);
 
-export function buildFrame() {
-  const k = new Kit(), wires = [], wire = (a, ga, b, gb, r = 0.0028, sag = 0) => wires.push({ a, b, ga, gb, r, sag });
+export function buildFrame(lite = false) {
+  const k = new Kit(lite), wires = [], wire = (a, ga, b, gb, r = 0.0028, sag = 0) => wires.push({ a, b, ga, gb, r, sag });
   // A wire end: ferrule, turnbuckle and eye, all in line with the wire.
   const turnbuckle = (at, dir, rig, s = 1) => k.turn(at, dir, [[0.0055, 0], [0.006, 0.02], [0.0035, 0.025], [0.0092, 0.038], [0.0092, 0.074], [0.0035, 0.087], [0.0055, 0.094], [0.0045, 0.12]].map(p => [p[0] * s, p[1] * s]), { sides: 6, rig });
   const rope = (a, ga, b, gb, r, sag) => { wire(a, ga, b, gb, r, sag); const d = b.clone().sub(a).normalize(); turnbuckle(a.clone().addScaledVector(d, 0.03), d, ga); };
@@ -93,8 +93,10 @@ export function buildFrame() {
   k.tube(curve([V(-0.150, 0.012, 1.33), V(-0.06, 0.036, 1.33), V(0.06, 0.036, 1.33), V(0.150, 0.012, 1.33)], 10), { r: [0.017, 0.011], sides: 8, e: 0.65 });
   for (const z of [1.70, 1.31]) k.whip(V(0, 0.088, z), V(0, 0.094, z + 0.10), z > 1.5 ? 0.047 : 0.05, { turns: 13, cord: 0.0042 });
   k.turn(HINGE.clone().add(V(-0.05, 0, 0)), V(1, 0, 0), [[0.0005, -0.012], [0.012, -0.01], [0.016, -0.004], [0.016, 0.004], [0.027, 0.008], [0.029, 0.012], [0.029, 0.034], [0.025, 0.038], [0.025, 0.062], [0.029, 0.066], [0.029, 0.088], [0.027, 0.092], [0.016, 0.096], [0.016, 0.104], [0.012, 0.11], [0.0005, 0.112]], { sides: 14, ...T });
-  for (let r = -3; r <= 3; r++) { const path = []; for (let i = 0; i <= 16; i++) { const v = i / 16 * 1.02, p = tail(r, Math.min(v, 1), -0.011); if (v > 1) p.add(tail(r, 1).sub(tail(r, 0.97)).multiplyScalar(0.7)); path.push(p); } const m = Math.abs(r) === 3; k.tube(path, { r: t => { const q = mix(m ? 0.0145 : 0.011, 0.005, t); return [q, q]; }, sides: 8, ...T, ao: 0.8 });
-    const e = path.at(-1), d = e.clone().sub(path.at(-2)).normalize(); k.turn(e.addScaledVector(d, -0.03), d, [[0.0055, 0], [0.0085, 0.002], [0.0085, 0.03], [0.0105, 0.034], [0.0105, 0.04], [0.004, 0.052], [0.0003, 0.054]], { sides: 8, ...T }); }
+  for (let r = -3; r <= 3; r++) { const path = []; for (let i = 0; i <= 16; i++) { const v = i / 16, p = tail(r, Math.min(v, 1), -0.013); path.push(p); } const m = Math.abs(r) === 3; k.tube(path, { r: t => { const q = mix(m ? 0.0145 : 0.011, 0.005, t); return [q, q]; }, sides: 8, ...T, ao: 0.8 });
+    const e = path.at(-1), d = e.clone().sub(path.at(-2)).normalize(); k.turn(e.addScaledVector(d, -0.03), d, [[0.0055, 0], [0.0075, 0.002], [0.0075, 0.028], [0.004, 0.034], [0.0003, 0.035]], { sides: 8, ...T }); }
+  // The tail's own leading spar: one bent stave from tip to tip through the hinge.
+  for (const s of [-1, 1]) { const path = []; for (let i = 0; i <= 18; i++) path.push(tail(s * i / 6, 0, -0.0145)); k.tube(path, { r: t => { const q = mix(0.0165, 0.009, t); return [q, q]; }, sides: 9, ...T, ao: 0.8 }); }
   { const path = []; for (let i = -3; i <= 3; i++) path.push(tail(i, 0.56, -0.026)); k.tube(curve(path, 24), { r: [0.0085, 0.0075], sides: 8, ...T, ao: 0.75 }); }
   // Fin ribs.
   for (let r = 0; r <= 3; r++) { const path = []; for (let i = 0; i <= 12; i++) path.push(fin(r, i / 12 * 1.015)); k.tube(path, { r: t => { const q = mix(r === 0 ? 0.013 : 0.0105, 0.0055, t); return [q, q]; }, sides: 8 }); k.turn(fin(r, 1.0), fin(r, 1).sub(fin(r, 0.95)), [[0.006, -0.02], [0.009, -0.016], [0.009, 0.012], [0.004, 0.022], [0.0003, 0.024]], { sides: 8 }); }
@@ -102,7 +104,7 @@ export function buildFrame() {
   for (const s of [-1, 1]) { const e = V(EYES.x * s, EYES.y, EYES.z), d = V(s * 0.16, -0.02, -1), P = { sides: 18, rig: RIG.PILOT }; k.turn(e, d, [[0.030, -0.022], [0.030, 0.004], [0.0325, 0.007], [0.0325, 0.013], [0.030, 0.016], [0.025, 0.016], [0.0235, 0.012]], P); k.turn(e, d, [[0.0245, 0.012], [0.018, 0.0155], [0.009, 0.0175], [0.0003, 0.018]], { ...P, sides: 14, mat: MAT.GLASS }); }
   k.turn(V(-0.008, EYES.y, EYES.z - 0.006), V(1, 0, 0), [[0.0005, -0.001], [0.006, 0], [0.006, 0.016], [0.0005, 0.017]], { sides: 7, rig: RIG.PILOT });
   // Leather: straps are laid on the finished body by casting rays at it.
-  { const out = V(), lay = (pts, mid, w, close, m = MAT.TAN) => { // each point turns the strap's flat side to the body
+  if (!lite) { const out = V(), lay = (pts, mid, w, close, m = MAT.TAN) => { // each point turns the strap's flat side to the body
       const n = pts.length, o = k.count, up = V(), t = V(), sd = V(), rim = [[-1, -0.3, -1, 0], [-1, 0.75, -0.8, 0.6], [-0.8, 1, 0, 1], [0.8, 1, 0, 1], [1, 0.75, 0.8, 0.6], [1, -0.3, 1, 0]]; k.next();
       for (let i = 0; i < n; i++) { const a = pts[close ? (i + n - 1) % n : Math.max(i - 1, 0)], b = pts[close ? (i + 1) % n : Math.min(i + 1, n - 1)]; t.copy(b).sub(a).normalize(); mid(pts[i], up); up.addScaledVector(t, -up.dot(t)).normalize(); sd.crossVectors(t, up);
         for (const [x, y, nx, ny] of rim) { out.copy(pts[i]).addScaledVector(sd, x * w).addScaledVector(up, y * 0.006); k.vert(out.x, out.y, out.z, sd.x * nx + up.x * ny, sd.y * nx + up.y * ny, sd.z * nx + up.z * ny, i * 0.02, x * w, m, RIG.PILOT, 0.85); } }

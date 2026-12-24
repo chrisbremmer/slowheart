@@ -63,7 +63,7 @@ export const SHADOW_FRAG = 'void main(){ gl_FragColor = vec4(1.0); }';
 const SHADE = /* glsl */`
 uniform highp sampler2DShadow tShade; uniform float uShadeR; uniform vec4 uWet; // shadow depth range in metres; wet amount
 float gShade(vec3 sc, float bias, float blur) {
-  vec2 px = blur / vec2(2048.0, 1024.0); float z = sc.z - bias / uShadeR, r = 0.0;
+  vec2 px = blur / vec2(textureSize(tShade, 0)); float z = sc.z - bias / uShadeR, r = 0.0;
   r += texture(tShade, vec3(sc.xy, z)) * 2.0;
   r += texture(tShade, vec3(sc.xy + px * vec2(1.0, 0.35), z)) + texture(tShade, vec3(sc.xy + px * vec2(-0.35, 1.0), z));
   r += texture(tShade, vec3(sc.xy + px * vec2(-1.0, -0.35), z)) + texture(tShade, vec3(sc.xy + px * vec2(0.35, -1.0), z));
@@ -85,7 +85,7 @@ attribute vec4 aInfo; uniform mat4 uShadeM; varying vec3 vW, vN, vP, vSC, vCol; 
 void main() {
   vec3 p = position, n = normal; gRig(p, n, aInfo.y); int m = int(aInfo.x + 0.5); vMat = m;
   // albedo, then roughness, metal, coat
-  vec3 c = vec3(0.335, 0.195, 0.082); vec4 q = vec4(0.55, 0.0, 1.0, 0.0);
+  vec3 c = vec3(0.400, 0.262, 0.130); vec4 q = vec4(0.55, 0.0, 1.0, 0.0);
   if (m == 1) { c = vec3(0.80, 0.56, 0.23); q = vec4(0.30, 1.0, 0.0, 0.0); } else if (m == 2) { c = vec3(0.100, 0.055, 0.032); q = vec4(0.58, 0.0, 0.0, 0.0); }
   else if (m == 3) { c = vec3(0.150, 0.072, 0.033); q = vec4(0.60, 0.0, 0.0, 0.0); } else if (m == 4) { c = vec3(0.56, 0.44, 0.30); q = vec4(0.95, 0.0, 0.0, 1.0); }
   else if (m == 5) { c = vec3(0.185, 0.160, 0.118); q = vec4(0.92, 0.0, 0.0, 0.6); } else if (m == 6) { c = vec3(0.34, 0.25, 0.145); q = vec4(0.88, 0.0, 0.0, 0.3); }
@@ -101,7 +101,7 @@ void main() {
   float fine = 1.0 - smoothstep(0.002, 0.012, px), mid = 1.0 - smoothstep(0.010, 0.05, px);
   if (vMat == 0) { // varnished ash: long grain, darker pores, varnish worn through on the edges and gone grey
     vec2 g = vec2(vT.x * 1.7 + sd * 31.0, vT.y * 60.0 + sd * 17.0); float w = shNoise(vec2(g.x * 2.0, g.y * 0.35)), figure = shNoise(vec2(vT.x * 5.0 + sd * 70.0, vT.y * 26.0)), ring = 0.5 + 0.5 * sin(g.y * 1.5 + w * 9.0 + sd * 60.0), pore = smoothstep(0.62, 0.9, shNoise(vec2(vT.x * 14.0, vT.y * 520.0)));
-    alb *= mix(vec3(0.78, 0.70, 0.60), vec3(1.30, 1.26, 1.18), ring * 0.75 + 0.25 * w) * (0.80 + 0.45 * fract(sd * 7.31)); alb *= 0.62 + 0.72 * figure; alb *= 1.0 - 0.38 * pore * fine;
+    alb *= mix(vec3(0.74, 0.67, 0.58), vec3(1.22, 1.20, 1.14), ring * 0.75 + 0.25 * w) * (0.80 + 0.45 * fract(sd * 7.31)); alb *= 0.62 + 0.72 * figure; alb *= 1.0 - 0.38 * pore * fine;
     float worn = smoothstep(0.48, 0.72, shFbm(vec2(vT.x * 3.1 + sd * 90.0, vT.y * 22.0)) + 0.10 * shNoise(vec2(vT.x * 90.0, vT.y * 300.0)) * fine);
     alb = mix(alb, vec3(0.30, 0.240, 0.170) * (0.6 + 0.6 * figure), worn * 0.75); coat *= 1.0 - 0.85 * worn; rough = mix(0.5, 0.8, worn);
     bump += vec3(0.0, 1.0, 0.0) * (pore * 0.10 + (ring - 0.5) * 0.06) * fine;
@@ -146,8 +146,8 @@ void main() {
   float fine = 1.0 - smoothstep(0.002, 0.010, px), mid = 1.0 - smoothstep(0.010, 0.05, px);
   // Cloths: every bay is pieced from two or three lengths, each its own batch of dye and wax.
   float cut = 0.34 + 0.30 * fract(sd * 9.7), cut2 = cut + 0.30, pc = step(cut, vF.y) + step(cut2, vF.y), tone = fract(sd * 13.7 + pc * 0.381), chord = edge + along;
-  vec3 linen = mix(vec3(0.42, 0.345, 0.240), vec3(0.55, 0.475, 0.355), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
-  vec3 tr = mix(vec3(0.56, 0.36, 0.170), vec3(0.40, 0.075, 0.024), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
+  vec3 linen = mix(vec3(0.56, 0.485, 0.365), vec3(0.66, 0.590, 0.470), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
+  vec3 tr = mix(vec3(0.56, 0.425, 0.245), vec3(0.42, 0.080, 0.026), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
   float s1 = (vF.y - cut) * chord, s2 = (vF.y - cut2) * chord, seam = min(abs(s1), abs(s2)), sg = abs(s1) < abs(s2) ? s1 : s2;
   float felled = line(sg, 0.011, px); layers += felled; thread = max(thread, line(abs(sg) - 0.007, 0.0011, px) * dashes(vF.x * vB.z, 0.011, px));
   // Pinked tape over every rib, sewn down each side, and laced through to the wood.
@@ -157,7 +157,7 @@ void main() {
   float hem = line(edge, 0.034, px), cord = smoothstep(0.010, 0.002, abs(edge - 0.006)); layers += hem * 1.3; thread = max(thread, line(edge - 0.030, 0.0012, px) * dashes(vF.x * vB.z, 0.012, px)); raise += cord;
   // Patches: different cloth, turned a little, whip-stitched round the rim.
   for (int i = 0; i < 8; i++) { vec4 a = uPatch[i], b = uPatchB[i]; vec2 d = vP.xz - a.xy; if (dot(d, d) > 0.2 || vB.w != 1.0) continue; float c = cos(b.x), s = sin(b.x); d = mat2(c, -s, s, c) * d + (vec2(shNoise(d * 40.0 + b.x), shNoise(d * 40.0 + 7.0)) - 0.5) * 0.006; vec2 e = a.zw - abs(d); float m = min(e.x, e.y), in_ = clamp(m / px + 0.5, 0.0, 1.0); if (in_ <= 0.0) continue;
-    alb = mix(alb, mix(vec3(0.44, 0.34, 0.215), vec3(0.23, 0.215, 0.185), b.y) * (0.9 + 0.2 * b.y), in_ * 0.92); layers += in_; float along2 = e.x < e.y ? d.y : d.x; thread = max(thread, clamp((0.013 - m) / px + 0.5, 0.0, 1.0) * in_ * dashes(along2, 0.017, px)); }
+    alb = mix(alb, mix(vec3(0.50, 0.40, 0.265), vec3(0.36, 0.335, 0.285), b.y) * (0.9 + 0.2 * b.y), in_ * 0.92); layers += in_; float along2 = e.x < e.y ? d.y : d.x; thread = max(thread, clamp((0.013 - m) / px + 0.5, 0.0, 1.0) * in_ * dashes(along2, 0.017, px)); }
   // Life: wax rubbed thin, water marks with a hard rim, soot and hand marks, streaks blown back from the front edge.
   float a1 = soft_(q * 2.3 + sd * 3.0), a2 = soft_(q * 8.0 + 4.0), str = soft_(vec2(q.x * 11.0, q.y * 1.1)); float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
   alb *= 0.54 + 0.66 * a1 + 0.26 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.07 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 14.0) * 0.18 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
@@ -169,6 +169,7 @@ void main() {
     float dg = (vF.x < 0.5 ? across : w - across) * 0.8 + (vF.y > 0.5 ? edge : along) * 0.6, k = shNoise(vec2(((vF.x < 0.5 ? across : w - across) - (vF.y > 0.5 ? edge : along) * 0.55) * 16.0 + sd * 90.0, dg * 1.3)); hd += vec2(0.8, -0.44) * (k - 0.5) * 0.26 * smoothstep(0.0, 0.08, rib) * exp(-dg * 1.6);
     hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.055 * mid + (vec2(shNoise(q * vec2(5.0, 2.2) + sd * 40.0), shNoise(q * vec2(4.0, 6.5) + sd * 20.0)) - 0.5) * 0.085; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
     float tb = smoothstep(0.004, 0.0, abs(rib - 0.0215)) * 0.55 + smoothstep(0.010, 0.0, abs(rib - 0.006)) * 0.25; hd.x += tb * 0.45 * (vF.x < 0.5 ? -1.0 : 1.0) * mid; hd.y += smoothstep(0.004, 0.0, abs(edge - 0.034)) * 0.5 * mid; }
+  hd *= 1.0 - 0.85 * smoothstep(0.018, 0.06, px); // from the chase camera a crease is smaller than a pixel
   float wet = uWet.x; n = normalize(n - (ac * hd.x + al * hd.y) * (under ? -1.0 : 1.0));
   float nv = dot(n, v); if (nv < 0.03) { n = normalize(n + v * (0.03 - nv)); nv = 0.03; }
   // Light. The far side's light comes through the weave, less through every extra layer, and the ribs beneath draw their shadows on it.
@@ -177,9 +178,9 @@ void main() {
   float slide = dot(uSunDir, ac) / max(abs(nlg), 0.16) * 0.016, dr = (vF.x < 0.5 ? rib : -rib) + slide * (under ? -1.0 : 1.0), soft = 0.004 + 0.010 * abs(slide) * 30.0 + px, wood = 1.0 - smoothstep(0.009, 0.009 + soft, abs(dr)) * 1.0;
   float bat = 1.0 - smoothstep(0.005, 0.005 + soft, abs((vF.x - 0.5) * vB.z + slide * 0.5)); if (vB.w == 1.0 && vP.x * vP.x < 7.29) wood = max(wood, bat * 0.75);
   float rs = 0.0; if (vB.w == 1.0) { float vv = 0.60, ds = (vF.y - vv) * chord + dot(uSunDir, al) / max(abs(nlg), 0.16) * 0.03; if (vP.x * vP.x < 14.0) rs = 1.0 - smoothstep(0.016, 0.030 + px + 0.012, abs(ds)); }
-  float block = 1.0 - max(wood, rs) * 0.90, thin = pow(0.50, layers); vec3 T = tr * thin * 1.05; bool top = !under; // wood is always on the lower side
+  float block = 1.0 - max(wood, rs) * 0.90, thin = pow(0.58, layers); vec3 T = tr * thin * 1.05; bool top = !under; // wood is always on the lower side
   float fw = 0.75 + 2.2 * pow(max(dot(-v, uSunDir), 0.0), 3.0); vec3 L = alb * (sun * front * (top ? 1.0 : mix(1.0, block, 0.0)) + shAmbient(n) * vec3(top ? 1.0 : 0.80));
-  L += T * (sun * ndl2 * fw * block + shAmbient(-n) * 0.55 * (0.35 + 0.65 * block)); L += alb * T * sun * 0.06;
+  L += T * (sun * ndl2 * fw * block + shAmbient(-n) * 0.75 * (0.45 + 0.55 * block)); L += alb * T * sun * 0.06;
   float rg = gRough(n, clamp(0.60 + 0.16 * (a2 - 0.5) - 0.17 * wet - 0.14 * smoothstep(0.3, 0.8, a1), 0.12, 1.0)); vec2 ab = gEnvAB(nv, rg);
   L += gSky(n, v, rg) * (0.04 * ab.x + ab.y) * (0.65 + 0.35 * wet) * (1.0 - 0.4 * knot); L += sun * 0.04 * gGGX(n, v, uSunDir, rg) * (0.75 + 3.0 * pow(1.0 - nv, 5.0));
   gl_FragColor = vec4(shAtmosphere(max(L, 0.0), vW), 1.0);
