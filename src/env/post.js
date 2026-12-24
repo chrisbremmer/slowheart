@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Pass, rt, val } from './gpu.js';
 import { GLSL_LIGHT, LIGHT_UNIFORMS, CLOUD_TILE } from './lighting.js';
-import { GLSL_NOISE } from '../core/shared.js';
+import { GLSL_NOISE, SUN_DIR } from '../core/shared.js';
 
 const COMPOSE = GLSL_LIGHT + GLSL_NOISE + /* glsl */`
 uniform sampler2D tCol, tDepth, tCC, tCD; uniform mat4 uCamM; uniform vec2 uTan, uFull, uHalf, uNF; out vec4 o;
@@ -33,11 +33,11 @@ void main(){
   vec3 behind = bg * T + cl;
   vec3 col = behind;
   if (ob.a > 0.002) {
-    // Share of the cloud that lies in front of the object, from where the cloud starts and its mean depth.
+    // Share of the cloud that lies in front of the object, taking its depth as an exponential with the measured mean and spread.
     // Worked out for the four nearest cloud pixels one by one and then blended, so cloud outlines stay smooth on the body.
     vec2 g = vUv * uHalf - 0.5, f = fract(g); ivec2 b = ivec2(floor(g)), hi = ivec2(uHalf) - 1; vec3 front = vec3(0.0); float Td = 0.0;
     for (int i = 0; i < 4; i++) { ivec2 k = ivec2(i & 1, i >> 1), p = clamp(b + k, ivec2(0), hi); vec2 w = mix(1.0 - f, f, vec2(k)); vec4 c = texelFetch(tCC, p, 0); vec3 d = texelFetch(tCD, p, 0).xyz;
-      float len = max(d.y - d.x, 0.02 * d.x + 2.0), t = max(c.a, exp(-max(dist - d.x, 0.0) / len)), share = c.a < 0.996 ? clamp((1.0 - t) / (1.0 - c.a), 0.0, 1.0) : 0.0;
+      float len = max(d.x, 0.004 * d.y + 1.5), t = max(c.a, exp(-max(dist - d.y + len, 0.0) / len)), share = c.a < 0.996 ? clamp((1.0 - t) / (1.0 - c.a), 0.0, 1.0) : 0.0;
       vec3 h = shHaze(ro + rd * min(d.y, dist)); front += w.x * w.y * share * (c.rgb * h + air * (1.0 - h) * (1.0 - c.a)); Td += w.x * w.y * t; }
     col = ob.rgb * Td + front * ob.a + behind * (1.0 - ob.a);
   }
@@ -80,6 +80,8 @@ export class Post {
     this.nf.set(camera.near, camera.far); this.compose.u.tCC.value = this.clouds.color; this.compose.u.tCD.value = this.clouds.depth; this.compose.run(r, this.hdr);
     let src = this.hdr; for (let i = 0; i < LEVELS; i++) { const u = this.pd.u; u.tS.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uFirst.value = i ? 0 : 1; this.pd.run(r, this.down[i]); src = this.down[i]; }
     for (let i = LEVELS - 2; i >= 0; i--) { const u = this.pu.u; u.tS.value = src.texture; u.tB.value = this.down[i].texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uMix.value = 0.68; this.pu.run(r, this.up[i]); src = this.up[i]; }
-    this.final.u.uSeed.value = this.n++ % 64; this.final.run(r, null);
+    this.final.u.uSeed.value = this.n++ % 64;
+    // The eye closes a little toward the sun.
+    const e = camera.matrixWorld.elements, d = -(e[8] * SUN_DIR.x + e[9] * SUN_DIR.y + e[10] * SUN_DIR.z), k = Math.min(Math.max((d - 0.3) / 0.7, 0), 1); this.final.u.uExp.value = 0.27 - 0.075 * k * k * (3 - 2 * k); this.final.run(r, null);
   }
 }

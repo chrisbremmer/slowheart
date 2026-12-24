@@ -40,7 +40,7 @@ float shCloudShadow(vec3 wp) {
 vec3 shHaze(vec3 wp) {
   vec3 v = wp - uCamPos; float d = length(v), h0 = max(uCamPos.y, -400.0), h1 = max(wp.y, -400.0), dh = h1 - h0;
   float e0 = exp(-h0 / 1100.0), m = abs(dh) > 1.0 ? (e0 - exp(-h1 / 1100.0)) * 1100.0 / dh : e0;
-  return exp(-d * (vec3(4.6e-6, 1.07e-5, 2.6e-5) + 2.7e-5 * m));
+  return exp(-d * (vec3(4.6e-6, 1.07e-5, 2.6e-5) + 2.0e-5 * m));
 }
 // Haze between the camera and a point.
 vec3 shAtmosphere(vec3 col, vec3 wp) {

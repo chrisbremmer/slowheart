@@ -34,7 +34,7 @@ void tower(vec2 d, float r, float h, int id, inout vec4 acc, inout float best){
 void main(){
   vec2 q = vUv, w = q * L; w += 260.0 * vec2(fb(q, 18, 5), fb(q, 18, 9)) + 70.0 * vec2(vn(q, 90, 15), vn(q, 90, 19));
   float lob = 0.6 * domes(w / L, 40, 3) + 0.4 * domes(w / L, 90, 4);
-  float deck = 80.0 * fb(q, 7, 21) + 70.0 * (domes(w / L, 26, 31) - 0.62) + 52.0 * (domes(w / L, 60, 33) - 0.6) + 24.0 * (domes(q * vec2(1.0, 1.0), 150, 35) - 0.6);
+  float deck = 80.0 * fb(q, 7, 21) + 92.0 * (domes(w / L, 26, 31) - 0.62) + 72.0 * (domes(w / L, 60, 33) - 0.6) + 24.0 * (domes(q * vec2(1.0, 1.0), 150, 35) - 0.6);
   vec4 acc = vec4(0.0); float best = -2000.0;
   for (int i = 0; i < ${HERO.length}; i++) { vec4 c = uHero[i]; tower(wrapd(w - c.xy), c.z, c.w, i, acc, best); }
   vec2 cell = w / L * 7.0; ivec2 ci = ivec2(floor(cell));

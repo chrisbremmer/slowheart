@@ -8,7 +8,7 @@ export const SKY_W = 160, SKY_H = 192;
 const RG = 6360e3, RT = 6460e3, H0 = 2000;                            // cloud tops sit about 2 km up
 const BR = [5.802e-6, 13.558e-6, 33.1e-6], BM = 1.7e-5, BMX = 1.85e-5; // scattering, Mie extinction
 const BO = [0.650e-6, 1.881e-6, 0.085e-6], G = 0.78;
-const SUN_E = [42, 45, 55];                                           // irradiance above the air, seen by a camera balanced for morning light
+const SUN_E = [46, 45, 49];                                           // irradiance above the air, seen by a camera balanced for morning light
 
 const dens = h => [Math.exp(-h / 8000), Math.exp(-h / 1500), Math.max(0, 1 - Math.abs(h - 25000) / 15000)];
 function exitDist(r, mu) { return -r * mu + Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + RT * RT)); }

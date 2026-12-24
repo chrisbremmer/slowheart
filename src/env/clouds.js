@@ -1,14 +1,14 @@
 // Volumetric clouds. A signed "metres inside the cloud" field: weather-map height, pushed in and out by billows of
 // falling size, cut by the wake field. Rays skip empty air by that distance, then integrate light in small steps.
-// One quarter of the half-resolution pixels is traced per frame; the rest comes from reprojected history.
-// Clouds are traced without regard to objects: each pixel keeps where the cloud begins and its mean depth, which is
+// The history is 0.6 of full size each way; a quarter of its pixels is traced per frame; the rest comes from reprojected history.
+// Clouds are traced without regard to objects: each pixel keeps the mean depth of what it saw and its spread, which is
 // enough to put anything in front of, inside or behind it at full resolution. No haloes, no ghosts from moving bodies.
 import * as THREE from 'three';
 import { Pass, rt, val } from './gpu.js';
 import { GLSL_LIGHT, LIGHT_UNIFORMS, CLOUD_TILE } from './lighting.js';
 import { GLSL_WAKE, WAKE_UNIFORMS } from './wake.js';
 
-export const BASE = -350, T1 = 1000, T2 = 2710, AMP = [110, 60, 28, 70, 36], DECK = 0.72, REACH = 122, BOIL = 1.4;
+export const BASE = -350, T1 = 1000, T2 = 2710, AMP = [135, 68, 22, 96, 34], SCALE = 0.6, DECK = 0.64, REACH = 128, BOIL = 1.4;
 const f1 = x => x.toFixed(1);
 export const GLSL_FIELD = GLSL_WAKE + /* glsl */`
 uniform sampler2D tMap; uniform sampler3D tShape, tFine; uniform vec3 uMean; uniform vec2 uMeanF;
@@ -22,35 +22,37 @@ float macro(vec3 p, int level, out float tw, out float rain, out vec4 wa, out ve
   tw = clamp(0.5 + (t - d) / 180.0, 0.0, 1.0); float k = max(60.0 - abs(t - d), 0.0) / 60.0; return max(t, d) + k * k * 15.0;
 }
 // fp = size of a pixel at this distance, in metres: detail finer than that fades out. level 0 = everything, 1 = no fine detail, 2 = large billows only.
-float field(vec3 p, float fp, int level, out float crease, out float hard, out float torn, out float rain){
-  vec4 wa, wb; float d = macro(p, level, hard, rain, wa, wb), amp = mix(${f1(DECK)}, 1.0, hard); crease = 0.7; torn = 0.0;
+float field(vec3 p, float fp, int level, out float crease, out float hard, out float torn, out float thin){
+  float rain; vec4 wa, wb; float d = macro(p, level, hard, rain, wa, wb), amp = mix(${f1(DECK)}, 1.0, hard); crease = 0.7; torn = 0.0;
+  // Rain: faint vertical curtains between a floating base and the deck.
+  thin = level == 0 && rain > 0.01 ? 0.0042 * rain * smoothstep(0.38, 0.72, textureLod(tShape, vec3(p.x, p.y * 0.05 + uTime * 0.4, p.z) / 1000.0, 1.0).a) : 0.0;
   float base = p.y - ${f1(BASE)};
   d = min(d, base + 60.0);
   if (d < -${f1(REACH)} * amp) return d + ${f1(REACH - 8)} * amp;
   vec3 q = p; q.xz -= wb.rg; q.y -= uTime * ${f1(BOIL)};
-  float lod = log2(max(fp, 1.0) / 6.0); vec4 a = textureLod(tShape, q / ${f1(T1)}, max(lod, 0.0));
+  float lod = log2(max(fp, 1.0) / 4.5); vec4 a = textureLod(tShape, q / ${f1(T1)}, max(lod, 0.0));
   float f = d + amp * (${f1(AMP[0])} * (a.r - uMean.x) + ${f1(AMP[1])} * (a.g - uMean.y) + ${f1(AMP[2])} * (a.b - uMean.z));
-  crease = 0.45 * a.g + 0.35 * a.b + 0.2 * a.r;
+  crease = 0.45 * a.g + 0.27 * a.b + 0.28 * a.r;
   if (level < 2) {
     vec3 r = vec3(q.x * 0.8 + q.z * 0.6, q.y * 1.1, q.z * 0.8 - q.x * 0.6) / ${f1(T2)} + 0.37; vec4 b = textureLod(tShape, r, max(lod - 1.4, 0.0));
-    f += amp * (${f1(AMP[3])} * (b.g - uMean.y) + ${f1(AMP[4])} * (b.b - uMean.z)); crease = 0.7 * crease + 0.3 * b.b;
+    f += amp * (${f1(AMP[3])} * (b.g - uMean.y) + ${f1(AMP[4])} * (b.b - uMean.z)); crease = 0.7 * crease + 0.3 * b.g;
   }
   f = min(f, (base - 110.0 * a.a) * 0.6);
   if (wa.b > 0.0) {
     float mid = 0.5 * (wa.r + wa.g), hh = 0.5 * (wa.r - wa.g), in1 = smoothstep(-26.0, 22.0, hh - abs(p.y - mid)), n = a.a * 0.6 + a.b * 0.4;
-    torn = smoothstep(n * 0.75 - 0.12, n * 0.75 + 0.34, wa.b) * in1; f = min(f, 90.0) - torn * 150.0;
+    torn = smoothstep(n * 0.75 - 0.12, n * 0.75 + 0.34, wa.b) * in1; thin += 0.016 * in1 * smoothstep(-6.0, 40.0, f) * smoothstep(0.30, 0.62, a.a) * wa.b; f = min(f, 90.0) - torn * 150.0;
   }
   if (level == 0 && fp < 14.0 && f > -16.0 && f < 60.0) {
-    vec4 c = textureLod(tFine, q / 143.0, max(log2(max(fp, 0.5) / 2.2), 0.0)); float k = (1.0 - smoothstep(4.0, 14.0, fp));
-    f += k * (15.0 * (c.r - uMeanF.x) + 8.0 * (c.g - uMeanF.y)); crease = mix(crease, 0.45 * crease + 0.33 * c.r + 0.22 * c.g, k);
+    vec4 c = textureLod(tFine, q / 143.0, max(log2(max(fp, 0.5) / 2.2), 0.0)); float k = (1.0 - smoothstep(4.0, 14.0, fp)) * mix(0.55, 1.35, smoothstep(0.30, 0.66, a.a)) * mix(1.0, 0.75, hard);
+    f += k * (13.0 * (c.r - uMeanF.x) + 7.0 * (c.g - uMeanF.y)); crease = mix(crease, 0.45 * crease + 0.33 * c.r + 0.22 * c.g, k);
     torn = max(torn, wb.a * 0.6);
-    if (fp < 1.6) { vec4 s = textureLod(tFine, q.yzx / 41.0, max(log2(max(fp, 0.2) / 0.64), 0.0)); k = (1.0 - smoothstep(0.5, 1.6, fp)); f += k * (4.2 * (s.r - uMeanF.x) + 2.2 * (s.g - uMeanF.y)); crease = mix(crease, 0.7 * crease + 0.3 * s.r, k); }
+    if (fp < 1.6) { vec4 s = textureLod(tFine, q.yzx / 41.0, max(log2(max(fp, 0.2) / 0.64), 0.0)); k = (1.0 - smoothstep(0.5, 1.6, fp)); f += k * (7.0 * (s.r - uMeanF.x) + 3.6 * (s.g - uMeanF.y)); crease = mix(crease, 0.7 * crease + 0.3 * s.r, k); }
     f -= torn * 26.0 * smoothstep(0.42, 0.62, c.b);
   }
   return f;
 }
 float densityOf(float f, float fp, float hard, float torn){
-  float e = mix(9.0, 7.0, hard) * min(0.45 + fp * 0.3, 1.0) * (1.0 + 4.0 * torn) + fp; return clamp(f / e, 0.0, 1.0) * 0.10 * (1.0 - 0.75 * torn);
+  float e = mix(9.0, 7.0, hard) * min(0.45 + fp * 0.3, 1.0) * (1.0 + 4.0 * torn) + fp * 1.8; return clamp(f / e, 0.0, 1.0) * 0.10 * (1.0 - 0.75 * torn);
 }
 `;
 
@@ -60,10 +62,10 @@ layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oD;
 float hg(float mu, float g){ float k = 1.0 + g * g - 2.0 * g * mu; return (1.0 - g * g) / (4.0 * PI * k * sqrt(k)); }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float sunDepth(vec3 p, float t, float fp){
-  float c, h, tn, rn, tau = 0.0, s = 0.0, w = 9.0; int n = t < 5000.0 ? 5 : 3; if (n == 3) w = 50.0;
+  float c, h, tn, rn, tau = 0.0, s = 0.0, w = clamp(4.0 + fp * 5.0, 4.0, 9.0); int n = t < 5000.0 ? 5 : 3; if (n == 3) w = 50.0;
   for (int i = 0; i < n; i++) {
     float m = s + w * 0.55; vec3 q = p + uSunDir * m; float f = field(q, fp + m * 0.06, i < 2 ? 0 : i < 3 ? 1 : 2, c, h, tn, rn);
-    tau += densityOf(f, fp + m * 0.10, h, tn) * w * 0.5; s += w; w *= 2.45; if (tau > 16.0) break;
+    tau += densityOf(f, fp + m * 0.10, h, tn) * w * 0.5; s += w; w *= 2.6; if (tau > 16.0) break;
   }
   float far = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).g; tau += clamp((far + 30.0 - p.y) * 0.03, 0.0, 14.0);
   float e = wakeEdge(p.xz); if (e > 0.0) { vec2 b = textureLod(tBodyShade, (p.xz - uWakeC) / 4096.0 + 0.5, 0.0).rg - 3000.0; tau += e * 5.0 * smoothstep(-14.0, 14.0, min(b.x - p.y, p.y + b.y)); }
@@ -78,18 +80,17 @@ void main(){
   float j = fract(ign(vec2(hp)) + uJit), mu = dot(rd, uSunDir), px = 2.0 * uTan.y / uHalf.y;
   vec3 ambU = shAmbient(vec3(0, 1, 0)), ambD = shAmbient(vec3(0, -1, 0)), ambS = shAmbient(uSunDir), sun = shSunColor() * PI;
   float p0 = mix(hg(mu, 0.84), hg(mu, 0.30), 0.55), p1 = mix(hg(mu, 0.45), hg(mu, -0.15), 0.4), p2 = 0.0796 * (1.0 + 0.25 * mu);
-  vec3 col = vec3(0.0); float T = 1.0, dSum = 0.0, wSum = 0.0, front = -1.0, inTau = 0.0; 
-  float c, hard, torn, rain, was = -1.0, went = 0.0; int i = 0; float tau = 0.0;
+  vec3 col = vec3(0.0); float T = 1.0, t0 = -1.0, dSum = 0.0, dSq = 0.0, wSum = 0.0, inTau = 0.0; 
+  float c, hard, torn, thin, was = -1.0, went = 0.0; int i = 0; float tau = 0.0;
   for (; i < 120; i++) {
     if (t > tmax || T < 0.02) break;
     vec3 p = ro + rd * t; float fp = t * px;
-    float f = field(p, fp, 0, c, hard, torn, rain), stepMin = max(3.0, t * (t > 4000.0 ? 0.012 : 0.0075)) * (1.0 + float(i * i) * 0.0006);
+    float f = field(p, fp, 0, c, hard, torn, thin), stepMin = max(3.0, t * 0.0078) * (1.0 + float(i * i * i) * 1.1e-5);
     if (f < -60.0 && p.y > 70.0) { float top = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).b; float room = (p.y - top - 130.0) / max(-rd.y, 0.001); if (room > 60.0) { t += min(room, 560.0); was = f; went = 0.0; continue; } }
-    if (f <= 0.0 && rain > 0.01) {
-      // Rain: thin vertical curtains, lit through by the low sun.
-      float ds = max(28.0, t * 0.012), r = textureLod(tShape, vec3(p.x, p.y * 0.05 + uTime * 0.4, p.z) / 1000.0, 1.0).a, s = 0.0042 * rain * smoothstep(0.38, 0.72, r), a = 1.0 - exp(-s * ds), g = T * a;
-      float lit = exp(-clamp((textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).g - p.y) * 0.004, 0.0, 6.0));
-      col += (ambU * 0.7 + sun * lit * (p0 * 0.6 + p1 * 0.5 + p2)) * g; if (front < 0.0 && T * (1.0 - a) < 0.97) front = t; dSum += t * g; wSum += g; T *= 1.0 - a; t += min(ds, max(-f * 0.8, 20.0)); was = f; went = 0.0; continue;
+    if (f <= 0.0 && thin > 1e-4) {
+      // Rain and torn mist: too thin to hide what is behind, lit through by the low sun.
+      float ds = max(9.0, t * 0.012), a = 1.0 - exp(-thin * ds), g = T * a, lit = exp(-clamp((textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).g - p.y) * 0.004, 0.0, 6.0));
+      col += (ambU * 0.8 + sun * lit * (p0 * 0.6 + p1 * 0.5 + p2)) * g; if (t0 < 0.0) t0 = t; float r = t + 0.5 * ds - t0; dSum += r * g; dSq += r * r * g; wSum += g; T *= 1.0 - a; t += min(ds, max(-f * 0.8, 9.0)); was = f; went = 0.0; continue;
     }
     if (f <= 0.0) { went = max(-f * 0.8, stepMin); t += went; was = f; inTau = 0.0; continue; }
     // Stepped in from outside: go back to where the surface was crossed, so long strides leave no trace.
@@ -97,18 +98,18 @@ void main(){
     float ds = max(3.6, t * 0.004) * (1.0 + 1.5 * inTau), s = densityOf(f, fp, hard, torn);
     if (s > 1e-4) {
       if (inTau < 1.6) tau = sunDepth(p, t, fp); else tau += s * ds * 0.25; float k = clamp((c - 0.38) * 2.6, 0.0, 1.0), deep = exp(-f * 0.013), powder = 1.0 - 0.55 * exp(-tau * 1.4 - f * 0.05) * (1.0 - max(mu, 0.0));
-      vec3 L = sun * powder * (p0 * exp(-tau) + 1.2 * p1 * exp(-tau * 0.36) + 2.2 * p2 * exp(-tau * 0.19));
-      L += (ambU * vec3(1.05, 1.18, 1.30) * (0.25 + 0.75 * k) + 0.06 * ambD * k) * mix(0.30, 1.0, deep);
-      float a = exp(-s * ds), g = T * (1.0 - a); col += L * g; if (front < 0.0 && T * a < 0.97) front = t; dSum += (t + 0.4 * ds) * g; wSum += g; T *= a; inTau += s * ds;
+      vec3 L = sun * powder * mix(0.60, 1.0, k) * (p0 * exp(-tau) + 1.2 * p1 * exp(-tau * 0.36) + 2.2 * p2 * exp(-tau * 0.24));
+      L += (ambU * vec3(0.86, 1.04, 1.22) * (0.25 + 0.75 * k) + 0.06 * ambD * k) * mix(0.30, 1.0, deep);
+      float a = exp(-s * ds), g = T * (1.0 - a); col += L * g; if (t0 < 0.0) t0 = t; float r = t + 0.4 * ds - t0; dSum += r * g; dSq += r * r * g; wSum += g; T *= a; inTau += s * ds;
     }
     t += ds;
   }
   // Out of steps while skimming the deck far away: what is left is lost in the haze.
-  if (i == 120 && T > 0.02 && rd.y < 0.01) { col += T * shSky(vec3(rd.x, 0.012, rd.z)); dSum += t * T; wSum += T; if (front < 0.0) front = t; T = 0.0; }
-  float dm = wSum > 1e-4 ? dSum / wSum : 38000.0; if (front < 0.0) front = dm;
+  if (i == 120 && T > 0.02 && rd.y < 0.01) { col += T * shSky(vec3(rd.x, 0.012, rd.z)); if (t0 < 0.0) t0 = t; dSum += (t - t0) * T; dSq += (t - t0) * (t - t0) * T; wSum += T; T = 0.0; }
+  float dm = 38000.0, sd = 1.0; if (wSum > 1e-4) { dSum /= wSum; dm = t0 + dSum; sd = sqrt(max(dSq / wSum - dSum * dSum, 0.0)); }
   float see = min(dm, 15000.0), vis = 0.0; for (int q = 0; q < 6; q++) vis += shCloudShadow(ro + rd * see * (float(q) + j) / 6.0) / 6.0;
   if (T < 0.021) { col /= 1.0 - T; T = 0.0; }
-  oC = vec4(col, T); oD = vec4(front, dm, vis, 1.0);
+  oC = vec4(col, T); oD = vec4(sd, dm, vis, 1.0);
 }`;
 
 //DBG
@@ -132,9 +133,10 @@ void main(){
   bool ok = uCut < 0.5 && pc.w > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)));
   if (!ok) { oC = cur; oD = cd; return; }
   vec4 h = cubic(tHC, uv, uHalf), hd = texture(tHD, uv);
-  vec4 a = max(lo - 0.25 * (up - lo) - 0.01, m1 - 2.4 * sd - 0.02), b = min(up + 0.25 * (up - lo) + 0.01, m1 + 2.4 * sd + 0.02);
+  float go = smoothstep(1.0, 9.0, length((uv - (vec2(hp) + 0.5) / uHalf) * uHalf)), gam = mix(2.4, 1.15, go); // tighter leash on history when the picture moves
+  vec4 a = max(lo - 0.25 * (up - lo) - 0.01, m1 - gam * sd - 0.02), b = min(up + 0.25 * (up - lo) + 0.01, m1 + gam * sd + 0.02);
   vec4 hc = clamp(h, a, b); float off = length((h - hc).rgb) / (length(m1.rgb) + 0.1);
-  float k = mine ? 0.22 : 0.02; k = mix(k, mine ? 0.8 : 0.30, clamp(off * 2.0, 0.0, 1.0));
+  float k = mine ? mix(0.22, 0.60, go) : mix(0.02, 0.08, go); k = mix(k, mine ? 0.8 : 0.30, clamp(off * 2.0, 0.0, 1.0));
   oC = max(mix(hc, cur, k), 0.0); oC.a = min(oC.a, 1.0); oD = mix(hd, cd, max(k, mine ? 0.5 : 0.1));
 }`;
 
@@ -147,7 +149,7 @@ export class Clouds {
     this.resolve = new Pass(RESOLVE, { ...cam, tC: val(this.q.textures[0]), tD: val(this.q.textures[1]), tHC: val(null), tHD: val(null), uPrev: val(new THREE.Matrix4()), uMove: val(new THREE.Vector3()), uQuar: val(new THREE.Vector2()), uCut: val(1) });
     this.vp = new THREE.Matrix4(); this.last = new THREE.Vector3(); this.tmp = new THREE.Matrix4(); this.frame = 0; this.cut = true;
   }
-  resize(w, h) { const a = Math.ceil(w / 2), b = Math.ceil(h / 2), c = Math.ceil(a / 2), d = Math.ceil(b / 2); this.h0.setSize(a, b); this.h1.setSize(a, b); this.q.setSize(c, d); this.cam.uHalf.value.set(a, b); this.resolve.u.uQuar.value.set(c, d); this.cut = true; }
+  resize(w, h) { const c = Math.ceil(w * SCALE / 2), d = Math.ceil(h * SCALE / 2), a = c * 2, b = d * 2; this.h0.setSize(a, b); this.h1.setSize(a, b); this.q.setSize(c, d); this.cam.uHalf.value.set(a, b); this.resolve.u.uQuar.value.set(c, d); this.cut = true; }
   reset() { this.cut = true; this.frame = 0; }
   render(r, camera) {
     const u = this.resolve.u, n = this.frame++, e = camera.projectionMatrixInverse.elements, o = [[0, 0], [1, 1], [1, 0], [0, 1]][n & 3];
