@@ -22,7 +22,7 @@ renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.Li
 renderer.info.autoReset = false;
 // The player's choices come first: every part may read ctx.settings and ctx.quality from its constructor on.
 // Quality: ?q= in the address, then the player's own choice, then a measured guess. Tests always get 'high' unless they ask.
-const settings = loadSettings(), pace = new Pace(), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), 1.5));
+const settings = loadSettings(), pace = new Pace(), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), Math.sqrt(1920 * 1080 / Math.max(innerWidth * innerHeight, 1)), 1.5)); // about the pixels of a full HD screen at most, whatever the shape of the window
 const auto = () => !TEST && !params.get('q') && !isChoice(settings.quality);
 const guess = auto() ? firstGuess(renderer.getContext(), innerWidth * innerHeight * pixelRatio() ** 2, matchMedia('(pointer: coarse)').matches) : null;
 const quality = guess?.level || params.get('q') || (TEST ? 'high' : settings.quality); pace.on = auto(); if (guess) { pace.reset(guess.step); renderer.resetState(); }
