@@ -85,23 +85,27 @@ void main(){
   float c, hard, torn, thin, was = -1.0, went = 0.0; int i = 0; float tau = 0.0;
   for (; i < 120; i++) {
     if (t > tmax || T < 0.03) break;
-    vec3 p = ro + rd * t; float fp = t * px;
-    float f = field(p, fp, 0, c, hard, torn, thin) + fp * 1.1, stepMin = max(3.0, t * 0.0042) * (1.0 + float(i * i * i) * 8.0e-6);
-    if (f < -60.0 && p.y > 70.0) { float top = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).b; float room = (p.y - top - 130.0) / max(-rd.y, 0.001); if (room > 60.0) { t += min(room, 560.0); was = f; went = 0.0; continue; } }
+    vec3 p = ro + rd * t; float grow = 1.0 + float(i * i * i) * 8.0e-6, fp = t * px * min(0.5 + 0.5 * grow, 3.5);
+    float f = field(p, fp, 0, c, hard, torn, thin) + fp * 1.1, stepMin = max(3.0, t * 0.0042) * grow;
+    if (f < -60.0 && p.y > 70.0) { float top = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).b; float room = (p.y - top - 130.0) / max(-rd.y, 0.001); if (room > 60.0) { went = min(room, 560.0); t += went; was = f; continue; } }
     if (f <= 0.0 && thin > 1e-4) {
       // Rain and torn mist: too thin to hide what is behind, lit through by the low sun.
-      float ds = max(9.0, t * 0.012), a = 1.0 - exp(-thin * ds), g = T * a; vec2 up = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).rg - p.y;
+      float ds = max(9.0, t * 0.012) * (wSum > 0.0 ? 1.0 : 0.3 + j), a = 1.0 - exp(-thin * ds), g = T * a; vec2 up = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).rg - p.y;
       float lit = exp(-clamp(torn > 0.0 ? up.x * 0.022 : up.y * 0.004, 0.0, 6.0));
       col += (ambU * 0.8 + sun * lit * (p0 * 0.6 + p1 * 0.5 + p2)) * g; if (t0 < 0.0) t0 = t; float r = t + 0.5 * ds - t0; dSum += r * g; dSq += r * r * g; wSum += g; T *= 1.0 - a; went = min(ds, max(-f * 0.8, 9.0)); t += went; was = f; continue;
     }
-    if (f <= 0.0 && went < 0.0) { t += max(-f, 1.0 + 0.5 * fp); went = 0.0; was = f; inTau = 0.0; continue; } // just short of the surface after going back
-    if (f <= 0.0) { went = max(-f * 0.85 * mix(glance, 1.0, smoothstep(0.0, 0.3, hard)), stepMin); t += went; was = f; inTau = 0.0; continue; }
+    if (f <= 0.0) { went = max(-f * 0.85, stepMin); went = max(went, min(-f * 0.85 * mix(glance, 1.0, smoothstep(0.0, 0.3, hard)), 40.0 + t * 0.012)); went = min(went, 420.0); t += went; was = f; inTau = 0.0; continue; }
     // Stepped in from outside: go back to where the surface was crossed, so long strides leave no trace.
-    if (went > 1.5 && was < 0.0) { t -= went * f / (f - was) * 0.96; went = -1.0; continue; }
+    // The field is not straight in between, so close in on it from both sides.
+    if (went > 1.5 && was < 0.0) {
+      float a = t - went, b = t, fa = was, fb = f, ok = 1.5 + 0.7 * fp;
+      for (int n = 0; n < 7 && fb > ok && b - a > 1.0; n++) { float m = mix(a, b, (n & 1) == 1 ? 0.5 : clamp(fa / (fa - fb), 0.06, 0.94)), fm = field(ro + rd * m, fp, 0, c, hard, torn, thin) + fp * 1.1; if (fm > 0.0) { b = m; fb = fm; } else { a = m; fa = fm; } }
+      t = b; went = 0.0; continue;
+    }
     float ds = max(3.6, t * 0.004) * (1.0 + 1.5 * inTau), s = densityOf(f, fp, hard, torn);
     if (s > 1e-4) {
       if (inTau < 1.1) tau = sunDepth(p, t, fp); else tau += s * ds * 0.25; float k = clamp((c - 0.38) * 2.6, 0.0, 1.0), deep = exp(-f * 0.013), powder = 1.0 - 0.55 * exp(-tau * 1.4 - f * 0.05) * (1.0 - max(mu, 0.0));
-      vec3 L = sun * powder * mix(0.60, 1.0, k) * (p0 * exp(-tau) + 1.2 * p1 * exp(-tau * 0.36) + vec3(1.95, 2.2, 2.45) * p2 * exp(-tau * 0.24));
+      vec3 L = sun * powder * mix(0.42, 1.06, k) * (p0 * exp(-tau) + 1.2 * p1 * exp(-tau * 0.36) + vec3(1.95, 2.2, 2.45) * p2 * exp(-tau * 0.24));
       L += (ambU * vec3(0.80, 1.06, 1.24) * (0.25 + 0.75 * k) + 0.06 * ambD * k) * mix(0.30, 1.0, deep);
       float a = exp(-s * ds), g = T * (1.0 - a); col += L * g; if (t0 < 0.0) t0 = t; float r = t + 0.4 * ds - t0; dSum += r * g; dSq += r * r * g; wSum += g; T *= a; inTau += s * ds;
     }
@@ -139,7 +143,7 @@ void main(){
   float go = smoothstep(1.0, 9.0, length((uv - (vec2(hp) + 0.5) / uHalf) * uHalf)), gam = mix(2.4, 1.15, go); // tighter leash on history when the picture moves
   vec4 a = max(lo - 0.25 * (up - lo) - 0.01, m1 - gam * sd - 0.02), b = min(up + 0.25 * (up - lo) + 0.01, m1 + gam * sd + 0.02);
   vec4 hc = clamp(h, a, b); float off = length((h - hc).rgb) / (length(m1.rgb) + 0.1);
-  float k = mine ? mix(0.22, 0.60, go) : mix(0.02, 0.15, go); k = mix(k, mine ? 0.8 : 0.50, clamp(off * 2.0, 0.0, 1.0));
+  float k = mine ? mix(0.22, 0.45, go) : mix(0.02, 0.30, go); k = mix(k, 0.6, clamp(off * 2.0, 0.0, 1.0));
   oC = max(mix(hc, cur, k), 0.0); oC.a = min(oC.a, 1.0); oD = mix(hd, cd, max(k, mine ? 0.5 : 0.1));
 }`;
 

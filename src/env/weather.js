@@ -28,7 +28,7 @@ vec2 wrapd(vec2 d){ return d - L * floor(d / L + 0.5); }
 void tower(vec2 d, float r, float h, int id, inout vec4 acc, inout float best){
   float rain = h < 0.0 ? 1.0 : 0.0; h = abs(h); if (dot(d, d) > r * r * 5.0) return;
   for (int i = 0; i < 7; i++) { vec3 k = hash3(ivec3(id, i, 311)); float a = 6.2832 * (float(i) / 6.0 + 0.12 * k.x); vec2 c = i == 0 ? vec2(0.0) : vec2(cos(a), sin(a)) * r * (0.55 + 0.45 * k.y);
-    float ri = i == 0 ? r * 0.85 : r * mix(0.32, 0.66, k.z), hi = i == 0 ? h : h * mix(0.38, 0.92, fract(k.x * 9.7)), s = ri * 1.2 - sqrt(dot(d - c, d - c) + 0.14 * ri * ri), w = exp(clamp(s / 55.0, -30.0, 30.0));
+    float ri = i == 0 ? r * 0.85 : r * mix(0.32, 0.66, k.z), hi = i == 0 ? h : h * mix(0.38, 0.92, fract(k.x * 9.7)), s = ri * 1.2 - sqrt(dot(d - c, d - c) + 0.14 * ri * ri), w = exp(clamp(s / 75.0, -30.0, 30.0));
     best = max(best, s); acc += vec4(hi, rain, 0.0, 1.0) * w; }
 }
 void main(){
