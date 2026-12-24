@@ -58,7 +58,7 @@ function dawn(y, ca, o) {
   const sunny = ss(-0.1, 0.95, ca), side = ss(-0.75, 0.0, ca) * (1 - 0.75 * ss(0.35, 0.95, ca)), anti = ss(0.25, -0.85, ca);
   put([1.78, 0.80, 0.26], 0.84 * sunny * Math.exp(-((e / 7) ** 1.5)));
   put([1.62, 0.83, 0.64], 0.72 * side * Math.exp(-(((e - 2.0) / 5.2) ** 2)));
-  put([1.74, 0.83, 0.52], 0.64 * anti * Math.exp(-(((e - 7.2) / 4.2) ** 2)));
+  const belt = anti * Math.exp(-(((e - 6.6) / (e < 6.6 ? 3.6 : 6.2)) ** 2)); put([1.82, 0.83, 0.48], 0.72 * belt); for (let q = 0; q < 3; q++) o[q] *= 1 + 0.45 * belt;
   put([0.66, 1.00, 1.62], 0.72 * anti * ss(4.6, 1.0, e)); const dim = 1 - 0.30 * anti * ss(4.8, 0.6, e); for (let q = 0; q < 3; q++) o[q] *= dim;
 }
 const tm = [0, 0, 0];

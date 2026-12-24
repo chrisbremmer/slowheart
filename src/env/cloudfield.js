@@ -106,10 +106,13 @@ export function bakeField(renderer, Q) {
     float rough = smoothstep(-0.22, 0.30, tNoise2(p * 5., 5, 8) + .35 * tNoise2(p * 13., 13, 9)), lane = smoothstep(.10, .34, tNoise2(p * 4., 4, 44) + .3 * tNoise2(p * 11., 11, 45)); rough *= 1. - .85 * lane;
     // Calmer along the flight line of the opening, so the glider starts in clear air.
     vec2 m = (p - .5) * 16384. - vec2(0., -2300.); float calm = 1. - .62 * smoothstep(1.35, .7, length(m / vec2(1100., 3600.)));
+    // Behind the start the deck heaps up again, so that looking away from the sun shows crests and hollows.
+    float hind = smoothstep(2130., 2450., m.y) * smoothstep(7600., 6000., m.y) * smoothstep(6500., 5000., abs(m.x + 1500.)); 
     float h = (170. * tNoise2(p * 5., 5, 1) + 120. * tNoise2(w * 12., 12, 2)) * calm + 58. * tNoise2(w * 10., 10, 46) * (1. - calm) * 1.6, street = tNoise2(vec2(24. * p.x - 16. * p.y, 8. * p.x + 8. * p.y) + .8 * tNoise2(p * 13., 13, 64), 8, 63), roll = smoothstep(-.12, .22, tNoise2(p * 4., 4, 41));
     h += 40. * street; h += (20. + 30. * roll) * roll * sin(6.2831853 * dot(w, vec2(19., -14.)) + 2.6 * tNoise2(w * 8., 8, 42));
     h += mix(26., 150., rough) * calm * (tBump2(w * 13., 13, 11) - .5) + mix(14., 104., rough) * (tBump2(w * 29., 29, 12) - .5) * calm;
     h += mix(8., 62., rough) * (tBump2(w * 61. + 1.5 * tNoise2(w * 23., 23, 15), 61, 13) - .5) + mix(5., 34., rough) * (tBump2(w * 127., 127, 14) - .5) - 42.;
+    h += hind * (95. * (tBump2(w * 31., 31, 17) - .60) + 70. * (tBump2(w * 71., 71, 18) - .55) + 34. * (tBump2(w * 149., 149, 19) - .5));
     float c = tNoise2(w * 9., 9, 21) + 0.35 * tNoise2(w * 23., 23, 22), open = smoothstep(-0.02, 0.26, tNoise2(p * 5., 5, 23));
     float gap = max(min((.075 - abs(c)) * 1300. + 95. * open, (open - .4) * 520.), (-.50 - c) * 900.);
     // Broken fields: the sheet falls apart into islands with dark sea between them.
@@ -177,8 +180,14 @@ export function bakeField(renderer, Q) {
   for (let z = 0; z < LY; z++) { renderer.setRenderTarget(sum, z); renderer.clear(); }
   const dirs = [[0, 1, 0, 0.3], [0.8, 0.6, 0, 0.175], [-0.8, 0.6, 0, 0.175], [0, 0.6, 0.8, 0.175], [0, 0.6, -0.8, 0.175]];
   for (const [x, y, z, w] of dirs) { depth(new THREE.Vector3(x, y, z).normalize(), 36, 4); mAdd.uniforms.t.value = p.texture; mAdd.uniforms.tS.value = sum.texture; mAdd.uniforms.uW.value = w; each(mAdd, sum2); [sum, sum2] = [sum2, sum]; }
-  depth(LIGHT_DIR, 32, 8);
-  const mPack = pass({ t: { value: p.texture }, tS: { value: sum.texture }, uZ: { value: 0 } }, HEAD + `uniform sampler3D t, tS; uniform float uZ; void main(){ vec3 c = vec3(vUv, uZ); float d = textureLod(t, c, 0.).r; o = vec4(exp(-.10 * d), textureLod(tS, c, 0.).r, 0., 1.); }`);
+  // Past the breach the great towers would leave the whole deck in shade for kilometres. There the light finds gaps between them:
+  // in patches, each followed down its own beam, only cloud within 2 km casts a shadow.
+  depth(LIGHT_DIR, 32, 6); [p, sum2] = [sum2, p]; depth(LIGHT_DIR, 32, 8);
+  const mPack = pass({ t: { value: p.texture }, tN: { value: sum2.texture }, tS: { value: sum.texture }, uZ: { value: 0 }, uD: { value: LIGHT_DIR } }, HEAD + NOISE + uvw + `uniform sampler3D t, tS, tN; uniform float uZ; uniform vec3 uD; void main(){ vec3 c = vec3(vUv, uZ); float d = textureLod(t, c, 0.).r;
+    float y = volY(uZ); vec2 g = fract(vUv - uD.xz / uD.y * y / TILE), w = (g - .5) * TILE; float k = smoothstep(1.2, .7, length((w - vec2(0., -4700.)) / vec2(1900., 1250.))) * smoothstep(190., 80., y) * smoothstep(-.10, .10, tNoise2(g * 23., 23, 101) + .4 * tNoise2(g * 61., 61, 102) + .04); d = mix(d, min(d, textureLod(tN, c, 0.).r), k);
+    // Behind the start, clouds nearer the sun lay long shadows over the deck, all running away from it.
+    vec2 sd = normalize(uD.xz), e = vec2(dot(w, sd), dot(w, vec2(-sd.y, sd.x))); e += 90. * vec2(tNoise2(e / 330. + 40., 256, 106), tNoise2(e / 330. + 80., 256, 107)); float lane = tNoise2(vec2(e.y / 330., e.x / 2300.) + 20., 64, 103) + .5 * tNoise2(vec2(e.y / 150., e.x / 700.) + 60., 128, 104) + .45 * tNoise2(e / 120. + 90., 256, 105) - max(y - 30., 0.) / 300.;
+    d += 13. * smoothstep(.07, .16, lane) * smoothstep(-330., 60., w.y) * smoothstep(7600., 6000., w.y) * smoothstep(7000., 5500., abs(w.x)); o = vec4(exp(-.10 * d), textureLod(tS, c, 0.).r, 0., 1.); }`);
   each(mPack, sun);
   // Lobes: three octaves of packed round bumps (r), wisps (g), slow variation (b).
   const lobe = volume(LN, LN, LN, { minFilter: THREE.LinearMipmapLinearFilter }, THREE.RepeatWrapping);
