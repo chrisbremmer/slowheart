@@ -118,7 +118,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   amb += glow * mix(1.0, 0.25, smoothstep(2500.0, 5000.0, t));   // it is meant for the hole round the body; far rays that overshoot into a tower must not light up
   // Light that skims the haze for many kilometres loses green and blue: far towers turn from gold to rose, their feet first.
   float way = max(t - 1700.0, 0.0) * (1.0 + 0.7 * smoothstep(1100.0, 0.0, p.y)); vec3 red = exp(-min(way, mix(26000.0, 9000.0, back)) * mix(vec3(0.4e-5, 5.8e-5, 6.6e-5), vec3(0.4e-5, 5.4e-5, 8.4e-5), back));
-  float hide = 1.0 - 0.80 * uShape * smoothstep(230.0, 40.0, wk.w); s *= hide; amb *= mix(hide, 1.0, 0.35); bounce *= hide;   // dark skin close under the cloud swallows the light that wanders down to it
+  if (uShape > 0.0 && wk.w < 230.0) { float hide = 1.0 - 0.80 * uShape * smoothstep(230.0, 40.0, wk.w); s *= hide; amb *= mix(hide, 1.0, 0.35); bounce *= hide; }   // dark skin close under the cloud swallows the light that wanders down to it
   return uSunCol * red * s * powder * mix(mix(vec3(0.90, 0.83, 0.72), vec3(1.0, 0.96, 0.90), face), vec3(1.03), fold) + amb + bounce;
 }
 vec3 ocean(vec3 p, vec3 rd) {

@@ -62,8 +62,11 @@ void main() {
   float near = exp(-max(best, 0.0) / (R * 0.9)); n += v * vec3(0.35, 0.95, 0.35) * near * smoothstep(-R, 0.0, best);
   // A body sliding along just under the cloud top is seen before it is seen: a long smooth swell stands over it, with a trough on either side,
   // and the cloud above is dragged after it. What the body leaves behind relaxes with everything else, so the swell trails off as a wake.
-  float depth = uTop - (p.y - e.y), lat = length(e.xz) / max(rad, 42.0), sw = smoothstep(345.0, 100.0, depth) * smoothstep(-30.0, 40.0, depth) * smoothstep(uTop - 300.0, uTop - 90.0, p.y);
-  n.y += sw * (100.0 * exp(-lat * lat * 0.36) - 40.0 * exp(-(lat - 4.0) * (lat - 4.0) * 0.8)) * min(rad / 55.0, 1.1); n.xz += sw * v.xz * 0.30 * exp(-lat * lat * 0.22);
+  float depth = uTop - (p.y - e.y);
+  if (depth > -30.0 && depth < 345.0 && p.y > uTop - 300.0) {
+    float lat = length(e.xz) / max(rad, 42.0), sw = smoothstep(345.0, 100.0, depth) * smoothstep(-30.0, 40.0, depth) * smoothstep(uTop - 300.0, uTop - 90.0, p.y);
+    n.y += sw * (100.0 * exp(-lat * lat * 0.36) - 40.0 * exp(-(lat - 4.0) * (lat - 4.0) * 0.8)) * min(rad / 55.0, 1.1); n.xz += sw * v.xz * 0.30 * exp(-lat * lat * 0.22);
+  }
   // What is left from before relaxes, while curls grow in the open wake.
   vec4 g = textureLod(tLobe, (p + vec3(0.0, uT * 6.0, 0.0)) / 520.0, 1.0), g2 = textureLod(tLobe, (p.zxy - vec3(uT * 5.0, 0.0, 0.0)) / 470.0, 1.0);
   float open = smoothstep(120.0, 10.0, h.w);

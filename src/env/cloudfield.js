@@ -138,7 +138,7 @@ export function bakeField(renderer, Q) {
     float vale = max(smoothstep(1.2, .55, length((vs - vec2(1500., -160.)) / vec2(520., 1500.))), smoothstep(1.2, .5, length((vs - vec2(820., 520.)) / vec2(700., 300.)))); h = mix(h, .55 * h - 210., vale * smoothstep(-200., 200., pw.y));
     h = mix(h, .9 * h - 105., rest); h = mix(h, .65 * h - 42., dive);   // kept at the height of the deck around it
     // Dips beside the opening's path where one lobe hung clear over the hollow and glared against the sun: the cloud under it comes up to meet it.
-    vec2 pq = (p - .5) * 16384.; h += 23. * (exp(-dot(pq - vec2(133., -2238.), pq - vec2(133., -2238.)) / 11000.) + exp(-dot(pq - vec2(350., -2780.), pq - vec2(350., -2780.)) / 11000.) + exp(-dot(pq - vec2(158., -3856.), pq - vec2(158., -3856.)) / 9000.));
+    vec2 pq = (p - .5) * 16384.; h += 23. * (exp(-dot(pq - vec2(133., -2238.), pq - vec2(133., -2238.)) / 11000.) + exp(-dot(pq - vec2(350., -2780.), pq - vec2(350., -2780.)) / 11000.) + .5 * exp(-dot(pq - vec2(158., -3856.), pq - vec2(158., -3856.)) / 22000.));
     o = vec4(h, -330. + 70. * tNoise2(w * 17., 17, 31), gap, 1.); }`);
   draw(renderer, mDeck, deck);
 
