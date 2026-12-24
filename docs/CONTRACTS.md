@@ -98,3 +98,6 @@ Known faults seen in the merged version at 7722f5b. Critics: check each one and 
 
 ## Timing on a busy computer
 The computer is also in use for other work, so frame times can read too slow. Print the load average (`uptime`) beside every timed result. Above about 10, treat numbers as rough: compare only interleaved A/B runs, never one number against an older one, and never call a target met or missed. The final frame-rate test waits for a quiet computer.
+
+## Sky: one more merge
+wip/env-final is final for this round at d3ca398 (only src/env/). Merge it before the next set of pictures: it removes the outline of the hidden head at 34 s and has a leaner cloud shader when the sun is ahead. Then check the timing of the spray against the cloud: collar at 35 to 37 s, torn well at 43 to 46 s.
