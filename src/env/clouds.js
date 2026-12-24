@@ -47,7 +47,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   bool steam = k.w < 130.0 && D < 190.0; if (D > 46.0 && !steam) return D;
   float churn = clamp(length(k.xyz) * 0.022, 0.0, 1.0);
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
-  vec3 r = LR * (q + vec3(0.0, -1.1, 0.4) * uTime);
+  vec3 r = LR * (p - k.xyz * (1.0 - 0.9 * churn) + vec3(0.0, -1.1, 0.4) * uTime);   // where cloud is pushed hard its detail is made anew, not stretched
   if (detail == 0) land = mix(mix(0.82, 1.42, smoothstep(0.36, 0.62, textureLod(tLobe, q / 5200.0 + 0.31, 1.0).b)), 1.0, smoothstep(90.0, 260.0, p.y));   // the deck: calmer here, heaped there
   vec4 n = textureLod(tLobe, r / 470.0, max(0.0, lod - 0.3) + float(detail) * 0.8);
   float soft = clamp(smoothstep(10.0, -230.0, p.y) * 0.6 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(max(soft, churn * 0.75), style * 0.95);
@@ -66,7 +66,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   }
   w = mix(4.0, 26.0, soft * soft) + t * uPix * 0.8;
   // Vapour torn loose along the body: it climbs the skin in rags and thins out with height.
-  if (steam) { float up = 150.0 * exp(-max(k.w, 0.0) / 42.0) * (n.g * 1.7 - 0.35 + 0.5 * (n.b - 0.5)), e = D + 26.0 - up; if (e < d) { float x = smoothstep(0.0, 40.0, d - e); d = e; w = mix(w, 50.0, x); soft = mix(soft, 1.55, x); crease = mix(crease, 0.75, x); } }
+  if (steam) { vec4 h = textureLod(tLobe, (r.yzx + vec3(0.0, -7.0, 0.0) * uTime * 0.6) / 118.0, max(0.0, log2(t * uPix / 0.92) - 0.6) + float(detail)); float up = 150.0 * exp(-max(k.w, 0.0) / 42.0) * (n.g * 2.3 - 0.62 + 0.7 * (n.b - 0.5)) + (64.0 * (h.r - 0.52) + 30.0 * (h.g - 0.5)) * smoothstep(120.0, 35.0, k.w) - 30.0 * smoothstep(80.0, 130.0, k.w), e = D + 26.0 - up; if (e < d) { float x = smoothstep(0.0, 40.0, d - e); d = e; w = mix(w, 30.0, x); soft = mix(soft, 1.2, x); crease = mix(crease, 0.75, x); } }
   if (style > 0.9 && D < 46.0) { float x = smoothstep(0.9, 1.0, style); d += 7.0 * x; w += 14.0 * x; soft += 0.35 * x; }
   float close = 1.0 - smoothstep(80.0, 1000.0, t); w *= 1.0 - 0.5 * close * step(soft, 1.0);
   if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); }   // the hole the body leaves
@@ -92,13 +92,13 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
   float open = v0.g;
   float fold = mix(mix(0.42, 0.72, face), 1.0, smoothstep(0.10, 0.85, crease));
-  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.74, 1.00, 1.18) * (0.10 + 0.70 * open * open) * fold * mix(0.62, 1.18, smoothstep(-0.5, 0.9, facing));
+  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 1.02, 1.24) * (0.18 + 0.78 * open * open) * fold * mix(0.62, 1.18, smoothstep(-0.5, 0.9, facing));
   vec3 bounce = uSunCol * vec3(0.012, 0.011, 0.012) * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.006) * (1.15 * smoothstep(-52.0, -70.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
   amb += glow;
   // Light that skims the haze for many kilometres loses green and blue: far towers turn from gold to rose, their feet first.
-  float way = max(t - 1700.0, 0.0) * (1.0 + 0.7 * smoothstep(1100.0, 0.0, p.y)); vec3 red = exp(-min(way, 26000.0) * vec3(0.4e-5, 5.6e-5, 5.0e-5));
+  float way = max(t - 1700.0, 0.0) * (1.0 + 0.7 * smoothstep(1100.0, 0.0, p.y)); vec3 red = exp(-min(way, 26000.0) * vec3(0.4e-5, 6.4e-5, 5.4e-5));
   return uSunCol * red * s * powder * mix(mix(vec3(0.90, 0.83, 0.72), vec3(1.0, 0.96, 0.90), face), vec3(1.03), fold) + amb + bounce;
 }
 vec3 ocean(vec3 p, vec3 rd) {
@@ -151,7 +151,7 @@ void main() {
   // Well inside a big object nobody can see the cloud behind it: those rays may stop there.
   bool hid = false; if (z < 1.0) { vec2 b = 16.0 / vec2(textureSize(tDepth, 0)); hid = max(max(textureLod(tDepth, uv + b, 0.0).r, textureLod(tDepth, uv - b, 0.0).r), max(textureLod(tDepth, uv + vec2(b.x, -b.y), 0.0).r, textureLod(tDepth, uv + vec2(-b.x, b.y), 0.0).r)) < 1.0; }
   float mu = dot(rd, uSunDir);
-  phases = 3.14159265 * vec3(0.66 * hg(mu, 0.82) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
+  phases = 3.14159265 * vec3(min(0.66 * hg(mu, 0.82), 1.5) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
   phases2 = vec3(smoothstep(0.8, -0.7, mu));
   float t = 0.0, tEnd = TMAX;
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${TOP} - ro.y) / rd.y));
@@ -241,7 +241,8 @@ vec4 nearCloud() {
   vec4 wp = uInvVP * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0); wp.xyz /= wp.w; float t = length(wp.xyz - uCamPos); vec2 q = vUv * uLow - uJit - 0.5, ip = floor(q), f = q - ip; vec4 s = vec4(0.0), lo = vec4(1e5), hi = vec4(-1e5); float w = 0.0;
   for (int i = 0; i < 4; i++) {
     ivec2 k = ivec2(i & 1, i >> 1), n = clamp(ivec2(ip) + k, ivec2(0), ivec2(uLow) - 1); vec2 m = texelFetch(tMeta, n, 0).rg, b = mix(1.0 - f, f, vec2(k)); float g = b.x * b.y + 0.002;
-    vec4 v = texelFetch(tNear, n, 0); float same = exp(-abs(m.g - t) / (t * 0.03 + 6.0) * 1.5) + 1e-4; if (m.g > t * 1.3 + 30.0) v = m.r > t ? vec4(0.0, 0.0, 0.0, 1.0) : v; s += v * g * same; w += g * same; if (same > 0.02) { lo = min(lo, v); hi = max(hi, v); }
+    vec4 v = texelFetch(tNear, n, 0); float same = exp(-abs(m.g - t) / (t * 0.03 + 6.0) * 1.5) + 1e-4; same = max(same, smoothstep(0.45, 0.05, v.a) * step(m.r, min(t, m.g) - 3.0));   // solid cloud in front hides what the ray would have met
+    if (m.g > t * 1.3 + 30.0) v = m.r > t ? vec4(0.0, 0.0, 0.0, 1.0) : v; s += v * g * same; w += g * same; if (same > 0.02) { lo = min(lo, v); hi = max(hi, v); }
   }
   // A silhouette pixel whose four rays all missed the object: look one ring further before giving up.
   if (w < 0.05) for (int i = 0; i < 16; i++) {

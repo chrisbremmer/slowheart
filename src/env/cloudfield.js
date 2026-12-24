@@ -36,9 +36,10 @@ function bud(out, r, s, gen) {
 }
 // The air the opening is flown in: from the start to beyond the breach, wider on the side the creature dives to.
 // Shelves of cloud that rain on the deck: x, z, radius of the curtain, height of the shelf. They hang between the towers, off the flight path.
-export const RAIN = [[60, -7100, 520, 740], [-3300, -7000, 460, 600]];
+export const RAIN = [[4250, -8700, 680, 560], [-3300, -7000, 460, 560]];
 function growShelf(out, r, [X, Z, R, H]) {
-  for (let i = 0; i < 26; i++) { const a = r() * 6.28, f = Math.sqrt(r()), q = 120 + 130 * r(), s = [X + Math.cos(a) * f * R * 1.35, H + q * 0.35 + 160 * (1 - f) * r(), Z + Math.sin(a) * f * R * 1.2, q * (1.15 - 0.4 * f), 1.25, 0]; out.push(s); if (r() < 0.6) bud(out, r, [s[0], s[1] + 40, s[2], s[3] * 0.8, 1, 0], 0); }
+  for (let i = 0; i < 30; i++) { const a = r() * 6.28, f = Math.sqrt(r()), q = 150 + 130 * r(); out.push([X + Math.cos(a) * f * R * 1.05, H + q * 0.45 + 60 * r(), Z + Math.sin(a) * f * R * 1.2, q * (1.2 - 0.5 * f), 1.4, 0]); }
+  for (let i = 0; i < 7; i++) { const a = i * 2.4 + r(), f = Math.sqrt(i / 7), top = (1 - 0.8 * f) * (0.7 + 0.6 * r()) * R * 0.6; let x = X + Math.cos(a) * f * R * 0.9, z = Z + Math.sin(a) * f * R, q = R * (0.42 - 0.14 * f); for (let y = H + q * 0.8; ; y += q * 0.6) { const s = [x, y, z, q, 1, 0]; out.push(s); bud(out, r, s, 0); if (y > H + top) break; x += (r() - 0.3) * q * 0.6; z += (r() - 0.5) * q * 0.6; q *= 0.86; } }
 }
 const inLane = (x, z, m) => x > -640 - m && x < 1250 + m && z < 1000 + m && z > -5600 - m;
 // A tower is one connected mass: crowns of unequal height over a broad body, spilling down on one side, with a skirt of low domes.
@@ -51,7 +52,7 @@ function growTower(out, r, X, Z, R, H, o = {}) {
     turret(out, r, X + Math.cos(a) * off, Z + Math.sin(a) * off, R * (0.42 - 0.16 * f) * (0.75 + 0.5 * r()), top, lx, lz);
   }
   const m = 14 + Math.round(R / 40);
-  for (let i = 0; i < m; i++) { const a = r() * 6.28, f = 0.8 + 1.1 * r() * r(), q = (60 + 120 * r()) * (1.25 - 0.3 * f); if (inLane(X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q * 2.2)) continue; turret(out, r, X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q, q * (0.35 + 0.75 * r()) + 20, lx, lz); }
+  for (let i = 0; i < m; i++) { const a = r() * 6.28, f = 0.8 + 1.1 * r() * r(), q = (60 + 120 * r()) * (1.25 - 0.3 * f); if (inLane(X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q * 2.2)) continue; turret(out, r, X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q, q * (0.15 + 0.45 * r()) + 12, lx, lz); }
   // Scraps: torn and soft, low on the shaded flank, where they cannot throw round shadows on the sunlit face.
   const k = 1 + Math.round(R / 300), away = Math.atan2(-LIGHT_DIR.z, -LIGHT_DIR.x);
   for (let i = 0; i < k; i++) { const a = away + (r() - 0.5) * 2.2, off = R * (0.75 + 0.3 * r()), y = 60 + r() * H * 0.25; let x = X + Math.cos(a) * off + lx * y, z = Z + Math.sin(a) * off + lz * y, yy = y; for (let j = 0; j < 8; j++) { out.push([x, yy, z, 30 + 60 * r(), 1.8 + 1.8 * r(), 1]); x += (r() - 0.3) * 120; z += (r() - 0.5) * 90; yy += (r() - 0.45) * 60; } }
