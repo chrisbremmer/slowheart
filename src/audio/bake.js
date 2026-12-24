@@ -12,39 +12,65 @@ function* air(sr) {
 }
 
 // A throat tens of metres long. The sub-bass glide comes first and is felt; then the folds open and the formants move.
-function* voice(sr, o) {
-  const n = o.dur * sr, L = F(n), R = F(n), r = rng(o.seed), pink = new Pink(r), jit = new Drift(r, 9, sr), grit = new Drift(r, 27, sr), slow = new Drift(r, 0.7, sr), waver = new Drift(r, 3.1, sr);
-  const base = [92, 215, 440, 830, 1480, 2500], up = [150, 390, 790, 1240, 2150, 3300], q = [4, 6, 8, 9, 8, 6], g = [0.7, 1.0, 1.15, 0.85, 0.42, 0.18];
+// Baked at half the usual rate: nothing in it lies above 6 kHz, and it halves the memory.
+export const VOICE_SR = 24000;
+function* voice(_, o) {
+  const sr = VOICE_SR, n = o.dur * sr, L = F(n), R = F(n), r = rng(o.seed), pink = new Pink(r), jit = new Drift(r, 9, sr), grit = new Drift(r, 27, sr), slow = new Drift(r, 0.7, sr), waver = new Drift(r, 3.1, sr), size = o.size || 1;
+  // A whole body rings low, but the folds of the mouth carry the part that small speakers and far ears pick up: 300 Hz to 2 kHz.
+  const base = [92, 235, 470, 830, 1480, 2500], up = [150, 420, 820, 1240, 2150, 3300], q = [4, 6, 8, 9, 8, 6], g = [0.55, 1.0, 1.75, 1.75, 1.15, 0.55];
   const fl = base.map((f, k) => new Svf(sr, f, q[k])), fr = base.map((f, k) => new Svf(sr, f, q[k])), tilt = new Svf(sr, 900, 0.6), gasp = new Svf(sr, 420, 0.8);
   let ph = 0, sp = 0, hi = 0, f = 40, sf = 28, va = 0, sa = 0, ba = 0, ua = 0, gr = 0, prev = 0;
   yield* blocks(n, (i, e) => {
     for (; i < e; i++) {
-      if (!(i & 31)) {
+      if (!(i & 15)) {
         const t = i / sr, op = clamp(o.open(t) + (slow.v - 0.5) * 0.12, 0, 1);
         f = o.pitch(t) * (1 + 0.007 * Math.sin(TAU * 4.1 * t) * smooth(3, 5, t) + 0.05 * (slow.v - 0.5) + 0.02 * (waver.v - 0.5)); sf = o.sub(t); va = o.voice(t); sa = o.subAmp(t); ba = o.breath(t); ua = o.song(t); gr = o.growl(t);
-        for (let k = 0; k < 6; k++) { const c = mix(base[k], up[k], op); fl[k].set(c, q[k]); fr[k].set(c * (1 + 0.013 * (k & 1 ? 1 : -1)), q[k]); }
-        tilt.set(mix(260, 1500, op * va), 0.6);
+        for (let k = 0; k < 6; k++) { const c = mix(base[k], up[k], op) * size; fl[k].set(c, q[k]); fr[k].set(c * (1 + 0.013 * (k & 1 ? 1 : -1)), q[k]); }
+        tilt.set(mix(320, 2300, op * va), 0.6);
       }
       const j = 1 + (jit.run() - 0.5) * 0.035 + (grit.run() - 0.5) * 0.09 * gr; slow.run(); waver.run();
-      ph += f * j / sr; if (ph >= 1) ph -= 1; hi += f * 4.0 * (1 + (j - 1) * 0.3) / sr; if (hi >= 1) hi -= 1; sp += sf / sr; if (sp >= 1) sp -= 1;
+      ph += f * j / sr; if (ph >= 1) ph -= 1; hi += f * 8 * (1 + (j - 1) * 0.3) / sr; if (hi >= 1) hi -= 1; sp += sf / sr; if (sp >= 1) sp -= 1;
       // Folds: open slowly, shut fast. The shutting is what rings the throat.
       const flow = ph < 0.62 ? 0.5 - 0.5 * Math.cos(Math.PI * ph / 0.62) : ph < 0.80 ? Math.cos(Math.PI / 2 * (ph - 0.62) / 0.18) : 0, slam = (flow - prev) * sr / 450; prev = flow;
       // Growl: every second pulse is weaker and the rate wavers, as in very large animals.
       const rough = 1 - gr * 0.55 * (0.5 + 0.5 * Math.sin(TAU * sp * 0.5 + 3 * grit.v)), nz = pink.run();
       gasp.run(nz);
-      const src = tilt.run(slam * rough) * va + nz * va * 0.2 * flow + gasp.bp * ba * 1.7;
-      const song = Math.sin(TAU * hi + 0.7 * Math.sin(TAU * ph)) * ua * (0.8 + 0.4 * jit.v) * 0.45;
+      const src = tilt.run(slam * rough) * va + nz * va * 0.2 * flow + gasp.bp * ba * 0.8;
+      // A second, thinner voice three octaves up carries the tune: the ear fills in the giant below it.
+      const song = (Math.sin(TAU * hi + 0.7 * Math.sin(TAU * ph)) + 0.30 * Math.sin(2 * TAU * hi + 0.5) + 0.12 * Math.sin(3 * TAU * hi)) * ua * (0.8 + 0.4 * jit.v) * 0.45;
       let l = 0, m = 0; for (let k = 0; k < 6; k++) { fl[k].run(src); fr[k].run(src); l += fl[k].bp * g[k]; m += fr[k].bp * g[k]; }
-      // The sub carries a little of its own second and third harmonic, so small speakers still suggest it.
       const s0 = Math.sin(TAU * sp), low = (s0 + 0.22 * Math.sin(TAU * 2 * sp + 0.6) + 0.10 * Math.sin(TAU * 3 * sp)) * sa;
-      L[i] = l * 4.6 + song * 0.75 + low * 0.42; R[i] = m * 4.6 + song * 0.75 + low * 0.42;
+      L[i] = l * 4.6 + song * 1.25 + low * 0.34; R[i] = m * 4.6 + song * 1.25 + low * 0.34;
     }
   });
-  return yield* finish([L, R], sr, { fadeIn: 0.05, fadeOut: 0.8, drive: 1.6 });
+  return yield* finish([L, R], sr, { fadeIn: 0.05, fadeOut: 0.8, drive: 1.3 });
 }
-const CALL = { dur: 11.5, seed: 71, pitch: curve(0, 40, 2.4, 41, 4.4, 66, 6.0, 63, 7.6, 47, 9.6, 34, 11.5, 29), sub: curve(0, 23, 2.6, 36, 4.4, 33, 6.5, 31, 9.5, 25, 11.5, 22),
-  subAmp: curve(0, 0, 1.6, 0.95, 3.0, 0.7, 4.6, 0.28, 7, 0.32, 9, 0.5, 11.2, 0), voice: curve(1.9, 0, 3.4, 0.8, 4.6, 1, 6.4, 0.85, 8.4, 0.6, 10.6, 0), open: curve(2, 0, 3.6, 0.35, 4.8, 0.95, 6.2, 0.7, 8, 0.25, 10, 0),
-  breath: curve(1.2, 0, 2.2, 0.5, 3.2, 0.12, 6.6, 0.15, 8.6, 0.6, 9.6, 0.45, 11.3, 0), song: curve(3.2, 0, 4.6, 0.55, 5.8, 0.4, 7.4, 0.12, 8.4, 0), growl: curve(2, 0.9, 3.8, 0.35, 5, 0.15, 6.6, 0.4, 9, 1) };
+// Performances. Four calls from below, no two alike in shape, then two cries from the open air. The first is the one the opening uses.
+// Each is a tune (pitch), how far the throat opens, and where the breath, the growl and the high voice come in.
+const CALLS = [
+  // One long swell and a slow fall.
+  { dur: 11.5, seed: 71, pitch: curve(0, 40, 2.4, 41, 4.4, 66, 6.0, 63, 7.6, 47, 9.6, 34, 11.5, 29), sub: curve(0, 23, 2.6, 36, 4.4, 33, 6.5, 31, 9.5, 25, 11.5, 22),
+    subAmp: curve(0, 0, 1.6, 0.95, 3.0, 0.7, 4.6, 0.28, 7, 0.32, 9, 0.5, 11.2, 0), voice: curve(1.9, 0, 3.4, 0.8, 4.6, 1, 6.4, 0.85, 8.4, 0.6, 10.6, 0), open: curve(2, 0, 3.6, 0.35, 4.8, 0.95, 6.2, 0.7, 8, 0.25, 10, 0),
+    breath: curve(1.2, 0, 2.2, 0.5, 3.2, 0.12, 6.6, 0.15, 8.6, 0.6, 9.6, 0.45, 11.3, 0), song: curve(3.0, 0, 4.4, 0.62, 6.0, 0.5, 7.8, 0.22, 9.2, 0), growl: curve(2, 0.9, 3.8, 0.35, 5, 0.15, 6.6, 0.4, 9, 1) },
+  // Two cries: a short low one, a breath, and a higher answer.
+  { dur: 11.5, seed: 172, size: 0.94, pitch: curve(0, 36, 1.8, 38, 3.0, 54, 4.2, 42, 5.4, 46, 6.8, 79, 8.0, 74, 9.4, 48, 11.5, 34), sub: curve(0, 26, 2.4, 34, 5, 24, 6.8, 37, 11.5, 23),
+    subAmp: curve(0, 0, 1.3, 0.85, 3.2, 0.45, 5, 0.6, 7, 0.25, 9.4, 0.4, 11.2, 0), voice: curve(1.4, 0, 2.6, 0.9, 3.8, 0.75, 4.6, 0, 5.5, 0, 6.6, 1, 8.2, 0.85, 10.4, 0), open: curve(1.6, 0, 3.0, 0.55, 4.4, 0.1, 5.6, 0.1, 6.9, 1, 8.4, 0.5, 10, 0.05),
+    breath: curve(0.9, 0, 1.6, 0.35, 2.6, 0.1, 4.5, 0.2, 5.0, 0.6, 5.8, 0.1, 9, 0.25, 10.2, 0.5, 11.3, 0), song: curve(2.2, 0, 3.1, 0.35, 4.2, 0, 5.9, 0, 6.9, 0.7, 8.4, 0.45, 9.8, 0), growl: curve(1.4, 0.6, 3, 0.25, 4.4, 0.8, 6.8, 0.1, 9, 0.5, 10.5, 1) },
+  // Starts high and open, then slides down and down.
+  { dur: 11.5, seed: 273, size: 1.05, pitch: curve(0, 62, 1.6, 74, 2.8, 82, 4.6, 66, 6.6, 50, 8.8, 37, 11.5, 27), sub: curve(0, 34, 2.6, 41, 7, 29, 11.5, 21),
+    subAmp: curve(0, 0, 1.2, 0.6, 3.0, 0.3, 6, 0.45, 8.6, 0.8, 11.2, 0), voice: curve(1.0, 0, 2.4, 0.9, 3.4, 1, 6.6, 0.8, 9.2, 0.65, 11.0, 0), open: curve(1, 0.1, 2.6, 0.9, 4.2, 0.8, 7, 0.35, 10, 0),
+    breath: curve(0.3, 0, 1.1, 0.5, 2.0, 0.1, 7, 0.2, 9.4, 0.5, 11.3, 0), song: curve(1.5, 0, 2.8, 0.7, 4.8, 0.55, 7.2, 0.25, 8.6, 0), growl: curve(1, 0.2, 3, 0.1, 6, 0.35, 8, 0.9, 11, 1) },
+  // A long growl that at the end turns upward, like a question.
+  { dur: 11.5, seed: 374, size: 0.9, pitch: curve(0, 33, 3.4, 35, 5.4, 39, 7.4, 52, 9.0, 84, 9.9, 88, 11.5, 70), sub: curve(0, 22, 4, 31, 8, 34, 11.5, 40),
+    subAmp: curve(0, 0, 2.0, 1, 5.5, 0.75, 8, 0.35, 10, 0.2, 11.2, 0), voice: curve(1.4, 0, 3.2, 0.75, 6.4, 0.85, 8.8, 1, 9.9, 0.7, 11, 0), open: curve(1.4, 0.05, 4.4, 0.3, 6, 0.15, 7.6, 0.45, 9.2, 1, 11, 0.4),
+    breath: curve(1, 0, 2, 0.55, 3.2, 0.25, 6.4, 0.3, 7.4, 0.1, 10, 0.25, 11.3, 0), song: curve(6.4, 0, 8.0, 0.3, 9.2, 0.75, 10.2, 0.5, 11.1, 0), growl: curve(1.4, 1, 5.6, 0.95, 7.6, 0.4, 9, 0.1, 11, 0.15) },
+];
+const ROARS = [
+  { dur: 6.5, seed: 471, pitch: curve(0, 58, 0.9, 88, 2.4, 104, 3.6, 86, 5.0, 56, 6.5, 42), sub: curve(0, 34, 2, 44, 6.5, 27), subAmp: curve(0, 0, 0.7, 0.5, 3, 0.25, 5, 0.35, 6.3, 0),
+    voice: curve(0.05, 0, 0.8, 0.9, 2.2, 1, 4.0, 0.8, 6.0, 0), open: curve(0, 0.1, 1.2, 0.8, 2.4, 1, 4.2, 0.45, 6, 0.05), breath: curve(0, 0.5, 0.6, 0.2, 3.4, 0.2, 4.8, 0.65, 6.3, 0), song: curve(0.5, 0, 1.8, 0.6, 3.2, 0.55, 5.0, 0), growl: curve(0, 0.7, 1.4, 0.2, 3.2, 0.35, 5, 1) },
+  { dur: 6.5, seed: 572, size: 0.94, pitch: curve(0, 98, 1.0, 112, 2.0, 84, 2.9, 96, 4.2, 66, 6.5, 40), sub: curve(0, 46, 3, 38, 6.5, 24), subAmp: curve(0, 0, 0.6, 0.45, 3, 0.3, 5, 0.45, 6.3, 0),
+    voice: curve(0.05, 0, 0.6, 1, 1.9, 0.65, 2.8, 1, 4.4, 0.7, 6.0, 0), open: curve(0, 0.4, 0.9, 1, 1.9, 0.5, 2.9, 0.95, 4.4, 0.3, 6, 0), breath: curve(0, 0.4, 0.8, 0.1, 1.9, 0.5, 2.6, 0.1, 4.6, 0.6, 6.3, 0), song: curve(0.2, 0, 1.0, 0.65, 1.9, 0.2, 2.8, 0.6, 4.6, 0), growl: curve(0, 0.3, 1.9, 0.8, 2.9, 0.2, 4.6, 0.9, 6, 1) },
+];
 const MOAN = { dur: 8, seed: 93, pitch: curve(0, 58, 1.2, 52, 3.0, 78, 4.2, 74, 5.6, 57, 8, 46), sub: curve(0, 29, 3, 39, 8, 25), subAmp: curve(0, 0, 1.2, 0.32, 5, 0.26, 7.6, 0),
   voice: curve(0.3, 0, 1.6, 0.6, 3.2, 0.75, 5, 0.45, 7, 0), open: curve(0, 0.1, 2.8, 0.65, 4.2, 0.5, 6.4, 0.05), breath: curve(0, 0.3, 1, 0.15, 4.5, 0.2, 5.8, 0.4, 7.6, 0),
   song: curve(0.8, 0, 2.6, 0.7, 4.2, 0.6, 6.4, 0), growl: curve(0, 0.3, 2.5, 0.05, 5, 0.15, 7, 0.6) };
@@ -61,15 +87,16 @@ function bubble(out, sr, at, f, decay, amp, wrap) {
 }
 
 // A mile of hide tearing up through cloud and water: pressure, a crack, a roar that breaks up into spray, one huge breath out.
+// It is over in about three seconds. The water that comes down afterwards is separate: see mass().
 function* burst(sr) {
-  const n = 13 * sr, r = rng(501), out = [F(n), F(n)], T0 = 0.75, mono = new Pink(rng(502)), M = F(n);
+  const n = 6.5 * sr, out = [F(n), F(n)], T0 = 0.75, mono = new Pink(rng(502)), M = F(n);
   yield* blocks(n, (i, e) => { for (; i < e; i++) M[i] = mono.run(); });
-  let p = 0; const thump = F(n), pre = curve(0, 0, T0 - 0.05, 0.5, T0 + 0.05, 0), body = curve(T0 - 0.02, 0, T0 + 0.18, 1, T0 + 1.6, 0.8, 5, 0.42, 9, 0.12, 13, 0);
+  let p = 0; const thump = F(n), pre = curve(0, 0, T0 - 0.05, 0.5, T0 + 0.05, 0), body = curve(T0 - 0.02, 0, T0 + 0.18, 1, T0 + 1.1, 0.72, T0 + 2.2, 0.26, T0 + 3.4, 0.07, 6.3, 0);
   yield* blocks(n, (i, e) => { for (; i < e; i++) { const t = i / sr - T0; if (t < 0) continue; p += (26 + 48 * Math.exp(-t * 3.2)) / sr; thump[i] = Math.tanh(2.2 * Math.sin(TAU * p) * Math.exp(-t * 0.85) * Math.min(1, t / 0.012)) * 0.8; } });
   for (let c = 0; c < 2; c++) {
     const own = new Pink(rng(510 + c)), rr = rng(520 + c), lo = new Svf(sr, 90, 0.7), mid = new Svf(sr, 500, 0.6), top = new Svf(sr, 4200, 0.33), blow = new Svf(sr, 420, 1.6), crack = new Svf(sr, 1400, 0.5), press = new Svf(sr, 120, 0.8);
     const churn = new Drift(rr, 5.5, sr), churn2 = new Drift(rr, 13, sr), tear = new Drift(rr, 38, sr), sway = new Drift(rr, 1.3, sr), o = out[c];
-    const spray = curve(T0, 0, T0 + 0.5, 0.55, 3, 1, 6, 0.55, 12.5, 0), vent = curve(T0 + 0.7, 0, T0 + 1.25, 1, T0 + 2.6, 0.55, T0 + 4.4, 0);
+    const spray = curve(T0, 0, T0 + 0.4, 0.7, T0 + 1.2, 1, T0 + 2.4, 0.35, T0 + 3.8, 0.08, 6.3, 0), vent = curve(T0 + 0.7, 0, T0 + 1.25, 1, T0 + 2.0, 0.5, T0 + 3.0, 0);
     let eb = 0, es = 0, ev = 0, ep = 0;
     yield* blocks(n, (i, e) => {
       for (; i < e; i++) {
@@ -80,9 +107,26 @@ function* burst(sr) {
       }
     });
     // Slabs of water coming off, thick at first and then in ones and twos.
-    for (let k = 0; k < 420; k++) { const u = rr(), t = T0 + 0.1 + 9.5 * Math.pow(u, 1.9), size = rr(); slap(o, sr, t * sr, mix(1500, 170, size) * (0.7 + 0.6 * rr()), 0.9, mix(0.018, 0.13, size * size), mix(0.10, 0.55, size) * (1 - u * 0.75) * (0.3 + rr()), rr); if (!(k & 15)) yield; }
+    for (let k = 0; k < 260; k++) { const u = rr(), t = T0 + 0.06 + 3.6 * Math.pow(u, 1.9), size = rr(); slap(o, sr, t * sr, mix(1500, 170, size) * (0.7 + 0.6 * rr()), 0.9, mix(0.018, 0.13, size * size), mix(0.10, 0.55, size) * (1 - u * 0.75) * (0.3 + rr()), rr); if (!(k & 15)) yield; }
   }
   return yield* finish(out, sr, { fadeIn: 0.03, fadeOut: 1.5 });
+}
+
+// One mass of water, tons of it, letting go of the body and coming down past the listener. Three things are heard in turn: the
+// edge rips, the sheet falls and breaks up (its pitch drops with it), it lands with weight and leaves a patter that thins to drops.
+const MASS_LAND = [1.15, 0.85, 1.4, 0.62, 1.0, 0.72];
+function* mass(sr, i) {
+  const r = rng(1500 + i * 19), big = [1, 0.62, 0.9, 0.3, 0.75, 0.42][i], land = MASS_LAND[i], dur = land + 1.3 + 1.5 * big, n = dur * sr, o = F(n), pink = new Pink(rng(1600 + i)), sheet = new Svf(sr, 1800, 0.8), air = new Svf(sr, 5000, 0.5), body = new Svf(sr, 300, 0.7), edge = new Svf(sr, 90, 0.8);
+  const f0 = mix(3200, 1500, big), f1 = mix(1000, 380, big), rags = new Drift(r, 11, sr), rags2 = new Drift(r, 34, sr), tail = mix(0.20, 0.42, big), low = mix(74, 40, big); let p = 0, es = 0, ex = 0;
+  yield* blocks(n, (a, e) => { for (; a < e; a++) {
+    const t = a / sr, u = t - land; if (!(a & 31)) { const q = clamp(t / land, 0, 1.6); es = (smooth(0.02, 0.35, q) * (0.22 + 0.78 * q * q)) * (u > 0 ? Math.exp(-u / 0.09) : 1); ex = u > 0 ? Math.exp(-u / tail) : 0; sheet.set(mix(f0, f1, Math.min(1, q)), 0.8); body.set(mix(170, 620, ex) * mix(1.5, 0.9, big), 0.7); }
+    const w = pink.run(), g = rags.run(), h = rags2.run(), hole = mix(1, (0.22 + 0.78 * smooth(0.25, 0.75, g)) * (0.5 + h), smooth(0.2, 1, t / land)); sheet.run(w); air.run(w); body.run(w); edge.run(w); let y = (sheet.bp * 5.0 + air.bp * 2.2 * (1 - 0.6 * big)) * es * hole;
+    if (u > 0) { p += (low + low * 1.5 * Math.exp(-u * 16)) / sr; const hit = Math.min(1, u / 0.006); y += Math.tanh(2 * Math.sin(TAU * p) * Math.exp(-u * mix(6, 2.6, big))) * 0.5 * big * hit + (body.bp * 5.5 + edge.lp * 1.2 * big) * ex * hit * (0.6 + 0.8 * h) + air.bp * 3.4 * Math.exp(-u / 0.16) * hit; }
+    o[a] = y;
+  } });
+  for (let k = 0; k < 26; k++) slap(o, sr, (0.01 + 0.30 * land * r() * r()) * sr, mix(500, 2200, r()), 0.9, 0.006 + 0.016 * r(), 0.42 * (0.4 + r()), r); yield;
+  const drops = 150 + 170 * big | 0; for (let k = 0; k < drops; k++) { const u = r(), t = land + 0.01 + (dur - land - 0.25) * Math.pow(u, 2.1), s = r(); slap(o, sr, t * sr, mix(2600, 320, s) * (0.8 + 0.4 * r()), 0.9, mix(0.004, 0.045, s * s), mix(0.30, 0.75, s) * (1 - 0.8 * u) * (0.3 + r()), r); if (s < 0.5) bubble(o, sr, (t + 0.02) * sr, 500 * Math.pow(6, r()), 0.004 + 0.008 * r(), 0.10 * r() * (1 - 0.6 * u)); if (!(k & 31)) yield; }
+  return yield* finish([o], sr, { fadeIn: 0.004, fadeOut: 0.4, drive: 1.1 });
 }
 
 // Water pouring off the body and falling a long way: a dense sheet, clumps, and single drops on top. Loops.
@@ -187,6 +231,7 @@ function* canyon(sr) {
 }
 
 const many = (name, count, fn) => Array.from({ length: count }, (_, i) => [name + i, sr => fn(sr, i)]);
-export const COUNT = { creak: 6, groan: 4, clank: 5 };
+export const COUNT = { creak: 6, groan: 4, clank: 5, call: CALLS.length, roar: ROARS.length, mass: MASS_LAND.length };
+export const RATE = name => /^(call|roar|moan)/.test(name) ? VOICE_SR : 48000; // samples a second in each finished sound
 export const FIRST = ['air', 'canyon', 'flap', 'water']; // enough for the wind to start
-export const RECIPES = [['air', air], ['canyon', canyon], ['flap', flap], ['water', water], ['call', sr => voice(sr, CALL)], ['surge', surge], ['burst', burst], ['boom', boom], ['moan', sr => voice(sr, MOAN)], ['heart', heart], ...many('creak', COUNT.creak, creak), ...many('groan', COUNT.groan, groan), ...many('clank', COUNT.clank, clank)];
+export const RECIPES = [['air', air], ['canyon', canyon], ['flap', flap], ['water', water], ['call0', sr => voice(sr, CALLS[0])], ['surge', surge], ['burst', burst], ...many('mass', COUNT.mass, mass), ['boom', boom], ...many('roar', COUNT.roar, (sr, i) => voice(sr, ROARS[i])), ['moan', sr => voice(sr, MOAN)], ['heart', heart], ...many('creak', COUNT.creak, creak), ...many('groan', COUNT.groan, groan), ...many('clank', COUNT.clank, clank), ...many('call', COUNT.call, (sr, i) => voice(sr, CALLS[i])).slice(1)];
