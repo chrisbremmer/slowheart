@@ -131,7 +131,7 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   float below = 99.0; // metres above the closed mouth
   float fine = 1.0 - smoothstep(0.7, 2.0, fw), nose = smoothstep(4.0, 46.0, a), tailF = 1.0 - smoothstep(1440.0, 1580.0, a), size = clamp(R0 / 50.0, 0.12, 1.1), h = 0.0;
   // muscle and blubber: slow swells, longer than they are wide
-  float slow = fb3(Q * vec3(0.0105, 0.021, 0.021) + 4.0); h += slow * 4.6 * size * nose * (1.0 - calm) * mix(0.5, 1.0, smoothstep(150.0, 280.0, a)); h += fb3(Q * vec3(0.034, 0.05, 0.05) + 11.0) * mix(0.9, 1.7, smoothstep(150.0, 280.0, a)) * size * nose * (1.0 - calm);
+  float slow = fb3(Q * vec3(0.0105, 0.021, 0.021) + 4.0); h += slow * 4.6 * size * nose * (1.0 - calm) * mix(0.5, 1.0, smoothstep(150.0, 280.0, a)); { vec3 q = Q * vec3(0.030, 0.042, 0.042) + 11.0; h += (0.62 * n3(q) + 0.12 * n3(q * 2.1 + 3.0)) * mix(0.8, 1.4, smoothstep(150.0, 280.0, a)) * size * nose * (1.0 - calm); } /* taut skin: nothing between the muscles and the pores */
   // keel: a knuckled ridge down the back, one hump per vertebra
   float kx = a / 31.0 + 0.55 * n3(vec3(a * 0.013, 0.0, 3.0)), kn = fract(kx), hump = smoothstep(0.0, 0.55, kn) * (1.0 - smoothstep(0.55, 1.0, kn)) * (0.45 + 0.9 * shHash(vec2(floor(kx), 4.0))), dx = at1 * R0;
   float keelA = smoothstep(150.0, 330.0, a) * mix(1.0, 0.20, smoothstep(650.0, 1300.0, a)) * tailF;
@@ -139,7 +139,8 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   h += keelA * 1.4 * gauss(dx / 22.0) * fb3(Q * 0.16 + 9.0);
   h += 2.6 * size * gauss((3.14159 - at1) * R0 / 5.0) * smoothstep(480.0, 640.0, a) * tailF * (0.7 + 0.5 * n3(vec3(a * 0.05, 1.0, 1.0)));
   // muscle blocks folded like a fish's, showing through the hide of the hind body
-  { float ch = a / 23.0 + 1.5 * abs(at1 - 1.45) - 0.5 * abs(at1 - 2.3) + 0.25 * n3(Q * 0.03 + 88.0), t = fract(ch); h += 1.7 * size * smoothstep(560.0, 760.0, a) * tailF * (smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(0.72, 1.0, t)) - 0.45); }
+  { float ch = a / 23.0 + 1.5 * abs(at1 - 1.45) - 0.5 * abs(at1 - 2.3) + 0.25 * n3(Q * 0.03 + 88.0), t = fract(ch); h += (1.7 + 2.0 * smoothstep(980.0, 1240.0, a)) * size * smoothstep(560.0, 760.0, a) * tailF * (smoothstep(0.0, 0.5, t) * (1.0 - smoothstep(0.72, 1.0, t)) - 0.45);
+    float ten = smoothstep(1000.0, 1230.0, a) * tailF, wob = 0.06 * n3(vec3(a * 0.02, sg, 4.0)); h += ten * (1.9 * gauss((at1 - 0.92 - wob) / 0.20) + 1.5 * gauss((at1 - 2.10 + wob) / 0.22) - 1.3 * gauss((at1 - 1.50) / 0.17)); } // the stock: two long tendons with a furrow between them
   // flank furrow under the back muscle
   float fl = th * sg - 1.18 - 0.09 * sin(a * 0.011); h -= 2.0 * size * gauss(fl / 0.10) * smoothstep(260.0, 420.0, a) * tailF; h += 1.7 * size * gauss((fl - 0.25) / 0.17) * smoothstep(260.0, 420.0, a) * tailF;
   // ---- head ----
@@ -167,11 +168,11 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
         float keep = od < 0.5 ? 1.0 - smoothstep(470.0 + 130.0 * k, 580.0 + 130.0 * k, a) : smoothstep(from, from + 30.0, a) * (1.0 - smoothstep(to, to + 60.0, a)), lean = od * (k2 < 0.5 ? -1.0 : 1.0) * 0.92 * max(1.0 - smoothstep(from, from + 75.0, a), smoothstep(to - 40.0, to + 60.0, a)), brk = 1.0 - 0.8 * smoothstep(0.30, 0.55, n3(vec3(a * 0.022, ai * 3.7, sg * 5.0)));
         float d = (q - id - lean) / (w * mix(0.8, 1.3, k2)); cut = max(cut, keep * brk * mix(0.70, 1.0, k) * exp(-d * d)); }
       float r = abs(q - id0) * 2.0, crown = sqrt(max(0.0, 1.0 - r * r * 0.86)); h += env * mix(1.0, 0.35, mesh) * min(pit * 0.32, 2.2) * (1.15 * (crown - 0.72) * smoothstep(0.0, 0.5, 1.0 - smoothstep(480.0, 640.0, a)) - 1.25 * cut); e.w = env * cut; } }
-  // rolls of skin round the body, strongest behind the head and low on the flank
-  { float wv = a / 27.0 + 1.9 * n3(Q * vec3(0.010, 0.017, 0.017) + 21.0) + 0.45 * n3(Q * 0.043 + 40.0) + 0.10 * n3(Q * 0.12) + 0.5 * cos(th), t = abs(fract(wv) - 0.5) * 2.0, amp = 0.34 * smoothstep(230.0, 420.0, a) * tailF * size * smoothstep(0.08, 0.70, n3(Q * vec3(0.012, 0.024, 0.024) + 31.0)) * smoothstep(0.35, 0.8, at1) * (1.0 - 0.78 * smoothstep(1.7, 2.2, at1) * smoothstep(560.0, 440.0, a));
+  // a few broad, shallow creases round the body; between them the skin is taut over the muscle
+  { float wv = a / 74.0 + 0.9 * n3(Q * vec3(0.006, 0.011, 0.011) + 21.0) + 0.16 * n3(Q * 0.030 + 40.0) + 0.35 * cos(th), t = abs(fract(wv) - 0.5) * 2.0, amp = 0.42 * smoothstep(230.0, 420.0, a) * tailF * size * smoothstep(0.08, 0.70, n3(Q * vec3(0.012, 0.024, 0.024) + 31.0)) * smoothstep(0.35, 0.8, at1) * (1.0 - 0.78 * smoothstep(1.7, 2.2, at1) * smoothstep(560.0, 440.0, a));
     h += amp * (2.0 * sqrt(0.5 + 0.5 * cos(3.14159 * t) + 0.05) - 1.3); }
   // wrinkles a few metres apart, always across the body, broken into patches
-  if (fine > 0.0) { float w1 = a / 4.6 + 2.2 * fb3(Q * 0.045 + 2.0), t = abs(fract(w1) - 0.5) * 2.0, k = smoothstep(-0.2, 0.5, n3(Q * 0.021 + 8.0)); h -= fine * size * k * nose * mix(0.10, 0.34, smoothstep(170.0, 300.0, a)) * (1.0 - calm) * smoothstep(0.62, 1.0, t) * (1.0 - 0.9 * smoothstep(1.75, 2.05, at1) * smoothstep(620.0, 480.0, a)); h += fine * mix(0.16, 0.34, smoothstep(150.0, 280.0, a)) * (1.0 - 0.8 * calm) * size * nose * fb3(Q * 0.33); }
+  if (fine > 0.0) { float w1 = a / 4.6 + 2.2 * fb3(Q * 0.045 + 2.0), t = abs(fract(w1) - 0.5) * 2.0, k = smoothstep(0.30, 0.75, n3(Q * 0.021 + 8.0)); h -= 0.45 * fine * size * k * nose * mix(0.10, 0.34, smoothstep(170.0, 300.0, a)) * (1.0 - calm) * smoothstep(0.62, 1.0, t) * (1.0 - 0.9 * smoothstep(1.75, 2.05, at1) * smoothstep(620.0, 480.0, a)); h += fine * mix(0.14, 0.10, smoothstep(150.0, 280.0, a)) * (1.0 - 0.8 * calm) * size * nose * fb3(Q * 0.33); }
   // pits along the flank
   { float c = a / 19.0, id = floor(c), cx = (fract(c) - 0.5 + 0.5 * (shHash(vec2(id, sg)) - 0.5)) * 19.0, cy = (at1 - 1.38 - 0.14 * (shHash(vec2(id, 3.0 + sg)) - 0.5)) * R0, d = length(vec2(cx, cy)); float on = smoothstep(330.0, 390.0, a) * tailF * step(0.72, shHash(vec2(floor(id / 3.0), sg + 6.0))) * (0.3 + 0.7 * shHash(vec2(id, 7.0))); d *= 1.0 + 0.3 * n3(Q * 0.5); h += on * (0.12 * gauss((d - 1.9) / 1.0) - 0.34 * gauss(d / 1.3)); }
   // old scars: a trough with a raised, pale healed edge
@@ -180,6 +181,10 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
     vec4 s0 = texelFetch(tScar, ivec2(i, 0), 0), s1 = texelFetch(tScar, ivec2(i, 1), 0); if (a < min(s0.x, s0.z) - 14.0 || a > max(s0.x, s0.z) + 14.0) continue; float t, d = sdSeg(P, vec2(s0.x, s0.y * R0), vec2(s0.z, s0.w * R0), t), w = s1.x * (0.35 + 0.65 * sin(3.14159 * clamp(t * 0.94 + 0.03, 0.0, 1.0))) * (0.8 + 0.4 * shNoise(vec2(t * 30.0, float(i)))); if (d > w * 7.0 + 2.0) continue;
     float ww = max(w, fw * 0.6), k = w / ww; h += s1.y * k * (-1.0 * w * gauss(d / ww) + 0.55 * w * gauss((d - 1.9 * ww) / (0.9 * ww))); m.x = max(m.x, k * s1.y * (0.95 * gauss((d - 1.2 * w) / (1.1 * ww)) + 0.35 * gauss(d / ww)));
   }
+  // rake marks: sets of parallel lines left by teeth, thickest on the flank and on the stock
+  { vec2 cell = vec2(52.0, 38.0), c = floor(P / cell); float q0 = shHash(c + 3.7 + sg), more = max(0.40 * smoothstep(-0.05, 0.40, n3(Q * vec3(0.006, 0.014, 0.014) + 55.0)), 0.55 * smoothstep(980.0, 1150.0, a)) * smoothstep(300.0, 360.0, a) * tailF;
+    if (fine > 0.0 && q0 < more) { vec2 o = (c + 0.40 + 0.20 * vec2(shHash(c + 1.3), shHash(c + 6.1))) * cell, d = P - o; float an = (shHash(c + 9.4) - 0.5) * 2.4, cs = cos(an), sn = sin(an); vec2 q = vec2(d.x * cs + d.y * sn, d.y * cs - d.x * sn); q.y += 0.012 * q.x * q.x * (shHash(c + 2.9) - 0.5);
+      float far = 1.0 + 0.8 * smoothstep(980.0, 1150.0, a); q /= far; float sp = 1.2 + 1.1 * shHash(c + 5.5), nn = 1.0 + floor(2.6 * shHash(c + 8.2)), id = clamp(floor(q.y / sp + 0.5), -nn, nn), len = 6.0 + 9.0 * shHash(vec2(id, q0)), off = 4.0 * (shHash(vec2(id + 9.0, q0)) - 0.5), w = max(0.24, fw * 0.6), l = gauss((q.y - id * sp) / w) * smoothstep(len, len * 0.45, abs(q.x - off)); h -= 0.10 * l; m.x = max(m.x, 0.80 * l * (0.24 / w)); } }
   // ring scars left by old barnacles: clustered, touching, worst on the jaw
   { float dens = max(smoothstep(300.0, 150.0, a) * smoothstep(1.35, 1.75, at1) * smoothstep(18.0, 40.0, a), 0.50 * smoothstep(0.12, 0.42, n3(Q * vec3(0.012, 0.03, 0.03) + 77.0))) * smoothstep(-0.25, 0.35, n3(Q * 0.045 + 66.0));
     for (int k = 0; k < 2; k++) { float cs = k == 0 ? 5.2 : 2.9; vec2 g = P / cs + float(k) * 5.3, i0 = floor(g); for (int y1 = -1; y1 <= 1; y1++) for (int x1 = -1; x1 <= 1; x1++) { vec2 c = i0 + vec2(x1, y1); float q0 = shHash(c + 13.0 + sg); if (q0 > dens * 0.55 * smoothstep(3.08, 2.9, at1)) continue; vec2 o = c + 0.5 + 0.7 * (vec2(shHash(c + 4.1), shHash(c + 8.7)) - 0.5); float rr = cs * (0.20 + 0.24 * shHash(c + 2.2)), d = length((g - o) * cs), ww = max(0.17 * rr, fw * 0.55), ring = gauss((d - rr) / ww) * min(1.0, 0.17 * rr / (fw * 0.55)); h += 0.10 * ring - 0.06 * gauss(d / rr); } } }

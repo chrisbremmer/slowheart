@@ -116,6 +116,14 @@ export class Ropes {
     for (let i = e - 1; i > a; i--) lam[i] -= up[i] * lam[i + 1];
     for (let i = a + 1, z1 = pin ? e - 1 : e; i <= z1; i++) { const p = lam[i], q = i < e ? lam[i + 1] : 0, j = i < e ? i + 1 : i; x[i] += dx[j] * q - dx[i] * p; y[i] += dy[j] * q - dy[i] * p; z[i] += dz[j] * q - dz[i] * p; }
   }
+  // Two nodes `far` links apart come no closer than `part` of the chain between them.
+  _jam(a, e, far, part, pin) {
+    const { x, y, z, seg } = this;
+    for (let i = a + far; i <= e; i++) {
+      const p = i - far; let min = 0; for (let j = p + 1; j <= i; j++) min += seg[j]; min *= part; const dx = x[i] - x[p], dy = y[i] - y[p], dz = z[i] - z[p], l2 = dx * dx + dy * dy + dz * dz;
+      if (l2 < min * min) { const l = Math.sqrt(l2) || 1e-6, f = (min - l) / l * 0.5, wp = p === a ? 0 : 1; x[p] -= dx * f * wp; y[p] -= dy * f * wp; z[p] -= dz * f * wp; if (!pin || i < e) { x[i] += dx * f; y[i] += dy * f; z[i] += dz * f; } }
+    }
+  }
   // Keep nodes on top of the hide, with friction against the skin's own movement at that very spot.
   _touch(a, e, clear, dt, first) {
     const { x, y, z, px, py, pz, bx, by, bz, h, nx, ny, nz } = this;
@@ -151,10 +159,7 @@ export class Ropes {
         ux *= q; uy = uy * q - 9.81 * dt; uz *= q; px[i] = x[i]; py[i] = y[i]; pz[i] = z[i]; x[i] += ux * dt; y[i] += uy * dt; z[i] += uz * dt;
       }
       if (pin) { this.s[e] = pin[0]; this.th[e] = pin[1]; this._point(d, e, -0.5); x[e] = this.ox; y[e] = this.oy; z[e] = this.oz; this.locate(e); }
-      for (let i = a + 2; i <= e; i++) { // links jam before they fold flat
-        const p = i - 2, min = (seg[i] + seg[i - 1]) * 0.72, dx = x[i] - x[p], dy = y[i] - y[p], dz = z[i] - z[p], l2 = dx * dx + dy * dy + dz * dz;
-        if (l2 < min * min) { const l = Math.sqrt(l2) || 1e-6, f = (min - l) / l * 0.5, wp = p === a ? 0 : 1; x[p] -= dx * f * wp; y[p] -= dy * f * wp; z[p] -= dz * f * wp; if (!pin || i < e) { x[i] += dx * f; y[i] += dy * f; z[i] += dz * f; } }
-      }
+      this._jam(a, e, 2, 0.955, pin); this._jam(a, e, 5, 0.80, pin); // links jam against each other: a chain runs in curves, never in corners
       const l = pin ? e - 1 : e; this._lengths(a, e, pin); this._lengths(a, e, pin); this._touch(a, l, c.clear, dt, true); this._lengths(a, e, pin); this._touch(a, l, c.clear, dt); this._lengths(a, e, pin); this._touch(a, l, c.clear, dt);
       for (let i = a + 1; i <= e; i++) {
         const rx = (x[i] - px[i]) * inv - ex[i], ry = (y[i] - py[i]) * inv - ey[i], rz = (z[i] - pz[i]) * inv - ez[i], l = Math.sqrt(rx * rx + ry * ry + rz * rz), f = l > 45 ? 45 / l : 1;

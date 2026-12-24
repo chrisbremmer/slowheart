@@ -19,8 +19,9 @@ function noise(x, y, k) { const i = Math.floor(x), j = Math.floor(y); let u = x 
 function mossAt(a, x) { // 0 bare hide .. 1 deep moss. Torn at the edges, with bare gaps, and tongues running down the hollows.
   const along = smooth(170, 330, a) * (1 - smooth(820, 1080, a)), brow = 0.55 * smooth(70, 90, a) * (1 - smooth(130, 165, a)); if (along + brow <= 0) return 0;
   const big = noise(a / 46, x / 60, 1), mid = noise(a / 15 + 9, x / 13, 2), fine = noise(a / 4.7, x / 4.1 + 3, 3), run = noise(a / 6.5, x / 45, 4);
-  const w = (15 + 17 * big + 15 * (run - 0.35)) * Math.max(along, brow * 0.55), edge = (w - Math.abs(x)) / 11, body = edge + 0.95 * (mid - 0.5) + 0.55 * (fine - 0.5) + 0.35 * (big - 0.5);
-  return clamp(body * 0.75 + 0.30, 0, 1) * smooth(0, 0.25, along + brow);
+  const bare = smooth(0.34, 0.52, 0.7 * noise(a / 34 + 4, x / 24, 5) + 0.3 * noise(a / 9, x / 8 + 6, 6)); // whole stretches where it has been scraped off
+  const w = (10 + 25 * big + 26 * (run - 0.35)) * Math.max(along, brow * 0.55), edge = (w - Math.abs(x)) / 11, body = edge + 1.25 * (mid - 0.5) + 0.75 * (fine - 0.5) + 0.35 * (big - 0.5);
+  return clamp(body * 0.75 + 0.30 - 0.9 * (1 - bare), 0, 1) * smooth(0, 0.25, along + brow);
 }
 const clearOfIron = (a, x, r) => HARPOONS.every(h => { const d = a - h.s * L, R = profile(a)[0], y = x - h.theta * R; return Math.hypot(d, y) > 8 + r && !(d > 0 && d < h.chain * 0.9 && Math.abs(y) < 3 + r); });
 const shoulder = (a, t) => FINS.some((F, k) => Math.hypot((a - F.s * L - RING[k][1]) / (RING[k][0] + 3), (Math.abs(t) - F.theta) / (RING[k][2] + 0.06)) < 1);
