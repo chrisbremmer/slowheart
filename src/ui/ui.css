@@ -108,5 +108,5 @@ fieldset.row{display:block;padding:12px 0 14px;min-width:0}
 @media (prefers-reduced-motion:reduce){#front,#front.away,#front.away header{transition-duration:.01s;transform:none}#hud{animation:none}.word,#note{transition:none}input[type=checkbox],input[type=checkbox]::before{transition:none}}
 
 /* Short, wide screens: the words run along the foot of the picture, so the whole foot is darker, and the numbers stay clear of the glider. */
-@media (max-height:560px) and (min-width:640px) and (pointer:coarse){#numbers{left:50%;transform:translateX(-50%);top:calc(10px + var(--top));padding:6px 14px}#numbers dl{grid-template-columns:auto 1fr auto 1fr}}
 @media (max-height:560px) and (min-width:640px){#shade{background:linear-gradient(#8d95a6,#fff 44%),linear-gradient(0deg,#77706f,#8a8587 22%,#fff 52%)}#numbers{width:290px;font-size:14px}}
+@media (max-height:560px) and (min-width:740px) and (pointer:coarse){#numbers{left:50%;transform:translateX(-50%);top:calc(10px + var(--top));width:max-content;padding:6px 14px;font-size:13px}#numbers dl{grid-template-columns:auto auto auto auto}#numbers dt{white-space:nowrap}}
