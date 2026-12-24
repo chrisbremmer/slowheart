@@ -25,7 +25,7 @@ void main() {
 #ifndef BARE
   Lit l = lightWater(c + uSunDir * R * 0.3, 0.8); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru;
   // A splash is wider than one ball: at the edge of a shadow the whole of it dims together, or one lump glows alone. Torn vapour is thick and pale, also in shade.
-  if (kind > 0.5 && kind < 2.5) { vec3 w = normalize(vec3(uSunDir.z, 0.0, -uSunDir.x)) * 110.0; vSun *= 0.2 + 0.8 * min(shCloudShadow(c + w), shCloudShadow(c - w)) * (kind > 1.5 ? 0.6 : 1.0); vAmb *= kind > 1.5 ? 1.35 : 1.5; }
+  if (kind > 0.5 && kind < 2.5) { vec3 w = normalize(vec3(uSunDir.z, 0.0, -uSunDir.x)) * 110.0; vSun *= 0.2 + 0.8 * min(shCloudShadow(c + w), shCloudShadow(c - w)) * (kind > 1.5 ? 0.6 : 1.0); vAmb *= 1.3; }
 #endif
   vec3 z = (uCamPos - c) / d, a = normalize(cross(vec3(0, 1, 0), z)), u = cross(z, a); vW = c + (a * position.x + u * position.y) * R * min(d / sqrt(max(d * d - R * R, 1.0)), 3.0) * 1.02; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
@@ -39,9 +39,9 @@ float dens(vec3 q) { // q in ball radii
 void main() {
   vec3 rd = normalize(vW - uCamPos), oc = vBall.xyz - uCamPos; float R = vBall.w, m = dot(oc, rd), h2 = R * R - dot(oc, oc) + m * m; if (h2 <= 0.0) discard;
   float h = sqrt(h2), wall = texelFetch(tSolid, ivec2(gl_FragCoord.xy), 0).r / max(dot(rd, uFwd), 0.2), t0 = max(m - h, 0.0), t1 = min(m + h, wall); if (t1 <= t0) discard;
-  bool burst = vP.w > 0.5 && vP.w < 2.5; cut = (vP.w > 2.5 ? 0.70 : vP.w > 1.5 ? 0.66 : burst ? 0.58 : 0.76) + 0.03 * vP.y; float ds = (t1 - t0) / 3.0, T = 1.0, S = 0.0, den = (burst ? 3.4 : 1.6) / R * vP.x;
-  for (int i = 0; i < 3; i++) { vec3 q = (uCamPos + rd * (t0 + (float(i) + 0.5) * ds) - vBall.xyz) / R; float d = dens(q); if (d < 0.004) continue; float s = thick(q + uSunDir * 0.34), a = 1.0 - exp(-d * den * ds); S += T * a * exp(-2.3 * s) * (0.75 + 0.5 * d); T *= 1.0 - a; }
-  float al = 1.0 - T; if (al < 0.003) discard; vec3 sun = mix(vSun, vec3(dot(vSun, vec3(0.333))), 0.22), col = sun * S * 1.5 + vAmb * al * (0.72 + 0.5 * S / al); o = vec4(col * vThru + vHaze * al, al);
+  bool burst = vP.w > 0.5 && vP.w < 2.5; cut = (vP.w > 2.5 ? 0.70 : vP.w > 1.5 ? 0.66 : burst ? 0.58 : 0.76) + 0.03 * vP.y; float ds = (t1 - t0) / 3.0, T = 1.0, S = 0.0, den = (burst ? 2.8 : 1.6) / R * vP.x;
+  for (int i = 0; i < 3; i++) { vec3 q = (uCamPos + rd * (t0 + (float(i) + 0.5) * ds) - vBall.xyz) / R; float d = dens(q); if (d < 0.004) continue; float s = thick(q + uSunDir * 0.34), a = 1.0 - exp(-d * den * ds); S += T * a * exp((burst ? -2.8 : -2.3) * s) * (0.75 + 0.5 * d); T *= 1.0 - a; }
+  float al = 1.0 - T; if (al < 0.003) discard; vec3 sun = mix(vSun, vec3(dot(vSun, vec3(0.333))), 0.22), col = sun * S * 1.5 + vAmb * al * (burst ? 0.55 + 0.95 * S / al : 0.72 + 0.5 * S / al); o = vec4(col * vThru + vHaze * al, al);
 }`;
 // Clouds are drawn after everything else and need to know how far away water and vapour are, or they would cover it wrongly. So the
 // nearest distance goes into a small picture, and from there into the depth buffer, but only where there is no solid behind.
