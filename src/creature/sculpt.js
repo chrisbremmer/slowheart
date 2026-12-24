@@ -268,7 +268,7 @@ export async function sculpt(renderer, quality = 'high', tick = () => {}) {
   const tProfile = profileTexture(), form = b.target(REST_W, REST_H, { type: F }), nrm = b.target(REST_W, REST_H, { type: H, mip: true });
   b.draw(form, F_FORM, { tProfile }); b.draw(nrm, F_NORMAL, { tP: form.texture, tProfile }); tick(0.25); await pause();
   // small copy for placing things
-  const read = tex => { const t = b.target(CPU_W, CPU_H, { type: F, filter: THREE.NearestFilter }); b.draw(t, 'varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = textureLod(t, vUv, 0.0); }', { t: tex }); const a = new Float32Array(CPU_W * CPU_H * 4); renderer.readRenderTargetPixels(t, 0, 0, CPU_W, CPU_H, a); t.dispose(); return a; };
+  const read = tex => { const t = b.target(CPU_W, CPU_H, { type: F, filter: THREE.NearestFilter }); b.draw(t, 'varying vec2 vUv; uniform sampler2D t; void main(){ vec2 e = 0.5 / vec2(textureSize(t, 0)); gl_FragColor = 0.25 * (textureLod(t, vUv + e, 0.0) + textureLod(t, vUv - e, 0.0) + textureLod(t, vUv + vec2(e.x, -e.y), 0.0) + textureLod(t, vUv + vec2(-e.x, e.y), 0.0)); }', { t: tex }); const a = new Float32Array(CPU_W * CPU_H * 4); renderer.readRenderTargetPixels(t, 0, 0, CPU_W, CPU_H, a); t.dispose(); return a; };
   const sampler = data => { const out = [0, 0, 0, 0]; return (u, v, o = out) => {
     const x = Math.min(Math.max(u * CPU_W - 0.5, 0), CPU_W - 1.001) || 0, y = v * CPU_H - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, w = CPU_H, j0 = ((j % w) + w) % w, j1 = (j0 + 1) % w, A = (j0 * CPU_W + i) * 4, B = (j1 * CPU_W + i) * 4;
     for (let c = 0; c < 4; c++) o[c] = (data[A + c] * (1 - fx) + data[A + 4 + c] * fx) * (1 - fy) + (data[B + c] * (1 - fx) + data[B + 4 + c] * fx) * fy; return o; }; };

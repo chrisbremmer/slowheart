@@ -71,8 +71,9 @@ export class Motion {
     const X = [E[0] + cx * 620, DEEP - 90, E[2] + cz * 620]; join(E, dn.map(x => x * 800), [-cx * slope / len, -1 / len, -cz * slope / len].map(x => x * kap * 640000), X, [cx * 800, 0, cz * 800], [0, 0, 0], 200, t => 0.98 * (1 - smooth(0.08, 1, t)));
     for (let i = 1; i < 60; i++) pts.push([X[0] + cx * DS * i, X[1], X[2] + cz * DS * i, 0]);
     // relax the joins, then lay it down at equal spacing
-    let cur = [[...b, this.get(k0 - 1, 3)], [...a, this.get(k0, 3)], ...pts];
-    for (let r = 0; r < 70; r++) { const nx = cur.map(p => p.slice()); for (let i = 2; i < cur.length - 2; i++) { const f = 0.5 * Math.min(1, (i - 1) / 14); for (let c = 0; c < 4; c++) nx[i][c] = cur[i][c] + f * ((cur[i - 1][c] + cur[i + 1][c]) / 2 - cur[i][c]); } cur = nx; }
+    const src = [[...b, this.get(k0 - 1, 3)], [...a, this.get(k0, 3)], ...pts], M = src.length; let u = new Float64Array(M * 4), w2 = new Float64Array(M * 4); for (let i = 0; i < M; i++) for (let c = 0; c < 4; c++) u[i * 4 + c] = src[i][c];
+    w2.set(u); for (let r = 0; r < 70; r++) { for (let i = 2; i < M - 2; i++) { const f = 0.5 * Math.min(1, (i - 1) / 14); for (let o = i * 4, e = o + 4; o < e; o++) w2[o] = u[o] + f * ((u[o - 4] + u[o + 4]) / 2 - u[o]); } const h = u; u = w2; w2 = h; }
+    const cur = src.map((_, i) => Array.from(u.subarray(i * 4, i * 4 + 4)));
     let k = k0, acc = 0, prev = cur[1]; for (let i = 2; i < cur.length; i++) { let p = cur[i], g = Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]); while (acc + g >= DS) { const t = (DS - acc) / g; prev = prev.map((v, c) => v + (p[c] - v) * t); this.put(++k, ...prev); g = Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]); acc = 0; } acc += g; prev = p; }
     this.last = k; this.mode = 'breach'; this.planEnd = k * DS; this.breaches++; this.kp = 0; this.ky = 0;
   }

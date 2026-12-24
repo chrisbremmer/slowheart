@@ -44,7 +44,8 @@ void main(){
   vec3 p = rest(c).xyz, p2 = rest(c2).xyz;
   SpineFrame f = shSpine(p.z / 1609.0); vec3 w = f.pos + f.right * p.x + f.up * p.y;
   float r = uRange * st, k = smoothstep(0.70, 0.97, distance(w, uCamPos) / r); k = aNode.z > ${(LEVELS - 1.5).toFixed(1)} ? 0.0 : k;
-  vec3 q = mix(p, p2, k); w += f.right * (q.x - p.x) + f.up * (q.y - p.y) - f.tan * (q.z - p.z);
+  // a morphed vertex must land exactly on its coarse neighbour, posed by that point's own frame, or the seams between levels open
+  vec3 q = mix(p, p2, k); if (k > 0.0) { SpineFrame f2 = shSpine(p2.z / 1609.0); w = mix(w, f2.pos + f2.right * p2.x + f2.up * p2.y, k); }
   vec2 cc = mix(c, c2, k); vUv = (cc + 0.5) / vec2(${REST_W}.0, ${REST_H}.0); vP = q; vW = w; vR = f.right; vU = f.up; vT = f.tan;
   vec3 dT = (shSpineRow(p.z / 1609.0 + 0.012, 1).xyz - shSpineRow(p.z / 1609.0 - 0.012, 1).xyz) / (0.024 * 1609.0);
   float lam = 1.0 + dot(f.right * q.x + f.up * q.y, dT); vK = vec3(lam * f.stretch, skinShadow(vUv), shCloudShadow(w));
@@ -86,7 +87,7 @@ void main(){
   // light scattering through turf seen against the sun
   c += plant * alb * shSunColor() * sun * pow(max(dot(-V, uSunDir), 0.0), 3.0) * 0.9;
   // the heart, far down behind the ribs
-  c += flesh * (1.0 - smoothstep(0.55, 0.8, flesh) * 0.95) * vec3(1.0, 0.16, 0.035) * uHeart * 0.45 * (0.25 + 0.75 * ti.x) * smoothstep(0.95, 0.35, ao);
+  c += flesh * (1.0 - smoothstep(0.55, 0.8, flesh) * 0.95) * vec3(1.0, 0.16, 0.035) * uHeart * 0.24 * (0.25 + 0.75 * ti.x) * smoothstep(0.95, 0.35, ao);
   gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), 1.0);
 }`;
 

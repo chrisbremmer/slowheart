@@ -50,6 +50,11 @@ export class Creature {
     const s = this.spine.nearest(p), f = this.spine.frame(s, this._f), dx = p.x - f.pos.x, dy = p.y - f.pos.y, dz = p.z - f.pos.z, x = dx * f.right.x + dy * f.right.y + dz * f.right.z, y = dx * f.up.x + dy * f.up.y + dz * f.up.z, theta = Math.atan2(x, y), h = this.surface(s, theta);
     const d = Math.hypot(dx, dy, dz) - this.radius(s, theta), along = Math.abs(h.normal.dot(p.clone().sub(h.point))); return { distance: Math.abs(d) < 60 ? Math.sign(d) * Math.min(Math.abs(d), Math.max(along, Math.abs(d) * 0.5)) : d, s, theta, normal: h.normal, velocity: h.velocity };
   }
+  // One of the irons in its back, for the critic's camera.
+  chainView(dist = 62, fov = 45) {
+    const h = this.surface(496 / L, -0.5), c = h.point.clone().addScaledVector(h.normal, 14), side = h.tangent.clone().cross(h.normal).normalize();
+    return { pos: c.clone().addScaledVector(h.normal, dist * 0.35).addScaledVector(side, -dist * 0.75).addScaledVector(h.tangent, dist * 0.55), look: c, fov };
+  }
   eyeView(dist = 70, fov = 40) {
     const f = this.spine.frame(EYE.c.z / L), w = (x, y, z) => new THREE.Vector3().addScaledVector(f.right, x).addScaledVector(f.up, y).addScaledVector(f.tan, -z), c = f.pos.clone().add(w(EYE.c.x, EYE.c.y, 0)), o = w(EYE.axis.x + 0.1, EYE.axis.y + 0.02, EYE.axis.z - 0.12).normalize();
     return { pos: c.clone().addScaledVector(o, dist + EYE.r), look: c, fov };
