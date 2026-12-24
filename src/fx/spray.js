@@ -5,7 +5,7 @@ import { GLSL_NOISE } from '../core/shared.js';
 import { GLSL_HISTORY } from './history.js';
 import { GLSL_WATER, BODY, PREMUL } from './light.js';
 
-const VERT = GLSL_LIGHT + GLSL_NOISE + GLSL_WATER + GLSL_HISTORY + /* glsl */`
+const VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_NOISE + GLSL_WATER + GLSL_HISTORY + /* glsl */`
 attribute vec4 iA, iB; attribute vec3 iC;       // iA: s or fin, theta or place on the fin, kind, seed.  iB: offset right, up, tan, amount.  iC: normal right, up; life
 uniform vec4 uBlow, uBlowAt; uniform vec3 uCamVel; uniform vec2 uPix;
 varying vec2 vQ; varying vec4 vCol;
@@ -28,13 +28,13 @@ void main() {
   vCol = vec4(((l.sun * (1.25 + 2.2 * step(0.90, r.x)) + l.amb * 0.9) * l.thru + l.haze) * al, al); gl_Position = projectionMatrix * viewMatrix * vec4(w0, 1.0);
 }`;
 const FRAG = /* glsl */`varying vec2 vQ; varying vec4 vCol; void main() { vec2 q = abs(vQ); float a = exp(-2.6 * q.x * q.x - 2.2 * q.y * q.y * q.y * q.y) - 0.09; if (a < 0.01) discard; gl_FragColor = vCol * a; }`;
-export function buildSpray(skin, flow, hist, rnd, shared, quality) {
-  const K = quality === 'low' ? 0.4 : 1, A = [], B = [], C = [], L = 1609, one = (s, th, kind, x, amount, life) => { A.push(s, th, kind, rnd()); B.push(x[0], x[1], x[2], amount); C.push(x[3], x[4], life); };
-  for (let i = 0, n = 0; n < 26000 * K && i < 400000; i++) { const s = 0.004 + 0.95 * rnd() ** 1.25, th = (rnd() < 0.5 ? -1 : 1) * (1.25 + 1.85 * Math.sqrt(rnd())), f = flow(s, th); if (rnd() > f) continue; n++; one(s, th, 0, skin.at(s, th), 1, 3.0 + 3.5 * rnd()); }
-  for (let i = 0; i < 16000 * K; i++) { const th = (rnd() * 2 - 1) * Math.PI; one(0, th, i % 2 + 1, [46 + 16 * rnd(), 0, 0, 0, 0], 1, 2.6 + 2.6 * rnd()); }
-  for (let i = 0; i < 1800 * K; i++) one(rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
-  for (let i = 0; i < 5200 * K; i++) one(Math.floor(rnd() * 6), Math.sqrt(rnd()), 4, [0, 0, 0, 0, 0], 1, 3.0 + 3 * rnd());
-  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  for (const [k, a, n] of [['iA', A, 4], ['iB', B, 4], ['iC', C, 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), n)); g.instanceCount = A.length / 4;
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...PREMUL, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, ...shared }, vertexShader: VERT, fragmentShader: FRAG })); m.frustumCulled = false; m.renderOrder = 22; return m;
+export function buildSpray(skin, flow, hist, rnd, shared, quality, fins) {
+  const K = quality === 'low' ? 0.4 : 1, kinds = [[], [], [], []], corner = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), one = (q, s, th, kind, x, amount, life) => kinds[q].push([s, th, kind, rnd(), x[0], x[1], x[2], amount, x[3], x[4], life]);
+  for (let i = 0, n = 0; n < 20000 * K && i < 400000; i++) { const s = 0.004 + 0.95 * rnd() ** 1.25, th = (rnd() < 0.5 ? -1 : 1) * (1.25 + 1.85 * Math.sqrt(rnd())), f = flow(s, th); if (rnd() > f) continue; n++; one(0, s, th, 0, skin.at(s, th), 1, 3.0 + 3.5 * rnd()); }
+  for (let i = 0; i < 15000 * K; i++) { const th = (rnd() * 2 - 1) * Math.PI; one(1, 0, th, i % 2 + 1, [46 + 16 * rnd(), 0, 0, 0, 0], 1, 2.6 + 2.6 * rnd()); }
+  for (let i = 0; i < 1800 * K; i++) one(2, rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
+  if (fins) for (let i = 0; i < 5200 * K; i++) one(3, Math.floor(rnd() * 6), Math.sqrt(rnd()), 4, [0, 0, 0, 0, 0], 1, 3.0 + 3 * rnd());
+  // One mesh for each kind, so that kinds which are not happening cost nothing: flanks, bursts, blow, fins.
+  const mat = new THREE.ShaderMaterial({ ...PREMUL, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, ...shared }, vertexShader: VERT, fragmentShader: FRAG });
+  return kinds.map(L => { const g = new THREE.InstancedBufferGeometry(), pick = (a, n) => new THREE.InstancedBufferAttribute(Float32Array.from(L.flatMap(x => x.slice(a, a + n))), n); g.setAttribute('position', corner); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iA', pick(0, 4)); g.setAttribute('iB', pick(4, 4)); g.setAttribute('iC', pick(8, 3)); g.instanceCount = L.length; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 22; return m; });
 }

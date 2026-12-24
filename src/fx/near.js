@@ -5,7 +5,7 @@ import { GLSL_WATER, BODY, PREMUL } from './light.js';
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 // Both kinds sit still in the air (or fall) in a box that repeats round the camera, so flying past them is what moves them.
-const VERT = GLSL_LIGHT + GLSL_WATER + /* glsl */`
+const VERT = '#define BALLS 4\n' + GLSL_LIGHT + GLSL_WATER + /* glsl */`
 attribute vec4 iA; attribute vec2 iB; uniform vec3 uCamVel; uniform vec4 uNear; uniform vec2 uPix; varying vec3 vQ; varying vec4 vCol;
 void main() {
   bool wisp = iB.x > 0.5; float B = wisp ? 230.0 : 46.0; vec3 vel = wisp ? vec3(1.6, 0.4, -0.9) : vec3(1.0, -7.0 - 5.0 * iA.w, -0.5); vec3 p = mod(iA.xyz * B + vel * uTime - uCamPos, B) - 0.5 * B; float d = length(p); p += uCamPos;

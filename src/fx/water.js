@@ -5,7 +5,7 @@ import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
 import { GLSL_HISTORY } from './history.js';
 import { GLSL_WATER, BODY, PREMUL, NEAREST } from './light.js';
 
-const LIFE = 9, VERT = GLSL_LIGHT + GLSL_WATER + GLSL_HISTORY + /* glsl */`
+const LIFE = 9, VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_WATER + GLSL_HISTORY + /* glsl */`
 attribute vec4 aA, aB; attribute vec3 aC;       // aA: s, age 0..1, along metres, seed.  aB: offset right, up, tan, amount.  aC: normal right, up; ring 0/1
 uniform sampler2D tFall;
 varying vec4 vI; varying vec4 vUv; varying vec3 vSun, vAmb, vHaze, vThru, vN;
@@ -49,19 +49,20 @@ void main() {
 }`;
 // Distance only, for the stamp that tells the clouds where the water is (see mist.js).
 const FLAT = 'varying vec4 vI; varying vec4 vUv; void main() { if (vI.x < 0.05) discard; gl_FragColor = vec4(vUv.z * 0.999); }';
-export function buildWater(skin, flow, tex, hist) {
-  const A = [], B = [], C = [], I = [], add = (nx, ny, f) => { const o = A.length / 4; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) f(i / nx, j / ny); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = o + i * (ny + 1) + j, b = a + ny + 1; I.push(a, b, a + 1, b, b + 1, a + 1); } };
+export function buildWater(skin, flow, tex, hist, fins) {
+  const A = [], B = [], C = [], I = [], J = [], add = (nx, ny, f) => { const o = A.length / 4; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) f(i / nx, j / ny); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = o + i * (ny + 1) + j, b = a + ny + 1; I.push(a, b, a + 1, b, b + 1, a + 1); } // J: the same sheet in coarse steps, for distances only
+    for (let i = 0; i < nx; i += 4) for (let j = 0; j < ny; j += 2) { const a = o + i * (ny + 1) + j, b = a + 4 * (ny + 1); J.push(a, b, a + 2, b, b + 2, a + 2); } };
   const L = 1609, put = (s, th, v, along, seed, amount, ring) => { const k = skin.at(s, th); A.push(s, v, along, seed); B.push(k[0], k[1], k[2], amount); C.push(k[3], k[4], ring); };
   // Lines along the body: three heights on each side and the keel.
-  [[1.8, 0.35], [2.35, 1], [-1.8, 0.35], [-2.35, 1], [Math.PI, 0.8]].forEach(([th, w], q) => add(230, 38, (u, v) => {
+  [[1.8, 0.35], [2.35, 1], [-1.8, 0.35], [-2.35, 1], [Math.PI, 0.8]].forEach(([th, w], q) => add(160, 26, (u, v) => {
     const s = 0.006 + 0.93 * u, t = th + 0.16 * Math.sin(s * 31 + q * 2.1) + 0.07 * Math.sin(s * 97 + q); put(s, t, v, s * L, q * 0.137, w * flow(s, t) * Math.min(1, u * 40, (1 - u) * 14), 0); }));
   // Rings round the body, for where it stands upright and the water runs down the hide.
-  for (let q = 0; q < 12; q++) { const s0 = 0.02 + 0.066 * q; add(40, 14, (u, v) => { const th = (u * 2 - 1) * Math.PI, s = s0 + 0.004 * Math.sin(th * 5 + q) + 0.003 * Math.sin(th * 11 + q * 2); put(s, th, v * 0.72, u * 6.2832 * skin.radius(s), q * 0.237 + 0.05, 0.32 * flow(s, th), 1); }); }
+  for (let q = 0; q < 9; q++) { const s0 = 0.02 + 0.088 * q; add(32, 10, (u, v) => { const th = (u * 2 - 1) * Math.PI, s = s0 + 0.004 * Math.sin(th * 5 + q) + 0.003 * Math.sin(th * 11 + q * 2); put(s, th, v * 0.72, u * 6.2832 * skin.radius(s), q * 0.237 + 0.05, 0.32 * flow(s, th), 1); }); }
   // Trailing edges of the fins, where the creature tells us where they are.
-  for (let f = 0; f < 6; f++) { const len = [230, 230, 80, 80, 130, 130][f]; add(44, 24, (u, v) => { A.push(u * 0.98, v * 0.9, u * len, f * 0.31 + 0.17); B.push(f, 0, 0, (0.5 + 0.35 * Math.sin(u * 23 + f)) * Math.min(1, u * 9, (1 - u) * 16)); C.push(0, 0, 2); }); }
+  if (fins) for (let f = 0; f < 6; f++) { const len = [230, 230, 80, 80, 130, 130][f]; add(32, 18, (u, v) => { A.push(u * 0.98, v * 0.9, u * len, f * 0.31 + 0.17); B.push(f, 0, 0, (0.5 + 0.35 * Math.sin(u * 23 + f)) * Math.min(1, u * 9, (1 - u) * 16)); C.push(0, 0, 2); }); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3), 3));
-  g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(A), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(B), 4)); g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(C), 3)); g.setIndex(I);
+  g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(A), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(B), 4)); g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(C), 3)); g.setIndex(I); const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(J);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...PREMUL, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, tFall: { value: tex.fall } }, vertexShader: VERT, fragmentShader: FRAG }));
-  const f = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...NEAREST, uniforms: m.material.uniforms, vertexShader: VERT, fragmentShader: FLAT }));
+  const f = new THREE.Mesh(h, new THREE.ShaderMaterial({ ...NEAREST, uniforms: m.material.uniforms, vertexShader: VERT, fragmentShader: FLAT }));
   m.frustumCulled = f.frustumCulled = false; m.renderOrder = 21; return [m, f];
 }

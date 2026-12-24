@@ -34,7 +34,7 @@ void main() { vec3 p = vec3(vUv, uZ); p += (vec3(v3(p * 4., 4., 7.), v3(p * 4., 
 export function bake(renderer) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), scene = new THREE.Scene(), cam = new THREE.Camera(); quad.frustumCulled = false; scene.add(quad);
   const mat = f => new THREE.ShaderMaterial({ uniforms: { uZ: { value: 0 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: f, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-  const was = renderer.getRenderTarget(), fall = new THREE.WebGLRenderTarget(1024, 1024, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
+  const was = renderer.getRenderTarget(), fall = new THREE.WebGLRenderTarget(1024, 1024, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 2 });
   quad.material = mat(FALL); renderer.setRenderTarget(fall); renderer.render(scene, cam); quad.material.dispose();
   const Z = 64, puff = new THREE.WebGL3DRenderTarget(Z, Z, Z, { depthBuffer: false }), t = puff.texture; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
   quad.material = mat(PUFF); for (let i = 0; i < Z; i++) { quad.material.uniforms.uZ.value = (i + 0.5) / Z; renderer.setRenderTarget(puff, i); renderer.render(scene, cam); } quad.material.dispose(); quad.geometry.dispose();
