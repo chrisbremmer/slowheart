@@ -26,15 +26,16 @@ float crVis(float nl, float nv, float a) { return 0.5 / max(mix(2.0 * nl * nv, n
 vec3 crMirror(vec3 r) { r = normalize(r); vec3 up = shSky(normalize(vec3(r.x, max(r.y, 0.015), r.z))), dn = shAmbient(vec3(0.0, 1.0, 0.0)) * 0.55 + shSunColor() * 0.035 + up * 0.25; return mix(up, dn, smoothstep(0.06, -0.22, r.y)); }
 // Rough skin under a thin sheet of water. n: skin normal, nf: smoother water normal, nb: the big shape (for shadow side).
 vec3 crShade(vec3 alb, vec3 n, vec3 nf, vec3 nb, vec3 v, vec3 wp, float rough, float roughF, float film, float ao, float warm) {
-  vec3 l = uSunDir, h = normalize(l + v); float sh = shCloudShadow(wp) * smoothstep(-0.10, 0.12, dot(nb, l)), nv = max(dot(n, v), 0.02), nl = dot(n, l), nld = mix(nl, dot(nf, l), 0.7);
+  ao = clamp(ao, 0.0, 1.0); film = clamp(film, 0.0, 1.0); // edge samples can carry values past their range, and pow() of a negative is NaN
+  vec3 l = uSunDir, h = normalize(l + v); float sh = shCloudShadow(wp) * smoothstep(-0.10, 0.12, dot(nb, l)), nv = clamp(dot(n, v), 0.02, 1.0), nl = dot(n, l), nld = mix(nl, dot(nf, l), 0.7);
   float micro = clamp(max(nld, 0.0) + 2.0 * ao * ao - 1.0, 0.0, 1.0) ; micro = mix(micro, 1.0, ao * ao); vec3 sun = shSunColor() * sh;
   vec3 dif = max(vec3(nld + warm * vec3(0.075, 0.030, 0.018)) / (1.0 + warm * vec3(0.075, 0.030, 0.018)), 0.0) * micro; vec3 bounce = pow(vec3(ao), vec3(1.0, 1.12, 1.18));
   vec3 c = alb * (sun * dif * 0.3183 * 3.1416 + shAmbient(n) * bounce);
   float so = clamp(pow(nv + ao, 1.5) - 1.0 + ao, 0.0, 1.0), nlc = max(nl, 0.0);
-  float a = rough * rough, vh = max(dot(v, h), 0.0), F = 0.04 + 0.96 * pow(1.0 - vh, 5.0); vec3 sk = sun * min(crGgx(max(dot(n, h), 0.0), a) * crVis(nlc, nv, a) * F, 5.0) * nlc * micro * 3.1416 * 0.8;
+  float a = rough * rough, vh = clamp(dot(v, h), 0.0, 1.0), F = 0.04 + 0.96 * pow(1.0 - vh, 5.0); vec3 sk = sun * min(crGgx(clamp(dot(n, h), 0.0, 1.0), a) * crVis(nlc, nv, a) * F, 5.0) * nlc * micro * 3.1416 * 0.8;
   float fr = 0.04 + (max(1.0 - rough, 0.04) - 0.04) * pow(1.0 - nv, 3.6); vec3 rs = reflect(-v, n); sk += mix(shAmbient(rs), crMirror(rs), 0.6) * fr * so;
-  float nvf = max(dot(nf, v), 0.02), nlf = max(dot(nf, l), 0.0), af = roughF * roughF, Ff = 0.035 + (max(1.0 - roughF, 0.04) - 0.035) * pow(1.0 - nvf, 4.0);
-  vec3 wt = sun * min(crGgx(max(dot(nf, h), 0.0), af) * crVis(nlf, nvf, af) * (0.035 + 0.965 * pow(1.0 - vh, 5.0)), 9.0) * nlf * micro * 3.1416 + crMirror(reflect(-v, nf)) * Ff * so;
+  float nvf = clamp(dot(nf, v), 0.02, 1.0), nlf = max(dot(nf, l), 0.0), af = roughF * roughF, Ff = 0.035 + (max(1.0 - roughF, 0.04) - 0.035) * pow(1.0 - nvf, 4.0);
+  vec3 wt = sun * min(crGgx(clamp(dot(nf, h), 0.0, 1.0), af) * crVis(nlf, nvf, af) * (0.035 + 0.965 * pow(1.0 - vh, 5.0)), 9.0) * nlf * micro * 3.1416 + crMirror(reflect(-v, nf)) * Ff * so;
   return mix(c + sk, c * (1.0 - Ff) + sk * 0.25 + wt, film); }
 // Extra roughness where the normal changes faster than the pixels can show: stops sparkle in the distance.
 float crCalm(vec3 n, float rough) { vec3 a = dFdx(n), b = dFdy(n); return sqrt(sqrt(min(rough * rough * rough * rough + min(0.6 * (dot(a, a) + dot(b, b)), 0.22), 1.0))); }

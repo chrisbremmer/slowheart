@@ -26,7 +26,8 @@ void main() {
   vec3 n = normalize(n0 - gs * (slope * 0.5 * smoothstep(1.4, 0.2, gl * 4.0 * wr * 8.0) + g1.y * 0.45 + g2.x * 0.3) - al * (g1.x * 0.45 + g2.y * 0.3)); if (dot(n, V) < 0.03) n = normalize(n + V * (0.03 - dot(n, V)));
   float thick = clamp(vF.z + ray * 0.42 * (1.0 - 0.6 * out_) + (1.0 - smoothstep(0.0, 0.22, out_)) * 0.5, 0.0, 1.0), wet = vF.w;
   vec3 alb = mix(vec3(0.034, 0.017, 0.015), vec3(0.016, 0.020, 0.026), smoothstep(0.1, 0.6, thick)) * mix(0.6, 1.35, w1.b * 0.6 + w2.b * 0.4); alb = mix(alb, vec3(0.055, 0.048, 0.045), smoothstep(0.62, 0.85, shFbm(vG.xy * 0.05 + 3.0)) * 0.6 * thick);
-  float film = clamp(0.35 + 0.65 * wet * smoothstep(0.3, 0.7, w1.a + w1.b * 0.7), 0.0, 1.0), rough = crCalm(n, 0.62), rf = crCalm(n, 0.24); vec3 c = crShade(alb, n, normalize(mix(n, n0, 0.6)), n0, V, vW, rough, rf, film, mix(0.7, 1.0, w1.b), 2.0);
+  float film = clamp(0.35 + 0.65 * wet * smoothstep(0.3, 0.7, w1.a + w1.b * 0.7), 0.0, 1.0), rough = crCalm(n, 0.62), rf = crCalm(n, 0.34); vec3 c = crShade(alb, n, normalize(mix(n, n0, 0.6)), n0, V, vW, rough, rf, film, mix(0.7, 1.0, w1.b), 2.0);
+  c = min(c, shSunColor() * 0.07 + shAmbient(n0) * 0.35); // edge-on, the glancing highlight would burn out to a white blade
   // Sunlight through the skin: the thicker the redder, and strongest when looking toward the sun.
   float blot = shFbm(vG.xy * 0.045 + vG.z), rim = smoothstep(0.035, 0.0, 1.0 - tear * smoothstep(0.02, 0.25, 1.0 - vF.z) - out_), depth = rim * 1.6 + thick * 6.5 + 0.55 + vein * 1.3 + (1.0 - w1.b) * 0.8 + 1.7 * smoothstep(0.35, 0.7, blot) + 0.5 * (1.0 - w2.b); vec3 through = exp(-depth * vec3(0.46, 1.02, 2.15)) * vec3(1.0, 0.72, 0.42); float back = max(dot(-n0, uSunDir), 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
   c += shSunColor() * shCloudShadow(vW) * through * (back * 0.26 + sqrt(back) * fwd * 0.62) + shAmbient(-n0) * through * 0.05; c = clamp(c, 0.0, 40.0);
