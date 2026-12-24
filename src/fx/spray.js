@@ -30,8 +30,8 @@ void main() {
 const FRAG = /* glsl */`varying vec2 vQ; varying vec4 vCol; void main() { vec2 q = abs(vQ); float a = exp(-2.6 * q.x * q.x - 2.2 * q.y * q.y * q.y * q.y) - 0.09; if (a < 0.01) discard; gl_FragColor = vCol * a; }`;
 export function buildSpray(skin, flow, hist, rnd, shared, quality, fins) {
   const K = quality === 'low' ? 0.4 : 1, kinds = [[], [], [], []], corner = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), one = (q, s, th, kind, x, amount, life) => kinds[q].push([s, th, kind, rnd(), x[0], x[1], x[2], amount, x[3], x[4], life]);
-  for (let i = 0, n = 0; n < 20000 * K && i < 400000; i++) { const s = 0.004 + 0.95 * rnd() ** 1.25, th = (rnd() < 0.5 ? -1 : 1) * (1.25 + 1.85 * Math.sqrt(rnd())), f = flow(s, th); if (rnd() > f) continue; n++; one(0, s, th, 0, skin.at(s, th), 1, 3.0 + 3.5 * rnd()); }
-  for (let i = 0; i < 15000 * K; i++) { const th = (rnd() * 2 - 1) * Math.PI; one(1, 0, th, i % 2 + 1, [46 + 16 * rnd(), 0, 0, 0, 0], 1, 2.6 + 2.6 * rnd()); }
+  for (let i = 0, n = 0; n < 14000 * K && i < 400000; i++) { const s = 0.004 + 0.95 * rnd() ** 1.25, th = (rnd() < 0.5 ? -1 : 1) * (1.25 + 1.85 * Math.sqrt(rnd())), f = flow(s, th); if (rnd() > f) continue; n++; one(0, s, th, 0, skin.at(s, th), 1, 3.0 + 3.5 * rnd()); }
+  for (let i = 0; i < 11000 * K; i++) { const th = (rnd() * 2 - 1) * Math.PI; one(1, 0, th, i % 2 + 1, [46 + 16 * rnd(), 0, 0, 0, 0], 1, 2.6 + 2.6 * rnd()); }
   for (let i = 0; i < 1800 * K; i++) one(2, rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
   if (fins) for (let i = 0; i < 5200 * K; i++) one(3, Math.floor(rnd() * 6), Math.sqrt(rnd()), 4, [0, 0, 0, 0, 0], 1, 3.0 + 3 * rnd());
   // One mesh for each kind, so that kinds which are not happening cost nothing: flanks, bursts, blow, fins.
