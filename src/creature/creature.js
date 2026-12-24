@@ -1,42 +1,46 @@
-// BASELINE creature: a plain skinned tube. It shows the contract; creature builders replace this folder.
+// The animal, put together. See anatomy.js for the body plan, sculpt.js for the bakes, motion.js for how it moves.
 import * as THREE from 'three';
-import { U, GLSL_SPINE, GLSL_NOISE } from '../core/shared.js';
-import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
 import { Spine } from '../core/spine.js';
 import { Motion } from './motion.js';
-const radius = s => 58 * Math.pow(Math.min(1, s / 0.12), 0.55) * Math.pow(Math.max(0, 1 - Math.max(0, s - 0.15) / 0.85), 0.8) + 0.5;
+import { sculpt } from './sculpt.js';
+import { Skin, bakeTiles } from './skin.js';
+import { SELF, SHADOW_N } from './shade.js';
+import { gToU, EYE, L } from './anatomy.js';
+
+const TAU = Math.PI * 2;
 export class Creature {
-  constructor(ctx) { this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine); }
-  async build(progress) {
-    const S = 600, T = 96, pos = new Float32Array((S + 1) * (T + 1) * 3), idx = [];
-    for (let i = 0; i <= S; i++) for (let j = 0; j <= T; j++) { const s = i / S, k = (i * (T + 1) + j) * 3; pos[k] = s; pos[k + 1] = (j / T) * Math.PI * 2 - Math.PI; pos[k + 2] = radius(s); }
-    for (let i = 0; i < S; i++) for (let j = 0; j < T; j++) { const a = i * (T + 1) + j, b = a + T + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
-    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, uSpineTex: U.uSpineTex },
-      vertexShader: GLSL_SPINE + `varying vec3 vW, vN; varying vec2 vST; void main(){ SpineFrame f = shSpine(position.x);
-        vec3 r = f.up * cos(position.y) + f.right * sin(position.y); vN = r; vW = f.pos + r * position.z * f.scale; vST = position.xy;
-        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
-      fragmentShader: GLSL_NOISE + GLSL_LIGHT + `varying vec3 vW, vN; varying vec2 vST; void main(){ vec3 n = normalize(vN);
-        float k = shFbm(vST * vec2(900.0, 30.0)); vec3 alb = mix(vec3(0.05, 0.08, 0.12), vec3(0.16, 0.20, 0.25), k); vec3 v = normalize(uCamPos - vW);
-        vec3 c = alb * (shSunColor() * max(dot(n, uSunDir), 0.0) * shCloudShadow(vW) + shAmbient(n));
-        c += shSky(reflect(-v, n)) * (0.04 + 0.6 * pow(1.0 - max(dot(n, v), 0.0), 5.0));
-        gl_FragColor = vec4(shAtmosphere(c, vW), 1.0); }` });
-    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.object.add(this.mesh);
+  constructor(ctx) {
+    this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx); this.skin = new Skin(ctx, this.spine);
+    this.emitters = []; this._f = Spine.makeFrame(); this._o = [0, 0, 0, 0]; this._a = [0, 0, 0, 0]; this._b = [0, 0, 0, 0];
+    // detail follows whichever camera is about to draw, including the critics' fixed ones
+    const g = this.object, base = g.updateMatrixWorld; g.updateMatrixWorld = force => { base.call(g, force); if (this.ready) this.skin.select(ctx.camera); };
+  }
+  async build(progress = () => {}) {
+    const t0 = performance.now(), r = this.ctx.renderer, maps = this.maps = await sculpt(r, this.ctx.quality, x => progress(x * 0.7)), tiles = this.tiles = bakeTiles(maps.bake);
+    for (let i = 0; i < SHADOW_N; i++) { const s = i / (SHADOW_N - 1); SELF.uRad.value[i] = (this.radius(s, 1.57) + this.radius(s, 0) + this.radius(s, 3.14)) / 3 * 0.97; }
+    this.object.add(this.skin.build(maps, tiles)); this.ready = true; this.buildMs = performance.now() - t0; if (this.ctx.test) console.log('creature build ms', Math.round(this.buildMs));
   }
   reset() { this.motion.reset(); }
-  // Called once by the director. It must come up beside the player wherever they are flying.
   breach(playerPos, playerYaw) { this.motion.breach(playerPos, playerYaw); this.ctx.events.dispatchEvent(new Event('breach')); }
-  step(dt) { this.motion.step(dt); }           // fixed-size simulation step: updates the spine
-  update(dt) {}                                // once per frame: visuals only
-  // Point on the resting skin. theta 0 = back, +PI/2 = its right side, PI = belly.
+  step(dt) { this.motion.step(dt); }
+  update(dt) {}
+  // Texture coordinate of a body station: columns fan out at the head, so search along the column.
+  uAt(s, v) { const a = s * L; if (a > 260) return gToU(a); let lo = 0, hi = gToU(300); for (let i = 0; i < 15; i++) { const m = (lo + hi) / 2; if (this.maps.sample(m, v, this._o)[2] < a) lo = m; else hi = m; } return (lo + hi) / 2; }
+  radius(s, th) { const o = this.maps.sample(this.uAt(s, th / TAU + 0.5), th / TAU + 0.5, this._o); return Math.hypot(o[0], o[1]); }
+  // Point on the skin. theta 0 = back, +PI/2 = its right side, PI = belly.
   surface(s, theta) {
-    const f = this.spine.frame(s), n = f.up.clone().multiplyScalar(Math.cos(theta)).addScaledVector(f.right, Math.sin(theta));
-    return { point: f.pos.clone().addScaledVector(n, radius(s) * f.scale), normal: n, tangent: f.tan.clone(), velocity: f.vel.clone() };
+    const v = theta / TAU + 0.5, u = this.uAt(s, v), S = (a, b, o) => this.maps.sample(Math.max(a, 0.002), b, o), p = S(u, v, this._o).slice(), f = this.spine.frame(s), e = 0.006;
+    const a0 = S(u - e, v, [0, 0, 0, 0]), a1 = S(u + e, v, [0, 0, 0, 0]), b0 = S(u, v - e, [0, 0, 0, 0]), b1 = S(u, v + e, [0, 0, 0, 0]), n = new THREE.Vector3(a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]).cross(new THREE.Vector3(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2])).normalize();
+    const w = (x, y, z) => new THREE.Vector3().addScaledVector(f.right, x).addScaledVector(f.up, y).addScaledVector(f.tan, -z);
+    return { point: f.pos.clone().addScaledVector(f.right, p[0]).addScaledVector(f.up, p[1]), normal: w(n.x, n.y, n.z), tangent: f.tan.clone(), velocity: f.vel.clone() };
   }
   // Signed distance to the skin (negative inside), with where it is on the body.
   project(p) {
-    const s = this.spine.nearest(p), f = this.spine.frame(s), d = p.clone().sub(f.pos), x = d.dot(f.right), y = d.dot(f.up);
-    const theta = Math.atan2(x, y), h = this.surface(s, theta);
-    return { distance: d.length() - radius(s) * f.scale, s, theta, normal: h.normal, velocity: h.velocity };
+    const s = this.spine.nearest(p), f = this.spine.frame(s, this._f), dx = p.x - f.pos.x, dy = p.y - f.pos.y, dz = p.z - f.pos.z, x = dx * f.right.x + dy * f.right.y + dz * f.right.z, y = dx * f.up.x + dy * f.up.y + dz * f.up.z, theta = Math.atan2(x, y), h = this.surface(s, theta);
+    const d = Math.hypot(dx, dy, dz) - this.radius(s, theta), along = Math.abs(h.normal.dot(p.clone().sub(h.point))); return { distance: Math.abs(d) < 60 ? Math.sign(d) * Math.min(Math.abs(d), Math.max(along, Math.abs(d) * 0.5)) : d, s, theta, normal: h.normal, velocity: h.velocity };
+  }
+  eyeView(dist = 70, fov = 40) {
+    const f = this.spine.frame(EYE.c.z / L), w = (x, y, z) => new THREE.Vector3().addScaledVector(f.right, x).addScaledVector(f.up, y).addScaledVector(f.tan, -z), c = f.pos.clone().add(w(EYE.c.x, EYE.c.y, 0)), o = w(EYE.axis.x + 0.1, EYE.axis.y + 0.02, EYE.axis.z - 0.12).normalize();
+    return { pos: c.clone().addScaledVector(o, dist + EYE.r), look: c, fov };
   }
 }
