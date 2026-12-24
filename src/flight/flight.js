@@ -19,7 +19,7 @@ export class Flight {
     this.publish();
   }
   publish() {
-    const b = this.body; this.yaw = b.yaw; this.pitch = b.pitch; this.roll = b.roll; this.speed = b.speed; this.boost = b.boost; this.boosting = b.boosting;
+    const b = this.body; this.yaw = b.yaw; this.pitch = b.pitch; this.roll = b.roll; this.speed = b.speed; this.boost = b.boost; this.boosting = b.boosting; this.rate = b.turn; this.hide = b.gap;
     this.skim = b.skim; this.skimKind = b.skimKind; this.load = b.load; this.buffet = b.buffet; this.shake = this.cam.trauma; this.object.position.copy(b.pos); this.object.quaternion.copy(b.quat);
   }
   kick(amount) { this.cam.kick(amount); }          // others ask for camera shake, 0..1

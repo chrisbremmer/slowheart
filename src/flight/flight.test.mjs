@@ -84,13 +84,15 @@ part('Picture', () => {
 });
 part('Staging with the real creature', () => {
   for (const [name, hands] of [['autopilot', null], ['hands off', none], ['weaving', (s, t) => { s.x = 0.5 * Math.sin(t * 0.7); s.y = 0.2 * Math.sin(t * 0.5); s.boost = false; }]]) {
-    const c = opening(hands), D = c.creature.spine.data, q = V(0, 0, 0), w = span(), wing = span(), near = span(); let head = 0, headIn = 0, up = 0, seen = 0, wideOpen = 0, arch = 0, spin = 0; const last = new THREE.Quaternion();
+    const c = opening(hands), D = c.creature.spine.data, q = V(0, 0, 0), w = span(), wing = span(), near = span(); let head = 0, headIn = 0, up = 0, seen = 0, wideOpen = 0, arch = 0, spin = 0; let silly = 0; const last = new THREE.Quaternion();
     fly(c, 17, hands); last.copy(c.camera.quaternion);
     fly(c, 39, hands, 60, (f, cam) => {
+      if (!Number.isFinite(c.input.state.x + c.input.state.y)) silly++;
       const at = i => onScreen(cam, q.set(D[i * 4], D[i * 4 + 1], D[i * 4 + 2]), q), clear = i => D[i * 4 + 1] - c.env.cloudHeight(D[i * 4], D[i * 4 + 2]); w.add(share(f, cam)); wing.add(above(f, cam)); near.add(c.creature.project(f.pos).distance); spin = Math.max(spin, last.angleTo(cam.quaternion) * DEG * 60); last.copy(cam.quaternion);
       if (clear(4) > 0) { head++; at(4); if (Math.abs(q.x) < 0.95 && Math.abs(q.y) < 0.95) headIn++; else if (process.env.WHERE) console.log(name, 'head', c.time.toFixed(2), q.x.toFixed(2), q.y.toFixed(2), 'over', clear(4).toFixed(0), 'gap', f.body.gap.toFixed(0), 'poi', (f.cam.poiYaw.x * DEG).toFixed(0), 'x', c.input.state.x.toFixed(1)); }
       let out = 0, inn = 0; for (let i = 0; i < 128; i += 3) if (clear(i) > -30) { out++; at(i); if (Math.abs(q.x) < 1 && Math.abs(q.y) < 1) inn++; } if (out > 6) { up++; if (inn / out > 0.3) seen++; } if (f.cam.wide.x > 0.5) wideOpen++; if (f.cam.wide.x > 0.9) arch = Math.max(arch, inn / out);
     });
+    if (!hands) check('autopilot: stick that was not a number', silly, 0, 0);
     check(`${name}: head in the picture while it is out`, headIn / head, 0.97, 1); check(`${name}: a good part of the body in it while it is up`, seen / up, name === 'weaving' ? 0.9 : 0.97, 1); check(`${name}: at the pull-back, share of the arch in it`, arch, 0.85, 1); check(`${name}: pull-back lasts`, wideOpen / 60, 1.5, 5, 's');
     check(`${name}: watching again only the sky at 56 s`, c.flight.cam.watch.x, 0, 0.1); check(`${name}: glider width, least`, w.lo, 6.2, 9, '%'); check(`${name}: above its wing by at least`, wing.lo, 7, 30, 'deg'); check(`${name}: nearest hide`, near.lo, 12, 200, 'm'); check(`${name}: fastest turn of the camera`, spin, 0, 60, 'deg/s');
   }
