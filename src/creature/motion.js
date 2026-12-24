@@ -33,7 +33,7 @@ const NF = FINS.length * 2, WIDE = FINS.filter((_, i) => i !== 1).map(F => ({ i:
 // The staging in the player's frame at the moment of the call: r right, f forward, y up. The leap crosses the view from left to
 // right some 800 m ahead, as near as the whole arch still fits the picture, while the player flies in under it. It may be laid mirrored.
 const LAUNCH = { r: -520, f: 780, y: -170 };
-const ARCH = [[-512, 935, 0], [-460, 1060, 150], [-330, 1220, 262], [-120, 1405, 305], [110, 1590, 265], [310, 1740, 150], [440, 1855, 0], [545, 1970, -180], [650, 2130, -320], [800, 2370, -368], [960, 2650, -362]]; // right, forward, up of a player who flies straight on. Much nearer, and the arch no longer fits the picture
+const ARCH = [[-512, 935, 0], [-460, 1060, 150], [-330, 1220, 262], [-125, 1410, 308], [105, 1615, 278], [310, 1800, 165], [470, 1960, 0], [620, 2130, -160], [770, 2320, -290], [940, 2560, -358], [1120, 2850, -362]]; // right, forward, up of a player who flies straight on. Much nearer, and the arch no longer fits the picture
 const LEAN = [[0, 0, 0], [0, 0, 60], [0, 0, 130], [80, 0, 0], [-80, 0, 0], [0, 100, 0], [0, -100, 0], [170, 0, 40], [-170, 0, 40], [0, 170, 40], [0, -170, 40], [130, 0, 130], [-130, 0, 130], [0, 130, 130], [0, -130, 130]]; // ways to drift off the player: right, forward, up
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
 const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wave: a kilometre long at the head, 760 m at the tail, running back a little faster than the body runs forward
@@ -161,7 +161,7 @@ export class Motion {
       v += (this.pace(c, h) - v) * 0.4; h += v * STEP / DS; let lx, ly, lz;
       for (let i = 0; i <= 40; i++) {
         const b = i / 40, q = h - b * L / DS, n = Math.round(q - c.k0); let x, y, z; if (n >= 0) { const j = Math.min(n, c.X.length - 1); x = c.X[j]; y = c.Y[j]; z = c.Z[j]; } else { const j = Math.round(q) & PM; x = this.px[j]; y = this.py[j]; z = this.pz[j]; }
-        const w = this.hang(c, q), age = b * L / v, s = w * (1 - Math.exp(-age * age / 95)), u = this.loose(c, q) * (1 - Math.exp(-age * age / 20)); y += u * gy - s * SAG; x += c.dx * s * SLIDE + u * gx; z += c.dz * s * SLIDE + u * gz;
+        const w = this.hang(c, q), age = b * L / v, s = w * (1 - Math.exp(-age * age / 95)), u = this.loose(c, q, age); y += u * gy - s * SAG; x += c.dx * s * SLIDE + u * gx; z += c.dz * s * SLIDE + u * gz;
         const r = GIRTH[i] + (py > y ? RIB_H(b) : 0) + 40 * b ** 1.7, d = near(x, y, z, r, k); if (d < best) best = d; // the last term is how far it may swim off its path
         for (const F of WIDE) if (i === F.i && lx !== undefined) { const m = 1 / Math.max(1e-3, Math.hypot(lx - x, lz - z)), rx = -(lz - z) * m, rz = (lx - x) * m; for (const sg of [-1, 1]) for (const u of [0.35, 0.7, 1]) { const e = near(x + rx * sg * u * F.w, y - 0.3 * u * F.w, z + rz * sg * u * F.w, 28, k); if (e < best) best = e; } }
         lx = x; ly = y; lz = z;
@@ -181,7 +181,8 @@ export class Motion {
     }
     for (let i = 0; i < 3; i++) { this.vgive[i] += clamp(1.1 * (w[i] - this.give[i]) - 2.1 * this.vgive[i], -36, 36) * dt; this.give[i] += this.vgive[i] * dt; }
   }
-  loose(c, k) { return smooth((k - c.E + 40) / 65) * (1 - smooth((k - c.D - 30) / 200)); }
+  // How far a place on its way takes part in that, and how soon after the nose: over several hundred metres, or its neck would bend like a tap.
+  loose(c, k, age) { return smooth((k - c.E + 60) / 170) * (1 - smooth((k - c.D - 40) / 260)) * smooth(age / 11); }
   hang(c, k) { return smooth((k - c.E - 15) / (c.A - c.E + 30)) * (1 - smooth((k - c.D - 30) / 200)); }
   // Gather, launch, hang, fall, coast: speed wanted when the nose is at k.
   pace(c, k) {
@@ -299,9 +300,9 @@ export class Motion {
       const tl = 1 / Math.hypot(q[3], q[4], q[5]), tx = q[3] * tl, ty = q[4] * tl, tz = q[5] * tl, e = q[6] * tx + q[7] * ty + q[8] * tz; let ux = q[6] - e * tx, uy = q[7] - e * ty, uz = q[8] - e * tz; const ul = 1 / Math.hypot(ux, uy, uz); ux *= ul; uy *= ul; uz *= ul;
       const rx = ty * uz - tz * uy, ry = tz * ux - tx * uz, rz = tx * uy - ty * ux;
       // The arch sinks and slides forward the longer it hangs in the air: the tail crests lower than the head did.
-      const g = q[9] * (1 - Math.exp(-(q[10] * q[10]) / 95)), away = arch ? this.loose(arch, this.h - back / DS) * (1 - Math.exp(-(q[10] * q[10]) / 20)) : 0, sag = g * SAG - away * give[1], slide = g * SLIDE;
+      const g = q[9] * (1 - Math.exp(-(q[10] * q[10]) / 95)), away = arch ? this.loose(arch, this.h - back / DS, q[10]) : 0, sag = g * SAG - away * give[1], slide = g * SLIDE;
       // Swimming: mostly up and down like a whale, with a sideways eel part a little out of step.
-      const env = Math.pow(s, 1.7) * (0.85 + 0.70 * smooth((s - 0.36) / 0.3) - 0.50 * smooth((s - 0.68) / 0.4)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), still = 1 - 0.62 * q[9] * (1 - 1.0 * smooth((s - 0.55) / 0.30)), wu = 36 * still * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * still * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
+      const env = Math.pow(s, 1.7) * (0.85 + 0.70 * smooth((s - 0.36) / 0.3) - 0.50 * smooth((s - 0.68) / 0.4)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), still = 1 - 0.72 * q[9] * (1 - 0.25 * smooth((s - 0.66) / 0.30)), wu = 36 * still * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * still * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
       X[j] = q[0] + ux * wu + rx * wr + dx * slide + away * give[0]; X[j + 1] = q[1] + uy * wu + ry * wr - sag + this.sink; X[j + 2] = q[2] + uz * wu + rz * wr + dz * slide + away * give[2];
       if (i) grow = clamp(Math.hypot(X[j] - X[j - 3], X[j + 1] - X[j - 2], X[j + 2] - X[j - 1]) / adv, 0.7, 1.4); // waves and sag change its length: give it back
       Up[j] = ux; Up[j + 1] = uy; Up[j + 2] = uz; T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; // for now, the path's own direction
