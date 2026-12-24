@@ -45,7 +45,8 @@ export class Audio {
     if (!ctx.test) this.prepare();
     ctx.events?.addEventListener('splash', e => { if (this.live) this.splash(e.detail?.strength ?? 1); });
     // The loop stops when the page is hidden, so the wind must stop too. Phones may also interrupt sound: any touch brings it back.
-    if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => { this.hidden = document.hidden; this.breathe(); }); for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, () => { if (this.live && this.ac.state !== 'running') this.breathe(); }, { passive: true }); }
+    const again = () => { if (this.live && this.ac.state !== 'running') this.breathe(); }; ctx.events?.addEventListener('padpress', again);
+    if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => { this.hidden = document.hidden; this.breathe(); }); for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, again, { passive: true }); }
   }
   keep(name, chans) { const b = new AudioBuffer({ length: chans[0].length, numberOfChannels: chans.length, sampleRate: RATE(name) }); chans.forEach((c, i) => b.copyToChannel(c, i)); this.buf[name] = b; }
 
@@ -60,6 +61,8 @@ export class Audio {
     this.wanted = true; this.ac.resume?.().catch(() => {}); if (this.ready) this.open();
   }
   open() { if (this.live || this.dead) return; try { this.graph(this.ac); this.live = true; this.breathe(0.7); } catch (e) { this.dead = true; console.warn('Sound is off:', e.message); } }
+  // Sound is wanted but the browser has not let it begin: some do not count a pad button as a gesture.
+  get blocked() { return this.live && !this.offline && !this.muted && !this.paused && !this.hidden && this.ac.state !== 'running'; }
   setMuted(on) { this.muted = !!on; this.breathe(); }
   setPaused(on) { this.paused = !!on; this.breathe(); }
   // Fades to where the switches say, and rests the sound card once it is silent.

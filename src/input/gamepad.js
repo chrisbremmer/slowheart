@@ -11,7 +11,7 @@ export class Gamepad {
     addEventListener('gamepadconnected', () => { this.count++; this.watch(); });
     addEventListener('gamepaddisconnected', e => { const mine = this.latest.lost(e); this.count = Math.max(0, this.count - 1); if (this.count && !mine) return; this.release(); if (input.live && input.device === 'pad') this.pause(); }); // an empty battery should not fly into the sea
   }
-  find() { return this.latest.find(); }
+  find() { const p = this.latest.find(); if (this.latest.pressed) this.input.ctx.events.dispatchEvent(new Event('padpress')); return p; }
   poll(dt) {
     if (!this.count || (this.wait -= dt) > 0) return; this.wait = 0.011; // about once a frame
     const p = this.find(); if (!p) { this.release(); return; }

@@ -47,6 +47,7 @@ The creature does not get `ctx` itself but `ctx.director.pilot.view`: the same, 
 | `splash` | one end of the body falls back through the cloud tops: the head about 17 s after the breach, the tail about 11 s after that | `detail: { part: 'head' or 'tail', s, strength (about 0.3 to 1.25), position, time }` |
 | `lockloss` | the browser let go of the captured mouse, for example by Escape. Cancelable: unless `preventDefault()` is called, input pauses the game | |
 | `command` | a pad button in a menu. Cancelable: unless `preventDefault()` is called, input does it itself | `action`: `'start'`, `'pause'` or `'resume'` |
+| `padpress` | any button of a pad went down | |
 | `settings` | the player changed a setting | `key` |
 | `quality` | the automatic quality changed the number of pixels | `scale` |
 
