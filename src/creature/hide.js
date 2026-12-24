@@ -40,10 +40,10 @@ vec3 hideShade(vec3 Nl, float limb) {
   // Wrinkles come and go in patches: left everywhere they turn whale into tree bark.
   float special = clamp(max(max(scar, m.z), max(max(e.x, e.z), max(e.w, enc))) * 1.6 + uWin * 0.6 + smoothstep(230.0, 150.0, a) * 0.35, 0.0, 1.0), keep = mix(0.12 + 0.28 * smoothstep(0.46, 0.66, 0.6 * var + 0.4 * var2 + 0.10 * squeeze), 1.0, special);
   vec2 lost = nm.xy - soft4.xy; nm.xy = soft4.xy + lost * keep; float vN = dot(lost, lost) * keep * keep * smoothstep(0.15, 1.2, px) * 0.8;
-  nm.xy *= 1.0 + 0.35 * squeeze; vec3 N = normalize(-SA * nm.x + aro * nm.y + rad * sqrt(max(0.03, 1.0 - min(dot(nm.xy, nm.xy), 0.97)))), N0 = N; float ao = mix(mix(nm.w, soft4.w, 0.6), nm.w, keep) * gao;
+  nm.xy *= 0.86 + 0.28 * squeeze; vec3 N = normalize(-SA * nm.x + aro * nm.y + rad * sqrt(max(0.03, 1.0 - min(dot(nm.xy, nm.xy), 0.97)))), N0 = N; float ao = mix(mix(nm.w, soft4.w, 0.6), nm.w, keep) * gao;
   vec3 w = abs(vec3(dot(N, X), dot(N, Y), dot(N, T))); w = pow(w, vec3(7.0)); w /= w.x + w.y + w.z; w = max(w - 0.06, 0.0); w /= w.x + w.y + w.z; // rarely more than two projections at once
   float fB = 1.0 - smoothstep(30.0, 130.0, dist), soft = (1.0 - 0.85 * moss) * (1.0 - 0.5 * enc), eyeD = length(vec2(a - EYE_AT.x, (abs(th) - EYE_AT.y) * vS.z)), lids = 1.0 - smoothstep(13.0, 44.0, eyeD); // the lids are the smoothest skin it has
-  vec3 G = vec3(0.0), Gm = vec3(0.0); float amp = 0.52 * (1.0 - 0.80 * lids) * fA * soft * (1.0 + 0.8 * squeeze) * (1.0 - 0.55 * scar) * (1.0 - 0.5 * m.z); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5);
+  vec3 G = vec3(0.0), Gm = vec3(0.0); float amp = 0.52 * (1.0 - 0.80 * lids) * fA * soft * (1.0 + 0.2 * squeeze) * mix(1.0, 0.55, smoothstep(0.55, 0.15, abs(dot(N, V)))) * (1.0 - 0.55 * scar) * (1.0 - 0.5 * m.z); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5);
   G += (A * (d0.x * 2.0 - 1.0) + aro * (d0.y * 2.0 - 1.0)) * 0.22 * soft * (1.0 - 0.7 * lids);
 #if QUAL > 0
   if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 5.0, A, X, Y, G, fB * soft * (1.0 - 0.6 * lids) * (0.32 + 0.7 * m.z));

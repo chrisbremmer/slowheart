@@ -67,7 +67,7 @@ void main() {
 const RIB_VERT = GLSL_ATTACH + /* glsl */`
 attribute vec2 aR; varying vec3 vW, vN, vC, vD; varying vec4 vF, vUv;
 vec3 rib(float s, float h, float R, float H, out vec3 D) { SpineFrame f = shSpine(s); vec3 a = normalize(exRow(s, 0, 128).xyz), b = normalize(exRow(s, 1, 128).xyz); float c0 = cos(position.z), s0 = sin(position.z); vec3 U1 = f.up * c0 + f.right * s0, R1 = f.right * c0 - f.up * s0; a = f.tan * dot(a, f.tan) + U1 * dot(a, f.up) + R1 * dot(a, f.right); b = f.tan * dot(b, f.tan) + U1 * dot(b, f.up) + R1 * dot(b, f.right); D = f.tan; return f.pos + U1 * R * f.scale + H * (a * h + (b - a) * h * h * 0.8); }
-void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, aR.x, aR.y, D); vec3 p1 = rib(s, h + 0.05, aR.x, aR.y, D2), p2 = rib(s + 0.002, h, aR.x, aR.y, D2); vC = normalize(p1 - vW); vD = normalize(p2 - vW); vN = normalize(cross(vD, vC)); vF = vec4(2.8 * pow(1.0 - h, 2.6), 0.0, h, shDry(s));
+void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, aR.x, aR.y, D); vec3 p1 = rib(s, h + 0.05, aR.x, aR.y, D2), p2 = rib(s + 0.002, h, aR.x, aR.y, D2); vC = normalize(p1 - vW); vD = normalize(p2 - vW); vN = normalize(cross(vD, vC)); vF = vec4(2.8 * pow(1.0 - h, 2.6) + 2.6 * smoothstep(0.4, 0.9, abs(sin(position.z))) * (1.0 - 0.75 * h), 0.0, h, shDry(s)); // the folds along the flanks are thick and dark
   vUv = vec4(s * ${(L / RIB[0]).toFixed(5)} + position.z * 0.37, clamp(h, 0.004, 1.0), s * ${L.toFixed(1)}, h * aR.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
 
 const FRAG = /* glsl */`
@@ -189,7 +189,7 @@ export function buildFins(baker, noise, radius, shadow, group, quality, maps, pi
     for (let i = 0; i < n; i += 60) { const p = { lod: [[], []], s0: s0 + (s1 - s0) * i / n, s1: s0 + (s1 - s0) * (i + 60) / n, pad: 90 }; weave(p.lod[0], b, m + 1, i, i + 60, m, 1); weave(p.lod[1], b, m + 1, i, i + 60, m, low ? 1 : 2); waves.push(p); } };
   const up = (x, a) => { const t = Math.min(1, x / a); return t * t * (3 - 2 * t); }, sway = (x, a, b, c) => 1 + a * (0.5 * Math.sin(x * 11 + b) + 0.3 * Math.sin(x * 23.7 + c) + 0.2 * Math.sin(x * 41.3 + b * 2));
   strip(0.425, 0.975, 520, 0, x => (7 + 29 * Math.sin(Math.PI * Math.min(1, x * 0.92 + 0.02)) ** 0.8) * up(x, 0.14) * sway(x, 0.22, 1, 4) * up(1 - x, 0.16) + 0.3);
-  for (const d of [1.72, -1.72]) strip(0.285, 0.94, 420, d, x => 9 * Math.sin(Math.PI * Math.min(1, x * 0.96 + 0.03)) ** 0.8 * up(x, 0.12) * sway(x, 0.45, 2 + d, d) * up(1 - x, 0.2) + 0.3, 6);
+  for (const d of [1.72, -1.72]) strip(0.44, 0.94, 360, d, x => 9 * Math.sin(Math.PI * Math.min(1, x * 0.96 + 0.03)) ** 0.8 * up(x, 0.12) * sway(x, 0.45, 2 + d, d) * up(1 - x, 0.2) + 0.3, 6);
   strip(0.66, 0.975, 300, Math.PI, x => 21 * Math.sin(Math.PI * Math.min(1, x * 0.9 + 0.04)) * up(x, 0.25) * sway(x, 0.22, 5, 2) * up(1 - x, 0.2) + 0.3);
   mk(attrs(['position', rp, 3], ['aR', rr, 2]), waves, RIB_VERT, tRib);
 }

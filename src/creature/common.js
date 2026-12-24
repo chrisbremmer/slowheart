@@ -48,14 +48,14 @@ vec3 mirror(vec3 p, vec3 r, float rough) {
 // Black skin sends blue back sooner than red, so its dull sheen is slate even beside gold light; clean water mirrors what is there. hz: how open it lies.
 vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
   vec3 r = reflect(-V, N); return S * sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44)
-    + mirror(p, normalize(r + N * 0.35), rough) * mix(vec3(0.42, 0.56, 1.18), vec3(0.88, 0.90, 1.00), smoothstep(-0.10, 0.50, r.y)) * (0.170 + 0.72 * pow(1.0 - max(dot(N, V), 0.0), 2.6)) * hz;
+    + mirror(p, normalize(r + N * 0.35), rough) * mix(vec3(0.42, 0.56, 1.18), vec3(0.88, 0.90, 1.00), smoothstep(-0.10, 0.50, r.y)) * (0.215 + 0.66 * pow(1.0 - max(dot(N, V), 0.0), 2.6)) * hz;
 }
 // Skin under a broken film of water. N, rough: the skin; Nf, fr: the water on it; film: how much of the pixel is under water. One mirror ray serves both.
 // px: metres of skin under a pixel. Far off, the glints of a broken film add up to very little.
 vec3 skin(vec3 p, vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float hz, float px, float film, float keep, float glint) {
   vec3 M = normalize(mix(N, Nf, film)), r = reflect(-V, M), c = vec3(0.0); float g = 1.0 - max(dot(M, V), 0.0);
   if (dot(S, S) > 1e-5) { if (film < 0.99) c = sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44) * (1.0 - film); if (film > 0.01) c += film * glint * wetSpec(Nf, V, uSunDir, fr) * mix(vec3(1.0), vec3(0.055, 0.070, 0.095), smoothstep(0.04, 0.45, px)); }
-  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), mix(rough, fr, film)) * mix(vec3(0.41, 0.555, 1.20), vec3(0.92, 0.93, 1.00), smoothstep(-0.09, 0.48, r.y)) * mix(0.170 + 0.72 * pow(g, 2.6), 0.140 + 0.78 * pow(g, 2.9), film) * hz);
+  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), mix(rough, fr, film)) * mix(vec3(0.41, 0.555, 1.20), vec3(0.92, 0.93, 1.00), smoothstep(-0.09, 0.48, r.y)) * mix(0.215 + 0.66 * pow(g, 2.6), 0.175 + 0.74 * pow(g, 2.9), film) * hz);
 }
 `;
 
