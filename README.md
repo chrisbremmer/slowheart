@@ -15,7 +15,7 @@ Then open http://127.0.0.1:5173/ in a browser with WebGL2. There is no build ste
 |---|---|---|---|
 | Steer | Mouse, arrow keys or WASD | Left stick or d-pad | Drag on the left half |
 | Boost | Hold the left button, Shift or Space | A or right trigger | Hold the right half |
-| Pause | Escape or P | | Pause button |
+| Pause | Escape or P | Start | Pause button |
 | Restart | R | | In the pause menu |
 
 Up climbs. The pause menu can invert that, and also holds sound, steering sensitivity, camera shake and picture quality.

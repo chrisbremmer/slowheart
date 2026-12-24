@@ -34,7 +34,10 @@ Never allocate per frame in hot paths. Never compile a shader or upload a big te
 
 `Flight` state others read: `pos, vel, quat, yaw, pitch, roll, speed, boost` (charge 0..1), `boosting, skim` (metres to the nearest hide, cloud or chain), `skimKind, load` (g), `kick(amount)` to ask for camera shake.
 `ctx.game`: `start(), restart(), pause(on), started, paused`. `ctx.input.state`: `x, y` in -1..1 (right, climb), `boost, tether`.
-`ctx.input.capture()` takes the mouse for steering. Call it only inside a click (Start, Resume).
+`ctx.input.capture() -> boolean` takes the mouse for steering. Call it only inside a click (Start, Resume, Restart), after `game.start()` or `game.pause(false)`. True means held, asked for or due soon; read `mouse.locked` for the outcome.
+`ctx.input.device`: `'mouse' | 'keys' | 'pad' | 'touch'`, the last one really used. `ctx.input.mouse.guide` (one reused object, read it every frame): `on, locked, cx, cy` (centre), `px, py` (dot), `reach` (full stick), `dead, held`, in CSS pixels. `ctx.input.touch`: `active, ox, oy, tx, ty`.
+
+The creature does not get `ctx` itself but `ctx.director.pilot.view`: the same, except that `flight` is the player as the creature should see them: `pos`, `speed` and `yaw`, where `yaw` is the course they hold, not every weave of the nose (core/pilot.js). It plans its leap on that. Everybody else reads `ctx.flight`.
 
 ## Events (`ctx.events`)
 | Name | When | Carries |
@@ -42,7 +45,8 @@ Never allocate per frame in hot paths. Never compile a shader or upload a big te
 | `start`, `restart`, `pause` | the player did so; for `pause` read `ctx.game.paused` | |
 | `breach` | the creature is told to leap; its nose shows about 2 s later, up to 7 s if it first had to come round | |
 | `splash` | one end of the body falls back through the cloud tops: the head about 17 s after the breach, the tail about 11 s after that | `detail: { part: 'head' or 'tail', s, strength (about 0.3 to 1.25), position, time }` |
-| `lockloss` | the browser let go of the captured mouse, for example by Escape | |
+| `lockloss` | the browser let go of the captured mouse, for example by Escape. Cancelable: unless `preventDefault()` is called, input pauses the game | |
+| `command` | a pad button in a menu. Cancelable: unless `preventDefault()` is called, input does it itself | `action`: `'start'`, `'pause'` or `'resume'` |
 | `settings` | the player changed a setting | `key` |
 | `quality` | the automatic quality changed the number of pixels | `scale` |
 
@@ -71,6 +75,7 @@ clouds 6.0, creature 2.5, post 1.2, fx 1.0, glider 0.3, the rest spare. CPU unde
 - `node tools/shot.mjs --root . --out <dir outside the repo> --moments glide,wide,hide` (list in core/moments.js). Fails on any console error. Look at every picture you take.
 - `--seq breach-start --count 12 --every 0.5 [--cam chase]` gives a strip in time order plus a contact sheet. Use `--every 0.0167` to check motion between neighbouring frames.
 - `--js "code"` runs in the page before each picture; `SH.camera([x,y,z],[x,y,z],fov)` puts the camera anywhere.
+- Headless, no browser, seconds each: `node src/flight/flight.test.mjs` (feel, staging with the creature's own motion), `node src/input/hands.test.mjs` (devices through the merged flight). Run both after any change to the leap, the flight or the controls.
 - `node tools/check.mjs --root .` runs ten automatic checks (`--list` says what each means, `--only spine,motion` picks some, `--jobs 1` uses one browser). Run it before every merge.
 - `node tools/checks/core.test.mjs` tests the director and the automatic quality without a browser. `node tools/checks/live.mjs --root .` tests the page a player gets: start, window drag, stall, jump, hidden tab, restart, lost graphics card.
 - `node tools/perf.mjs --root .` waits until nobody else uses the graphics card, then measures. Do not measure any other way.
@@ -90,9 +95,3 @@ Known faults seen in the merged version at 7722f5b. Critics: check each one and 
 - Minor: the iris has turned a cloudy tan; it was darker and better on wip/cf-head at ac19202.
 - Minor: small barnacles read as gold beads; some chains stick out in stiff, sharp angles instead of hanging with weight.
 - Lead, before fixing: merge the newest wip/env-final (17ac55f or later). It puts solid cloud where the body dives back in; the sky owner is now adding the hole, rim and shreds round the body. Do not judge the dive on the older sky.
-
-## Notes for the opening merge: water effects (wip/fx at 818c10a, finished)
-- Merge all of `src/fx/` from `wip/fx`. It has never run with `wip/creature-final`: check pictures, a 1/60 s strip near the body's outline (flicker) and frame time after merging.
-- Falling water is drawn twice if both `src/creature/drips.js` and fx are on. Keep one: compare them beside a real breach photo.
-- Over its 1.0 ms budget on heavy mixes (0.6 to 2.1 ms). The falling water reads as combed parallel threads; real water has dense white masses at the base and loose drops.
-- No splash where the cloud top at the dive is below about -170 m. The sky owner has been asked to close the gap there.

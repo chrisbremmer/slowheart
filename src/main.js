@@ -59,9 +59,9 @@ function draw() {
 }
 // ---- the loop ----
 const LONG = 250; // ms. Past this the page was away or the computer stalled: go on from where it stopped instead of catching up
-const times = []; let running = false, lost = false, last = 0;
+const times = []; let running = false, lost = false, last = 0, due = 0;
 function loop(now) {
-  if (!running) return; requestAnimationFrame(loop);
+  if (!running) return; due = requestAnimationFrame(loop); if (last && now <= last) return; // switched off and on within one frame
   let raw = last ? now - last : 16.7; const gap = !last || raw > LONG; last = now; if (gap) { raw = 16.7; if (times.length) pace.restart(); }
   times.push(raw); if (times.length > 240) times.shift();
   if (devicePixelRatio !== seenRatio && !sizeDue) sizeDue = now;
@@ -69,7 +69,7 @@ function loop(now) {
   if (sizeDue && now >= sizeDue) resize();
   simulate(Math.min(raw / 1000, 1 / 20)); draw();
 }
-const run = on => { on = on && !lost; if (on === running) return; running = on; last = 0; if (on) { pace.restart(); requestAnimationFrame(loop); } };
+const run = on => { on = on && !lost; if (on === running) return; running = on; last = 0; cancelAnimationFrame(due); if (on) { pace.restart(); due = requestAnimationFrame(loop); } };
 function paced() { resize(); const next = pace.advice(quality); if (next || pace.done) remember(next); const e = new Event('quality'); e.scale = pace.scale; ctx.events.dispatchEvent(e); }
 document.addEventListener('visibilitychange', () => { last = 0; });
 // The player's own choice of quality ends the automatic one. The level itself starts with the next page load, the full number of pixels at once.

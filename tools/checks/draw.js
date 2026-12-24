@@ -132,11 +132,12 @@ checks.flicker = async () => {
 
 // After loading, playing must not build shaders or send big blocks to the graphics card. Hooks sit under three.js, so nothing slips past.
 checks.compile = async ({ keys }) => {
+  // Part of a texture may be sent from a big array: then the size of the part counts, at most four numbers a pixel.
   const BIG = 1 << 20, r = report(), log = [], up = []; let frameBytes = 0, peak = [0, 0]; const bytes = a => { for (const x of a) if (x?.byteLength !== undefined) return x.byteLength; else if (x && typeof x === 'object' && x.width && x.height) return x.width * x.height * 4; return 0; }, undo = [];
   const hook = (name, fn) => { const own = gl[name]; gl[name] = function (...a) { fn(a); return own.apply(gl, a); }; undo.push(() => delete gl[name]); }, known = new Set((R.info.programs || []).map(p => p.cacheKey)), at = () => f1(ctx.time);
-  hook('linkProgram', () => log.push(at())); for (const f of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'bufferData', 'bufferSubData', 'texStorage2D', 'texStorage3D']) hook(f, a => { const b = f.startsWith('texStorage') ? 0 : bytes(a); frameBytes += b; if (b >= BIG) up.push(`${f} ${f1(b / 1e6)} MB at t=${at()}`); });
+  hook('linkProgram', () => log.push(at())); for (const f of ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D', 'bufferData', 'bufferSubData', 'texStorage2D', 'texStorage3D']) hook(f, a => { const b = f.startsWith('texStorage') ? 0 : f === 'texSubImage2D' && a.length > 8 && a[8]?.BYTES_PER_ELEMENT ? Math.min(bytes(a), a[4] * a[5] * 4 * a[8].BYTES_PER_ELEMENT) : bytes(a); frameBytes += b; if (b >= BIG) up.push(`${f} ${f1(b / 1e6)} MB at t=${at()}`); });
   const play = (sec, every) => { const n = Math.round(sec * FPS / every); for (let i = 0; i < n; i++) { frameBytes = 0; sim(every - 1); SH.step(1, 1 / FPS); if (frameBytes > peak[0]) peak = [frameBytes, at()]; } };
-  begin(); play(60, 3); simTo(90); play(8, 6); const auto = log.length; // the opening, then the second breach
+  begin(); play(60, 3); simTo(90); SH.step(1, 1 / FPS); play(8, 6); const auto = log.length; // the opening, then the second breach
   ctx.game.start(); ctx.autoplay = false; for (const [key, sec] of [['Space', 1], ['ShiftLeft', 1], ['ArrowLeft', 1], ['ArrowDown', 1], ['ArrowUp', 2], ['KeyE', 0.5]]) { dispatchEvent(new KeyboardEvent('keydown', { code: key, key })); play(sec, 3); dispatchEvent(new KeyboardEvent('keyup', { code: key, key })); }
   ctx.game.pause(true); ctx.game.restart(); ctx.game.pause(true); play(1, 3); undo.forEach(f => f());
   const fresh = (R.info.programs || []).filter(p => !known.has(p.cacheKey)).map(p => p.name || p.type || 'unnamed'); ctx.game.started = false; ctx.game.paused = false; SH.run(false);
