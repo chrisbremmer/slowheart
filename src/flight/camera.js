@@ -44,9 +44,9 @@ export class ChaseCamera {
 
     // Boom.
     const heading = b.yaw + wrap(Math.atan2(-path.x, -path.z) - b.yaw) * smooth(0.05, 0.3, Math.hypot(path.x, path.z));
-    const by = this.boomYaw.to(heading, 4.1, 0.95, dt), bp = this.boomPitch.to(Math.asin(clamp(path.y, -1, 1)) * (path.y > 0 ? 0.7 : lerp(0.86, 0.74, this.watch.x)), 2.8, 1, dt);
+    const by = this.boomYaw.to(heading, 4.1, 0.95, dt), bp = this.boomPitch.to(Math.asin(clamp(path.y, -1, 1)) * (path.y > 0 ? lerp(0.62, 0.35, this.watch.x) : 0.92), 3.1, 1, dt);
     const orbit = this.orbit.to(clamp(0.34 * this.poiYaw.x, -0.44, 0.44) * this.watch.x, 0.9, 1, dt);
-    const tilt = this.tilt.to(lerp(TILT, 0.215, this.watch.x), 1.1, 1, dt);
+    const tilt = this.tilt.to(lerp(TILT, 0.215, this.watch.x) + 0.13 * smooth(-0.1, -0.6, path.y), 1.8, 1, dt);
     const yaw = by + orbit, pitch = clamp(bp - tilt, -1.3, 0.6), cp = Math.cos(pitch);
     d.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
 
@@ -59,9 +59,9 @@ export class ChaseCamera {
     // Eye: from where the rig ended up, turn until the glider sits where the picture wants it.
     d.copy(G).sub(P); const far = d.length() || 1, gy = Math.atan2(-d.x, -d.z), gp = Math.asin(clamp(d.y / far, -1, 1));
     this.observe(gy, gp, dt);
-    const see = this.watch.x, side = Math.atan(0.36 * tanH), low = Math.atan(LOW * tanV), lower = Math.atan(0.62 * tanV);
-    const lead = this.lead.to(b.turn * 0.17, 3, 1, dt);
-    const ly = this.lookYaw.to(clamp(0.5 * this.poiYaw.x, -side, side) * see, 1.25, 1, dt), lp = this.lookPitch.to(low + (clamp(0.14 + 0.3 * this.poiPitch.x, 0.03, lower) - low) * see, 1.25, 1, dt);
+    const see = this.watch.x, side = Math.atan(0.36 * tanH), low = Math.atan(LOW * tanV), lower = Math.atan(0.64 * tanV);
+    const tp = this.poiPitch.x, lead = this.lead.to(b.turn * 0.17, 3, 1, dt);
+    const ly = this.lookYaw.to(clamp(0.5 * this.poiYaw.x, -side, side) * see, 1.25, 1, dt), lp = this.lookPitch.to(low + (clamp(low + 0.36 * Math.max(0, tp - 0.2) + 0.5 * Math.min(0, tp + 0.1), 0.09, lower) - low) * see, 1.6, 1, dt);
     const roll = this.roll.to(b.roll * lerp(0.3, 0.2, see), 3.4, 0.9, dt);
 
     // Hands: slow breathing always, a tremble with speed and closeness, and the shake others ask for.
