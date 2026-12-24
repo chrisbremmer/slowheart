@@ -187,8 +187,8 @@ export function buildFins(baker, noise, radius, shadow, group, quality, maps, pi
     shadow.add(geo(at, list.flatMap(p => p.lod[1])), vert, { ...BASE_UNIFORMS, uTimeV: time, tFin: { value: tex } }, 'varying vec4 vF, vUv; uniform sampler2D tFin; void main(){ if (texture(tFin, vUv.xy).w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; gl_FragColor = vec4(1.0); }');
   };
   mk(fa, blades, FIN_VERT, tFan); mk(fa, roots, FIN_VERT, tFan, true); // the shoulders wear the hide itself
-  // ribbon on the back, a keel under the tail
-  const rp = [], rr = [], waves = [], strip = (s0, s1, n, dir, H, m = 12) => { const b = rp.length / 3; for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n, x = i / n, R = radius(s, dir); for (let j = 0; j <= m; j++) { rp.push(s, j / m, dir); rr.push(R - 1.2, H(x)); } }
+  // ribbon on the back, a keel under the tail; where it runs out it sinks under the skin instead of leaving a barbed line
+  const rp = [], rr = [], waves = [], strip = (s0, s1, n, dir, H, m = 12) => { const b = rp.length / 3; for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n, x = i / n, R = radius(s, dir); for (let j = 0; j <= m; j++) { rp.push(s, j / m, dir); rr.push(R - 1.2 - 3.5 * Math.max(0, 1 - H(x) / 6), H(x)); } }
     for (let i = 0; i < n; i += 60) { const q = Math.min(i + 60, n), p = { lod: [[], []], s0: s0 + (s1 - s0) * i / n, s1: s0 + (s1 - s0) * q / n, pad: 90 }; weave(p.lod[0], b, m + 1, i, q, m, 1); weave(p.lod[1], b, m + 1, i, q, m, low ? 1 : 2); waves.push(p); } };
   const up = (x, a) => { const t = Math.min(1, x / a); return t * t * (3 - 2 * t); }, sway = (x, a, b, c) => 1 + a * (0.5 * Math.sin(x * 11 + b) + 0.3 * Math.sin(x * 23.7 + c) + 0.2 * Math.sin(x * 41.3 + b * 2));
   strip(0.425, 0.975, 520, 0, x => (7 + 29 * Math.sin(Math.PI * Math.min(1, x * 0.92 + 0.02)) ** 0.8) * up(x, 0.14) * sway(x, 0.22, 1, 4) * up(1 - x, 0.16) + 0.3);
