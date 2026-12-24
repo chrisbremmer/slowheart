@@ -49,8 +49,9 @@ export class History {
     for (let i = 0; i < N; i += 8) { const y = d[i * 4 + 1]; let h = this.top[i]; if (Math.abs(y) < 320) h = clamp(env.cloudHeight(d[i * 4], d[i * 4 + 2]), -200, 140); h = this.fresh ? h : this.top[i] + (h - this.top[i]) * k; if (i) for (let j = i - 7; j < i; j++) this.top[j] = last + (h - last) * (j - i + 8) / 8; this.top[i] = last = h; }
     for (let i = N - 7; i < N; i++) this.top[i] = last;
   }
-  // While no water is drawn nothing is uploaded and the rows would pile up: past a few, the whole small texture goes up once instead.
-  put(k, src) { const o = (((k % ROWS) + ROWS) % ROWS) * C, tex = this.tex; this.data.set(src, o); tex.needsUpdate = true; if (this.whole) return; tex.addUpdateRange(o, C); if (tex.updateRanges.length > 8) { tex.clearUpdateRanges(); this.whole = true; } }
+  // While no water is drawn three uploads nothing and the rows would pile up into one large upload at the very moment the leap begins.
+  // So past a few they are sent by hand. Without a renderer (tests) the whole texture is marked instead.
+  put(k, src) { const o = (((k % ROWS) + ROWS) % ROWS) * C, tex = this.tex; this.data.set(src, o); tex.needsUpdate = true; if (this.whole) return; tex.addUpdateRange(o, C); if (tex.updateRanges.length > 8 && this.ctx.renderer) this.ctx.renderer.initTexture(tex); else if (tex.updateRanges.length > 8) { tex.clearUpdateRanges(); this.whole = true; } }
   update(dt) {
     const t = this.ctx.time, h = 1 / HZ; if (this.t >= 0 && t < this.t) this.reset();
     this.tops(dt); const a = this.old, b = this.now; if (!this.fresh) a.set(b); this.snapshot(b, this.fresh ? 0 : dt);
