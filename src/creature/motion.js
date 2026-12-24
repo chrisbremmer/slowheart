@@ -7,9 +7,9 @@ const DS = 4, CAP = 4096, SP = L / (SPINE_N - 1), TAU = Math.PI * 2;
 export const EXT_N = 20, EXT_D = 16;             // frames beyond the tail tip, for the trailing tail fin
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
 const DEEP = -330, NEAR = -92;
-const AHEAD = 585, LEFT = -400;                  // where it keeps its head, seen from the player, before a breach
+const AHEAD = 585, LEFT = -300;                  // where it keeps its head, seen from the player, before a breach
 const START = { back: -180, side: -40, y: -235, speed: 116 };
-export const ARCH = { h: 400, left: -320, right: 430, lead: 620, reach: 760, v0: 126, g: 5.6 };
+export const ARCH = { h: 400, left: -235, right: 420, lead: 640, reach: 770, v0: 126, g: 5.6 };
 
 export class Motion {
   constructor(spine, ctx) {
@@ -58,7 +58,7 @@ export class Motion {
     // the path from here: turn up, one tall arch from left to right across the player's way, and down to the deep
     const k0 = this.last, a = [this.get(k0, 0), this.get(k0, 1), this.get(k0, 2)], b = [this.get(k0 - 1, 0), this.get(k0 - 1, 1), this.get(k0 - 1, 2)], dir = [0, 1, 2].map(i => (a[i] - b[i]) / DS), H = ARCH.h;
     let T = 2.9, B, E; const D = Math.hypot(ARCH.right - ARCH.left, ARCH.reach);
-    for (let it = 0; it < 8; it++) { B = W(ARCH.left, vp * T + ARCH.lead, 0); const d = Math.hypot(B[0] - a[0], B[1] - a[1], B[2] - a[2]); T = clamp(d * 1.10 / 108 + 0.1 + Math.max(0, 335 - d) / vp, 2.4, 14); }
+    for (let it = 0; it < 8; it++) { B = W(ARCH.left, vp * T + ARCH.lead, 0); const d = Math.hypot(B[0] - a[0], B[1] - a[1], B[2] - a[2]); T = clamp(d * 1.10 / 108 + 0.1 + Math.max(0, 325 - d) / vp, 2.4, 14); }
     E = W(ARCH.right, vp * T + ARCH.lead + ARCH.reach, 0);
     const cx = (E[0] - B[0]) / D, cz = (E[2] - B[2]) / D, pts = [];
     // quintic joins: position, direction and curvature all match, so the body bends smoothly through them
@@ -67,8 +67,8 @@ export class Motion {
     const slope = 4 * H / D, len = Math.hypot(1, slope), up = [cx / len, slope / len, cz / len], dn = [cx / len, -slope / len, cz / len], d1 = Math.hypot(B[0] - a[0], B[1] - a[1], B[2] - a[2]) * 0.98;
     const kap = 8 * H / (D * D) / len ** 3, sag = [cx * slope / len, -1 / len, cz * slope / len], hx = Math.cos(this.gyaw), hz = -Math.sin(this.gyaw);          // arch curvature at the clouds, and the turn it is in now
     join(a, dir.map(x => x * d1), [-hx * this.ky * d1 * d1, 0, -hz * this.ky * d1 * d1], B, up.map(x => x * d1), sag.map(x => x * kap * d1 * d1), Math.ceil(d1 / DS), t => this.get(k0, 3) * (1 - smooth(0, 1, t)) - 0.30 * smooth(0, 1, t));
-    const n = Math.ceil(D * 1.32 / DS); for (let i = 1; i <= n; i++) { const w = i / n, s = Math.sin(Math.PI * w); pts.push([B[0] + cx * D * w - cz * s * 46, 4 * H * w * (1 - w), B[2] + cz * D * w + cx * s * 46, -0.30 + 0.34 * smooth(0.1, 0.55, w) - 0.30 * smooth(0.6, 1, w)]); }
-    const X = [E[0] + cx * 620, DEEP - 90, E[2] + cz * 620]; join(E, dn.map(x => x * 800), [-cx * slope / len, -1 / len, -cz * slope / len].map(x => x * kap * 640000), X, [cx * 800, 0, cz * 800], [0, 0, 0], 200, t => -0.26 * (1 - smooth(0, 1, t)));
+    const n = Math.ceil(D * 1.32 / DS); for (let i = 1; i <= n; i++) { const w = i / n, s = Math.sin(Math.PI * w); pts.push([B[0] + cx * D * w - cz * s * 46, 4 * H * w * (1 - w), B[2] + cz * D * w + cx * s * 46, -0.30 + 0.34 * smooth(0.1, 0.52, w) + 0.95 * smooth(0.50, 1.06, w)]); }
+    const X = [E[0] + cx * 620, DEEP - 90, E[2] + cz * 620]; join(E, dn.map(x => x * 800), [-cx * slope / len, -1 / len, -cz * slope / len].map(x => x * kap * 640000), X, [cx * 800, 0, cz * 800], [0, 0, 0], 200, t => 0.98 * (1 - smooth(0.08, 1, t)));
     for (let i = 1; i < 60; i++) pts.push([X[0] + cx * DS * i, X[1], X[2] + cz * DS * i, 0]);
     // relax the joins, then lay it down at equal spacing
     let cur = [[...b, this.get(k0 - 1, 3)], [...a, this.get(k0, 3)], ...pts];
@@ -85,9 +85,9 @@ export class Motion {
       if (this.S > this.planEnd - 120) { this.mode = 'cruise'; const k = this.last, x = this.get(k, 0) - this.get(k - 2, 0), y = this.get(k, 1) - this.get(k - 2, 1), z = this.get(k, 2) - this.get(k - 2, 2); this.gyaw = Math.atan2(-x, -z); this.gpitch = Math.atan2(y, Math.hypot(x, z)); }
     } else {
       const sy = Math.sin(this.pyaw), cy = Math.cos(this.pyaw), o = this.q; this.at(this.S, o); const ahead = -(o[0] - this.pp.x) * sy - (o[2] - this.pp.z) * cy;
-      want = clamp(this.pspeed + (AHEAD - ahead) * 0.24, 46, 136);
+      want = clamp(this.pspeed + (AHEAD - ahead) * 0.24, 46, 136); if (this.nextBreach() < 3) want = Math.max(want, 104);
     }
-    const aw = clamp((want - this.speed) * 0.9, -13, 15); this.accel += clamp(aw - this.accel, -22 * dt, 22 * dt); this.speed += this.accel * dt;       // heavy: even its acceleration builds up slowly
+    const aw = clamp((want - this.speed) * 0.9, -13, 18); this.accel += clamp(aw - this.accel, -22 * dt, 22 * dt); this.speed += this.accel * dt;       // heavy: even its acceleration builds up slowly
     this.S += this.speed * dt; this.wave += (0.22 + this.speed * 0.0042) * dt; this.extend(); this.write(dt);
   }
   // Wave offsets for a body station s (may run past 1 for the tail fin).

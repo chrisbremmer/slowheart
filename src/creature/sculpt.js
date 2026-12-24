@@ -137,10 +137,10 @@ void main(){
   // hide texture at metre scale: elephant-like plates, stronger on the head and flanks, stretched round the body
   vec3 w = p + 1.6 * vec3(gn(p * 0.21), gn(p * 0.21 + 3.0), gn(p * 0.21 + 6.0)); vec3 c1 = cell(w * vec3(0.23, 0.23, 0.36)), c2 = cell(w * vec3(0.62, 0.62, 0.86) + 4.0);
   float rough = 0.05 + 0.42 * ss(0.0, 0.5, gn(p * 0.02 + 20.0)) + 0.35 * nz; rough = mix(rough, 0.75, nearEye * (1.0 - onLid));
-  h -= rough * (0.16 * ss(0.16, 0.0, c1.y - c1.x) + 0.05 * rough * ss(0.16, 0.0, c2.y - c2.x)) * (1.0 - onLid * 0.75); cut += rough * 0.22 * ss(0.10, 0.0, c1.y - c1.x) * (1.0 - onLid * 0.6);
+  float pl = rough * ss(-0.05, 0.3, gn(p * 0.11 + 8.0)); h -= pl * (0.10 * ss(0.20, 0.0, c1.y - c1.x) + 0.05 * rough * ss(0.16, 0.0, c2.y - c2.x)) * (1.0 - onLid * 0.75); cut += pl * 0.10 * ss(0.14, 0.0, c1.y - c1.x) * (1.0 - onLid * 0.6);
   h += 0.10 * fbm(p * 0.4, 2);
   // scars
-  vec4 sc = texture(tScar, vUv); h += sc.b * 0.22 - sc.r * 0.42; pale += sc.g; cut += sc.r * 0.08;
+  vec4 sc = texture(tScar, vUv) * ss(13.5, 19.0, ed); h += sc.b * 0.22 - sc.r * 0.42; pale += sc.g; cut += sc.r * 0.08;
   // barnacle crust: cones packed into colonies
   float col = 0.0; for (int i = 0; i < 28; i++) { vec4 k = uCol[i]; if (k.w <= 0.0) break; col = max(col, 1.0 - length(p - k.xyz) / k.w); }
   col = ss(0.12, 0.62, col + 0.42 * fbm(p * 0.11 + 2.0, 3));

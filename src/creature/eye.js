@@ -28,8 +28,8 @@ void main(){
   vec3 ir = mix(vec3(0.30, 0.135, 0.030), vec3(0.085, 0.050, 0.020), smoothstep(0.42, 0.92, r)); ir = mix(ir, vec3(0.022, 0.030, 0.026), smoothstep(0.62, 0.95, r) * 0.75); ir *= 0.30 + 1.15 * pow(fib, 1.5) + 0.35 * coll; ir *= 0.55 + 0.75 * crypt; ir *= 1.0 - 0.9 * smoothstep(0.84, 1.0, r);
   vec2 pq = q / vec2(0.54, 0.25 - 0.05 * q.x * q.x); float pup = smoothstep(1.07, 0.95, pow(pow(abs(pq.x), 2.4) + pow(abs(pq.y), 2.4), 1.0 / 2.4)); ir = mix(ir * (1.0 - 0.35 * smoothstep(1.35, 1.0, length(pq))), vec3(0.0012, 0.0014, 0.0018), pup);
   // sunlight is bent by the cornea and pools on the far side of the iris
-  vec2 sq = vec2(dot(s, fw), dot(s, up)); float pool = pow(clamp(0.55 - dot(q, sq) * 0.75, 0.0, 1.3), 2.0) * 1.8, face = max(dot(s, g) + 0.25, 0.0); vec3 S = shSunColor() * vSun; vec3 N = normalize(toW(n));
-  vec3 iris = ir * (S * face * pool * under * 0.8 + shAmbient(toW(g)) * ao * 0.9);
+  vec2 sq = vec2(dot(s, fw), dot(s, up)); float pool = pow(clamp(0.45 - dot(q, sq) * 0.85, 0.0, 1.3), 2.0) * 1.8, face = max(dot(s, g) + 0.25, 0.0); vec3 S = shSunColor() * vSun; vec3 N = normalize(toW(n));
+  vec3 iris = ir * (S * face * pool * under * 0.55 + shAmbient(toW(g)) * ao * 0.9);
   vec3 ball = sc * (S * (max(dot(n, s) + 0.15, 0.0) / 1.15) * under + shAmbient(N) * ao); vec3 c = mix(iris, ball, lim); c *= mix(1.0, 0.5, smoothstep(0.10, 0.0, abs(k - 0.575)));
   // third eyelid sweeping across now and then
   float mem = smoothstep(-0.05, 0.05, dot(d, normalize(vec3(EYE_A.z * uSide, 0.0, -EYE_A.x))) - 1.0 + uBlink * 2.0); vec3 mc = vec3(0.16, 0.12, 0.11) * (0.7 + 0.5 * shNoise(d * vec3(20.0, 6.0, 20.0))); c = mix(c, mc * (S * max(dot(n, s) + 0.3, 0.0) * 0.7 * under + shAmbient(N) * ao), mem * 0.88);

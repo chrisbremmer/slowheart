@@ -15,7 +15,7 @@ void main(){ vec2 p = vUv, w = p + 0.018 * vec2(pfbm(p * 6.0, ivec2(6), 3, 1), p
   // fine wavy ridges that run with the body and stretch the highlights, a few plates and creases, pores
   float r1 = p.y * 30.0 + 2.4 * pfbm(p * vec2(3, 6), ivec2(3, 6), 4, 31) + 0.6 * pfbm(p * vec2(14, 20), ivec2(14, 20), 3, 35), r2 = p.y * 73.0 + 3.6 * pfbm(p * vec2(4, 9), ivec2(4, 9), 4, 41) + 0.8 * pfbm(p * vec2(20, 40), ivec2(20, 40), 2, 45);
   float on1 = ss(-0.30, 0.25, pfbm(p * vec2(5, 9), ivec2(5, 9), 3, 51)), on2 = ss(-0.25, 0.25, pfbm(p * vec2(7, 12), ivec2(7, 12), 3, 55));
-  float h = 0.45 + 0.115 * on1 * cos(6.28318 * r1) + 0.045 * on2 * cos(6.28318 * r2) - 0.20 * k * ss(0.10, 0.0, a.y - a.x) - 0.07 * k * ss(0.10, 0.0, b.y - b.x);
+  float h = 0.45 + 0.115 * on1 * cos(6.28318 * r1) + 0.045 * on2 * cos(6.28318 * r2) - 0.11 * k * ss(0.12, 0.0, a.y - a.x) * ss(0.1, 0.4, a.z) - 0.05 * k * ss(0.10, 0.0, b.y - b.x);
   h += 0.26 * pfbm(p * 7.0, ivec2(7), 5, 61) - 0.12 * ss(0.17, 0.05, d.x) * step(0.7, d.z);
   gl_FragColor = vec4(h, a.z, b.z, 1.0); }`;
 const T_HIDE = /* glsl */`varying vec2 vUv; uniform sampler2D t; uniform float uGain; void main(){ vec2 e = 1.0 / vec2(textureSize(t, 0)); float h = textureLod(t, vUv, 0.0).r;
