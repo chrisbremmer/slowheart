@@ -6,6 +6,9 @@ import { Motion, TAIL_N } from './motion.js';
 import { L, prof, basePoint } from './shape.js';
 import { bakeHide } from './bake.js';
 import { CU, hideMaterial } from './hide.js';
+import { Eyes } from './eye.js';
+import { Fins } from './fins.js';
+import { Growths } from './growths.js';
 const half = THREE.DataUtils.toHalfFloat, TAU = Math.PI * 2;
 
 export class Creature {
@@ -21,8 +24,11 @@ export class Creature {
     const t0 = performance.now(), maps = bakeHide(this.ctx.renderer); this.height = maps.height;
     CU.uMapA.value = maps.mapA; CU.uMapB.value = maps.mapB; CU.uWrinkle.value = maps.wrinkle; CU.uPore.value = maps.pore; CU.uWater.value = maps.water; progress?.(0.4);
     this.object.add(this.body = this.buildBody()); progress?.(0.7);
+    this.add(this.eyes = new Eyes(this)); this.add(this.fins = new Fins(this)); this.add(this.growths = new Growths(this));
     this.buildMs = performance.now() - t0;
   }
+  add(part) { this.parts.push(part); this.object.add(part.object); }
+  eyeView(dist = 70, fov = 40) { return this.eyes.view(dist, fov); }
   // Rings close together at the head, wider toward the tail; every vertex carries the baked relief.
   buildBody() {
     const zs = []; for (let i = 0; i < 40; i++) zs.push(12 * (i / 40) ** 2); let z = 12; while (z < L) { zs.push(z); z += z < 200 ? 0.78 : z < 900 ? 1.5 : 2.7; } zs.push(L);

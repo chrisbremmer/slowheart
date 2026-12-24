@@ -68,25 +68,25 @@ void main() {
   vec3 g1, g2, g3, g4; vec3 p = vR; vec4 w0 = tri(uWrinkle, p + 31.0, 171.0, bw, tz, g4), w1 = tri(uWrinkle, p, 36.0, bw, tz, g1), w2 = tri(uWrinkle, p.xyz * 1.0 + 7.0, 11.3, bw, tz, g2), w3 = tri(uPore, p, 5.0, bw, tz, g3);
   float vary = w0.b, bald = smoothstep(0.35, 0.8, B.r); float soft = (1.0 - 0.75 * moss) * (1.0 - 0.45 * bald) * mix(0.75, 1.25, vary);
   vec3 Gm = tz * gm.x * mix(1.0, squeeze, 0.35) + tth * gm.y;
-  vec3 Gd = (g1 * 1.05 * squeeze + g2 * 0.62 * squeeze + g3 * 0.55) * soft + g4 * 0.30; Gd *= 1.0 + 0.9 * crust;
+  vec3 Gd = (g1 * 0.95 * squeeze + g2 * 0.50 * squeeze + g3 * 0.42) * soft + g4 * 0.35; Gd *= 1.0 + 0.9 * crust;
   vec3 G = Gm + Gd; G -= N * dot(N, G); vec3 Gf = Gm * 0.92 + Gd * 0.30; Gf -= N * dot(N, Gf);
   // Water runs from the back down both flanks, and tailward when the body climbs.
   float climb = abs(T.y); vec3 gw = vec3(0.0); float side = vST.y < 0.0 ? -1.0 : 1.0; vec4 f1 = texture2D(uWater, vec2(vR.z / 44.0, abs(vST.y) * 1.15 - uTime * 0.11)), f2 = texture2D(uWater, vec2(vST.y * 1.3, vR.z / 52.0 - uTime * 0.13));
   float run = mix(f1.b, f2.b, smoothstep(0.35, 0.75, climb)), wet = vPose.y; vec2 wg = mix((f1.rg - 0.5) * 2.5, (f2.gr - 0.5) * 2.5, smoothstep(0.35, 0.75, climb)); wg.y *= side;
   float pool = (1.0 - ao) * 0.9 + (0.5 - w1.b) * 0.5 + (vary - 0.5) * 0.9, streams = smoothstep(0.30, 0.62, run + (wet - 0.72) * 0.9), film = clamp(smoothstep(0.62, 0.05, 0.62 - wet * 0.42 - pool * 0.55) * 0.75 + streams * wet, 0.0, 1.0);
-  film *= (1.0 - 0.85 * moss) * (1.0 - 0.55 * crust); Gf += (tz * wg.x + tth * wg.y) * 0.9 * streams * wet; Gf -= N * dot(N, Gf);
+  film *= (1.0 - 0.85 * moss) * (1.0 - 0.55 * crust); Gf += (tz * wg.x + tth * wg.y) * 0.30 * streams * wet; Gf -= N * dot(N, Gf);
   vec3 nr = normalize(N - G), nw = normalize(N - Gf); vec3 n = Rt * nr.x + Up * nr.y + T * nr.z, nf = Rt * nw.x + Up * nw.y + T * nw.z, nb = Rt * N.x + Up * N.y + T * N.z;
   if (dot(n, V) < 0.02) n = normalize(n + V * (0.02 - dot(n, V))); if (dot(nf, V) < 0.02) nf = normalize(nf + V * (0.02 - dot(nf, V)));
   // Colour: near-black slate, clouded with grey-blue; healed tissue and belly patches are pale and faintly pink.
   float mott = w0.b * 0.6 + w1.b * 0.4, spots = smoothstep(0.62, 0.80, w3.b * 0.5 + w0.a * 0.4 + w2.b * 0.3);
-  vec3 alb = mix(vec3(0.0145, 0.0185, 0.0235), vec3(0.052, 0.066, 0.080), smoothstep(0.25, 0.85, mott)); alb *= mix(0.62, 1.18, smoothstep(0.35, 0.85, w1.b)) * mix(0.8, 1.12, w3.b);
+  vec3 alb = mix(vec3(0.013, 0.0165, 0.021), vec3(0.036, 0.046, 0.056), smoothstep(0.3, 0.85, mott)); alb *= mix(0.75, 1.12, smoothstep(0.35, 0.85, w1.b)) * mix(0.8, 1.12, w3.b);
   vec3 pale = mix(vec3(0.17, 0.155, 0.145), vec3(0.27, 0.25, 0.225), w2.b); alb = mix(alb, pale, B.r * mix(0.45, 1.0, w2.b) * 0.92);
   alb = mix(alb, vec3(0.15, 0.125, 0.085) * mix(0.5, 1.5, w3.b * w2.b), crust); float olive = smoothstep(0.45, 0.8, w0.b + (1.0 - ao) * 0.7) * smoothstep(0.1, 0.8, -cos(vST.y) * -1.0 + 0.4); alb = mix(alb, vec3(0.040, 0.044, 0.018), 0.35 * olive * (1.0 - B.r));
   vec3 green = mix(vec3(0.020, 0.032, 0.008), vec3(0.085, 0.092, 0.024), smoothstep(0.3, 0.85, w2.b * 0.6 + w0.b * 0.5)); green = mix(green, vec3(0.115, 0.085, 0.035), smoothstep(0.62, 0.85, w1.b * 0.5 + vary * 0.5) * 0.6); alb = mix(alb, green * mix(0.5, 1.25, w3.b), moss);
   vec3 emit = vec3(0.0); float deep = 0.0;
   if (woundIn > 0.0) { vec3 flesh = mix(vec3(0.085, 0.011, 0.008), vec3(0.16, 0.035, 0.022), w2.b), bone = vec3(0.33, 0.27, 0.19) * mix(0.55, 1.1, w1.b * w2.b * 1.6); alb = mix(alb, mix(flesh, bone, rib), woundIn); deep = woundIn * (1.0 - rib) * (0.35 + 0.65 * (1.0 - ao)); emit = vec3(1.0, 0.17, 0.035) * uHeart * deep * deep * (0.4 + w2.b); film = mix(film, 0.85, woundIn); }
   alb *= mix(1.0, 0.68, film * (1.0 - woundIn));
-  float rough = mix(0.50, 0.62, w2.b); rough = mix(rough, 0.80, max(crust, moss)); float vd = varM * 0.5 + max(w1.a - dot(g1, g1), 0.0) * 0.30 * squeeze + max(w3.a - dot(g3, g3), 0.0) * 0.12; rough = sqrt(sqrt(min(pow(rough, 4.0) + vd * 0.35, 0.9))); rough = crCalm(n, rough);
+  float rough = mix(0.36, 0.50, w2.b); rough = mix(rough, 0.80, max(crust, moss)); float vd = varM * 0.5 + max(w1.a - dot(g1, g1), 0.0) * 0.30 * squeeze + max(w3.a - dot(g3, g3), 0.0) * 0.12; rough = sqrt(sqrt(min(pow(rough, 4.0) + vd * 0.35, 0.9))); rough = crCalm(n, rough);
   float roughF = sqrt(sqrt(min(pow(mix(0.30, 0.17, streams * wet), 4.0) + varM * 0.10 + vd * 0.035, 0.6))); roughF = crCalm(nf, roughF);
   float cav = ao * mix(1.0, smoothstep(0.1, 0.75, w1.b), 0.45 * clamp(squeeze, 0.5, 1.6)) * mix(1.0, smoothstep(0.0, 0.7, w3.b), 0.3);
   vec3 c = crShade(alb, n, nf, nb, V, vW, rough, roughF, film, cav, 1.0 + 2.0 * woundIn + 1.5 * moss) + emit;

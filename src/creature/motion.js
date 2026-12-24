@@ -33,7 +33,7 @@ function splineAt(x, y, m, t, k) { // k = 0 value, 1 first derivative, 2 second
 
 // The arch in the player's frame at the moment of the call: x right, y up, z ahead (metres). The first point is
 // where the nose breaks the clouds; z of all points grows with the player's speed.
-const ARCH = [[-250, 5, 0], [-222, 205, 205], [-90, 368, 500], [105, 402, 800], [330, 300, 1105], [545, 20, 1385], [640, -210, 1510], [745, -400, 1700], [850, -455, 1960]];
+const ARCH = [[-208, 5, 0], [-190, 192, 200], [-72, 340, 490], [115, 374, 795], [335, 280, 1105], [545, 20, 1385], [640, -210, 1510], [745, -400, 1700], [850, -455, 1960]];
 const EMERGE = 0, APEX = 3, DIVE = 5;
 
 export class Motion {
@@ -48,7 +48,7 @@ export class Motion {
   }
   reset() {
     this.t = 0; this.phase = 0.6; this.v = 88; this.acc = 0; this.bank = 0; this.w.set(0, 0, 0); this.mode = 'cruise'; this.tau = 1e9; this.T = null; this.fw.set(0, 0, -1); this.depth = -122;
-    this.place(this.t1.set(-215, -235, 110), this.t2.set(0, 0.06, -1).normalize()); this.write(0);
+    this.place(this.t1.set(-205, -235, -20), this.t2.set(0, 0.06, -1).normalize()); this.write(0);
   }
   // Lay the whole body out straight behind a point. Only ever used at the start or deep out of sight.
   place(p, d) {
@@ -59,14 +59,15 @@ export class Motion {
   deep() { for (let i = 0; i <= N; i++) if (this.pos[Math.min(i, N - 1) * 3 + 1] > SEEN) return false; return true; }
 
   breach(playerPos, yaw) {
-    const f = this.t1.set(-Math.sin(yaw), 0, -Math.cos(yaw)), r = this.t2.set(Math.cos(yaw), 0, -Math.sin(yaw)), sp = clamp(this.ctx?.flight?.speed || 66, 52, 82);
+    // Aim along the player's course over the last few seconds, not a passing swerve.
+    const f = this.t1.set(-Math.sin(yaw), 0, -Math.cos(yaw)); if (this.mode === 'cruise' && f.dot(this.fw) > 0.8) f.copy(this.fw); const r = this.t2.set(-f.z, 0, f.x), sp = clamp(this.ctx?.flight?.speed || 66, 52, 82);
     this.fw.copy(f);
     const rel = this.t3.copy(this.p).sub(playerPos); let ahead = rel.dot(f), side = rel.dot(r);
-    if ((ahead < -500 || ahead > 700 || Math.abs(side + 215) > 420 || this.d.dot(f) < 0.5) && this.deep()) {
+    if ((ahead < -500 || ahead > 700 || Math.abs(side + 205) > 420 || this.d.dot(f) < 0.5) && this.deep()) {
       this.w.set(0, 0, 0); this.place(rel.copy(playerPos).addScaledVector(f, 235).addScaledVector(r, -225).setY(-330), f); this.v = 100;
     }
     // The nose needs time to reach the clouds; from far away it comes up later, still ahead of the player.
-    let tau1 = 2.6; const e = new THREE.Vector3(), P = (i, tau) => e.copy(playerPos).setY(0).addScaledVector(r, ARCH[i][0]).addScaledVector(f, ARCH[i][2] + sp * tau + 345).setY(ARCH[i][1]).clone();
+    let tau1 = 2.6; const e = new THREE.Vector3(), P = (i, tau) => e.copy(playerPos).setY(0).addScaledVector(r, ARCH[i][0]).addScaledVector(f, ARCH[i][2] + sp * tau + 500).setY(ARCH[i][1]).clone();
     for (let i = 0; i < 6; i++) tau1 = Math.max(2.6, P(EMERGE, tau1).distanceTo(this.p) / 112);
     const pts = [this.p.clone(), ...ARCH.map((_, i) => P(i, tau1))], n = pts.length, x = new Float64Array(n);
     for (let i = 1; i < n; i++) x[i] = x[i - 1] + pts[i].distanceTo(pts[i - 1]) * (i === 1 ? 1.03 : 1);
@@ -125,11 +126,11 @@ export class Motion {
     const f = this.fw, want = this.t3; let speed = 78, up = 0;
     if (this.mode === 'breach' || this.mode === 'deep') { want.copy(this.d).setY(0).normalize(); if (fl) want.add(this.t1.set(-Math.sin(fl.yaw), 0, -Math.cos(fl.yaw)).multiplyScalar(0.5)); up = clamp((-470 - this.p.y) / 400, -0.35, 0.2); }
     else {
-      if (fl) { const k = 1 - Math.exp(-dt / 2); f.x += (-Math.sin(fl.yaw) - f.x) * k; f.z += (-Math.cos(fl.yaw) - f.z) * k; f.y = 0; f.normalize(); }
+      if (fl) { const k = 1 - Math.exp(-dt / 3); f.x += (-Math.sin(fl.yaw) - f.x) * k; f.z += (-Math.cos(fl.yaw) - f.z) * k; f.y = 0; f.normalize(); }
       const px = fl ? fl.pos.x : 0, pz = fl ? fl.pos.z : 0, dx = this.p.x - px, dz = this.p.z - pz, ahead = dx * f.x + dz * f.z, side = -dx * f.z + dz * f.x;
       // Knowing when the next call comes lets it fall back and then gather speed, so the leap needs no jolt.
-      const dir = this.ctx?.director, wait = dir ? dir.next - this.ctx.time : 99, run = clamp(wait, 0, 9.5), ff = wait < 9.5 && wait > -1 ? 38 - 4 * run : 0, station = 285 - 38 * run + 2 * run * run;
-      want.copy(f); const e = clamp((-215 - side) / 420, -0.6, 0.6); want.x += -f.z * e; want.z += f.x * e;
+      const dir = this.ctx?.director, wait = dir ? dir.next - this.ctx.time : 99, run = clamp(wait, 0, 9.5), ff = wait < 9.5 && wait > -1 ? 38 - 4 * run : 0, station = 425 - 38 * run + 2 * run * run;
+      want.copy(f); const e = clamp((-205 - side) / 420, -0.6, 0.6); want.x += -f.z * e; want.z += f.x * e;
       up = clamp((this.depth - this.p.y) / 420, -0.3, 0.3); speed = clamp((fl ? fl.speed : 64) + ff + clamp((station - ahead) * 0.16, -28, 30), 42, 116);
     }
     want.y = up; want.normalize(); this.t1.crossVectors(this.d, want).multiplyScalar(0.55); const m = this.v / 520; if (this.t1.length() > m) this.t1.setLength(m);
@@ -147,7 +148,7 @@ export class Motion {
   }
   write(dt) {
     const X = this.pos, O = this.old, M = N + TAIL_N + 1; O.set(X); for (let i = 0; i < M; i++) this._at(i, dt);
-    const still = this.jumped || !(dt > 0); this.jumped = false;
+    const still = this.jumped || !(dt > 0); this.jumpedNow = still; this.jumped = false;
     const T = this.tail, row = (TAIL_N + 1) * 4;
     let ptx = 0, pty = 0, ptz = 0;
     for (let i = 0; i < M; i++) {

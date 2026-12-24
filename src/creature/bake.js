@@ -17,7 +17,7 @@ export const COLONIES = (() => { // barnacle colonies: jaw line, brow, fin roots
   for (const side of [1, -1]) { for (let i = 0; i < 7; i++) { const z = 12 + i * 17 + R() * 8; add(z, side * (mouthTheta(z) + 0.24 + R() * 0.12), 5 + R() * 5, 26, 0.55); } add(56, side * 0.95, 10, 40, 0.8); add(74, side * 0.62, 12, 60, 1); add(212, side * 1.86, 15, 80, 1.1); add(252, side * 1.72, 9, 40, 0.8); add(140, side * 1.2, 7, 26, 0.7); }
   add(17, 0.12, 9, 46, 0.7); add(38, -0.3, 8, 34, 0.7);
   for (let i = 0; i < 34; i++) { const z = 190 + Math.pow(R(), 1.25) * 1150, th = (R() * 2 - 1) * PI, k = R(); add(z, th, 6 + k * k * 22, 14 + (k * k * 90 | 0), 0.55 + k * 0.8); }
-  add(372, 0.95, 22, 120, 1.25); add(398, 1.18, 12, 50, 1); add(345, 1.32, 9, 34, 0.8);
+  add(412, 0.72, 17, 100, 1.25); add(404, 1.12, 9, 34, 0.9); add(336, 1.42, 9, 34, 0.8);
   return out;
 })();
 
@@ -67,7 +67,7 @@ void main() { float sd = vI.z * 91.0; o = vec4(0.0);
     float d = length(vQ / vH) + 0.75 * (shFbm(vQ * 0.28 + sd) - 0.5); float m = 1.0 - smoothstep(0.55, 1.0, d); o.b = m * 0.8; o.r = m * (0.18 + 0.35 * shNoise(vQ * 1.1 + sd));
   } else { // small shell: ridged cone with a hollow
     float d = length(vQ / vH), a = atan(vQ.y, vQ.x), rib = 0.8 + 0.2 * sin(a * 7.0 + sd * 9.0); float cone = clamp((1.12 - d) / 0.62, 0.0, 1.0), hole = 1.0 - smoothstep(0.22, 0.36, d);
-    o.r = vH.x * (0.75 * cone * rib - 0.62 * hole); o.b = smoothstep(1.2, 0.95, d); o.a = hole * 0.9; o.g = -0.15 * hole;
+    o.r = vH.x * (0.30 * cone * rib - 0.12 * hole); o.b = smoothstep(1.2, 0.95, d); o.a = hole * 0.9; o.g = -0.15 * hole;
   } }`;
 
 // ---- relief -------------------------------------------------------------------------------------------------
@@ -99,9 +99,9 @@ float relief(Skin k, vec4 spl) {
   H -= 1.1 * gauss((a - 1.42 - 0.05 * sin(z * 0.02)) * k.r, 1.3) * smoothstep(290.0, 420.0, z) * slim;               // lateral line
   // Folds: heavy at neck and armpits, lighter elsewhere.
   float neck = gauss(z - 178.0, 46.0), pit = gauss(z - 282.0, 34.0) * gauss(a - 2.0, 0.6), f1 = 0.45 + 1.1 * neck + 1.5 * pit;
-  H -= f1 * 1.15 * crease(wp * vec3(0.013, 0.013, 0.05), 0.13) * grow * slim * smoothstep(0.35, 0.62, shNoise(p * 0.013 + 11.0) + 0.35 * neck);
-  H -= f1 * 0.42 * crease(wp * vec3(0.035, 0.035, 0.13) + 9.0, 0.17) * grow * slim * smoothstep(0.3, 0.6, shNoise(p * 0.021 + 4.0));
-  H -= 0.17 * crease(wp * vec3(0.10, 0.10, 0.34) + 21.0, 0.2) * smoothstep(0.25, 0.6, shNoise(p * 0.03 + 14.0)) + 0.10 * crease(p.zxy * vec3(0.22, 0.42, 0.42) + 2.0, 0.2);
+  H -= f1 * 0.95 * crease(wp * vec3(0.014, 0.014, 0.042), 0.12) * grow * slim * smoothstep(0.35, 0.62, shNoise(p * 0.013 + 11.0) + 0.35 * neck);
+  H -= f1 * 0.30 * crease(wp * vec3(0.035, 0.035, 0.11) + 9.0, 0.17) * grow * slim * smoothstep(0.42, 0.72, 0.5 * neck + 0.5 * pit + shNoise(p * 0.021 + 4.0));
+  H -= 0.10 * crease(wp * vec3(0.10, 0.10, 0.27) + 21.0, 0.2) * smoothstep(0.45, 0.75, shNoise(p * 0.03 + 14.0) + 0.5 * neck); H += 0.34 * (shNoise(p * vec3(0.23, 0.23, 0.17) + 2.0) - 0.5) * slim + 0.12 * (shNoise(p * 0.62 + 12.0) - 0.5);
   // Throat pleats.
   float pe = pleatEnv(k); H += pe * (0.5 - 2.7 * pleatGroove(k) * smoothstep(3.0, 26.0, k.r) * mix(0.6, 1.0, smoothstep(30.0, 120.0, z)));
   // Head: brow, rostral ridge, blowhole guard, jaw line and lips.
@@ -144,10 +144,10 @@ float pn(vec2 p, vec2 per, float s) { vec2 i = floor(p), f = fract(p); f = f * f
 vec3 cells(vec2 p, vec2 per, float s) { vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0, id = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), c = i + g; vec2 q = g + 0.12 + 0.76 * vec2(ph(c, per, s), ph(c, per, s + 1.0)) - f; float d = dot(q, q); if (d < a) { b = a; a = d; id = ph(c, per, s + 2.0); } else b = min(b, d); } return vec3(sqrt(a), sqrt(b), id); }
 float line(float n, float w) { n = abs(2.0 * n - 1.0); return exp(-n * n / (w * w)); }
 float hWrinkle(vec2 u) { vec2 w = u + 0.012 * vec2(pn(u * 9.0, vec2(9), 1.0), pn(u * 9.0, vec2(9), 2.0)); float m = pn(u * 5.0, vec2(5), 3.0), h = 0.0;
-  h -= 0.17 * line(pn(w * vec2(22, 5), vec2(22, 5), 4.0), 0.16) * (0.4 + m); h -= 0.085 * line(pn(w * vec2(52, 13), vec2(52, 13), 5.0), 0.2);
+  h -= 0.13 * line(pn(w * vec2(17, 6), vec2(17, 6), 4.0), 0.15) * smoothstep(0.35, 0.75, m); h -= 0.045 * line(pn(w * vec2(44, 17), vec2(44, 17), 5.0), 0.2) * smoothstep(0.7, 0.3, m);
   h -= 0.05 * line(pn(vec2(32.0 * w.x + 16.0 * w.y, 32.0 * w.y - 16.0 * w.x), vec2(16), 6.0), 0.2) + 0.05 * line(pn(vec2(32.0 * w.x - 16.0 * w.y, 32.0 * w.y + 16.0 * w.x), vec2(16), 7.0), 0.2);
-  vec3 c = cells(w * vec2(44, 30), vec2(44, 30), 8.0); h -= 0.055 * (1.0 - smoothstep(0.0, 0.22, c.y - c.x)); h += 0.03 * (c.z - 0.5);
-  vec3 d = cells(u * 17.0, vec2(17), 12.0); h -= 0.09 * step(0.72, d.z) * exp(-d.x * d.x * 26.0); h += 0.10 * (pn(u * 12.0, vec2(12), 14.0) - 0.5) + 0.05 * (pn(u * 31.0, vec2(31), 15.0) - 0.5); return h; }
+  vec3 c = cells(w * vec2(44, 30), vec2(44, 30), 8.0); h -= 0.032 * (1.0 - smoothstep(0.0, 0.25, c.y - c.x)) * smoothstep(0.3, 0.7, pn(u * 7.0, vec2(7), 21.0));
+  vec3 d = cells(u * 17.0, vec2(17), 12.0); h -= 0.09 * step(0.72, d.z) * exp(-d.x * d.x * 26.0); h += 0.22 * (pn(u * 12.0, vec2(12), 14.0) - 0.5) + 0.10 * (pn(u * 29.0, vec2(29), 15.0) - 0.5) + 0.030 * (pn(u * 73.0, vec2(73), 16.0) - 0.5); return h; }
 float hPore(vec2 u) { vec2 w = u + 0.01 * vec2(pn(u * 13.0, vec2(13), 1.0), pn(u * 13.0, vec2(13), 2.0)); float h = 0.0; vec3 c = cells(w * 30.0, vec2(30), 3.0); h -= 0.020 * (1.0 - smoothstep(0.0, 0.2, c.y - c.x)) - 0.010 * c.z;
   vec3 d = cells(u * 21.0, vec2(21), 6.0); h -= 0.030 * step(0.35, d.z) * exp(-d.x * d.x * 38.0); h -= 0.020 * line(pn(w * vec2(34, 9), vec2(34, 9), 9.0), 0.2); h += 0.016 * (pn(u * 64.0, vec2(64), 10.0) - 0.5) + 0.008 * (pn(u * 150.0, vec2(150), 11.0) - 0.5); return h; }
 // Water: x across the streams, y down them.

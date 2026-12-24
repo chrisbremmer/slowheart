@@ -42,7 +42,7 @@ float sOfU(float u) { return (1.6 - sqrt(max(0.0, 2.56 - 2.4 * u))) / 1.2; }
 `;
 
 // Where things sit. One list, used by the baked maps, the meshes and the effects.
-export const EYE = { z: 101, th: 1.5, r: 17 };
+export const EYE = { z: 99, th: 1.37, r: 17 };
 export const WOUNDS = [ { z: 452, th: 1.62, a: 27, b: 12.5, d: 6.5 }, { z: 318, th: -1.35, a: 17, b: 8, d: 5 } ];
 export const FIN = { z: 236, th: 2.02 };
 export const mouthTheta = z => { const t = Math.min(z / 140, 1.1); return 1.60 - 0.13 * Math.sin(Math.min(t, 1) * 3.1) + 0.62 * sstep(0.38, 1.02, t); };
