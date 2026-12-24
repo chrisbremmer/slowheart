@@ -37,7 +37,7 @@ function* voice(sr, o) {
       let l = 0, m = 0; for (let k = 0; k < 6; k++) { fl[k].run(src); fr[k].run(src); l += fl[k].bp * g[k]; m += fr[k].bp * g[k]; }
       // The sub carries a little of its own second and third harmonic, so small speakers still suggest it.
       const s0 = Math.sin(TAU * sp), low = (s0 + 0.22 * Math.sin(TAU * 2 * sp + 0.6) + 0.10 * Math.sin(TAU * 3 * sp)) * sa;
-      L[i] = l * 4.6 + song * 0.75 + low * 0.62; R[i] = m * 4.6 + song * 0.75 + low * 0.62;
+      L[i] = l * 4.6 + song * 0.75 + low * 0.42; R[i] = m * 4.6 + song * 0.75 + low * 0.42;
     }
   });
   return yield* finish([L, R], sr, { fadeIn: 0.05, fadeOut: 0.8, drive: 1.6 });
@@ -154,8 +154,8 @@ function* clank(sr, i) {
 // Lub, dub. Pressure more than sound, with enough warmth above to survive small speakers.
 export const DUB = 0.62;
 function* heart(sr) {
-  const n = 1.9 * sr, o = F(n), pink = new Pink(rng(1101)), lp = new Svf(sr, 110, 0.8);
-  for (const [at, amp, f, d] of [[0.01, 1, 40, 0.17], [0.01 + DUB, 0.72, 50, 0.12]]) { let p = 0; const s = at * sr | 0; yield* blocks(n - s, (i, e) => { for (; i < e; i++) { const t = i / sr; p += (f + 34 * Math.exp(-t * 26)) / sr; const env = Math.min(1, t / 0.022) * Math.exp(-Math.max(0, t - 0.03) / d); lp.run(pink.run()); o[s + i] += Math.tanh(2.4 * Math.sin(TAU * p) * env) * amp * 0.8 + lp.lp * 1.1 * amp * env; } }); }
+  const n = 1.9 * sr, o = F(n), pink = new Pink(rng(1101)), lp = new Svf(sr, 210, 1.1);
+  for (const [at, amp, f, d] of [[0.01, 1, 40, 0.17], [0.01 + DUB, 0.72, 50, 0.12]]) { let p = 0; const s = at * sr | 0; yield* blocks(n - s, (i, e) => { for (; i < e; i++) { const t = i / sr; p += (f + 34 * Math.exp(-t * 26)) / sr; const env = Math.min(1, t / 0.022) * Math.exp(-Math.max(0, t - 0.03) / d); lp.run(pink.run()); o[s + i] += Math.tanh(2.4 * Math.sin(TAU * p) * env) * amp * 0.8 + lp.lp * 1.7 * amp * env; } }); }
   return yield* finish([o], sr, { fadeOut: 0.3 });
 }
 

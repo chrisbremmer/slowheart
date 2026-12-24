@@ -7,7 +7,7 @@ import { RECIPES, COUNT, DUB } from './bake.js';
 const SR = 48000, C = 343, N = 128;           // sample rate, speed of sound, spine samples
 const CALL_LEAD = 9.5, BURST_T0 = 0.75;       // the call starts this long before the breach; the burst sample peaks after T0
 const IRON = [[0.30, 0.2], [0.40, 0.3], [0.50, -0.2]]; // where harpoons and chains sit on the back, unless creature.ironSpots says otherwise
-const WIND = 0.8, NEAR = 180;                             // level of all wind in the mix; metres from the hide at which its own sounds begin
+const WIND = 0.8, ECHO = 0.6, NEAR = 180;                             // levels of all wind and of the echo in the mix; metres from the hide at which its own sounds begin
 
 // Sets a live value without clicks, and only when it has really changed.
 const glide = (p, v, t, tau, eps = 0.003) => { if (Math.abs(v - (p._v ?? 1e9)) <= eps * Math.max(Math.abs(v), 0.02)) return; p._v = v; p.setTargetAtTime(v, t, tau); };
@@ -30,19 +30,22 @@ export class Audio {
   constructor(ctx) {
     this.ctx = ctx; this.ac = null; this.live = false; this.wanted = false; this.dead = typeof AudioBuffer === 'undefined'; this.muted = false; this.paused = false; this.hidden = false; this.buf = {}; this.voices = []; this.resetState();
     if (this.dead) return;
-    this.baked = new Promise(ok => bake(m => { if (!m) { this.ready = true; ok(); if (this.wanted) this.open(); } else this.keep(m[0], m[1]); }, () => { this.dead = true; ok(); }));
+    this.baked = new Promise(ok => bake(m => { if (!m) { this.ready = true; if (this.ac && !this.wanted) this.makeEcho(this.ac, 80); ok(); if (this.wanted) this.open(); } else this.keep(m[0], m[1]); }, () => { this.dead = true; ok(); }));
+    if (!ctx.test) this.prepare();
     ctx.events?.addEventListener('splash', e => { if (this.live) this.splash(e.detail?.strength ?? 1); });
-    ctx.events?.addEventListener('breach', () => { this.armed = true; });
     // The loop stops when the page is hidden, so the wind must stop too. Phones may also interrupt sound: any touch brings it back.
     if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => { this.hidden = document.hidden; this.breathe(); }); for (const n of ['pointerdown', 'keydown', 'touchend']) addEventListener(n, () => { if (this.live && this.ac.state !== 'running') this.breathe(); }, { passive: true }); }
   }
   keep(name, chans) { const b = new AudioBuffer({ length: chans[0].length, numberOfChannels: chans.length, sampleRate: SR }); chans.forEach((c, i) => b.copyToChannel(c, i)); this.buf[name] = b; }
 
   // ---- switches ----
+  // Opening the sound device can block for a fifth of a second, so it happens while loading. It stays silent until the click.
+  prepare() {
+    if (this.dead || this.ac) return; const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) { this.dead = true; return; }
+    try { try { this.ac = new AC({ sampleRate: SR, latencyHint: 'balanced' }); } catch { this.ac = new AC(); } } catch { this.ac = null; this.dead = true; }
+  }
   start() { // from the player's first click
-    if (this.dead || this.ac) return this.breathe();
-    const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) { this.dead = true; return; }
-    try { try { this.ac = new AC({ sampleRate: SR, latencyHint: 'balanced' }); } catch { this.ac = new AC(); } } catch { this.dead = true; return; }
+    this.prepare(); if (this.dead || this.wanted) return this.breathe();
     this.wanted = true; this.ac.resume?.().catch(() => {}); if (this.ready) this.open();
   }
   open() { if (this.live || this.dead) return; try { this.graph(this.ac); this.live = true; this.breathe(1.2); } catch (e) { this.dead = true; console.warn('Sound is off:', e.message); } }
@@ -56,15 +59,15 @@ export class Audio {
     if (stop) this.rest = setTimeout(() => ac.suspend?.().catch(() => {}), 180); else if (ac.state !== 'running' && ac.state !== 'closed') ac.resume?.().catch(() => {});
   }
   resetState() {
-    this.r = rng(4711); this.armed = false; this.called = -1; this.calledAt = -99; this.noseUp = null; this.lastBurst = this.lastSplash = -99; this.bellowAt = this.moanAt = Infinity; this.wet = 0; this.nextCreak = this.nextGroan = this.nextClank = this.nextTick = 0;
-    this.gap = 1e4; this.gapT = 0; this.gapSide = 0; this.gapUp = 0; this.irritate = 0; this.beatT = 0; this.beatWas = 0; this.inCloud = 0; this.punchAt = -9; this.boostWas = false; this.boost = 0; this.speed = 62; this.rollWas = 0; this.flutter = 0; this.dive = 0; this.deck = 0;
+    this.r = rng(4711); this.called = -1; this.calledAt = -99; this.noseUp = null; this.lastBurst = this.lastSplash = -99; this.bellowAt = this.moanAt = Infinity; this.wet = 0; this.nextCreak = this.nextGroan = this.nextClank = this.nextTick = 0;
+    this.ironNear = false; this.gap = 1e4; this.gapT = 0; this.gapSide = 0; this.gapUp = 0; this.irritate = 0; this.beatT = 0; this.beatWas = 0; this.inCloud = 0; this.punchAt = -9; this.boostWas = false; this.boost = 0; this.speed = 62; this.rollWas = 0; this.flutter = 0; this.dive = 0; this.deck = 0;
   }
   reset() {
     this.resetState(); if (!this.live) return; const t = this.ac.currentTime;
     for (const v of this.voices) { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, 0.012); try { v.src.stop(t + 0.12); } catch {} }
     this.voices.length = 0; for (const k in this.em) { this.em[k].idle = true; this.em[k].hot = 0; }
-    // A fresh echo, so nothing from the last flight hangs in the air.
-    const old = this.echo, oldG = this.echoG; oldG.gain.setTargetAtTime(0, t, 0.02); setTimeout(() => { old.disconnect(); oldG.disconnect(); }, 400); this.makeEcho();
+    // Over to the other echo, so nothing from the last flight hangs in the air.
+    for (const e of this.echoes) { e.on = !e.on; e.in.gain.setTargetAtTime(e.on ? 1 : 0, t, 0.01); e.out.gain.setTargetAtTime(e.on ? ECHO : 0, t, 0.02); }
   }
 
   // ---- the live graph ----
@@ -72,14 +75,13 @@ export class Audio {
     const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.gain._v = v; if (to) g.connect(to); return g; };
     const B = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; if (to) b.connect(to); return b; };
     const P = to => { const p = ac.createStereoPanner(); p.connect(to); return p; };
-    this.G = G;
     // Out: mix, gentle glue that lets the creature push the wind down, limiter, a rounded ceiling, then the fade switch.
     this.out = G(0, ac.destination); const ceil = ac.createWaveShaper(), n = 4097, cur = new Float32Array(n), knee = 0.70, top = 0.90;
     for (let i = 0; i < n; i++) { const x = (i / (n - 1) * 2 - 1) * 2, a = Math.abs(x); cur[i] = Math.sign(x) * (a < knee ? a : knee + (top - knee) * Math.tanh((a - knee) / (top - knee))); } ceil.curve = cur; ceil.connect(this.out);
     const half = G(0.5, ceil), lim = ac.createDynamicsCompressor(); lim.threshold.value = -7; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.16; lim.connect(half);
     const glue = ac.createDynamicsCompressor(); glue.threshold.value = -15; glue.knee.value = 10; glue.ratio.value = 2; glue.attack.value = 0.03; glue.release.value = 0.45; const trim = G(0.36, lim); glue.connect(trim); // both compressors add make-up gain of their own (about 8 dB); trim takes it back out
     this.mix = B('highpass', 21, 0.7, glue); this.windBus = G(WIND, this.mix); this.beast = G(1, this.mix); this.send = G(1);
-    this.makeEcho();
+    if (!this.echoes) this.makeEcho(ac); for (const e of this.echoes) { this.send.connect(e.in); e.out.connect(this.mix); }
 
     // Wind. One long stereo noise feeds every band.
     const air = this.loop('air', 0), w = this.w = {}; this.windLow = B('lowpass', 18000, 0.5, this.windBus); this.windPan = P(this.windLow);
@@ -96,13 +98,13 @@ export class Audio {
     const cg = this.cloudG = G(0, this.windBus), cb = B('bandpass', 2400, 0.45, cg), cl = B('bandpass', 420, 0.6, cg), wet = this.loop('water', 3.3); air.connect(cb); air.connect(cl); this.cloudF = cb.frequency; const ws = G(0, B('highpass', 2500, 0.5, this.windBus)); wet.connect(ws); this.cloudWet = ws.gain;
 
     // The creature. Each emitter is a place: delay by distance, air that swallows treble, left and right, echo.
-    const E = (name, { delay = true, echo = 0.3, ref = 130 } = {}) => { const o = { name, ref, idle: true, hot: 0, d: 500, echo }; const inp = o.in = G(1); let x = inp; if (delay) { const d = ac.createDelay(6); d.delayTime.value = 1; o.delay = d.delayTime; x.connect(d); x = d; } const lp = B('lowpass', 8000, 0.5), g = G(0), p = P(this.beast), s = G(echo, this.send); x.connect(lp); lp.connect(g); g.connect(p); g.connect(s); o.f = lp.frequency; o.g = g.gain; o.p = p.pan; o.s = s.gain; return o; };
-    this.em = { mouth: E('mouth', { echo: 0.55, ref: 190 }), exit: E('exit', { echo: 0.28, ref: 170 }), entry: E('entry', { echo: 0.4, ref: 200 }), rain: E('rain', { echo: 0.10, ref: 90 }), hide: E('hide', { delay: false, echo: 0.10, ref: 40 }), iron: E('iron', { delay: false, echo: 0.35, ref: 60 }) };
+    const E = (name, { delay = true, echo = 0.3, ref = 130, veil = 0.2 } = {}) => { const o = { name, ref, idle: true, hot: 0, d: 500, echo, veil }; const inp = o.in = G(1); let x = inp; if (delay) { const d = ac.createDelay(6); d.delayTime.value = 1; o.delay = d.delayTime; x.connect(d); x = d; } const lp = B('lowpass', 8000, 0.5), g = G(0), p = P(this.beast), s = G(echo, this.send); x.connect(lp); lp.connect(g); g.connect(p); g.connect(s); o.f = lp.frequency; o.g = g.gain; o.p = p.pan; o.s = s.gain; return o; };
+    this.em = { mouth: E('mouth', { echo: 0.55, ref: 190, veil: 0.45 }), exit: E('exit', { echo: 0.28, ref: 170 }), entry: E('entry', { echo: 0.4, ref: 200 }), rain: E('rain', { echo: 0.10, ref: 90 }), hide: E('hide', { delay: false, echo: 0.10, ref: 40 }), iron: E('iron', { delay: false, echo: 0.35, ref: 60 }) };
     const e = this.em, pour = (name, src, f, type, em) => { const g = G(0, em.in), b = B(type, f, 0.5, g); src.connect(b); w[name] = { g: g.gain, f: b.frequency }; }, w1 = this.loop('water', 0), w2 = this.loop('water', 4.7), w3 = this.loop('water', 6.1), a2 = this.loop('air', 5.2);
     pour('exitLow', a2, 160, 'lowpass', e.exit); pour('exitWater', w1, 7000, 'lowpass', e.exit); pour('entryLow', a2, 130, 'lowpass', e.entry); pour('entryWater', w2, 4000, 'lowpass', e.entry); pour('rain', w3, 300, 'highpass', e.rain);
     pour('hideAir', a2, 420, 'bandpass', e.hide); pour('hideDrip', w2, 1400, 'highpass', e.hide);
   }
-  makeEcho() { const c = this.ac.createConvolver(); c.normalize = false; c.buffer = this.buf.canyon; const g = this.G(0.6, this.mix); this.send.disconnect(); this.send.connect(c); c.connect(g); this.echo = c; this.echoG = g; }
+  makeEcho(ac, apart = 0) { this.echoes = [true, false].map(on => { const c = ac.createConvolver(), i = ac.createGain(), o = ac.createGain(); c.normalize = false; const fill = () => { if (ac.sampleRate === SR) c.buffer = this.buf.canyon; }; if (apart) setTimeout(fill, on ? 0 : apart); else fill(); i.gain.value = on ? 1 : 0; o.gain.value = on ? ECHO : 0; i.connect(c); c.connect(o); return { on, in: i, out: o }; }); }
   loop(name, at) { const s = this.ac.createBufferSource(), g = this.ac.createGain(); s.buffer = this.buf[name]; s.loop = true; s.connect(g); s.start(0, at); g.src = s; return g; }
 
   // ---- one-shots ----
@@ -124,8 +126,9 @@ export class Audio {
     const rx = 1 - 2 * (q.y * q.y + q.z * q.z), ry = 2 * (q.x * q.y + q.w * q.z), rz = 2 * (q.x * q.z - q.w * q.y), bx = 2 * (q.x * q.z + q.w * q.y), by = 2 * (q.y * q.z - q.w * q.x), bz = 1 - 2 * (q.x * q.x + q.y * q.y);
     const side = (x * rx + y * ry + z * rz) / dist, back = (x * bx + y * by + z * bz) / dist, snap = em.idle, step = 90 * this.dt; em.idle = false;
     em.d = snap ? dist : em.d + clamp(dist - em.d, -step, step);
-    const f = 19000 / (1 + em.d / 260) * mix(1, 0.62, smooth(-0.2, 1, back)), g = em.ref / (em.ref + Math.max(0, em.d - em.ref * 0.4)), p = clamp(side * 0.9, -0.85, 0.85) * smooth(0, em.ref * 0.7, dist), s = em.echo * mix(1, 1.8, smooth(100, 1100, em.d));
-    if (snap) { for (const [k, v] of [[em.f, f], [em.g, g], [em.p, p], [em.s, s], [em.delay, em.d / C]]) if (k) { k.cancelScheduledValues(t); k.setTargetAtTime(v, t, 0.004); k._v = v; } }
+    // Cloud swallows treble too: what is still under the deck is dull.
+    const f = 19000 / (1 + em.d / 260) * mix(1, 0.62, smooth(-0.2, 1, back)) * mix(em.veil, 1, smooth(-130, 0, em.y - this.deck)), g = em.ref / (em.ref + Math.max(0, em.d - em.ref * 0.4)), p = clamp(side * 0.9, -0.85, 0.85) * smooth(0, em.ref * 0.7, dist), s = em.echo * mix(1, 1.8, smooth(100, 1100, em.d));
+    if (snap) { for (const [k, v] of [[em.f, f], [em.g, g], [em.p, p], [em.s, s], [em.delay, Math.min(em.d / C, 5.9)]]) if (k) { k.cancelScheduledValues(t); k.setTargetAtTime(v, t, 0.004); k._v = v; } }
     else { glide(em.f, f, t, 0.08, 0.01); glide(em.g, g, t, 0.08); glide(em.p, p, t, 0.10, 0.004); glide(em.s, s, t, 0.1, 0.01); if (em.delay) glide(em.delay, Math.min(em.d / C, 5.9), t, 0.10, 0.0001); }
   }
 
@@ -151,7 +154,7 @@ export class Audio {
     // Canvas shakes when the roll changes quickly or the wing is loaded, and a little in a fast dive.
     const spin = Math.abs((f.roll || 0) - this.rollWas) / dt; this.rollWas = f.roll || 0; const want = clamp(spin * 0.55, 0, 0.8) + load * 0.5 + 0.3 * d * smooth(1, 1.7, v) + 0.35 * b + near * 0.12; this.flutter += (clamp(want, 0, 1) - this.flutter) * (1 - Math.exp(-dt * (want > this.flutter ? 9 : 3)));
     glide(w.flap.g, 1.05 * this.flutter * v * Math.max(0.15, 1 + 0.6 * gust(T * 3.1, 20)), t, 0.04); glide(this.flapRate, clamp(0.72 + 0.35 * v + 0.3 * this.flutter, 0.6, 1.9), t, 0.1, 0.01);
-    if (load > 0.35 && T > this.nextTick) { this.nextTick = T + 0.5 + 1.5 * this.r(); this.play('creak' + (this.r() * COUNT.creak | 0), this.windBus, 0.05 + 0.06 * load, { rate: 3 + 1.4 * this.r(), dur: 0.4 }); } // bamboo and rope
+    if (load > 0.35 && T > 1.5 && T > this.nextTick) { this.nextTick = T + 0.5 + 1.5 * this.r(); this.play('creak' + (this.r() * COUNT.creak | 0), this.windBus, 0.05 + 0.06 * load, { rate: 3 + 1.4 * this.r(), dur: 0.4 }); } // bamboo and rope
     if (f.boosting && !this.boostWas) this.play('surge', this.windBus, 0.75); this.boostWas = !!f.boosting;
     // Cloud. Skimming its top hisses; inside, the world goes soft and wet.
     const den = clamp(env.cloudDensity ? env.cloudDensity(f.pos) : 0, 0, 1), over = f.pos.y - (env.cloudHeight ? env.cloudHeight(f.pos.x, f.pos.z) : 0), skim = Math.min(over, f.skimKind === 'cloud' ? f.skim : Infinity), edge = Math.max(smooth(28, 2, skim) * smooth(-30, -4, over), 0), was = this.inCloud; this.inCloud += (den - was) * (1 - Math.exp(-dt * 7));
@@ -170,19 +173,19 @@ export class Audio {
     const nose = 2, ny = sp[nose * 4 + 1], nvy = sp[V + nose * 4 + 1], nh = ny - deck; if (env.cloudHeight) { const near = up >= 0 ? up : nose, want = clamp(env.cloudHeight(sp[near * 4], sp[near * 4 + 2]) || 0, -120, 120); this.deck += (want - this.deck) * Math.min(1, dt * 1.5); }
 
     // The call before the breach: it starts with a pressure that is felt more than heard.
-    const next = director?.next ?? Infinity; if (next !== this.called && next - T < CALL_LEAD && next - T > 1) { this.called = next; this.calledAt = T; this.at(e.mouth, 1); this.shout(e.mouth, 'call', 0.4); this.moanAt = Infinity; }
+    const next = director?.next ?? Infinity; if (next !== this.called && next - T < CALL_LEAD && next - T > 1) { this.called = next; this.calledAt = T; this.at(e.mouth, 1); this.shout(e.mouth, 'call', 0.6); this.moanAt = Infinity; }
     // Bursting out: from the nose really passing through the deck, not from a timer.
     const above = nh > 0; if (this.noseUp === false && above && nvy > 8 && T - this.lastBurst > 12) { this.lastBurst = T; this.at(e.exit, nose); this.shout(e.exit, 'burst', 2.9, { offset: BURST_T0 * 0.6 }); this.bellowAt = T + 4.2; this.wet = 1; this.lastSplash = Math.min(this.lastSplash, T - 8); }
     if (this.noseUp === true && !above && nvy < -8 && T - this.lastBurst < 60) this.splash(1); this.noseUp = above;
-    if (T > this.bellowAt) { this.bellowAt = Infinity; this.at(e.mouth, 1); this.shout(e.mouth, 'call', 0.45, { rate: 1.12, offset: 2.9, fade: 0.5 }); }
-    if (T > this.moanAt) { this.moanAt = T + 26 + 16 * this.r(); if (next - T > 22) { this.at(e.mouth, 1); this.shout(e.mouth, 'moan', 0.36, { rate: 0.86 + 0.22 * this.r(), bend: 0.94 + 0.1 * this.r() }); } }
+    if (T > this.bellowAt) { this.bellowAt = Infinity; this.at(e.mouth, 1); this.shout(e.mouth, 'call', 0.65, { rate: 1.12, offset: 2.9, fade: 0.5 }); }
+    if (T > this.moanAt) { this.moanAt = T + 26 + 16 * this.r(); if (next - T > 22) { this.at(e.mouth, 1); this.shout(e.mouth, 'moan', 0.45, { rate: 0.86 + 0.22 * this.r(), bend: 0.94 + 0.1 * this.r() }); } }
     this.wet = Math.max(this.wet * Math.exp(-dt / 16), upA > 0.05 ? 1 : 0);
 
     // Roar where the body tears up through the cloud, and the pressure building just before; the same going in; water off the arch.
     const build = nvy > 5 && !above ? smooth(-240, -10, nh) * 0.7 : 0, xi = up >= 0 ? up : build ? nose : -1, ex = Math.max(upA, build), en = downA, ra = clamp(air / 34, 0, 1) * this.wet;
     if (xi >= 0) this.at(e.exit, xi); if (down >= 0) this.at(e.entry, down); if (ab >= 0) this.at(e.rain, ab, -45);
-    glide(w.exitLow.g, 0.8 * ex * (0.8 + 0.5 * gust(T * 3.7, 30)), t, 0.18); glide(w.exitWater.g, 0.46 * upA * (0.85 + 0.3 * gust(T * 1.9, 31)), t, 0.25);
-    glide(w.entryLow.g, 0.75 * en * (0.8 + 0.5 * gust(T * 3.3, 32)), t, 0.22); glide(w.entryWater.g, 0.4 * en, t, 0.3); glide(w.rain.g, 0.34 * ra, t, 0.35);
+    glide(w.exitLow.g, 1.1 * ex * (0.8 + 0.5 * gust(T * 3.7, 30)), t, 0.18); glide(w.exitWater.g, 0.85 * upA * (0.85 + 0.3 * gust(T * 1.9, 31)), t, 0.25);
+    glide(w.entryLow.g, 1.0 * en * (0.8 + 0.5 * gust(T * 3.3, 32)), t, 0.22); glide(w.entryWater.g, 0.7 * en, t, 0.3); glide(w.rain.g, 0.7 * ra, t, 0.35);
     const live = (em, on) => { if (on) em.hot = Math.max(em.hot, T + 6); if (T < em.hot && em.x !== undefined) this.place(em); else em.idle = true; }; live(e.exit, ex > 0.01); live(e.entry, en > 0.01); live(e.rain, ra > 0.01); if (T < e.mouth.hot) { this.at(e.mouth, 1); live(e.mouth, false); } else e.mouth.idle = true;
 
     // Close to the hide. The exact gap is asked for a few times a second and filled in between.
@@ -191,21 +194,21 @@ export class Audio {
     if (close > 0) {
       // The near wall, not the middle of the body, is what is heard. Relief going by beats the air.
       const m = clamp(gap / Math.max(dist, 1), 0.05, 1); e.hide.x = mix(cx, sp[a], m); e.hide.y = mix(cy, sp[a + 1], m); e.hide.z = mix(cz, sp[a + 2], m); this.irritate += rel * dt / 15;
-      live(e.hide, true); const beat = Math.max(0, 0.7 + 0.8 * gust(this.irritate, 40) + 0.4 * gust(this.irritate * 2.7, 41)); glide(w.hideAir.g, 1.1 * close * close * beat * clamp(0.35 + rel / 70, 0, 1.6), t, 0.05); glide(w.hideAir.f, 300 + 260 * clamp(rel / 60, 0, 2) + 260 * touch, t, 0.1, 0.01); glide(w.hideDrip.g, 0.32 * touch * (0.25 + 0.75 * this.wet), t, 0.2);
-      if (T > this.nextCreak) { this.nextCreak = T + mix(7, 1.6, close) * (0.5 + this.r()); if (close > 0.08) this.play('creak' + (this.r() * COUNT.creak | 0), e.hide.in, (0.35 + 0.5 * this.r()) * (0.4 + 0.6 * close), { rate: 0.5 + 0.4 * this.r(), bend: 0.8 + 0.35 * this.r(), delay: gap / C }); }
+      live(e.hide, true); const beat = Math.max(0, 0.7 + 0.8 * gust(this.irritate, 40) + 0.4 * gust(this.irritate * 2.7, 41)); glide(w.hideAir.g, 0.85 * close * close * beat * clamp(0.35 + rel / 70, 0, 1.6), t, 0.05); glide(w.hideAir.f, 300 + 260 * clamp(rel / 60, 0, 2) + 260 * touch, t, 0.1, 0.01); glide(w.hideDrip.g, 0.32 * touch * (0.25 + 0.75 * this.wet), t, 0.2);
+      if (T > this.nextCreak) { this.nextCreak = T + mix(9, 3.2, close) * (0.5 + this.r()); if (close > 0.08 && sp[a + 1] - deck > -90) this.play('creak' + (this.r() * COUNT.creak | 0), e.hide.in, (0.35 + 0.5 * this.r()) * (0.4 + 0.6 * close), { rate: 0.5 + 0.4 * this.r(), bend: 0.8 + 0.35 * this.r(), delay: gap / C }); }
     } else { glide(w.hideAir.g, 0, t, 0.3); glide(w.hideDrip.g, 0, t, 0.3); live(e.hide, false); }
     glide(this.reflG, 0.75 * touch, t, 0.08); glide(this.reflD, clamp(2 * gap / C, 0.002, 0.45), t, 0.12, 0.002); if (touch > 0) glide(this.reflP.pan, e.hide.p._v * 0.9 || 0, t, 0.1, 0.01);
 
     // Iron: groans under strain and links that knock, near where the chains lie.
     let id = 1e18; for (const s of creature.ironSpots || IRON) { const i = Math.round(s[0] * (N - 1)) * 4, x = sp[i] - cx, y = sp[i + 1] - cy, z = sp[i + 2] - cz, q = x * x + y * y + z * z; if (q < id) { id = q; this.at(e.iron, i / 4, 50); } }
     const iron = smooth(420, 70, Math.sqrt(id)); if (iron > 0.02) {
-      const bend = clamp(0.5 + 0.5 * this.wet, 0, 1); live(e.iron, true);
-      if (T > this.nextGroan) { this.nextGroan = T + mix(13, 5.5, iron) * (0.6 + 0.8 * this.r()); this.play('groan' + (this.r() * COUNT.groan | 0), e.iron.in, (0.4 + 0.45 * this.r()) * bend, { rate: 0.72 + 0.4 * this.r(), bend: 0.93 + 0.12 * this.r(), delay: Math.sqrt(id) / C }); }
-      if (T > this.nextClank) { this.nextClank = T + mix(6, 1.1, iron) * (0.3 + 1.4 * this.r()); this.play('clank' + (this.r() * COUNT.clank | 0), e.iron.in, (0.15 + 0.4 * this.r() ** 2), { rate: 0.7 + 0.5 * this.r(), delay: Math.sqrt(id) / C }); }
-    } else live(e.iron, false);
+      const bend = clamp(0.5 + 0.5 * this.wet, 0, 1); live(e.iron, true); if (!this.ironNear) { this.ironNear = true; this.nextGroan = T + 1 + 4 * this.r(); this.nextClank = T + 0.5 + 5 * this.r(); }
+      if (T > this.nextGroan) { this.nextGroan = T + mix(16, 8, iron) * (0.6 + 0.8 * this.r()); this.play('groan' + (this.r() * COUNT.groan | 0), e.iron.in, (0.4 + 0.45 * this.r()) * bend, { rate: 0.72 + 0.4 * this.r(), bend: 0.93 + 0.12 * this.r(), delay: Math.sqrt(id) / C }); }
+      if (T > this.nextClank) { this.nextClank = T + mix(11, 3.4, iron) * (0.3 + 1.4 * this.r()); this.play('clank' + (this.r() * COUNT.clank | 0), e.iron.in, (0.15 + 0.4 * this.r() ** 2), { rate: 0.7 + 0.5 * this.r(), delay: Math.sqrt(id) / C }); }
+    } else { this.ironNear = false; live(e.iron, false); }
 
     // The slow heart. If the creature shows a pulse (heart, 0..1), the sound lands on it.
-    const h = typeof creature.heart === 'number' ? creature.heart : (this.beatT = (this.beatT + dt / 4.6) % 1), hit = 0.2; if (this.beatWas < hit && h >= hit && gap < 95) this.play('heart', this.beast, 1.15 * smooth(95, 10, gap)); this.beatWas = h;
+    const h = typeof creature.heart === 'number' ? creature.heart : (this.beatT = (this.beatT + dt / 4.6) % 1), hit = 0.2; if (this.beatWas < hit && h >= hit && gap < 95) this.play('heart', this.beast, 1.5 * smooth(95, 10, gap)); this.beatWas = h;
     // Room for it: the wind gives way a little to the call, the burst and the heart.
     const called = T - this.calledAt - e.mouth.d / C, loud = Math.max(T < this.lastBurst + 5 ? 0.35 : 0, touch * 0.28, 0.42 * smooth(2, 4.5, called) * smooth(11, 8.5, called)); glide(this.windBus.gain, WIND * (1 - loud), t, 0.4);
   }
