@@ -14,7 +14,7 @@ function* air(sr) {
 // A throat tens of metres long. The sub-bass glide comes first and is felt; then the folds open and the formants move.
 function* voice(sr, o) {
   const n = o.dur * sr, L = F(n), R = F(n), r = rng(o.seed), pink = new Pink(r), jit = new Drift(r, 9, sr), grit = new Drift(r, 27, sr), slow = new Drift(r, 0.7, sr);
-  const base = [92, 215, 440, 830, 1480, 2500], up = [150, 390, 790, 1240, 2150, 3300], q = [4, 6, 8, 9, 8, 6], g = [1, 1.0, 0.95, 0.62, 0.30, 0.13];
+  const base = [92, 215, 440, 830, 1480, 2500], up = [150, 390, 790, 1240, 2150, 3300], q = [4, 6, 8, 9, 8, 6], g = [0.7, 1.0, 1.15, 0.85, 0.42, 0.18];
   const fl = base.map((f, k) => new Svf(sr, f, q[k])), fr = base.map((f, k) => new Svf(sr, f, q[k])), tilt = new Svf(sr, 900, 0.6), gasp = new Svf(sr, 420, 0.8);
   let ph = 0, sp = 0, hi = 0, f = 40, sf = 28, va = 0, sa = 0, ba = 0, ua = 0, gr = 0, prev = 0;
   yield* blocks(n, (i, e) => {
@@ -37,15 +37,15 @@ function* voice(sr, o) {
       let l = 0, m = 0; for (let k = 0; k < 6; k++) { fl[k].run(src); fr[k].run(src); l += fl[k].bp * g[k]; m += fr[k].bp * g[k]; }
       // The sub carries a little of its own second and third harmonic, so small speakers still suggest it.
       const s0 = Math.sin(TAU * sp), low = (s0 + 0.22 * Math.sin(TAU * 2 * sp + 0.6) + 0.10 * Math.sin(TAU * 3 * sp)) * sa;
-      L[i] = l * 2.6 + song * 0.75 + low * 0.62; R[i] = m * 2.6 + song * 0.75 + low * 0.62;
+      L[i] = l * 4.6 + song * 0.75 + low * 0.62; R[i] = m * 4.6 + song * 0.75 + low * 0.62;
     }
   });
   return yield* finish([L, R], sr, { fadeIn: 0.05, fadeOut: 0.8, drive: 1.6 });
 }
 const CALL = { dur: 11.5, seed: 71, pitch: curve(0, 40, 2.4, 41, 4.4, 66, 6.0, 63, 7.6, 47, 9.6, 34, 11.5, 29), sub: curve(0, 23, 2.6, 36, 4.4, 33, 6.5, 31, 9.5, 25, 11.5, 22),
-  subAmp: curve(0, 0, 1.6, 0.95, 3.0, 0.8, 4.6, 0.5, 8, 0.7, 11.2, 0), voice: curve(1.9, 0, 3.4, 0.8, 4.6, 1, 6.4, 0.85, 8.4, 0.6, 10.6, 0), open: curve(2, 0, 3.6, 0.35, 4.8, 0.95, 6.2, 0.7, 8, 0.25, 10, 0),
+  subAmp: curve(0, 0, 1.6, 0.95, 3.0, 0.7, 4.6, 0.28, 7, 0.32, 9, 0.5, 11.2, 0), voice: curve(1.9, 0, 3.4, 0.8, 4.6, 1, 6.4, 0.85, 8.4, 0.6, 10.6, 0), open: curve(2, 0, 3.6, 0.35, 4.8, 0.95, 6.2, 0.7, 8, 0.25, 10, 0),
   breath: curve(1.2, 0, 2.2, 0.5, 3.2, 0.12, 6.6, 0.15, 8.6, 0.6, 9.6, 0.45, 11.3, 0), song: curve(3.2, 0, 4.6, 0.55, 5.8, 0.4, 7.4, 0.12, 8.4, 0), growl: curve(2, 0.9, 3.8, 0.35, 5, 0.15, 6.6, 0.4, 9, 1) };
-const MOAN = { dur: 8, seed: 93, pitch: curve(0, 58, 1.2, 52, 3.0, 78, 4.2, 74, 5.6, 57, 8, 46), sub: curve(0, 29, 3, 39, 8, 25), subAmp: curve(0, 0, 1.2, 0.55, 5, 0.45, 7.6, 0),
+const MOAN = { dur: 8, seed: 93, pitch: curve(0, 58, 1.2, 52, 3.0, 78, 4.2, 74, 5.6, 57, 8, 46), sub: curve(0, 29, 3, 39, 8, 25), subAmp: curve(0, 0, 1.2, 0.32, 5, 0.26, 7.6, 0),
   voice: curve(0.3, 0, 1.6, 0.6, 3.2, 0.75, 5, 0.45, 7, 0), open: curve(0, 0.1, 2.8, 0.65, 4.2, 0.5, 6.4, 0.05), breath: curve(0, 0.3, 1, 0.15, 4.5, 0.2, 5.8, 0.4, 7.6, 0),
   song: curve(0.8, 0, 2.6, 0.7, 4.2, 0.6, 6.4, 0), growl: curve(0, 0.3, 2.5, 0.05, 5, 0.15, 7, 0.6) };
 
@@ -76,7 +76,7 @@ function* burst(sr) {
         if (!(i & 63)) { const t = i / sr; eb = body(t); es = spray(t); ev = vent(t); ep = pre(t); mid.set(mix(260, 1050, eb) * (0.75 + 0.5 * sway.a), 0.6); lo.set(mix(48, 130, eb), 0.8); blow.set(mix(260, 640, ev), 1.3); press.set(mix(60, 420, smooth(0, T0, t)), 0.9); }
         const w = own.run() * 0.75 + M[i] * 0.45, a = churn.run(), b = churn2.run(), k = tear.run(), t = i / sr - T0; sway.run();
         lo.run(M[i]); mid.run(w); top.run(w); blow.run(w); crack.run(w); press.run(M[i]);
-        o[i] = Math.tanh(1.15 * (thump[i] * 0.75 + lo.lp * 3.4 * eb * (0.45 + 0.9 * a) + mid.bp * 3.6 * eb * (0.4 + 0.8 * b) * (0.75 + 0.5 * k) + top.bp * 2.6 * es * (0.5 + 0.7 * k * a) * 0.8 + blow.bp * 1.5 * ev * (0.8 + 0.4 * k) + press.bp * 2.2 * ep + (t > 0 ? crack.bp * 3.2 * Math.exp(-t * 9) * Math.min(1, t / 0.004) : 0)));
+        o[i] = Math.tanh(1.15 * (thump[i] * 0.75 + lo.lp * 3.4 * eb * (0.45 + 0.9 * a) + mid.bp * 3.6 * eb * (0.4 + 0.8 * b) * (0.75 + 0.5 * k) + top.bp * 2.6 * es * (0.5 + 0.7 * k * a) * 0.8 + blow.bp * 1.5 * ev * (0.8 + 0.4 * k) + press.bp * 2.2 * ep + (t > 0 ? crack.bp * 5.5 * Math.exp(-t * 7) * Math.min(1, t / 0.004) : 0)));
       }
     });
     // Slabs of water coming off, thick at first and then in ones and twos.

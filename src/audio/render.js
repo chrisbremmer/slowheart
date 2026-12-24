@@ -9,8 +9,8 @@ export async function render(ctx, { seconds = 60, from = 0, each = null, before 
   while (ctx.time < from) sim(dt);
   au.offline = true; au.ac = oc; au.graph(oc); au.live = true; au.breathe(0.3); before?.(au);
   const say = au.play.bind(au); au.play = (n, ...a) => { log.push([+ctx.time.toFixed(2), n]); say(n, ...a); };
-  let k = 0; const tick = () => { sim(dt); const q = performance.now(); au.update(dt); cost.push(performance.now() - q); };
-  for (let t = dt; t < seconds; t += dt) oc.suspend(t).then(() => { tick(); oc.resume(); });
-  tick(); const b = await oc.startRendering(); cost.sort((a, b) => a - b);
+  let fail; const broken = new Promise((_, no) => { fail = no; }), tick = () => { sim(dt); const q = performance.now(); au.update(dt); cost.push(performance.now() - q); };
+  for (let t = dt; t < seconds; t += dt) oc.suspend(t).then(() => { try { tick(); } catch (e) { fail(e); } oc.resume(); });
+  tick(); const b = await Promise.race([oc.startRendering(), broken]); cost.sort((a, b) => a - b);
   return { channels: [b.getChannelData(0), b.getChannelData(1)], log, au, cpu: { median: cost[cost.length >> 1], p99: cost[cost.length * 0.99 | 0], max: cost.at(-1) } };
 }
