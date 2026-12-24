@@ -56,7 +56,7 @@ void main() {
   vec3 Nf = normalize(mix(N0, N, 0.42) + (aro * (run - 0.3) * 0.10 + A * (d2.x - 0.5) * 0.06));
   // ---- light ----
   vec3 Lp = vec3(dot(uSunDir, A), dot(uSunDir, aro), dot(uSunDir, rad)); float relief = 1.0;
-  if (Lp.z > -0.3) for (int i = 0; i < 4; i++) { float t = i == 0 ? 1.6 : i == 1 ? 4.0 : i == 2 ? 9.0 : 20.0; vec2 du = uWin > 0.5 ? vec2(Lp.x * t, Lp.y * t / vS.z) / (uRect.zw - uRect.xy) : vec2(Lp.x * t / (${L.toFixed(1)} * mix(0.45, 1.55, uv.x)), Lp.y * t / (vS.z * 6.2832)); float hh = texture(tNrm, uv + du, 0.8 + 0.5 * float(i)).z - nm.z - max(Lp.z, 0.02) * t - Lp.y * Lp.y * t * t / (2.0 * vS.z); relief *= 1.0 - 0.92 * smoothstep(0.0, 0.16 * t + 0.35, hh); }
+  float h0 = mix(nm.z, texture(tNrm, uv, 1.6).z, 0.85); if (Lp.z > -0.3) for (int i = 0; i < 4; i++) { float t = i == 0 ? 1.6 : i == 1 ? 4.0 : i == 2 ? 9.0 : 20.0; vec2 du = uWin > 0.5 ? vec2(Lp.x * t, Lp.y * t / vS.z) / (uRect.zw - uRect.xy) : vec2(Lp.x * t / (${L.toFixed(1)} * mix(0.45, 1.55, uv.x)), Lp.y * t / (vS.z * 6.2832)); float hh = texture(tNrm, uv + du, 1.3 + 0.5 * float(i)).z - h0 - max(Lp.z, 0.02) * t - Lp.y * Lp.y * t * t / (2.0 * vS.z); relief *= 1.0 - 0.92 * smoothstep(0.0, 0.22 * t + 0.5, hh); }
   float sun = shCloudShadow(vW) * selfShadow(vW, N0) * relief, nl = dot(N, uSunDir), wrap = max(0.0, (nl + 0.22) / 1.22); vec3 S = shSunColor() * sun, amb = shAmbient(N) * ao;
   vec3 dif = mix(vec3(max(nl, 0.0)), vec3(wrap, max(nl, 0.0), max(nl, 0.0)), 0.5 * (1.0 - moss)); // red travels a little way under the skin
   vec3 col = alb * (S * dif + amb);
@@ -100,7 +100,7 @@ export function buildBody(grid, maps, group) {
 export function eyePatch(grid, w, h, rect, maps) {
   const pos = new Float32Array(w * h * 3), idx = []; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3] = (rect[0] + (rect[2] - rect[0]) * i / (w - 1)) / L; pos[k * 3 + 1] = rect[1] + (rect[3] - rect[1]) * j / (h - 1); pos[k * 3 + 2] = grid[k * 4]; if (i < w - 1 && j < h - 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const hi = idx.length; for (let j = 0; j < h - 1; j += 3) for (let i = 0; i < w - 1; i += 3) { const k = j * w + i, x = Math.min(3, w - 1 - i), y = Math.min(3, h - 1 - j) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); }
-  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const far = g.boundingSphere.center.distanceTo(cam.position) > 230; g.setDrawRange(far ? hi : 0, far ? idx.length - hi : hi); }; return m;
+  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const c = g.boundingSphere.center, e = cam.position, n = m.userData.out, far = c.distanceTo(e) > 230 || (n && (e.x - c.x) * n.x + (e.y - c.y) * n.y + (e.z - c.z) * n.z < 0); g.setDrawRange(far ? hi : 0, far ? idx.length - hi : hi); }; return m;
 }
 // Smooth radius lookup from the same numbers the mesh was made of.
 export function radiusFrom(rad) { return (s, th) => { const u = Math.min(Math.max(warpU(s) * S, 0), S - 1e-6), v = ((th / (Math.PI * 2) + 0.5) % 1 + 1) % 1 * T, i = Math.floor(u), j = Math.floor(v), x = u - i, y = v - j, k = i * W + j; return (rad[k] * (1 - y) + rad[k + 1] * y) * (1 - x) + (rad[k + W] * (1 - y) + rad[k + W + 1] * y) * x; }; }

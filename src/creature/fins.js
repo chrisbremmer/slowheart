@@ -45,10 +45,10 @@ void main() {
   float pig = texture(tHide, q / 71.0 + 0.2).z, pig2 = texture(tHide, q / 160.0 + 0.6).z, dark = smoothstep(0.30, 0.62, 0.5 * pig + 0.5 * pig2 + 0.25 * (0.5 - vF.y)); alb *= mix(1.25, 0.55, dark);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // light through the sheet: red survives longest, so bones and thick flesh go dark and the web burns orange
-  float tau = 0.36 + 1.05 * dark + 2.9 * t.z * t.z + 0.55 * vF.z; vec3 through = exp(-tau * vec3(0.26, 1.12, 2.7)); float back = max(-nl, 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
+  float tau = 0.36 + 1.05 * dark + 2.9 * t.z * t.z + 0.55 * vF.z + 3.5 * meat; tau *= 1.0 / clamp(0.35 + nv, 0.45, 1.0); vec3 through = exp(-tau * vec3(0.26, 1.12, 2.7)); through.g = max(through.g, 0.20 * through.r); /* deep glow stays ember red, never pink */ float back = max(-nl, 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
   col += S * through * vec3(0.95, 0.80, 0.60) * (0.24 * back + 0.10 * step(0.0, -nl) + 0.16 * fwd * (0.35 + 0.65 * smoothstep(-0.25, 0.15, -nl))) + shAmbient(-N) * through * 0.10;
   float fresh = exp(-vDry / 8.0) * step(vDry, 90.0), wet = smoothstep(0.25, 0.6, h1.z * 0.6 + wt.x * 0.5 + fresh * 0.3), rough = mix(0.44, 0.16 + 0.12 * (1.0 - fd), wet); vec3 R = reflect(-V, N);
-  col += S * step(0.0, nl) * sunSpec(N, V, uSunDir, rough, 0.03) + shSky(R) * fres(nv, 0.025, rough) * mix(0.5, 1.0, wet) * 0.9; col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.5 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5) * smoothstep(0.2, 0.7, vF.y));
+  col += S * step(0.0, nl) * sunSpec(N, V, uSunDir, rough, 0.03) + shSky(R) * fres(nv, 0.025, rough) * mix(0.5, 1.0, wet) * 0.9 * (1.0 - 0.75 * clamp(through.r, 0.0, 1.0)); col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.5 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5) * smoothstep(0.2, 0.7, vF.y));
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;
 // Membrane map: slope in x and y, thickness (rays, joints, veins), and holes.   kind 0: fan of slanted rays.  kind 1: repeating upright rays.
