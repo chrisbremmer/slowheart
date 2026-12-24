@@ -64,7 +64,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
     vec4 f = textureLod(tLobe, (r.zxy + 24.0 * n.g) / 57.0, lod2 + float(detail));
     float fv = mix(f.r - 0.60, (f.g - 0.5) * 1.6, soft * 0.7);
     // Once the creature is up the deck is seen low against the sun: small lobes must hang on to the cloud, loose ones light up as flecks in the shade.
-    if (fv > 0.0) fv *= 1.0 - smoothstep(3.0, 4.5, d) * uCalm;
+    if (fv > 0.0) fv *= 1.0 - smoothstep(0.0, 2.0, d) * uCalm;
     d -= nearFade * mix(17.0, 22.0, smoothstep(120.0, 400.0, p.y)) * fv * min(land + 0.2, 1.0);
     float tiny = 1.0 - smoothstep(140.0, 620.0, t);
     if (FINE > 1 && tiny > 0.0 && d < 6.0 && detail == 0) { vec4 g = textureLod(tLobe, (r.yzx + 6.0 * f.g) / 12.5, max(0.0, log2(t * uPix / 0.1) - 0.6)); d -= tiny * 7.0 * mix(g.r - ${LOBE_MEAN}, (g.g - 0.5) * 1.9, 0.45 + 0.45 * soft); }
@@ -88,8 +88,6 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float a = surface(p + uSunDir * 11.0, t, 1, c1, w1, r1); tau += dens(a, w1) * SV * 11.0; float face = phases2.x * mix(0.25, 1.0, smoothstep(60.0, 260.0, p.y));
   float b = surface(p + uSunDir * 42.0, t, 2, c1, w1, r1); tau += dens(b + 5.0, w1 + 18.0) * SIGMA * 44.0; tau *= 1.0 - (0.62 - 0.40 * back) * face;   // seen with the light, small hollows are filled by their neighbours
   tau *= 1.0 - 0.72 * taut; crease = mix(crease, 0.75, taut);   // a stretched skin of cloud glows through: its small bumps cast no hard shade, the long slope alone models it
-  if (uCalm > 0.0 && stand > 3.0 && stand < 30.0 && p.y < 60.0 && t < 1500.0) {   // a small puff with open air under and behind it, low over the deck: thin as it is it would glare white in the shade, so it takes the light of the shade
-    float u1 = surface(p - vec3(uSunDir.x * 11.0, 10.0, uSunDir.z * 11.0), t, 1, c1, w1, r1); tau += 5.0 * uCalm * smoothstep(-1.0, 2.5, u1) * smoothstep(3.0, 5.0, stand) * smoothstep(1500.0, 1200.0, t); }
   float m1 = macro(p + uSunDir * 86.0 - wk.xyz), broad = smoothstep(-0.25, 0.85, (m1 - d0) / 86.0); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0;
   // Thin cloud far off toward the sun lays wide soft shadows over towers and deck.
   tau += 4.6 * smoothstep(0.50, 0.80, textureLod(tLobe, (p - uSunDir * p.y / uSunDir.y * 0.12) / 2900.0 + 0.17, 1.0).b) * mix(0.8, 1.0, smoothstep(120.0, 420.0, p.y)) * (1.0 - back);
