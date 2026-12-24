@@ -43,6 +43,7 @@ export class Fx {
     this.object.add(this.water, ...this.spray, this.mist.over, this.mist.stamp, ...this.near.meshes); const sc = ctx.scene, was = sc.onBeforeRender;
     // A camera placed by hand after update() (critics' views, pictures of a frozen moment) makes the vapour again just in time.
     sc.onBeforeRender = (r, s, camera, ...x) => { was.call(sc, r, s, camera, ...x); if (!this.ready || !this.seen.equals(camera.matrixWorld)) this.prepare(camera); this.ready = false; this.drawn = true; };
+    if (ctx.creature.drips) ctx.creature.drips.visible = false; // the creature's own simple drips: this water takes their place
     this.reset(); progress(1); this.buildMs = performance.now() - t0; if (ctx.test) console.log('fx build ms', Math.round(this.buildMs));
   }
   prepare(camera) { this.shared.uPix.value.x = 2 * Math.tan(camera.fov * Math.PI / 360) / this.ctx.U.uRes.value.y; this.mist.draw(this.ctx.renderer, camera); this.seen.copy(camera.matrixWorld); this.ready = true; }

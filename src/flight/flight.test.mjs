@@ -23,7 +23,7 @@ function world({ cloud = () => 0, tube = { x: 0, y: -3000, r: 50, speed: 0 } } =
 }
 // The real opening, body as round as its girth, over gently rolling cloud.
 function opening(hands) {
-  const ctx = base((x, z) => 26 * Math.sin(x / 210) * Math.sin(z / 260)); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const spine = new Spine(), motion = new Motion(spine, ctx), f = Spine.makeFrame();
+  const ctx = base((x, z) => 26 * Math.sin(x / 210) * Math.sin(z / 260)); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const spine = new Spine(), motion = new Motion(spine, ctx.director.pilot.view), f = Spine.makeFrame();
   const R = s => 58 * Math.min(1, Math.sqrt(s / 0.05)) * Math.min(1, 1.15 - s);
   ctx.creature = { spine, step: h => motion.step(h), breach(p, y) { motion.breach(p, y); ctx.events.dispatchEvent(new Event('breach')); }, surface(s, th) { spine.frame(s, f); const n = f.up.clone().multiplyScalar(Math.cos(th)).addScaledVector(f.right, Math.sin(th)); return { point: f.pos.clone().addScaledVector(n, R(s)), normal: n, tangent: f.tan.clone(), velocity: f.vel.clone() }; },
     project(p) { const s = spine.nearest(p); spine.frame(s, f); const n = p.clone().sub(f.pos), l = n.length() || 1; n.divideScalar(l); return { distance: l - R(s), s, theta: Math.atan2(n.dot(f.right), n.dot(f.up)), normal: n, velocity: f.vel.clone() }; } };

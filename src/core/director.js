@@ -1,6 +1,7 @@
 // When things happen. The opening: glide, a shape below, the breach, quiet flight, and round again for as long as the player flies.
 // next: ctx.time of the coming breach. The creature gathers itself by it and its call sounds 9.5 s ahead, so it only ever moves before that.
 import * as THREE from 'three';
+import { Pilot, GATHER } from './pilot.js';
 export const BREACH_AT = 17, BREACH_AGAIN = 75;   // seconds to the first breach, and from one to the next
 const SHAPE = 8;                    // the shape shows this long before each breach
 const WAIT_AT = 12, WAIT_MOST = 15; // last moment to hold the countdown for a player who could not see it, and the longest hold
@@ -10,18 +11,18 @@ const ENDS = [{ part: 'head', s: 0.02, weight: 1 }, { part: 'tail', s: 0.97, wei
 
 export class Director {
   constructor(ctx) {
-    this.ctx = ctx; this.up = [false, false]; this.wet = [true, true]; this.reset();
+    this.ctx = ctx; this.pilot = new Pilot(ctx); this.up = [false, false]; this.wet = [true, true]; this.reset();
     // Should the creature send its own splash, ours for the same end stays silent.
     ctx.events.addEventListener('splash', e => { this.wet[e.detail?.part === 'tail' ? 1 : 0] = true; });
   }
-  reset() { this.next = BREACH_AT; this.since = -1; this.held = 0; this.course = null; this.phase = 'glide'; this.up.fill(false); this.wet.fill(true); }
+  reset() { this.pilot.reset(); this.next = BREACH_AT; this.since = -1; this.held = 0; this.course = null; this.phase = 'glide'; this.up.fill(false); this.wet.fill(true); }
   step(dt) {
-    const { time, creature, flight } = this.ctx, left = this.next - time;
+    const { time, creature, flight } = this.ctx, left = this.next - time; this.pilot.step(dt, left < GATHER || this.since >= 0);
     if (left <= WAIT_AT && left > WAIT_AT - 0.5 && this.held < WAIT_MOST && !this.ready()) { this.next += dt; this.held += dt; }
     this.course = this.course === null ? flight.yaw : this.course + wrap(flight.yaw - this.course) * Math.min(1, dt / 3);
     if (time >= this.next) {
       this.since = time; this.held = 0; this.next = time + BREACH_AGAIN; this.up.fill(false); this.wet.fill(false);
-      creature.breach(flight.pos.clone(), flight.yaw);
+      creature.breach(flight.pos.clone(), this.pilot.yaw);
     }
     if (this.since >= 0) { this.watch(0); this.watch(1); if (this.wet[1] || time - this.since > LONGEST) { this.since = -1; this.next = Math.max(this.next, time + QUIET); } }
     this.phase = this.since >= 0 ? 'breach' : this.next - time <= SHAPE ? 'shape' : time < BREACH_AT ? 'glide' : 'free';

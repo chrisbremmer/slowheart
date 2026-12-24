@@ -28,7 +28,7 @@ const guess = auto() ? firstGuess(renderer.getContext(), innerWidth * innerHeigh
 const quality = guess?.level || params.get('q') || (TEST ? 'high' : settings.quality); pace.on = auto(); if (guess) { pace.reset(guess.step); renderer.resetState(); }
 const ctx = { renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(62, 16 / 9, 1, 40000), U, time: 0, autoplay: params.has('auto'), settings, quality, replaying: false, test: TEST, events: new EventTarget() };
 ctx.input = new Input(ctx); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx);
-ctx.env = new Env(ctx); ctx.creature = new Creature(ctx); ctx.flight = new Flight(ctx);
+ctx.env = new Env(ctx); ctx.creature = new Creature(ctx.director.pilot.view); ctx.flight = new Flight(ctx);
 ctx.fx = new Fx(ctx); ctx.audio = new Audio(ctx); ctx.ui = new Ui(ctx);
 const parts = [ctx.input, ctx.autopilot, ctx.director, ctx.creature, ctx.flight, ctx.fx, ctx.audio];
 let fixedCam = null;
