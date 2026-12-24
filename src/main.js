@@ -96,6 +96,8 @@ async function boot() {
   ctx.scene.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isLine) return; const g = o.geometry, own = Object.hasOwn(o, 'onBeforeRender'); kept.push([o, o.frustumCulled, o.visible, own ? o.onBeforeRender : null, g.instanceCount, g.drawRange.start, g.drawRange.count]); o.frustumCulled = false; o.visible = true; if (own) o.onBeforeRender = () => {}; if (g.instanceCount === 0) g.instanceCount = 1; g.setDrawRange(0, Infinity); });
   draw(); draw();
   for (const [o, culled, seen, hook, n, start, count] of kept.reverse()) { o.frustumCulled = culled; o.visible = seen; if (hook) o.onBeforeRender = hook; if (n === 0) o.geometry.instanceCount = 0; o.geometry.setDrawRange(start, count); }
+  // Fly to 13 s without drawing, past the moment the creature plans its leap (12.4 s): the first time costs 10 ms, with the code already compiled about 5.
+  reset(); for (const h = 1 / 60; ctx.time < 13;) { ctx.time += h; ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
   reset(); ctx.ui.progress(1, ''); ctx.ui.ready(); SH.isReady = true; if (!TEST) { ctx.autoplay = true; run(true); }
 }
 boot().catch(e => { console.error(e); ctx.ui.failed('Slowheart could not start: ' + e.message); });
