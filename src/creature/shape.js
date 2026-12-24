@@ -102,8 +102,8 @@ float headRadius(float a, float th, float soft) {
   float R = section(a, th); if (a > 330.0) return R; float s = abs(sin(th)), c = cos(th), r = 80.0; for (int i = 0; i < 44; i++) { float d = skull(vec3(r * s, r * c, a), soft); r -= d * 0.7; if (abs(d) < 0.002) break; }
   float nose = sqrt(max(0.0, 1.0 - pow(1.0 - min(a / 34.0, 1.0), 2.0))); return mix(r * nose, R, smoothstep(225.0, 330.0, a));
 }
-// Distance from the spine line to the front of a ball of radius b round the middle of the eye, or -1.
-float eyeBall(float a, float th, float b) { vec2 d = vec2(abs(sin(th)), cos(th)); float dz = a - EYE_C.z, k = dot(d, EYE_C.xy), q = k * k - dot(EYE_C.xy, EYE_C.xy) + b * b - dz * dz; return q < 0.0 ? -1.0 : k + sqrt(q); }
+// Distance from the spine line to the front of a ball of radius b round the middle of the eye. Past its edge it runs on smoothly, as the flesh in the corners does.
+float eyeBall(float a, float th, float b) { vec2 d = vec2(abs(sin(th)), cos(th)); float dz = a - EYE_C.z, k = dot(d, EYE_C.xy), q = k * k - dot(EYE_C.xy, EYE_C.xy) + b * b - dz * dz; return k + sqrt(0.5 * (q + sqrt(q * q + 34.0))); }
 float knob(vec2 p, float id, float r) { float h = shHash(vec2(id, 5.0)); p.y += (h - 0.5) * 3.0; r *= 0.75 + 0.5 * shHash(vec2(id, 9.0)); float d = length(p) / r; return step(0.22, h) * r * 0.62 * exp(-d * d * 1.6) - 0.35 * exp(-d * d * 60.0); }
 float n3(vec3 p) { return shNoise(p) * 2.0 - 1.0; }
 float fb3(vec3 p) { float r = 0.0, a = 0.55; for (int i = 0; i < 4; i++) { r += a * n3(p); p = p.yzx * 2.07 + 3.1; a *= 0.5; } return r; }
@@ -157,8 +157,8 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   }
   // throat pleats: long ropes from the chin to behind the chest. Every other groove starts late and dies early, so they fork and merge.
   { float bel = 3.14159265 - at1, mth = mix(smoothstep(8.0, 17.0, jawAt(a).x - y), 1.0, smoothstep(140.0, 215.0, a)), reach = 1.10 * smoothstep(4.0, 40.0, a) + 0.14 * smoothstep(200.0, 330.0, a);
-    float env = smoothstep(reach, reach - 0.12, bel) * mth * smoothstep(6.0, 26.0, a), q = bel * 10.4 + 0.75 * n3(vec3(a * 0.011, bel * 2.0, sg)) * smoothstep(0.0, 0.3, bel) + 0.10 * n3(vec3(a * 0.06, bel * 9.0, sg)), id = floor(q + 0.5), k = shHash(vec2(id, id < 0.5 ? 0.0 : sg * 3.0 + 8.0)), d = abs(q - id) * R0 / 10.4;
-    float keep = mod(id, 2.0) < 0.5 ? 1.0 - smoothstep(470.0 + 130.0 * k, 560.0 + 130.0 * k, a) : smoothstep(30.0 + 70.0 * k, 75.0 + 90.0 * k, a) * (1.0 - smoothstep(300.0 + 170.0 * k, 380.0 + 170.0 * k, a)), brk = 1.0 - 0.7 * smoothstep(0.35, 0.6, n3(vec3(a * 0.035, id * 3.7, sg * 5.0)));
+    float env = smoothstep(reach, reach - 0.12, bel) * mth * smoothstep(6.0, 26.0, a), q = bel * 11.6 + 0.75 * n3(vec3(a * 0.011, bel * 2.0, sg)) * smoothstep(0.0, 0.3, bel) + 0.10 * n3(vec3(a * 0.06, bel * 9.0, sg)), id = floor(q + 0.5), k = shHash(vec2(id, id < 0.5 ? 0.0 : sg * 3.0 + 8.0)), d = abs(q - id) * R0 / 11.6;
+    float keep = mod(id, 2.0) < 0.5 ? 1.0 - smoothstep(470.0 + 130.0 * k, 560.0 + 130.0 * k, a) : smoothstep(14.0 + 60.0 * k, 45.0 + 80.0 * k, a) * (1.0 - smoothstep(300.0 + 170.0 * k, 380.0 + 170.0 * k, a)), brk = 1.0 - 0.7 * smoothstep(0.35, 0.6, n3(vec3(a * 0.035, id * 3.7, sg * 5.0)));
     float w = max(0.62, fw * 0.9), g = keep * brk * exp(-d * d / (w * w)) * min(1.0, 0.62 / w * 1.3), swell = keep * exp(-d * d / 3.4); h += env * mix(1.0, 0.25, mesh) * (0.55 - 1.5 * g - 0.9 * swell); e.w = env * g; }
   // rolls of skin round the body, strongest behind the head and low on the flank
   { float wv = a / 24.0 + 1.1 * n3(Q * vec3(0.012, 0.020, 0.020) + 21.0) + 0.10 * n3(Q * 0.12) + 0.5 * cos(th), t = abs(fract(wv) - 0.5) * 2.0, amp = smoothstep(230.0, 420.0, a) * tailF * size * smoothstep(-0.25, 0.4, n3(Q * vec3(0.008, 0.022, 0.022) + 31.0)) * smoothstep(0.35, 0.8, at1) * (1.0 - 0.78 * smoothstep(1.7, 2.2, at1) * smoothstep(560.0, 440.0, a));
@@ -205,8 +205,8 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
     float w2 = abs(fract(ph * 3.0 + 0.5 * n3(E * 0.3)) - 0.5) * 2.0; R1 -= 0.10 * reach * smoothstep(0.55, 1.0, w2) * smoothstep(3.0 * fw, 9.0 * fw, gapW) * smoothstep(2.0, 5.0, bag) * min(gapW * 0.3, 1.0); // hairline creases between the folds
     R1 -= 1.5 * gauss((p.x - 10.4) / 2.8) * gauss((p.y + 0.4) / 1.5) + 0.9 * gauss((p.x + 11.0) / 3.6) * gauss((p.y - 0.2) / 1.1);   // sunken corners
     R1 += 0.55 * gauss((bag - 1.9) / 1.0) * smoothstep(1.0, 0.6, abs(p.x) / 10.0);                                             // rolled rims
-    float bR = eyeBall(a, th, EYE_R - 0.45); if (bR > 0.0 && dot(E, EYE_A) > 0.0) { float t = clamp(bag / 2.3, 0.0, 1.0); R1 = mix(bR, max(R1, bR), sqrt(max(0.0, 1.0 - (1.0 - t) * (1.0 - t)))); }
-    e.x = max(e.x, 0.8 * smoothstep(1.1, 0.1, bag)); e.z = max(e.z, 0.10 * gauss((bag - 0.35) / 0.4));
+    float bR = eyeBall(a, th, EYE_R - 0.45); if (dot(E, EYE_A) > 0.0) { float t = clamp(bag / 2.3, 0.0, 1.0); R1 = mix(bR, max(R1, bR), sqrt(max(0.0, 1.0 - (1.0 - t) * (1.0 - t)))); }
+    e.x = max(e.x, 0.45 * smoothstep(0.9, 0.1, bag)); e.z = max(e.z, 0.07 * gauss((bag - 0.3) / 0.35));
   }
   m = clamp(m, 0.0, 1.0); m.w = clamp(enc, 0.0, 1.0); m.y = clamp(moss, 0.0, 1.0) * (1.0 - m.z); e = clamp(e, 0.0, 1.0);
   return max(R1, min(0.02 * a, 0.4));

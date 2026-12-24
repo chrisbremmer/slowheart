@@ -28,7 +28,7 @@ void main() {
   float men = smoothstep(-0.70, -0.15, bag) * smoothstep(0.15, -0.1, dot(d, uu)); vec3 nw = normalize(n + men * (uu * 0.9 + EYE_A * 0.3) + 0.010 * fine * (vec3(shNoise(d * 22.0), shNoise(d * 22.0 + 7.0), shNoise(d * 22.0 + 13.0)) - 0.5)), W = normalize(uHead * nw), R = reflect(-V, W); float nv = max(dot(W, V), 0.02), brow = smoothstep(0.85, 0.05, dot(R, uHead[1]));
   c += shSky(R) * fres(nv, 0.028, 0.03) * mix(ao, 0.5, men) * mix(0.18, 1.0, brow) + S * under * sunSpec(W, V, uSunDir, 0.12, 0.028);
   // the lids meet over it now and then, slowly
-  float y = dot(d, uu) * EYE_R, up = mix(5.2, -1.7, uLid), lo = mix(-5.4, -1.7, uLid * uLid), sh = max(y - up, lo - y), lid = smoothstep(-0.06, 0.06, sh); c *= 1.0 - 0.7 * smoothstep(-1.6, 0.0, sh) * step(0.02, uLid);
+  float xx = dot(d, fw) * EYE_R, y = dot(d, uu) * EYE_R + 0.030 * xx * xx, up = mix(5.2, -1.7, uLid), lo = mix(-5.4, -1.7, uLid * uLid), sh = max(y - up, lo - y), lid = smoothstep(-0.06, 0.06, sh); c *= 1.0 - 0.7 * smoothstep(-1.6, 0.0, sh) * step(0.02, uLid);
   if (lid > 0.0) { float ln = sin(sh * 5.0 + 3.0 * shNoise(d * 9.0)) * fine; vec3 nn = normalize(uHead * normalize(d + uu * (0.22 * ln - 0.8 * exp(-sh * 2.5) * sign(y - up)))); vec3 skin = vec3(0.012, 0.0145, 0.019) * (0.8 + 0.5 * shNoise(d * 16.0));
     vec3 lc = skin * (S * max(dot(nn, uSunDir), 0.0) * under + shAmbient(nn) * max(ao, 0.25)) + shSky(reflect(-V, nn)) * fres(max(dot(nn, V), 0.0), 0.03, 0.4) * max(ao, 0.2) * 0.7 + S * under * sunSpec(nn, V, uSunDir, 0.42, 0.03); c = mix(c, lc, lid); }
   gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), 1.0);
