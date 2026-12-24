@@ -40,7 +40,7 @@ vec4 bake(vec2 u){
 const COMMON = { side: THREE.DoubleSide, forceSinglePass: true };
 export function buildFins(aux, tex) {
   // One closed sheet per fin: the front edge is a rounded fleshy arm, the rest thins to a web.
-  const A = 84, B = 22, n = FINS.length, V = n * 2 * (A + 1) * (B + 1), at = new Float32Array(V * 4), dm = new Float32Array(V * 2), idx = []; let k = 0;
+  const A = 66, B = 18, n = FINS.length, V = n * 2 * (A + 1) * (B + 1), at = new Float32Array(V * 4), dm = new Float32Array(V * 2), idx = []; let k = 0;
   const chordMax = [62, 62, 34, 34, 74, 74];
   for (let i = 0; i < n; i++) for (let side = 0; side < 2; side++) for (let a = 0; a <= A; a++) for (let b = 0; b <= B; b++, k++) { at[k * 4] = -0.11 + 1.11 * a / A; at[k * 4 + 1] = Math.pow(b / B, 1.35); at[k * 4 + 2] = i; at[k * 4 + 3] = side ? -1 : 1; dm[k * 2] = chordMax[i]; dm[k * 2 + 1] = FINS[i].len; if (a < A && b < B) { const p = k, q = k + B + 1; side ? idx.push(p, q, p + 1, q, q + 1, p + 1) : idx.push(p, p + 1, q, q, p + 1, q + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(V * 3), 3)); g.setAttribute('aF', new THREE.BufferAttribute(at, 4)); g.setAttribute('aD', new THREE.BufferAttribute(dm, 2)); g.setIndex(idx);
@@ -55,12 +55,12 @@ export function buildFins(aux, tex) {
       float fl = v*v*C*(.115*sin(uTime*1.15 - u*7.5 - v*2.2 + aF.z*1.7) + .045*sin(uTime*2.1 - u*17. + v*3. + aF.z)) * smoothstep(0.,.35,u) + .075*C*v*(1.-v)*sin(u*69.1); float cam = -.16*C*v*v;
       p -= t*v*sqrt(v)*46.*(aD.y/345.)*(1.-smoothstep(-.11,.16,u)); // the root fairs into the flank
       return p + c*x*C*mix(1.,1.12,u) + nr*(th*sd + fl + cam); }
-    void main(){ vec3 n, q; float u = min(aF.x,.995), v = aF.y; vec3 p = surf(u,v,aF.w,n), a = surf(u+.004,v,aF.w,q), b = surf(u-.004,v,aF.w,q), c = surf(u,v+.012,aF.w,q), d = surf(u,max(v-.012,0.),aF.w,q); vN = normalize(cross(a-b, c-d))*aF.w; if (dot(vN, vN) < .5) vN = n*aF.w; vS = a-b; vW = p; vF = vec4(aF.xy, aD.x, floor(aD.y/110.+.5)); gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: FRAG }));
+    void main(){ vec3 n, q; float u = min(aF.x,.995), v = aF.y; vec3 p = surf(u,v,aF.w,n), b = surf(u-.005,v,aF.w,q); float e = v > .5 ? -.014 : .014; vec3 c = surf(u,v+e,aF.w,q), a = p, d = p; vN = normalize(cross(a-b, (c-d)*sign(e)))*aF.w; if (dot(vN, vN) < .5) vN = n*aF.w; vS = a-b; vW = p; vF = vec4(aF.xy, aD.x, floor(aD.y/110.+.5)); gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: FRAG }));
   fins.frustumCulled = false;
 
   // Ribbon along the back, and a low keel under the tail.
-  const S = 620, H = 9, at2 = [], ix = []; let q = 0;
-  for (const [s0, s1, dir, count] of [[0.255, 0.997, 1, S], [0.70, 0.997, -1, 200]]) for (let i = 0; i <= count; i++) for (let j = 0; j <= H; j++, q++) { at2.push(s0 + (s1 - s0) * i / count, j / H, dir, (i / count)); if (i < count && j < H) ix.push(q, q + 1, q + H + 1, q + H + 1, q + 1, q + H + 2); }
+  const S = 470, H = 7, at2 = [], ix = []; let q = 0;
+  for (const [s0, s1, dir, count] of [[0.255, 0.997, 1, S], [0.70, 0.997, -1, 150]]) for (let i = 0; i <= count; i++) for (let j = 0; j <= H; j++, q++) { at2.push(s0 + (s1 - s0) * i / count, j / H, dir, (i / count)); if (i < count && j < H) ix.push(q, q + 1, q + H + 1, q + H + 1, q + 1, q + H + 2); }
   const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array(q * 3), 3)); g2.setAttribute('aF', new THREE.BufferAttribute(new Float32Array(at2), 4)); g2.setIndex(ix);
   const base = new Float32Array(q); // height of the back under each point
   const rib = new THREE.Mesh(g2, new THREE.ShaderMaterial({ ...COMMON, uniforms, vertexShader: GLSL_RIDE + /* glsl */`
@@ -68,7 +68,7 @@ export function buildFins(aux, tex) {
     float tall(float s, float e, float dir){ float z = s*${L.toFixed(1)}; float h = dir > 0. ? 31.*smoothstep(0.,.22,e)*(1.-.35*smoothstep(.45,.95,s)) : 15.*smoothstep(0.,.4,e); return h*(.84+.12*sin(z*.041)+.08*sin(z*.113+1.)) ; }
     vec3 surf(float s, float v, out vec3 rt){ float z = s*${L.toFixed(1)}, h = tall(s,aF.w,aF.z); float spine = abs(fract(z*.366667/3.)-.5)*2.; h *= 1.-.16*v*(1.-spine); Ride r = ride(s, vec3(0., aF.z*(aBase-1.2), 0.)); vec4 b = shAux(s,1); rt = r.right;
       float ln = (b.z*1.15 + .20*sin(uTime*1.25 - s*46.)*smoothstep(.2,.6,s) + .07*sin(uTime*2.7 - s*131.))*v; vec3 up = r.up*aF.z; vec3 d = up*cos(ln) + r.right*sin(ln); return r.pos + d*h*v*(1.-.10*v) - r.tan*h*(.75*v*v + .12*v) + r.right*.5*sin(z*.768)*v; }
-    void main(){ vec3 rt; float s = aF.x, v = aF.y; vec3 p = surf(s,v,rt), a = surf(s+.0008,v,rt), b = surf(s-.0008,v,rt), c = surf(s,v+.06,rt), d = surf(s,v-.06,rt); vN = normalize(cross(a-b,c-d)); vS = a-b; vW = p; vF = vec4(s*${L.toFixed(1)}/180., v*.80+.20, 30., 1.); gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: FRAG }));
+    void main(){ vec3 rt; float s = aF.x, v = aF.y; vec3 p = surf(s,v,rt), b = surf(s-.0009,v,rt); float e = v > .5 ? -.08 : .08; vec3 c = surf(s,v+e,rt), a = p, d = p; vN = normalize(cross(a-b,(c-d)*sign(e))); vS = a-b; vW = p; vF = vec4(s*${L.toFixed(1)}/180., v*.80+.20, 30., 1.); gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: FRAG }));
   rib.frustumCulled = false; g2.setAttribute('aBase', new THREE.BufferAttribute(base, 1));
   rib.userData.fill = body => { const o = []; for (let i = 0; i < q; i++) { body.at(at2[i * 4], at2[i * 4 + 2] > 0 ? 0 : Math.PI, o); base[i] = Math.abs(o[1]); } };
   return [fins, rib];
