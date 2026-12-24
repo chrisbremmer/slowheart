@@ -1,21 +1,27 @@
-// BASELINE flight and chase camera. Flight builders replace this folder.
+// The player's glider and the camera behind it. physics.js flies, camera.js films, this file is what the other parts see.
 import * as THREE from 'three';
-const Y = new THREE.Vector3(0, 1, 0);
+import { Body } from './physics.js';
+import { ChaseCamera } from './camera.js';
+
 export class Flight {
-  constructor(ctx) { this.ctx = ctx; this.object = new THREE.Group(); this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.reset(); }
+  constructor(ctx) {
+    this.ctx = ctx; this.object = new THREE.Group(); this.body = new Body(ctx); this.cam = new ChaseCamera(ctx, this.body);
+    this.pos = this.body.pos; this.vel = this.body.vel; this.quat = this.body.quat;
+    ctx.events?.addEventListener('splash', () => this.kick(0.35));
+    this.body.reset(false); this.cam.reset(); this.publish();
+  }
   async build() {}
-  reset() { this.pos.set(0, 95, 0); this.yaw = 0; this.pitch = 0; this.roll = 0; this.speed = 62; this.boost = 0.3; this.skim = Infinity; this.skimKind = null; this.load = 1; this.shake = 0; this.boosting = false; this.camPos = null; this.place(); }
-  place() { this.quat.setFromEuler(new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ')); this.object.position.copy(this.pos); this.object.quaternion.copy(this.quat); }
+  reset() { this.body.reset(); this.cam.reset(); this.publish(); }
+  // Any step will do: none at all, a long one after a stall (cut up, and never more than a quarter of a second), or nonsense.
   step(dt) {
-    const i = this.ctx.input.state, k = 1 - Math.exp(-dt * 3);
-    this.roll += (-i.x * 1.1 - this.roll) * k; this.pitch += (i.y * 0.6 - this.pitch) * k; this.yaw += this.roll * 0.75 * dt;
-    this.vel.set(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ')).multiplyScalar(this.speed); this.pos.addScaledVector(this.vel, dt); this.place();
+    if (!(dt > 1e-7)) return; dt = Math.min(dt, 0.25); const n = Math.ceil(dt * 120 - 1e-6), h = dt / n;
+    for (let i = 0; i < n; i++) { this.body.step(h); if (this.body.kickOut) this.cam.kick(this.body.kickOut); this.cam.step(h); }
+    this.publish();
   }
-  kick(amount) { this.shake = Math.max(this.shake, amount); } // others ask for camera shake, 0..1
-  // Once per frame, after the simulation. Writes the camera.
-  updateCamera(camera, dt) {
-    const back = new THREE.Vector3(0, 3.2, 13).applyAxisAngle(Y, this.yaw).add(this.pos);
-    if (!this.camPos) this.camPos = back.clone(); else this.camPos.lerp(back, 1 - Math.exp(-dt * 9));
-    camera.position.copy(this.camPos); camera.lookAt(this.pos.clone().addScaledVector(this.vel, 0.4)); camera.fov = 62; camera.updateProjectionMatrix();
+  publish() {
+    const b = this.body; this.yaw = b.yaw; this.pitch = b.pitch; this.roll = b.roll; this.speed = b.speed; this.boost = b.boost; this.boosting = b.boosting;
+    this.skim = b.skim; this.skimKind = b.skimKind; this.load = b.load; this.buffet = b.buffet; this.shake = this.cam.trauma; this.object.position.copy(b.pos); this.object.quaternion.copy(b.quat);
   }
+  kick(amount) { this.cam.kick(amount); }          // others ask for camera shake, 0..1
+  updateCamera(camera) { this.cam.write(camera); } // once per frame, after the simulation
 }
