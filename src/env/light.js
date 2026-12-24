@@ -31,7 +31,7 @@ vec4 voxel(float iy){ vec2 ix = gl_FragCoord.xy - 0.5, base = floor(uC / uDX + 0
     c = -c; q = prevAt(p + vec3(c.x * hop, -vy * 0.15, c.y * hop)); sun += 0.13 * q.b; }
   sun += 0.06 * prevAt(p - vec3(0, vy, 0)).b;
   float src = exp(-0.13 * tb) * (1.0 - T); 
-  sky *= T + (1.0 - T) * 0.72; sun = sun * (T * 0.96 + (1.0 - T) * 0.985) + src;
+  sky *= T + (1.0 - T) * 0.78; sun = sun * (T * 0.96 + (1.0 - T) * 0.985) + src;
   vec4 o = vec4(min(tc, 60.0), min(tb, 80.0), sun, sky); vec2 a = abs(p.xz - uPC); if (uHyst > 0.0 && max(a.x, a.y) < uDX * (N * 0.5 - 1.0)) o.ba = mix(o.ba, texelFetch(tPrev, ivec3(ivec2(ix), int(iy)), 0).ba, uHyst);
   return o; }
 `;

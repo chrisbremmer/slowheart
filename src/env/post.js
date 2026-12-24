@@ -12,27 +12,27 @@ vec2 wv(vec2 p, float s){ float e = 0.35; float a = shNoise(p); return vec2(shNo
 vec3 ocean(vec3 rd){ float t = (-1400.0 - uCamPos.y) / rd.y; vec3 p = uCamPos + rd * t; float lod = clamp(1.0 - t / 16000.0, 0.15, 1.0);
   vec2 q = p.xz + uTime * vec2(5.0, 3.0); vec2 g = wv(q * 0.011, 0.20) + wv(q.yx * 0.031 + 7.0, 0.22) + wv(q * 0.09 - uTime * 0.1, 0.26 * lod) + wv(q.yx * 0.27, 0.22 * lod * lod);
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y)), r = reflect(rd, n); r.y = abs(r.y); float f = 0.02 + 0.98 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0), shd = exp(-0.5 * shLV(uLV1, vec3(p.x, -430.0, p.z), 96.0).g);
-  vec3 h = normalize(uSunDir - rd); float s = pow(max(dot(n, h), 0.0), 900.0) * 60.0; vec3 c = vec3(0.006, 0.020, 0.034) * uAmb[0].b * 3.0 + shSky(r) * f * (0.35 + 0.4 * shd) + uSunCol * s * shd * f * 6.0;
+  vec3 h = normalize(uSunDir - rd); float s = pow(max(dot(n, h), 0.0), 900.0) * 60.0; vec3 c = vec3(0.004, 0.016, 0.030) * uAmb[0].b * 2.5 + shSky(r) * f * (0.16 + 0.45 * shd) + uSunCol * s * shd * f * 6.0;
   // Only the air above the deck is sunlit; below it the haze is deep blue shade, brighter where the sun gets through.
   float k = clamp((uCamPos.y + 200.0) / max(uCamPos.y + 1400.0, 1.0), 0.0, 1.0) * t; vec3 T1 = shHazeT(uCamPos, rd, k), T2 = exp(-vec3(0.8, 1.0, 1.3) * (t - k) / 11000.0);
-  return mix(shHazeCol(rd), mix(uAmb[0] * vec3(0.20, 0.34, 0.52) + uSunCol * 0.02 * shd, c, T2), T1); }
+  return mix(shHazeCol(rd), mix(uAmb[0] * vec3(0.08, 0.17, 0.30) + uSunCol * 0.02 * shd, c, T2), T1); }
 void main(){ vec4 fp = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(fp.xyz / fp.w - uCamPos);
   vec4 ob = texture(tObj, vUv), A = dec(cub(tA, vUv, uCS)); vec3 bg = vec3(0);
-  if (A.a > 0.004 && ob.a < 1.0) { if (rd.y > -0.012) { bg = shSkyRaw(normalize(vec3(rd.x, max(rd.y, 0.0) + 0.004, rd.z))); float m = dot(rd, uSunDir); float disc = smoothstep(0.999935, 0.99996, m); bg += uSunCol * 55.0 * disc; } else bg = ocean(rd);
+  if (A.a > 0.004 && ob.a < 1.0) { if (rd.y > -0.012) { bg = shSkyRaw(normalize(vec3(rd.x, max(rd.y, 0.0) + 0.004, rd.z))); float m = dot(rd, uSunDir); float disc = smoothstep(0.99997, 0.999982, m); bg += uSunCol * (110.0 * disc + 1.6 * pow(max(m, 0.0), 1800.0) + 0.35 * pow(max(m, 0.0), 160.0)); } else bg = ocean(rd);
     bg = mix(shHazeCol(rd), bg, rd.y < 0.0 ? smoothstep(-0.012, -0.045, rd.y) : 1.0); }
   vec3 c = bg * A.a + A.rgb; if (ob.a > 0.0) { vec4 B = dec(textureLod(tB, vUv, 0.0)); c = c * (1.0 - ob.a) + ob.rgb * B.a + B.rgb * ob.a; }
   o0 = vec4(min(max(c, vec3(0)), vec3(600.0)), 1.0); }`;
-const DOWN = `uniform sampler2D t; uniform vec2 e; uniform float first; vec3 s(vec2 o){ vec3 c = textureLod(t, vUv + o * e, 0.0).rgb; if (first > 0.5) { c = min(c, vec3(90.0)); } return c; }
+const DOWN = `uniform sampler2D t; uniform vec2 e; uniform float first; vec3 s(vec2 o){ vec3 c = textureLod(t, vUv + o * e, 0.0).rgb; if (first > 0.5) { c = min(c, vec3(160.0)); } return c; }
 void main(){ vec3 a = s(vec2(-1, -1)) + s(vec2(1, -1)) + s(vec2(-1, 1)) + s(vec2(1, 1)); vec3 b = s(vec2(-2, -2)) + s(vec2(2, -2)) + s(vec2(-2, 2)) + s(vec2(2, 2)), c = s(vec2(-2, 0)) + s(vec2(2, 0)) + s(vec2(0, -2)) + s(vec2(0, 2)), d = s(vec2(0)); o0 = vec4(a * 0.125 + b * 0.03125 + c * 0.0625 + d * 0.125, 1.0); }`;
 const UP = `uniform sampler2D t, u; uniform vec2 e; uniform float k; void main(){ vec3 c = vec3(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += textureLod(t, vUv + vec2(x, y) * e, 0.0).rgb * float((2 - abs(x)) * (2 - abs(y))); o0 = vec4(mix(textureLod(u, vUv, 0.0).rgb, c / 16.0, k), 1.0); }`;
 const FILM = `uniform sampler2D tC, tBl; uniform float uExp, uAspect; uniform vec3 uSunS; uniform float uT;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 // Filmic curve with a long shoulder: linear in the shadows, a gentle toe, and highlights that lose colour as film does.
 vec3 curve(vec3 x){ const float a = 1.48, b = 0.93, c = 0.30, d = 0.60; x = max(x, vec3(0)); return pow(x, vec3(a)) / (pow(x, vec3(a * b)) * 0.97 + 0.225); }
-void main(){ vec3 c = texture(tC, vUv).rgb, b = texture(tBl, vUv).rgb; c = mix(c, b, 0.10);
+void main(){ vec3 c = texture(tC, vUv).rgb, b = texture(tBl, vUv).rgb; c = mix(c, b, 0.12);
   vec2 q = vUv - 0.5; if (uSunS.z > 0.0) { vec2 s = uSunS.xy - 0.5; vec2 r = (q - s) * vec2(uAspect, 1.0); float d = length(r); c += b * 0.0 + vec3(1.0, 0.75, 0.5) * uSunS.z * 0.05 / (0.03 + d * d * 6.0) * 0.12;
     vec2 g = (q + s * 0.55) * vec2(uAspect, 1.0); c += vec3(0.35, 0.6, 1.0) * uSunS.z * 0.010 * smoothstep(0.10, 0.075, length(g)); g = (q + s * 1.1) * vec2(uAspect, 1.0); c += vec3(1.0, 0.55, 0.3) * uSunS.z * 0.008 * smoothstep(0.16, 0.05, length(g)); }
-  c *= uExp * (1.0 - 0.42 * dot(q, q)); c *= vec3(0.90, 1.0, 1.20);                                        // white balance: a camera set for early morning
+  c *= uExp * (1.0 - 0.42 * dot(q, q)); c *= vec3(0.88, 1.05, 1.14);                                        // white balance: a camera set for early morning
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, 1.10); c = max(c, vec3(0)); float pk = max(c.r, max(c.g, c.b)); c = mix(c, vec3(l), smoothstep(0.9, 9.0, pk) * 0.55);
   c = curve(c); l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c += mix(vec3(-0.004, 0.0, 0.012), vec3(0.010, 0.003, -0.012), smoothstep(0.05, 0.8, l)) * (1.0 - l);
   c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));

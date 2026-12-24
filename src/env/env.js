@@ -21,7 +21,7 @@ export class Env {
     FIELD_UNIFORMS.uMap.value = m.tex; FIELD_UNIFORMS.uN1.value = n.n1.tex; FIELD_UNIFORMS.uN2.value = n.n2.tex;
     this.wake = new Wake(r, m.tex); FIELD_UNIFORMS.uWakeC.value = this.wake.c; FIELD_UNIFORMS.uWake.value = this.wake.tex; progress(0.75); await nap();
     this.vol = new LightVolumes(r); this.vol.u.uBody.value = this.wake.body.texture; progress(0.85); await nap();
-    const q = this.ctx.quality; this.view = new CloudView(r, this.vol, q === 'low' ? 4 : 3, q === 'low' ? 80 : 110); this.view.u.uCloudSky.value.copy(amb.zenith); console.info('sun', S, 'sky', amb.zenith.toArray()); this.post = new Post(r);
+    const q = this.ctx.quality; this.view = new CloudView(r, this.vol, q === 'low' ? 4 : 3, q === 'low' ? 80 : 110); this.view.u.uCloudSky.value.copy(amb.zenith); this.post = new Post(r);
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.wake.clear(); progress(1);
   }
@@ -37,12 +37,12 @@ export class Env {
   _depth(x, y, z, h, inv, hard) {
     const s = 128 / N1_SIZE, X = (0.8 * x - 0.6 * z) * s - 0.5, Y = y * s - 0.5, Z = (0.6 * x + 0.8 * z) * s - 0.5, i = Math.floor(X), j = Math.floor(Y), k = Math.floor(Z), a = X - i, b = Y - j, c = Z - k, d = this.n1; let o = 0;
     for (let q = 0; q < 8; q++) { const w = (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c), t = ((((k + (q >> 2)) & 127) * 128 + ((j + ((q >> 1) & 1)) & 127)) * 128 + ((i + (q & 1)) & 127)) * 3; o += w * ((d[t] / 255 - 0.6) * 0.9 + (d[t + 1] / 255 - 0.6) * 0.72 + (d[t + 2] / 255 - 0.6) * 0.42); }
-    return Math.min((h - y) * inv, (y - BASE_Y) * 0.75 + 30) + o * (46 + 79 * hard);
+    return Math.min((h - y) * inv, (y - BASE_Y) * 0.75 + 30) + o * (56 + 69 * hard);
   }
   _slope(x, z) { const e = 24, gx = (this._map(x + e, z, 0) - this._map(x - e, z, 0)) / (2 * e), gz = (this._map(x, z + e, 0) - this._map(x, z - e, 0)) / (2 * e); return 1 / Math.sqrt(1 + gx * gx + gz * gz); }
   // Highest cloud above a point: walk down from above the smooth form until the lobes are met.
   cloudHeight(x, z) {
-    if (!this.map) return 0; const h = this._map(x, z, 0), hard = this._map(x, z, 1), inv = this._slope(x, z), amp = 46 + 79 * hard; if (h < BASE_Y - 40) return BASE_Y - 100;
+    if (!this.map) return 0; const h = this._map(x, z, 0), hard = this._map(x, z, 1), inv = this._slope(x, z), amp = 56 + 69 * hard; if (h < BASE_Y - 40) return BASE_Y - 100;
     let y = h + 0.85 * amp / inv, py = y, pd = -1e-3; for (let i = 0; i < 14; i++) { const d = this._depth(x, y, z, h, inv, hard); if (d > 0) return y + (py - y) * d / (d - pd); py = y; pd = d; y -= Math.max(-d * 0.8 , 6); } return y;
   }
   cloudDensity(p) { if (!this.map) return 0; if (p.y > 1000 || p.y < BASE_Y - 60) return 0; const h = this._map(p.x, p.z, 0), hard = this._map(p.x, p.z, 1); if (p.y > h + 120) return 0; const d = this._depth(p.x, p.y, p.z, h, this._slope(p.x, p.z), hard) / (34 - 21 * hard); return d <= 0 ? 0 : d >= 1 ? 1 : d * d * (3 - 2 * d); }
@@ -52,6 +52,6 @@ export class Env {
     r.setRenderTarget(this.rt); r.setClearColor(0, 0); r.clear(); r.render(scene, camera);
     const s = this.ctx.creature.spine?.frame(0.4, this._fr ||= this.ctx.creature.spine.constructor.makeFrame()); if (s) this.view.u.uWakeOn.value.set(s.pos.x, s.pos.z, 1100, 0);
     this.view.draw(camera, this.vp, this.inv, this.rt.depthTexture);
-    const sun = Math.max(0, camera.getWorldDirection(this.f).dot(LIGHT_UNIFORMS.uSunDir.value)); this.post.draw(this.rt, this.view, camera, this.inv, 0.62 * (1 - 0.30 * sun * sun));
+    const sun = Math.max(0, camera.getWorldDirection(this.f).dot(LIGHT_UNIFORMS.uSunDir.value)); this.post.draw(this.rt, this.view, camera, this.inv, 0.60 * (1 - 0.30 * sun * sun));
   }
 }

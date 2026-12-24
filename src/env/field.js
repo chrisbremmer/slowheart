@@ -77,7 +77,7 @@ uniform sampler2D uMap, uWake; uniform sampler3D uN1, uN2; uniform vec2 uWakeC;
 const float YB = ${BASE_Y.toFixed(1)}, YT = ${TOP_Y.toFixed(1)};
 vec4 wakeAt(vec2 p){ vec2 q = (p - uWakeC) / ${WAKE_SIZE.toFixed(1)}; vec2 a = abs(q); float e = max(a.x, a.y); return e > 0.5 ? vec4(0) : textureLod(uWake, q + 0.5, 0.0) * (1.0 - smoothstep(0.44, 0.5, e)); }
 vec4 mapAt(vec2 p, float lod){ return textureLod(uMap, p * ${(1 / MAP_SIZE).toPrecision(9)}, lod); }
-float ampOf(vec4 m){ return mix(46.0, 125.0, m.a); }                                // how far noise may push the surface
+float ampOf(vec4 m){ return mix(56.0, 125.0, m.a); }                                // how far noise may push the surface
 float baseD(vec3 p, vec4 m, float w){ return min((m.r + w - p.y) * m.g, (p.y - YB) * 0.75 + 30.0); }
 const mat3 ROT = mat3(0.80, 0.0, 0.60, 0.0, 1.0, 0.0, -0.60, 0.0, 0.80);
 vec3 n1p(vec3 p, vec4 wk){ return ROT * (p + vec3(wk.z, wk.x * 0.4, wk.w)) * ${(1 / N1_SIZE).toPrecision(8)}; }
