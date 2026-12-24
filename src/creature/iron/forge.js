@@ -133,10 +133,10 @@ export function woundGeometry(o, hide, bodyLen) {
   const H = (x, z) => { // height over the hide at x along the body, z round it
     const a = Math.atan2(z, x * 0.72), d = Math.hypot(x * 0.72, z), ca = Math.cos(a), sa = Math.sin(a), n = noise3(ca * 2.2, sa * 2.2, 1.5, seed);
     // Fine drawn-in wrinkles that merge outward, over one low swollen mound.
-    const wr = (f, w, kk) => { const q = 0.5 + 0.5 * Math.sin(a * f + w * noise3(ca * 1.6, sa * 1.6, d * 0.16, seed + kk)); return 1 - Math.pow(q, 2.2); }, f1 = wr(17, 3.2, 2), f2 = wr(41, 4.5, 3), far = sm(2.0, 5.5, d);
+    const wr = (f, w, kk) => { const q = 0.5 + 0.5 * Math.sin(a * f + w * noise3(ca * 1.6, sa * 1.6, d * 0.16, seed + kk)); return 1 - Math.pow(q, 2.2); }, f1 = wr(11, 5.2, 2), f2 = wr(27, 7.5, 3), far = sm(2.0, 5.5, d);
     const lip = r0 + 0.55 + 0.5 * n, up = (0.85 + 0.6 * n) * o.lift, torn = 0.7 * Math.max(0, noise3(ca * 4, sa * 4, 4, seed + 4) - 0.1);
     const rim = up + 0.75; let h = d < lip ? rim - (rim - 0.3) * Math.pow(1 - Math.max(0, d - r0 * 0.3) / (lip - r0 * 0.3), 1.5) : rim * (0.5 * Math.exp(-(d - lip) / 0.8) + 0.5 * Math.exp(-(d - lip) / 3.2)); h -= torn * sm(1.3, 0, Math.abs(d - lip));
-    const reach = sm(lip * 0.8, lip + 0.35, d) * Math.exp(-Math.max(0, d - lip) / (big * 0.27)), fold = f1 * 0.7 + f2 * 0.3; h += (f1 - 0.6) * (0.42 + 0.25 * n) * reach + (f2 - 0.6) * 0.16 * reach * (0.4 + 0.6 * far); h += 0.05 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach;
+    const some = 0.22 + 0.78 * sm(-0.05, 0.45, noise3(ca * 1.4, sa * 1.4, 7, seed + 9)), reach = some * sm(lip * 0.8, lip + 0.35, d) * Math.exp(-Math.max(0, d - lip) / (big * (0.10 + 0.12 * some))), fold = f1 * 0.7 + f2 * 0.3; h += (f1 - 0.6) * (0.30 + 0.20 * n) * reach + (f2 - 0.6) * 0.16 * reach * (0.4 + 0.6 * far); h += 0.05 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach;
     return { h, d, fold, lip, reach, torn }; };
   const g = new THREE.BufferGeometry(), rest = [], nrm = [], mat = [], uv = [], idx = [];
   for (let i = 0; i <= nr; i++) for (let j = 0; j <= na; j++) {
