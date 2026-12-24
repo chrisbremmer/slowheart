@@ -29,7 +29,7 @@ vec3 wetSkin(vec3 alb, vec3 n, vec3 nw, vec3 ng, vec3 v, float cav, float rough,
   vec3 c = alb*(sun*dif*mix(.45,1.,cav) + amb);
   float so = clamp(pow(nv+cav, 1.5) - 1. + cav, 0., 1.)*cav;
   float nl = max(ndl, 0.), nh = max(dot(n,h),0.), fr = pow(1.-max(dot(v,h),0.),5.);
-  c += sun*nl*ng_l*dGGX(nh, rough*rough)*vSm(nv, nl, rough*rough)*(.035+.965*fr)*cav*(1.-film*.6);
+  c += sun*nl*ng_l*dGGX(nh, rough*rough)*vSm(nv, nl, rough*rough)*(.022+.978*fr)*cav*(1.-film*.6);
   vec3 r = reflect(-v, n); c += envLight(r, rough)*(.030+.35*pow(1.-nv,5.))*so*(1.-film*.7);
   if (film > .004) { float nlw = max(dot(nw,uSunDir),0.), nhw = max(dot(nw,h),0.), a = filmRough*filmRough; c = c*(1.-.18*film) + film*sun*nlw*ng_l*min(dGGX(nhw, a)*vSm(nvw, nlw, a), 60.)*(.028+.972*fr);
     vec3 rw = reflect(-v, nw); rw = normalize(rw + ng*max(0., -dot(rw,ng))*1.6); c += film*envLight(rw, filmRough)*(.055+.88*pow(1.-nvw,mix(3.6,4.6,smoothstep(.12,.35,filmRough))))*so; }
@@ -68,12 +68,12 @@ void main(){
   vec4 A = textureGrad(uMapA, uv, ux, uy), B = textureGrad(uMapB, uv, ux, uy); vec3 cir = normalize(gR*cos(th)-gU*sin(th));
   // Hide bunches where the body curls and pulls smooth where it stretches.
   float sq = clamp(1. - vS.z, -.22, .30), rg = smoothstep(.40,.78,B.w), bunch = clamp(1. + sq*6., .30, 2.3);
-  vec3 g = vec3(0.), gw; vec2 sA = (A.xy-.5)*2.; g += -gT*sA.x + cir*sA.y; gw = g*.55;
+  vec3 g = vec3(0.), gw; vec2 sA = (A.xy-.5)*2.*(1.-.35*smoothstep(.08,.6,px)); g += -gT*sA.x + cir*sA.y; gw = g*.55;
   vec4 fo = textureGrad(uFolds, vec2(vQ.z/58., th*.7957747), vec2(dQx.z/58., dFdx(th)*.7957747), vec2(dQy.z/58., dFdy(th)*.7957747)); vec2 sF = (fo.xy-.5)*2.*(bunch-.25)*mix(.35,1.,rg)*.62; vec3 gf = -gT*sF.x + cir*sF.y*(46./R); g += gf; gw += gf*.35;
   // Fine wavy ridges lying side by side, as on a rorqual's back. They pull highlights out along the flank.
   float ru = 1./13.; vec2 rk = vec2(.6366198, 4.4563384); vec4 ri = textureGrad(uFolds, vec2(vQ.z*ru + th*rk.x, th*rk.y), vec2(dQx.z*ru + dFdx(th)*rk.x, dFdx(th)*rk.y), vec2(dQy.z*ru + dFdy(th)*rk.x, dFdy(th)*rk.y)); vec2 sR = (ri.xy-.5)*2.*mix(.42,.20,rg)*mix(1.,bunch,.6); vec3 gr = -gT*sR.x + cir*sR.y*(58./R)*.6; g += gr; gw += gr*.45;
   float smoothSkin = 1.-A.w*.5; vec3 gd = vec3(0.);
-  vec4 d1 = lay(uLeather, 1./21., mix(.24,.70,rg), 0., gd), d2 = lay(uLeather, 1./5.3, mix(.26,.60,rg), .21, gd); gd *= smoothSkin*mix(1., bunch, .5); g += gd; gw += gd*.12;
+  vec4 d1 = lay(uLeather, 1./21., mix(.24,.70,rg), 0., gd), d2 = vec4(.5,.5,.85,.5); float near2 = 1.-smoothstep(.16,.30,px); if (near2 > 0.) d2 = mix(d2, lay(uLeather, 1./5.3, mix(.26,.60,rg)*near2, .21, gd), near2); gd *= smoothSkin*mix(1., bunch, .5); g += gd; gw += gd*.12;
   float cav = A.z*mix(1., d1.z, .40*rg)*mix(1., d2.z, .22), crustH = 0.;
   if (px < .02) { vec4 d3 = lay(uLeather, 1./1.45, .42*smoothstep(.02,.008,px), .43, g); cav *= mix(1., d3.z, .22); }
   float tuft = .5; if (B.x > .02) { vec3 gm = vec3(0.); vec4 m1 = lay(uCrust, 1./3.3, .9, .6, gm), m2 = lay(uLeather, 1./2.3, 1.1, .1, gm); float mk = smoothstep(.1,.6,B.x); g = mix(g, (g-gd*.8) + gm, mk); tuft = .5*m1.z + .5*m2.z; cav *= mix(1., .45+.65*m1.z, mk); }
@@ -91,8 +91,8 @@ void main(){
   float wc = fc*fc, wa = fa*fa, run = (r1.z*wc + r2.z*wa)/(wc+wa+.02)*smoothstep(.02,.35,wc+wa), blot = mix(r1.w, r2.w, wa/(wc+wa+.02));
   // Water lies in sheets with sharp edges; between them the hide is only damp. Runnels cross both.
   float wet = vS.w, tide = blot*.75 + .25*fo.w + .16*(d1.w-.5) + .10*(cav-1.), cut = mix(.66, .40, wet), sheet = smoothstep(cut-.025-px*.12, cut+.025+px*.12, tide); sheet = max(max(sheet, smoothstep(.25,.6,run)*wet), lip);
-  float growth = max(B.x*.92, B.y*.6), film = mix(mix(.22,.55,wet), 1., sheet)*(1.-growth)*mix(.5, 1., cav), filmR = mix(.36, .115, sheet) + .16*smoothstep(.03, .6, px);
-  gw = mix(gw*1.25, gw*.30, sheet); vec3 nw = normalize(ng - (gw - ng*dot(gw,ng)) - cir*r1.z*.05*wc - gT*r2.z*.05*wa);
+  float growth = max(B.x*.92, B.y*.6), film = mix(mix(.22,.55,wet), 1., sheet)*(1.-growth)*mix(.5, 1., cav)*(1.-.62*smoothstep(.08,.6,px)), filmR = mix(.36, .115, sheet) + .27*smoothstep(.04, .55, px);
+  gw = mix(gw*1.25, gw*.30, sheet)*(1.-.45*smoothstep(.08,.6,px)); vec3 nw = normalize(ng - (gw - ng*dot(gw,ng)) - cir*r1.z*.05*wc - gT*r2.z*.05*wa);
   // Colour. Slate blue, darker above, a little paler under the throat; old wounds heal pale.
   float at = abs(th), belly = smoothstep(1.7, 2.6, at); vec3 alb = mix(vec3(.0085,.0135,.0210), vec3(.0290,.0415,.0590), B.w*B.w*1.2); alb *= .75+.5*d1.w;
   // Throat and belly are piebald: pale ridges in torn patches over black.
@@ -102,8 +102,8 @@ void main(){
   if (B.x > .01) { float t = B.x; vec3 mo = mix(vec3(.010,.015,.006), vec3(.046,.054,.020), clamp(tuft*1.25-.2+.5*(B.w-.5)+.3*(d2.w-.5),0.,1.)); mo = mix(mo, vec3(.052,.044,.024), smoothstep(.55,.75,d1.w)*.45); alb = mix(alb, mo, t); rough = mix(rough, .92, t); }
   if (B.y > .01) { float ck = smoothstep(.25,.55,B.y); vec3 cr = mix(vec3(.050,.032,.021), vec3(.225,.155,.100), crustH)*(.65+.7*d2.w); alb = mix(alb, cr, ck*.95); rough = mix(rough, .78, ck); }
   vec3 glow = vec3(0.);
-  if (B.z > .01) { float f = fract((vQ.z + at*26.)/8.6), rb = smoothstep(.30,.12,abs(f-.5)-.0) ; rb = (1.-smoothstep(.11,.22,min(f,1.-f)))*smoothstep(.34,.60,d1.w+.35*(B.w-.35))*smoothstep(.45,.95,B.z); vec3 fl = mix(vec3(.015,.0065,.0065), vec3(.006,.0045,.0055), d1.w), bone = vec3(.120,.106,.086)*(.40+.7*d2.w)*mix(.5,1.,d1.z);
-    alb = mix(alb, mix(fl, bone, rb), B.z); rough = mix(rough, .34, B.z*(1.-rb)); sss = mix(sss, vec3(.30,.10,.06), B.z); glow = vec3(1.,.20,.045)*uBeat*(1.-rb)*smoothstep(.55,1.,B.z)*pow(d1.w,2.5)*1.5; cav *= mix(1., mix(.55,1.,rb), B.z); }
+  if (B.z > .01) { float f = fract((vQ.z + at*26. + 3.*(d1.w-.5))/11.5), rb = smoothstep(.30,.12,abs(f-.5)-.0) ; rb = (1.-smoothstep(.11,.22,min(f,1.-f)))*smoothstep(.34,.60,d1.w+.35*(B.w-.35))*smoothstep(.45,.95,B.z); vec3 fl = mix(vec3(.0095,.0050,.0052), vec3(.0045,.0038,.0046), d1.w), bone = vec3(.085,.074,.060)*(.40+.7*d2.w)*mix(.5,1.,d1.z);
+    alb = mix(alb, mix(fl, bone, rb), B.z); rough = mix(rough, .34, B.z*(1.-rb)); sss = mix(sss, vec3(.30,.10,.06), B.z); glow = vec3(1.,.20,.045)*uBeat*(1.-rb)*smoothstep(.55,1.,B.z)*pow(d1.w,2.5)*.8; cav *= mix(1., mix(.55,1.,rb), B.z); }
   float shadow = shCloudShadow(vW);
   vec3 c = wetSkin(alb, n, nw, ng, v, cav, rough, film, filmR, shadow, sss) + glow;
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.);
