@@ -32,7 +32,7 @@ export class History {
     for (let w = 0; w < 2; w++) {
       const c = this.cross[w]; let hit = -1;
       for (let i = 0; i < N - 1 && hit < 0; i++) { const a = d[i * 4 + 1] - this.top[i], b = d[i * 4 + 5] - this.top[i + 1], v = d[3 * r + i * 4 + 1]; if (w ? a <= 0 && b > 0 && v < -4 : a > 0 && b <= 0 && v > 4) hit = i + a / (a - b); }
-      const want = hit < 0 ? 0 : 1; if (want) { c.s = hit / (N - 1); const i = Math.min(Math.round(hit), N - 1); c.y = this.top[i]; c.speed = Math.hypot(d[3 * r + i * 4], d[3 * r + i * 4 + 1], d[3 * r + i * 4 + 2]); }
+      let want = hit < 0 ? 0 : 1; if (want) { c.s = hit / (N - 1); const i = Math.min(Math.round(hit), N - 1); c.y = this.top[i]; c.speed = Math.hypot(d[3 * r + i * 4], d[3 * r + i * 4 + 1], d[3 * r + i * 4 + 2]); want = clamp((c.y + 170) / 80, 0, 1); }   // no splash in a gap where the cloud lies far below
       c.on += (want - c.on) * Math.min(1, dt * 9); const o = (COL_X + w) * 4; out[o] = c.s; out[o + 1] = c.on; out[o + 2] = c.y; out[o + 3] = c.speed;
     }
     // Fin edges, if the creature tells where they are: finEdges = [[Vector3, ...], ...], root to tip along the trailing edge.
@@ -44,9 +44,9 @@ export class History {
       out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = q; out[o + 4] = (x - p[n * 3]) * k; out[o + 5] = (y - p[n * 3 + 1]) * k; out[o + 6] = (z - p[n * 3 + 2]) * k; out[o + 7] = 0; p[n * 3] = x; p[n * 3 + 1] = y; p[n * 3 + 2] = z;
     }
   }
-  tops() { // cloud tops under the body, read at every eighth sample; clouds may open a hole round the animal, which does not count
+  tops() { // cloud tops under the body, read at every eighth sample
     const env = this.ctx.env, d = this.ctx.creature.spine.data; let last = 0;
-    for (let i = 0; i < N; i += 8) { const y = d[i * 4 + 1]; let h = this.top[i]; if (Math.abs(y) < 320) h = clamp(env.cloudHeight(d[i * 4], d[i * 4 + 2]), -25, 140); h = this.fresh ? h : this.top[i] + (h - this.top[i]) * 0.35; if (i) for (let j = i - 7; j < i; j++) this.top[j] = last + (h - last) * (j - i + 8) / 8; this.top[i] = last = h; }
+    for (let i = 0; i < N; i += 8) { const y = d[i * 4 + 1]; let h = this.top[i]; if (Math.abs(y) < 320) h = clamp(env.cloudHeight(d[i * 4], d[i * 4 + 2]), -200, 140); h = this.fresh ? h : this.top[i] + (h - this.top[i]) * 0.35; if (i) for (let j = i - 7; j < i; j++) this.top[j] = last + (h - last) * (j - i + 8) / 8; this.top[i] = last = h; }
     for (let i = N - 7; i < N; i++) this.top[i] = last;
   }
   put(k, src) { const o = (((k % ROWS) + ROWS) % ROWS) * C; this.data.set(src, o); this.tex.addUpdateRange(o, C); this.tex.needsUpdate = true; }
