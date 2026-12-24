@@ -56,7 +56,7 @@ void main() {
 const RIB_VERT = GLSL_ATTACH + /* glsl */`
 attribute vec2 aR; varying vec3 vW, vN, vC, vD; varying vec4 vF, vUv;
 vec3 rib(float s, float h, float R, float H, out vec3 D) { SpineFrame f = shSpine(s); vec3 a = normalize(exRow(s, 0, 128).xyz), b = normalize(exRow(s, 1, 128).xyz); float c0 = cos(position.z), s0 = sin(position.z); vec3 U1 = f.up * c0 + f.right * s0, R1 = f.right * c0 - f.up * s0; a = f.tan * dot(a, f.tan) + U1 * dot(a, f.up) + R1 * dot(a, f.right); b = f.tan * dot(b, f.tan) + U1 * dot(b, f.up) + R1 * dot(b, f.right); D = f.tan; return f.pos + U1 * R * f.scale + H * (a * h + (b - a) * h * h * 0.8); }
-void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, aR.x, aR.y, D); vec3 p1 = rib(s, h + 0.05, aR.x, aR.y, D2), p2 = rib(s + 0.002, h, aR.x, aR.y, D2); vC = normalize(p1 - vW); vD = normalize(p2 - vW); vN = normalize(cross(vD, vC)); vF = vec4(2.6 * pow(1.0 - h, 4.0), 0.0, h, shDry(s));
+void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, aR.x, aR.y, D); vec3 p1 = rib(s, h + 0.05, aR.x, aR.y, D2), p2 = rib(s + 0.002, h, aR.x, aR.y, D2); vC = normalize(p1 - vW); vD = normalize(p2 - vW); vN = normalize(cross(vD, vC)); vF = vec4(2.8 * pow(1.0 - h, 2.6), 0.0, h, shDry(s));
   vUv = vec4(s * ${(L / RIB[0]).toFixed(5)} + position.z * 0.37, clamp(h, 0.004, 1.0), s * ${L.toFixed(1)}, h * aR.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
 
 const FRAG = GLSL_LIT + /* glsl */`
@@ -73,7 +73,7 @@ void main() {
   float var = 0.55 * hb.z + 0.45 * h1.z; vec3 alb = mix(vec3(0.007, 0.0125, 0.023), vec3(0.023, 0.041, 0.067), clamp(0.05 + 1.3 * var * var + 0.25 * (h1.z - 0.5), 0.0, 1.0)); alb = mix(alb, vec3(0.022, 0.017, 0.020) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.6, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
-  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + vF.x * 1.25 + 7.0 * vF.y; od = max(od, 0.12) / clamp(0.55 + 0.6 * abs(dot(N0, V)), 0.6, 1.0);
+  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + vF.x * (1.1 + 0.5 * vF.x) + 7.0 * vF.y; od = max(od, 0.12) / clamp(0.55 + 0.6 * abs(dot(N0, V)), 0.6, 1.0);
   vec3 T = exp(-od * vec3(0.50, 1.08, 1.45)); float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
@@ -81,7 +81,7 @@ void main() {
   float film = smoothstep(0.46, 0.60, 0.45 * hb.z + 0.35 * h1.z + 0.20 * h2.z + 0.25 * fresh + 0.25 * wt.x * (0.3 + fresh)), rough = clamp(0.42 + 0.18 * (h1.z - 0.5), 0.28, 0.6); vec3 Nf = normalize(mix(N0, N, 0.5)), Rr = reflect(-V, N), Rf = reflect(-V, Nf);
   vec3 dull = min(S * sunSpec(N, V, uSunDir, rough, 0.035), S * 0.35) + mix(shSky(normalize(Rr + N * 0.35)), shAmbient(Rr), 0.35) * fres(nv, 0.045, rough * 0.55), gloss = min(S * sunSpec(Nf, V, uSunDir, 0.20 + 0.14 * (1.0 - fA), 0.02), S * 0.9) + shSky(Rf) * fres(max(dot(Nf, V), 0.0), 0.02, 0.12);
   col += mix(dull, gloss, film) * (1.0 - 0.5 * T.r) * mix(0.75, 1.0, meat);
-  col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.35 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
+  col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;
 
@@ -109,14 +109,14 @@ function growMembrane(row, line, rib) {
   const walk = (x, y, a, bend, r0, r1, amp, wob, stop) => { const p = []; let w = 0; while (y < stop * ref && x < end + 2 && y > 0.03 * ref) { const t = y / ref; p.push([x, y, r0 + (r1 - r0) * t, amp]); w += (r() - 0.5) * wob; w *= 0.85; a += bend + w; x += Math.sin(a) * 1.4; y += Math.cos(a) * 1.4; if (p.length > 160) break; } return p; };
   const finger = (x, y, a, r0, amp, depth) => {
     const p = walk(x, y, a, rib ? 0.004 : -0.006, r0, r0 * 0.28, amp, 0.02, 1.02); if (p.length < 3) return; put(p, 0, dome); put(p.map(q => [q[0], q[1], 12 * (rib ? 0.5 : Math.max(k, 0.6)), 1]), 3, cone);
-    if (depth > 0) { const i = Math.floor(p.length * (0.30 + 0.32 * r())), q = p[i]; if (q) for (const s of r() < 0.6 ? [1] : [1, -1]) finger(q[0], q[1], a + (rib ? 0.1 : -0.1) + s * (0.13 + 0.12 * r()), r0 * (0.74 - 0.3 * q[1] / ref), amp * 0.9, depth - 1); }
+    if (depth > 0) { const i = Math.floor(p.length * (0.30 + 0.32 * r())), q = p[i]; if (q) for (const s of r() < 0.6 ? [1] : [1, -1]) finger(q[0], q[1], a + (rib ? 0.0 : -0.1) + s * (rib ? 0.05 + 0.05 * r() : 0.13 + 0.12 * r()), r0 * (0.74 - 0.3 * q[1] / ref), amp * 0.9, depth - 1); }
   };
-  const n = rib ? 19 : row < 2 ? 10 : 9; for (let i = 0; i < n; i++) { const u = rib ? (i + 0.5 * r()) / n : 0.02 + (i + 0.75 * r()) / n * 0.92; finger(u * len, (rib ? 0.0 : 0.10) * ref + 1.5, lean(u) + 0.12 * (r() - 0.5), rib ? 0.9 + 0.5 * r() : (1.7 - 0.7 * u) * Math.max(k, 0.7), 0.7 + 0.3 * r(), rib ? 1 : 2); }
+  const n = rib ? 34 : row < 2 ? 10 : 9; for (let i = 0; i < n; i++) { const u = rib ? (i + 0.9 * r()) / n : 0.02 + (i + 0.75 * r()) / n * 0.92; finger(u * len, (rib ? 0.0 : 0.10) * ref + 1.5, lean(u) + (rib ? 0.05 : 0.12) * (r() - 0.5), rib ? 0.45 + 0.75 * r() * r() : (1.7 - 0.7 * u) * Math.max(k, 0.7), (rib ? 0.45 : 0.7) + 0.3 * r(), 2); }
   // thin muscle strands between the fingers, in loose groups
   for (let g = 0; g < (rib ? 14 : 13); g++) { const u = r(), y = (0.18 + 0.4 * r()) * ref, m = 3 + Math.floor(r() * 6), gap = 1.8 + 1.6 * r(); for (let i = 0; i < m; i++) put(walk(u * len + i * gap, y + r() * 4, lean(u) + 0.08 * (r() - 0.5), 0, 0.42, 0.2, 0.16 + 0.12 * r(), 0.012, y / ref + 0.15 + 0.25 * r()).concat([[-99, -99, 0, 0]]).slice(0, -1), 0, dome); }
   // veins
   const taken = new Map(); let vid = 0; // a vein that meets an older one joins it and stops
-  const vein = (x, y, a, r0, depth) => { const me = ++vid; const p = [], base = a; let w = 0, m = 14 + r() * 34 * (depth + 1) / 3; for (let i = 0; i < m && y < ref && y > 0; i++) { const cell = Math.round(x / 1.3) + ':' + Math.round(y / 1.3), was = taken.get(cell); taken.set(cell, me); p.push([x, y, r0 * (1 - 0.65 * i / m), 0.50 + 0.50 * r0 / 0.7]); if (was && was !== me && i > 5) break; w = w * 0.72 + (r() - 0.5) * 0.62; a += w * 0.5 + (base - a) * 0.10; x += Math.sin(a) * 1.1; y += Math.cos(a) * 1.1; if (depth > 0 && i > 3 && r() < 0.15) vein(x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + 0.5 * r()), r0 * 0.62, depth - 1); } if (p.length > 2) put(p, 1, dome); };
+  const vein = (x, y, a, r0, depth) => { const me = ++vid; const p = [], base = a; let w = 0, m = 14 + r() * 34 * (depth + 1) / 3; for (let i = 0; i < m && y < ref && y > 0; i++) { const cell = Math.round(x / 1.3) + ':' + Math.round(y / 1.3), was = taken.get(cell); taken.set(cell, me); p.push([x, y, r0 * (1 - 0.65 * i / m), 0.50 + 0.50 * r0 / 0.7]); if (was && was !== me && i > 5) break; w = w * 0.8 + (r() - 0.5) * 0.44; a += w * 0.5 + (base - a) * 0.10; x += Math.sin(a) * 1.1; y += Math.cos(a) * 1.1; if (depth > 0 && i > 3 && r() < 0.15) vein(x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + 0.5 * r()), r0 * 0.62, depth - 1); } if (p.length > 2) put(p, 1, dome); };
   for (let i = 0; i < (rib ? 11 : row < 2 ? 17 : 12); i++) { const u = (i + r()) / (rib ? 11 : row < 2 ? 17 : 12); vein(u * len, (0.08 + 0.12 * r()) * ref, lean(u) + 0.7 * (r() - 0.5), 0.70, 3); }
   // a few old tears, closed to a point, following the fingers
   const tears = rib ? [0.13, 0.42, 0.71, 0.88] : row === 0 ? [0.34, 0.61, 0.80] : row === 1 ? [0.27, 0.52, 0.86] : row === 2 ? [0.36, 0.70] : [0.52];
@@ -131,8 +131,9 @@ vec4 web(vec2 uv) { // height, optical depth, metres to the edge
   float big = fb2(p, 0.05, sd), mid = fb2(p, 0.20, sd + 7.0), fin = fb2(p, 1.0, sd + 3.0), soft = smoothstep(0.0, 1.0, l.a);
   float calm = uRows > 1.5 && row > 1.5 ? 0.42 : 1.0, ed = m.y * (0.030 + 0.066 * (1.0 - soft) * calm) + calm * (6.0 * pow(wrapN(p.x, 0.05, sd), 2.0) + 2.2 * wrapN(p.x, 0.2, sd + 2.0) + 0.5 * wrapN(p.x, 0.8, sd + 4.0) + 0.14 * wrapN(p.x, 2.4, sd + 5.0));
   if (uRows > 1.5) ed *= mix(0.12, 1.0, smoothstep(0.02, 0.24, uv.x)); float e = (1.0 - v) * m.y - ed; if (uRows > 1.5) e = min(e, (1.0 - uv.x) * m.x - 1.0); if (l.b > 0.004) e = min(e, (0.5 - l.b) * 4.0 + 0.25 * (fin - 0.5));
-  float od = mix(1.10, 0.42, smoothstep(0.12, 0.92, v)) * (0.45 + 1.1 * big) + 0.55 * (mid - 0.45) + 0.30 * (fin - 0.45) + l.r * 1.9 * mix(1.0, 0.55, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
-  float speck = smoothstep(0.72, 0.80, fb2(p + 40.0, 1.4, sd + 11.0)); od = max(od - 0.35 * speck, 0.12);
+  float od = mix(1.10, 0.42, smoothstep(0.12, 0.92, v)) * (0.45 + 1.1 * big) + 0.80 * (mid - 0.45) + 0.62 * (fin - 0.45) + l.r * 1.9 * mix(1.0, 0.55, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
+  if (uRows < 1.5) od = od * 1.45 + 0.25;
+  float speck = smoothstep(0.72, 0.80, fb2(p + 40.0, 1.4, sd + 11.0)); od = max(od - 0.45 * speck, 0.12);
   float h = 1.0 * l.r * mix(1.0, 0.5, v) + 0.16 * l.g + 1.3 * soft + 1.1 * mid + 0.22 * fin; return vec4(h, od, e, 0.0);
 }
 void main() { vec2 u = gl_FragCoord.xy / uSize, e = 1.0 / uSize; float row = floor(u.y * uRows), s = mod(row, 2.0) > 0.5 ? -1.0 : 1.0; int k = int(row); vec4 c = web(u);
