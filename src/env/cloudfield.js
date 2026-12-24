@@ -130,11 +130,15 @@ export function bakeField(renderer, Q) {
     gap = mix(gap, min(gap, -260.), keep); gap = max(gap, (1. - length(z2)) * 380.);
     // Where the creature goes back in (it leaps where the player is heading, so this is a wide patch) there must be cloud to dive into.
     float dive = smoothstep(1.3, .75, length((pw - vec2(340., -3190.)) / vec2(540., 600.))); gap = mix(gap, min(gap, -420.), dive);
+    // Beyond it the diving body comes to rest under a rift: there the rift keeps a floor, or the back would lie in the open.
+    float rest = smoothstep(1.3, .8, length((pw - vec2(1180., -4330.)) / vec2(430., 820.))); gap = mix(gap, min(gap, -420.), rest);
     h -= 105. * smoothstep(-420., 60., gap);   // the sheet sags toward its openings
     // Behind the start: a sunken, wandering valley between the banks, a lower floor that the low sun never reaches.
     vec2 vq = pw + 330. * vec2(tNoise2(p * 17., 17, 111), tNoise2(p * 17., 17, 112)) + 120. * vec2(tNoise2(p * 47., 47, 113), tNoise2(p * 47., 47, 114)); vec2 vs = vec2(dot(vq, vec2(-.667, .741)), dot(vq, vec2(.741, .667)));
     float vale = max(smoothstep(1.2, .55, length((vs - vec2(1500., -160.)) / vec2(520., 1500.))), smoothstep(1.2, .5, length((vs - vec2(820., 520.)) / vec2(700., 300.)))); h = mix(h, .55 * h - 210., vale * smoothstep(-200., 200., pw.y));
-    h = mix(h, .65 * h - 42., dive);   // kept at the height of the deck around it
+    h = mix(h, .9 * h - 105., rest); h = mix(h, .65 * h - 42., dive);   // kept at the height of the deck around it
+    // Dips beside the opening's path where one lobe hung clear over the hollow and glared against the sun: the cloud under it comes up to meet it.
+    vec2 pq = (p - .5) * 16384.; h += 23. * (exp(-dot(pq - vec2(133., -2238.), pq - vec2(133., -2238.)) / 11000.) + exp(-dot(pq - vec2(350., -2780.), pq - vec2(350., -2780.)) / 11000.) + .5 * exp(-dot(pq - vec2(158., -3856.), pq - vec2(158., -3856.)) / 22000.));
     o = vec4(h, -330. + 70. * tNoise2(w * 17., 17, 31), gap, 1.); }`);
   draw(renderer, mDeck, deck);
 
