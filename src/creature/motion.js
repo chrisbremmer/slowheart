@@ -34,10 +34,10 @@ export class Motion {
   }
   reset() {
     this.t = 0; this.S = 0; this.v = 86; this.acc = 0; this.phase = 0; this.plan = null; this.sink = null; this.sinkY = 0; this.open = 0.55; this.roll = 0;
-    this.wantAlong = 640; this.wantSide = -205; this.fresh = true; this.sinceDive = 1e3; this.dry.fill(99); this.yawAvg = 0;
+    this.wantAlong = 700; this.wantSide = -205; this.fresh = true; this.sinceDive = 1e3; this.dry.fill(99); this.turn = 0; this.lastYaw = 0;
     // A gently winding tail of rail behind the start, deep under the clouds and behind the player.
     const n = Math.ceil(L / H) + 40; this.kf = 0; this.k0 = -n;
-    for (let k = -n; k <= 0; k++) { const d = k * H; this.put(k, -225 + 38 * (Math.sin(d * 0.0042) - 0), -300 + 60 * smooth(-d / 900) * -1 + 20 * Math.sin(d * 0.0033 + 1), 165 - d, 0); }
+    for (let k = -n; k <= 0; k++) { const d = k * H; this.put(k, -225 + 38 * (Math.sin(d * 0.0042) - 0), -300 + 60 * smooth(-d / 900) * -1 + 20 * Math.sin(d * 0.0033 + 1), 110 - d, 0); }
     this.psi = 0; this.pit = 0; this.kp = 0; this.kq = 0; this.fromRail(); this.S = -3 * H;
     this.write(0);
   }
@@ -72,22 +72,23 @@ export class Motion {
 
   breach(player, yaw) {
     const v = this.ctx.flight?.speed || 64;
-    if (this.sink) return; yaw += clamp(wrapPi(this.yawAvg - yaw), -0.2, 0.2);  // a player weaving about: aim along where they are really going
-    let plan = null; for (const [df, dr] of [[0, 0], [70, 0], [70, 70], [140, 40], [140, -60], [220, 0], [220, 110]]) { const p = this.layout(player, yaw, clamp(v, 58, 78), df, dr); if (!plan || p.R > plan.R) plan = p; if (p.ok) break; }
-    if (plan.ok || (plan.fit && plan.R > 150)) this.commitPlan(plan);
+    if (this.sink) return;
+    let plan = null; const lead = clamp(this.turn * 2.6, -0.22, 0.22); // aim the arch where a turning player will be looking, if it still clears their present line
+    for (const k of Math.abs(lead) > 0.03 ? [1, 0.5, 0] : [0]) { for (const [df, dr] of [[0, 0], [70, 0], [70, 70], [140, 40], [140, -60], [220, 0], [220, 110]]) { const p = this.layout(player, yaw + lead * k, clamp(v, 58, 78), df, dr, yaw); if (p.fit && p.clear > 75 && (!plan || p.R > plan.R)) plan = p; if (plan && plan.ok) break; } if (plan && plan.ok) break; }
+    if (plan && plan.R > 150) this.commitPlan(plan);
     else this.sink = { t: 0, moved: false };                // too far off or facing the wrong way: go deep, come up beside them
   }
   // The arch, in the player's own frame: r right, f forward, y up.
-  layout(player, yaw, v, df = 0, dr0 = 0) {
+  layout(player, yaw, v, df = 0, dr0 = 0, line = yaw) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const w = (r, f, y) => [player.x + rx * r + fx * f, y, player.z + rz * r + fz * f];
     const a = this.at(this.kf), b = this.at(this.kf - 1), hr = (a[0] - player.x) * rx + (a[2] - player.z) * rz, hf = (a[0] - player.x) * fx + (a[2] - player.z) * fz;
     const lift = clamp((player.y - 110) * 1.2, 0, 560), top = 362 + lift, y0 = 0, lead = (v - 62) * 9;
-    const Bf = clamp(hf + 250, 590, 760) + df + lead * 0.3, dr = (a[0] - b[0]) / H * rx + (a[2] - b[2]) / H * rz, Br = clamp(hr - 40 + 290 * dr + dr0, -390, -165), Df = Bf + 1120 + lead, Dr = 345;
+    const Bf = clamp(hf + 250, 640, 800) + df + lead * 0.3, dr = (a[0] - b[0]) / H * rx + (a[2] - b[2]) / H * rz, Br = clamp(hr - 40 + 290 * dr + dr0, -390, -200), Df = Bf + 1120 + lead, Dr = 335;
     const pts = [], raw = (p) => pts.push(p);
     // approach: from where the front of the rail is now, up to the burst point
     const B = w(Br, Bf, y0), d0 = [(a[0] - b[0]) / H, (a[1] - b[1]) / H, (a[2] - b[2]) / H], len = Math.hypot(B[0] - a[0], B[1] - a[1], B[2] - a[2]);
-    const arch = u => { const q = 1 - u, c1 = [Br + 30 + 260 * clamp(dr, -0.4, 0.4), Bf + 425], c2 = [Dr - 250, Df - 390]; // plan view: forward, across, forward again
+    const arch = u => { const q = 1 - u, c1 = [Br + 85 + 260 * clamp(dr, -0.4, 0.4), Bf + 425], c2 = [Dr - 175, Df - 390]; // plan view: forward, across, forward again
       const r = q * q * q * Br + 3 * q * q * u * c1[0] + 3 * q * u * u * c2[0] + u * u * u * Dr, f = q * q * q * Bf + 3 * q * q * u * c1[1] + 3 * q * u * u * c2[1] + u * u * u * Df;
       return w(r, f, y0 + top * 4 * u * (1 - u)); };
     const e = 0.004, A0 = arch(0), A1 = arch(e), m = Math.hypot(A1[0] - A0[0], A1[1] - A0[1], A1[2] - A0[2]), dB = [0, 1, 2].map(i => (A1[i] - A0[i]) / m);
@@ -108,8 +109,23 @@ export class Motion {
     let R = 1e9, ib = 0, id = n - 1; const chain = [this.at(this.kf - 6).slice(0, 3), this.at(this.kf - 3).slice(0, 3), ...q];
     for (let i = 3; i < n; i++) { const a = chain[Math.max(0, i - 3)], b = chain[i], c = chain[Math.min(n + 1, i + 3)]; const r3 = radius3(a, b, c); if (r3 < R) { R = r3; this.whereR = [i * H, ib || iB, a.map(Math.round)]; } }
     for (let i = 1; i < n; i++) { if (!ib && q[i][1] > y0 && q[i - 1][1] <= y0) ib = i; if (ib && q[i][1] < y0 && q[i - 1][1] >= y0) { id = i; break; } }
+    const S0 = this.kf * H, course = { S0: this.S, Sb: S0 + (ib || iB) * H, Sd: S0 + id * H, v0: this.v }, clear = this.clearance(course, q, player, line);
     const face = d0[0] * fx + d0[2] * fz;
-    this.why = [R | 0, +face.toFixed(2), ib * H, hr | 0, hf | 0]; return { q, iB: ib || iB, iD: id, R, fit: face > 0.72 && ib > 0 && ib * H < 560, ok: R > 185 && face > 0.72 && ib > 0 && ib * H < 560 };
+    this.why = [R | 0, +face.toFixed(2), ib * H, hr | 0, hf | 0]; return { q, clear, iB: ib || iB, iD: id, R, fit: face > 0.72 && ib > 0 && ib * H < 560, ok: R > 185 && face > 0.72 && ib > 0 && ib * H < 560 };
+  }
+  // Closest the belly comes to a player who holds their present line at 60 to 75 m/s, over the whole breach.
+  clearance(c, q, player, line) {
+    let S = this.S, v = this.v, best = 1e9; const fx = -Math.sin(line), fz = -Math.cos(line), S0 = this.kf * H, o = {};
+    for (let t = 0; t < 32; t += 0.4) {
+      for (let k = 0; k < 4; k++) { v += clamp((this.course(c, S) - v) * 1.3, -11, 18) * 0.08; S += v * 0.1; }
+      for (let b = 0; b < 1.0; b += 0.025) { const at = S - b * L; if (at >= S0) { const p = q[Math.min(q.length - 1, Math.round((at - S0) / H))]; o.x = p[0]; o.y = p[1]; o.z = p[2]; } else this.rail(at, o);
+        if (o.y < -160) continue; const r = 62 * Math.min(1, 1.12 - b) + 9 + 18 * b; for (const w of [60, 75]) { const d = Math.hypot(o.x - player.x - fx * w * (t + 0.4), o.y - player.y, o.z - player.z - fz * w * (t + 0.4)) - r; if (d < best) best = d; } }
+    }
+    return best;
+  }
+  course(p, S) {
+    const a = (S - p.S0) / (p.Sb - p.S0), u = (S - p.Sb) / (p.Sd - p.Sb), tail = (S - p.Sd) / (L + 60);
+    return lerp(lerp(lerp(lerp(p.v0, 126, smooth(a / 0.75)), 85, smooth(u / 0.55)), 136, smooth((u - 0.55) / 0.55)), 82, smooth((tail - 0.75) / 0.6));
   }
   commitPlan(p) {
     const S0 = this.kf * H, n = p.q.length, r0 = this.at(this.kf)[3]; this.plan = { S0: this.S, Sb: S0 + p.iB * H, Sd: S0 + p.iD * H, v0: this.v, done: false }; this.minR = p.R;
@@ -117,17 +133,16 @@ export class Motion {
       const u = (i - p.iB) / (p.iD - p.iB), roll = r0 * (1 - smooth(i / 30)) + 0.30 * smooth((u + 0.18) / 0.3) * (1 - smooth((u - 0.30) / 0.42)) - 0.34 * smooth((u - 0.52) / 0.36) * (1 - smooth((u - 1.0) / 0.3));
       this.put(this.kf + 1, p.q[i][0], p.q[i][1], p.q[i][2], roll);
     }
-    this.fromRail(); this.kp = this.kq = 0; this.sinceDive = 0; this.wantAlong = 380;
+    this.fromRail(); this.kp = this.kq = 0; this.sinceDive = 0; this.wantAlong = 420;
   }
   target() {
     const p = this.plan, F = this.ctx.flight;
-    if (p) { const a = (this.S - p.S0) / (p.Sb - p.S0), u = (this.S - p.Sb) / (p.Sd - p.Sb), tail = (this.S - p.Sd) / (L + 60);
-      return lerp(lerp(lerp(lerp(p.v0, 130, smooth(a / 0.75)), 90, smooth(u / 0.55)), 136, smooth((u - 0.55) / 0.55)), 82, smooth((tail - 0.75) / 0.6)); }
+    if (p) return this.course(p, this.S);
     if (!F) return 80; const yaw = F.yaw || 0, h = this.rail(this.S, this._h ||= {}), along = (h.x - F.pos.x) * -Math.sin(yaw) + (h.z - F.pos.z) * -Math.cos(yaw);
     return clamp((F.speed || 62) + (this.wantAlong - along) * 0.11, 55, (F.speed || 62) + 31);
   }
   step(dt) {
-    this.t += dt; { const y = this.ctx.flight?.yaw || 0; this.yawAvg += wrapPi(y - this.yawAvg) * (1 - Math.exp(-dt / 3.5)); }
+    this.t += dt; { const y = this.ctx.flight?.yaw || 0; this.turn += (wrapPi(y - this.lastYaw) / dt - this.turn) * (1 - Math.exp(-dt / 0.5)); this.lastYaw = y; }
     if (this.sink) { const s = this.sink; s.t += dt; this.sinkY = -620 * (s.moved ? 1 - smooth(s.t / 3.4) : smooth(s.t / 3.4));
       if (!s.moved && s.t >= 3.4) this.relocate(); else if (s.moved && s.t >= 3.4) { this.sink = null; this.sinkY = 0; } }
     const goal = clamp((this.target() - this.v) * 1.3, -11, 18); this.acc += (goal - this.acc) * (1 - Math.exp(-dt * 2.6)); this.v += this.acc * dt; this.S += this.v * dt;
@@ -139,7 +154,7 @@ export class Motion {
   // Only ever called at the bottom of a sink, more than 600 m under the cloud tops.
   relocate() {
     const F = this.ctx.flight, yaw = F.yaw || 0, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw), n = Math.ceil(L / H) + 8;
-    const k0 = this.kf + 10, f0 = 330; for (let i = -n; i <= 0; i++) { const d = i * H, side = this.wantSide + 14 * Math.sin(d * 0.004); this.put(k0 + n + i, F.pos.x + fx * (f0 + d) + rx * side, -122, F.pos.z + fz * (f0 + d) + rz * side, 0); }
+    const k0 = this.kf + 10, f0 = 390; for (let i = -n; i <= 0; i++) { const d = i * H, side = this.wantSide + 14 * Math.sin(d * 0.004); this.put(k0 + n + i, F.pos.x + fx * (f0 + d) + rx * side, -122, F.pos.z + fz * (f0 + d) + rz * side, 0); }
     this.S = this.kf * H - 3 * H; this.fresh = true; this.fromRail(); this.kp = this.kq = 0; this.sink = { t: 0, moved: true }; this.dry.fill(99);
     const p = this.layout(F.pos, yaw, clamp(F.speed || 64, 58, 78)); this.commitPlan(p);
   }

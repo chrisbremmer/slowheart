@@ -13,7 +13,7 @@ float bump(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 *
 void outline(float u, out float lead, out float chord, out float thick) {
   if (aFin.y < 0.5) { chord = 47.0 * pow(max(0.0, 1.0 - pow(u, 2.3)), 0.72) * (0.70 + 0.38 * smoothstep(0.0, 0.22, u)) + 0.6; lead = chord * 0.30 + 5.0 * sin(u * 3.0) + 2.3 * (0.4 + 0.6 * bump(u * 9.0 + aFin.z)) * abs(sin(u * 27.0)) * smoothstep(0.12, 0.3, u) * (1.0 - u * 0.5); thick = mix(12.0, 1.0, pow(u, 0.7)); }
   else if (aFin.y < 1.5) { chord = 21.0 * pow(max(0.0, 1.0 - pow(u, 2.0)), 0.75) * (0.7 + 0.4 * smoothstep(0.0, 0.3, u)) + 0.3; lead = chord * 0.28; thick = mix(5.0, 0.5, pow(u, 0.7)); }
-  else { chord = 44.0 * pow(max(0.0, 1.0 - pow(u, 1.55)), 0.86) * (0.62 + 0.45 * smoothstep(0.0, 0.16, u)) + 0.5; lead = chord * 0.34 + 4.0 * sin(u * 3.14159); thick = mix(7.5, 0.5, pow(u, 0.6)); }
+  else { chord = 44.0 * pow(max(0.0, 1.0 - pow(u, 1.55)), 0.86) * (0.62 + 0.45 * smoothstep(0.0, 0.16, u)) + 0.5; lead = chord * 0.42 * smoothstep(-0.10, 0.34, u) + 4.0 * sin(u * 3.14159); thick = mix(7.5, 0.5, pow(u, 0.6)); }
 }
 vec3 finPoint(float u, float v, float side, out vec3 D, out vec3 C) {
   int row = int(aFin.x); float e = 0.02; vec3 p = exRow(u, row, ${FIN_NODES}).xyz; D = normalize(exRow(min(u + e, 1.0), row, ${FIN_NODES}).xyz - exRow(max(u - e, 0.0), row, ${FIN_NODES}).xyz); C = exRow(u, row + 1, ${FIN_NODES}).xyz; C = normalize(C - D * dot(C, D)); vec3 N = cross(D, C) * -aFin.z;
@@ -41,10 +41,11 @@ void main() {
   vec2 q = vec2(vF.x * ${(232).toFixed(1)}, vF.y * vF.w); vec4 h1 = texture(tHide, q / 24.0), h2 = texture(tHide, q / 7.0), wt = texture(tWater, vec2(q.x, q.y * 0.6 - uTime * 5.0) / 24.0);
   float fd = 1.0 - smoothstep(200.0, 900.0, dist); vec3 G = D * (t.x * 2.0 - 1.0) * 0.5 + C * (t.y * 2.0 - 1.0) * 0.5 + fd * (0.25 + meat) * (D * (h1.x - 0.5) + C * (h1.y - 0.5)) * 1.2 + (1.0 - smoothstep(30.0, 160.0, dist)) * (D * (h2.x - 0.5) + C * (h2.y - 0.5)) * 0.7; N = normalize(N - (G - N * dot(G, N)));
   float nv = max(dot(N, V), 0.0), nl = dot(N, uSunDir), sun = shCloudShadow(vW) * selfShadow(vW + uSunDir * 7.0, vec3(0.0)); vec3 S = shSunColor() * sun;
-  vec3 alb = mix(vec3(0.052, 0.030, 0.026), vec3(0.030, 0.042, 0.056), clamp(meat + 0.55 * t.z, 0.0, 1.0)) * (0.6 + 0.8 * h1.z) * mix(1.0, 0.6, h1.w); alb = mix(alb, vec3(0.13, 0.125, 0.12), 0.45 * smoothstep(0.62, 0.8, h1.z) * meat);
+  vec3 alb = mix(vec3(0.036, 0.029, 0.030), vec3(0.026, 0.038, 0.054), clamp(meat + 0.55 * t.z, 0.0, 1.0)) * (0.6 + 0.8 * h1.z) * mix(1.0, 0.6, h1.w); alb = mix(alb, vec3(0.13, 0.125, 0.12), 0.45 * smoothstep(0.62, 0.8, h1.z) * meat);
+  float pig = texture(tHide, q / 71.0 + 0.2).z, pig2 = texture(tHide, q / 160.0 + 0.6).z, dark = smoothstep(0.30, 0.62, 0.5 * pig + 0.5 * pig2 + 0.25 * (0.5 - vF.y)); alb *= mix(1.25, 0.55, dark);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // light through the sheet: red survives longest, so bones and thick flesh go dark and the web burns orange
-  float tau = 0.42 + 2.9 * t.z * t.z + 0.55 * vF.z; vec3 through = exp(-tau * vec3(0.30, 1.75, 3.6)); float back = max(-nl, 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
+  float tau = 0.36 + 1.05 * dark + 2.9 * t.z * t.z + 0.55 * vF.z; vec3 through = exp(-tau * vec3(0.26, 1.12, 2.7)); float back = max(-nl, 0.0), fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
   col += S * through * vec3(0.95, 0.80, 0.60) * (0.24 * back + 0.10 * step(0.0, -nl) + 0.16 * fwd * (0.35 + 0.65 * smoothstep(-0.25, 0.15, -nl))) + shAmbient(-N) * through * 0.10;
   float fresh = exp(-vDry / 8.0) * step(vDry, 90.0), wet = smoothstep(0.25, 0.6, h1.z * 0.6 + wt.x * 0.5 + fresh * 0.3), rough = mix(0.44, 0.16 + 0.12 * (1.0 - fd), wet); vec3 R = reflect(-V, N);
   col += S * step(0.0, nl) * sunSpec(N, V, uSunDir, rough, 0.03) + shSky(R) * fres(nv, 0.025, rough) * mix(0.5, 1.0, wet) * 0.9; col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.5 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5) * smoothstep(0.2, 0.7, vF.y));

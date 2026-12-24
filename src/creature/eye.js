@@ -14,7 +14,7 @@ void main() {
   vec3 r = refract(-v, n, 1.0 / 1.34); float zi = 11.15, k = (zi - vP.z) / min(r.z, -0.05); vec2 h = vP.xy + r.xy * max(k, 0.0); float rr = length(h) / ${IRIS.toFixed(2)}, an = atan(h.y, h.x), limb = smoothstep(1.02, 0.86, rr);
   float f1 = shNoise(vec2(an * 21.0, rr * 2.2)), f2 = shNoise(vec2(an * 58.0 + 3.0 * f1, rr * 4.0 + 7.0)), f3 = shNoise(vec2(an * 7.0, rr * 9.0 + 2.0)), crypt = smoothstep(0.55, 0.8, shNoise(vec2(an * 13.0 + f1, rr * 6.0)));
   vec2 pp = vec2(h.x * 0.62, h.y * 1.25 - 0.16 * h.x * h.x * 0.12); float pr = length(pp) - uPupil + 0.12 * (f1 - 0.5), pupil = smoothstep(0.10, -0.12, pr), ruff = exp(-pow((pr - 0.42) / 0.30, 2.0));
-  vec3 ic = mix(vec3(0.050, 0.030, 0.014), vec3(0.150, 0.098, 0.042), f2 * 0.75 + 0.25 * f3); ic = mix(ic, vec3(0.026, 0.044, 0.056), smoothstep(0.38, 0.85, rr) * 0.9); ic *= 0.45 + 0.85 * f1 * f2 + 0.35 * f3; ic *= 1.0 - 0.55 * crypt; ic = mix(ic, vec3(0.120, 0.055, 0.018), 0.45 * ruff); ic *= mix(0.16, 1.0, smoothstep(1.0, 0.60, rr));
+  vec3 ic = mix(vec3(0.050, 0.030, 0.014), vec3(0.150, 0.098, 0.042), f2 * 0.75 + 0.25 * f3); ic = mix(ic, vec3(0.026, 0.044, 0.056), smoothstep(0.38, 0.85, rr) * 0.9); ic *= 0.45 + 0.85 * f1 * f2 + 0.35 * f3; ic *= 1.0 - 0.55 * crypt; ic = mix(ic, vec3(0.120, 0.055, 0.018), 0.45 * ruff); ic *= mix(0.16, 1.0, smoothstep(1.0, 0.72, rr));
   // the dome gathers light on the far side of the iris
   float gather = 0.35 + 1.5 * pow(max(0.0, dot(normalize(h + 1e-4), -normalize(l.xy + 1e-4))), 2.0) * smoothstep(0.15, 0.9, rr) * length(l.xy);
   vec2 e = vH.xy; float up = step(0.0, e.y), op = length(e / vec2(${EYE.w.toFixed(2)}, mix(${EYE.hl.toFixed(2)}, ${EYE.hu.toFixed(2)}, up))), lidAO = mix(1.0, 0.10, smoothstep(0.42, 1.05, op) * (0.45 + 0.55 * up)); 
@@ -26,7 +26,7 @@ void main() {
   col = mix(col, (vec3(0.20, 0.17, 0.16) * (0.6 + 0.6 * shFbm(vH * 0.5))) * (S * 0.5 + amb), 0.82 * smoothstep(0.4, -0.4, e.x - mix(-14.0, 13.0, uLid))); // inner lid sweeps across now and then
   vec3 Nw = normalize(N + uHead * vec3(shNoise(vH.xy * 0.55 + 3.0) - 0.5, shNoise(vH.xy * 0.55 + 11.0) - 0.5, 0.0) * 0.045 * fine), Rf = reflect(-V, Nw); float nv = max(dot(Nw, V), 0.0), hood = mix(1.0, 0.25, smoothstep(0.35, 0.95, op * up + 0.25 * max(0.0, dot(Rf, uHead[1]))));
   col += shSky(Rf) * fres(nv, 0.035, 0.03) * hood * 1.1 + min(S * sunSpec(Nw, V, uSunDir, 0.11, 0.04), vec3(90.0));
-  float tear = smoothstep(0.80, 0.93, op) * (1.0 - smoothstep(0.96, 1.08, op)) * (1.0 - up); col += tear * (shSky(normalize(Rf + uHead[1] * 0.6)) * 0.35 + S * 0.10); col *= mix(1.0, 0.25, smoothstep(0.90, 1.12, op));
+  float tear = smoothstep(0.80, 0.93, op) * (1.0 - smoothstep(0.96, 1.08, op)) * (1.0 - up); col += tear * (shSky(normalize(Rf + uHead[1] * 0.6)) * 0.10 + S * 0.010) * (0.5 + 0.5 * shNoise(vec2(vH.x * 1.3, 2.0))); col *= mix(1.0, 0.25, smoothstep(0.90, 1.12, op));
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;
 export class Eyes {

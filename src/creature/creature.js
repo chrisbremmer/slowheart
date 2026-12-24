@@ -29,7 +29,7 @@ export class Creature {
     this.shadow = new SelfShadow(); const body = buildBody(grid, maps, this.object); this.chunks = body.chunks; this.radius = radiusFrom(body.rad); this.motion.radiusAt = this.radius; this.shadow.add(body.shadowGeometry, HIDE_VERT, BASE_UNIFORMS); log('body');
     this.patches = [1, -1].map(side => { const w = EYE_WIN(side), m = eyePatch(b.grid(200, 170, w), 200, 170, w, b.hide(1024, 896, w)); m.userData.s = (w[0] + w[2]) / 2 / L; this.object.add(m); return m; }); log('eye skin'); progress(0.6); await tick();
     buildFins(b, GLSL_NOISE, this.radius, this.shadow, this.object); log('fins'); progress(0.75); await tick();
-    this.eyes = new Eyes(this, this.object); this.parts.push(this.eyes); log('eyes', JSON.stringify(buildGrowth(this.radius, this.shadow, this.object))); progress(0.9); await tick();
+    this.eyes = new Eyes(this, this.object); this.parts.push(this.eyes); log('eyes', JSON.stringify(buildGrowth(this.radius, this.shadow, this.object, this.chunks))); progress(0.9); await tick();
     this.drips = buildDrips(this.radius, this.object); this.emitters = emitters();
     b.dispose(); progress(1); this.reset(); log('done');
   }
@@ -44,7 +44,7 @@ export class Creature {
   // Where each piece is now, so that pieces out of view are skipped.
   place() {
     if (!this.chunks) return; const d = this.spine.data, set = (sp, s0, s1, pad) => { const i0 = Math.floor(s0 * (SPINE_N - 1)), i1 = Math.min(SPINE_N - 1, Math.ceil(s1 * (SPINE_N - 1))); let x = 0, y = 0, z = 0, n = 0; for (let i = i0; i <= i1; i++) { x += d[i * 4]; y += d[i * 4 + 1]; z += d[i * 4 + 2]; n++; } x /= n; y /= n; z /= n; let r = 0; for (let i = i0; i <= i1; i++) r = Math.max(r, Math.hypot(d[i * 4] - x, d[i * 4 + 1] - y, d[i * 4 + 2] - z)); sp.center.set(x, y, z); sp.radius = r + pad; };
-    this.bound ||= set; for (const c of this.chunks) set(c.geometry.boundingSphere, c.geometry.userData.s0, c.geometry.userData.s1, 75); for (const p of this.patches) set(p.geometry.boundingSphere, p.userData.s, p.userData.s, 85);
+    this.bound ||= set; for (const c of this.chunks) set(c.geometry.boundingSphere, c.geometry.userData.s0, c.geometry.userData.s1, c.geometry.userData.pad || 75); for (const p of this.patches) set(p.geometry.boundingSphere, p.userData.s, p.userData.s, 85);
   }
   eyeView(dist = 70, fov = 40) { return this.eyes.view(dist, fov); }
   // Point on the skin. theta 0 = back, +PI/2 = its right side, PI = belly. The normal follows the large shape.

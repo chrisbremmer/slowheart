@@ -36,15 +36,15 @@ void main() {
   vec3 G = vec3(0.0), Gm = vec3(0.0); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, fA * soft * (1.0 + 1.3 * squeeze) * (1.0 - 0.55 * scar)), d0 = texture(tHide, vec2(a, vQ.y + vQ.z * 0.7) / 211.0), d2 = vec4(0.5);
   G += (A * (d0.x * 2.0 - 1.0) + aro * (d0.y * 2.0 - 1.0)) * 0.35 * soft;
   if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 5.0, A, X, Y, G, fB * soft * 0.9);
-  vec4 ms = vec4(0.5); if (moss > 0.02) ms = tri(tMoss, vQ, w, 1.0 / 9.0, A, X, Y, Gm, 1.0 - smoothstep(200.0, 700.0, dist));
+  vec4 ms = vec4(0.5); if (moss > 0.02) ms = tri(tMoss, vQ, w, 1.0 / 5.5, A, X, Y, Gm, 0.62 * (1.0 - smoothstep(200.0, 700.0, dist)));
   G += Gm * smoothstep(0.1, 0.6, moss); N = normalize(N - (G - N * dot(G, N)));
-  float nv = max(dot(N, V), 0.0), belly = smoothstep(1.75, 2.45, abs(th)) * smoothstep(1300.0, 700.0, a), crease = d1.w * fA, var = d0.z, var2 = texture(tHide, vec2(a, vQ.y - vQ.z) / 640.0 + 0.3).z;
+  float nv = max(dot(N, V), 0.0), belly = smoothstep(1.75, 2.45, abs(th)) * smoothstep(1500.0, 1000.0, a), crease = d1.w * fA, var = d0.z, var2 = texture(tHide, vec2(a, vQ.y - vQ.z) / 640.0 + 0.3).z;
   // ---- colour of the skin itself ----
-  vec3 alb = mix(vec3(0.008, 0.012, 0.019), vec3(0.030, 0.042, 0.058), clamp(0.10 + 0.95 * var * var2 * 1.7 + 0.25 * (d1.z - 0.5), 0.0, 1.0));
-  { float pale = belly * smoothstep(0.30, 0.55, 0.5 * var2 + 0.35 * d0.w + 0.45 * var) * (1.0 - 0.9 * e.w); alb = mix(alb, vec3(0.118, 0.122, 0.128) * (0.65 + 0.6 * d1.z), pale * 0.85); } alb *= 1.0 + 0.7 * smoothstep(0.62, 0.8, var2 * 0.5 + d1.z * 0.5) ; alb = mix(alb, alb * vec3(1.1, 0.86, 0.70), 0.35 * smoothstep(0.35, 0.7, var2) * (1.0 - belly));
+  vec3 alb = mix(vec3(0.007, 0.0125, 0.023), vec3(0.023, 0.041, 0.067), clamp(0.10 + 0.95 * var * var2 * 1.7 + 0.25 * (d1.z - 0.5), 0.0, 1.0));
+  { float pale = belly * smoothstep(0.30, 0.55, 0.5 * var2 + 0.35 * d0.w + 0.45 * var) * (1.0 - 0.9 * e.w); alb = mix(alb, vec3(0.100, 0.114, 0.132) * (0.65 + 0.6 * d1.z), pale * 0.85); } alb *= 1.0 + 0.7 * smoothstep(0.62, 0.8, var2 * 0.5 + d1.z * 0.5) ; alb = mix(alb, alb * vec3(1.1, 0.88, 0.72), 0.22 * smoothstep(0.35, 0.7, var2) * (1.0 - belly));
   alb *= mix(1.0, 0.58, crease); alb = mix(alb, vec3(0.020, 0.022, 0.014), 0.55 * smoothstep(0.75, 0.35, ao) * (1.0 - wound)); alb = mix(alb, vec3(0.055, 0.032, 0.028), 0.45 * e.w);
   alb = mix(alb, vec3(0.135, 0.140, 0.150) * (0.75 + 0.5 * d1.z), clamp(scar * (0.85 + 0.3 * d1.z) , 0.0, 1.0) * 0.72);
-  alb = mix(alb, mix(vec3(0.050, 0.048, 0.040), vec3(0.27, 0.25, 0.215), clamp(nm.z * 0.13 + 0.25, 0.0, 1.0)) * (0.6 + 0.7 * d1.z), enc * 0.85);
+  { float lum = smoothstep(0.42, 0.75, d1.z * 0.55 + ao * 0.45) * smoothstep(0.55, 0.95, enc); alb = mix(alb, mix(vec3(0.026, 0.022, 0.018), vec3(0.140, 0.125, 0.102), lum) * (0.6 + 0.7 * d2.z), enc * 0.8); }
   vec3 mc = mix(vec3(0.010, 0.018, 0.005), vec3(0.030, 0.038, 0.010), ms.z); mc = mix(mc, vec3(0.050, 0.034, 0.016), smoothstep(0.52, 0.78, var2 * 0.45 + d0.z * 0.55) * 0.8); mc *= mix(1.0, 0.42, ms.w); alb = mix(alb, mc, smoothstep(0.08, 0.55, moss + 0.35 * (ms.z - 0.5)));
   alb = mix(alb, vec3(0.020, 0.010, 0.010), e.x * 0.85); alb = mix(alb, vec3(0.075, 0.032, 0.028), 0.55 * e.z); alb = mix(alb, vec3(0.028, 0.008, 0.007) * (0.4 + 1.2 * d1.z), wound * 0.95); alb = mix(alb, vec3(0.115, 0.095, 0.070) * (0.4 + 0.8 * d1.z) * mix(1.0, 0.5, crease), e.y * 0.9);
   // ---- water: a broken film everywhere, running sheets for some seconds after it leaves the clouds ----
@@ -56,7 +56,7 @@ void main() {
   vec3 Nf = normalize(mix(N0, N, 0.42) + (aro * (run - 0.3) * 0.10 + A * (d2.x - 0.5) * 0.06));
   // ---- light ----
   vec3 Lp = vec3(dot(uSunDir, A), dot(uSunDir, aro), dot(uSunDir, rad)); float relief = 1.0;
-  if (Lp.z > -0.3) for (int i = 0; i < 4; i++) { float t = i == 0 ? 1.6 : i == 1 ? 4.0 : i == 2 ? 9.0 : 20.0; vec2 du = uWin > 0.5 ? vec2(Lp.x * t, Lp.y * t / vS.z) / (uRect.zw - uRect.xy) : vec2(Lp.x * t / (${L.toFixed(1)} * mix(0.45, 1.55, uv.x)), Lp.y * t / (vS.z * 6.2832)); float hh = texture(tNrm, uv + du).z - nm.z - max(Lp.z, 0.02) * t - Lp.y * Lp.y * t * t / (2.0 * vS.z); relief *= 1.0 - 0.92 * smoothstep(0.0, 0.10 * t + 0.25, hh); }
+  if (Lp.z > -0.3) for (int i = 0; i < 4; i++) { float t = i == 0 ? 1.6 : i == 1 ? 4.0 : i == 2 ? 9.0 : 20.0; vec2 du = uWin > 0.5 ? vec2(Lp.x * t, Lp.y * t / vS.z) / (uRect.zw - uRect.xy) : vec2(Lp.x * t / (${L.toFixed(1)} * mix(0.45, 1.55, uv.x)), Lp.y * t / (vS.z * 6.2832)); float hh = texture(tNrm, uv + du, 0.8 + 0.5 * float(i)).z - nm.z - max(Lp.z, 0.02) * t - Lp.y * Lp.y * t * t / (2.0 * vS.z); relief *= 1.0 - 0.92 * smoothstep(0.0, 0.16 * t + 0.35, hh); }
   float sun = shCloudShadow(vW) * selfShadow(vW, N0) * relief, nl = dot(N, uSunDir), wrap = max(0.0, (nl + 0.22) / 1.22); vec3 S = shSunColor() * sun, amb = shAmbient(N) * ao;
   vec3 dif = mix(vec3(max(nl, 0.0)), vec3(wrap, max(nl, 0.0), max(nl, 0.0)), 0.5 * (1.0 - moss)); // red travels a little way under the skin
   vec3 col = alb * (S * dif + amb);
@@ -89,7 +89,7 @@ export function buildBody(grid, maps, group) {
       ranges.push([start, idx.length - start]);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', attr); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); g.userData = { s0: unwarpU(c / S), s1: unwarpU((c + CH) / S), ranges };
-    const mesh = new THREE.Mesh(g, mat); mesh.onBeforeRender = (r, sc, cam) => { const b = g.boundingSphere, d = Math.max(0, b.center.distanceTo(cam.position) - b.radius), q = ranges[d < 260 ? 0 : d < 800 ? 1 : 2]; g.setDrawRange(q[0], q[1]); };
+    const mesh = new THREE.Mesh(g, mat); mesh.onBeforeRender = (r, sc, cam) => { const b = g.boundingSphere, d = Math.max(0, b.center.distanceTo(cam.position) - b.radius), q = ranges[d < 110 ? 0 : d < 520 ? 1 : 2]; g.setDrawRange(q[0], q[1]); };
     group.add(mesh); chunks.push(mesh);
   }
   // a light copy for the shadow map
@@ -99,7 +99,8 @@ export function buildBody(grid, maps, group) {
 }
 export function eyePatch(grid, w, h, rect, maps) {
   const pos = new Float32Array(w * h * 3), idx = []; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3] = (rect[0] + (rect[2] - rect[0]) * i / (w - 1)) / L; pos[k * 3 + 1] = rect[1] + (rect[3] - rect[1]) * j / (h - 1); pos[k * 3 + 2] = grid[k * 4]; if (i < w - 1 && j < h - 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); return new THREE.Mesh(g, hideMaterial(maps, rect));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const hi = idx.length; for (let j = 0; j < h - 1; j += 3) for (let i = 0; i < w - 1; i += 3) { const k = j * w + i, x = Math.min(3, w - 1 - i), y = Math.min(3, h - 1 - j) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); }
+  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const far = g.boundingSphere.center.distanceTo(cam.position) > 230; g.setDrawRange(far ? hi : 0, far ? idx.length - hi : hi); }; return m;
 }
 // Smooth radius lookup from the same numbers the mesh was made of.
 export function radiusFrom(rad) { return (s, th) => { const u = Math.min(Math.max(warpU(s) * S, 0), S - 1e-6), v = ((th / (Math.PI * 2) + 0.5) % 1 + 1) % 1 * T, i = Math.floor(u), j = Math.floor(v), x = u - i, y = v - j, k = i * W + j; return (rad[k] * (1 - y) + rad[k + 1] * y) * (1 - x) + (rad[k + W] * (1 - y) + rad[k + W + 1] * y) * x; }; }
