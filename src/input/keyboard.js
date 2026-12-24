@@ -25,7 +25,7 @@ export class Keyboard {
     if (e.ctrlKey || e.metaKey) return; // a browser shortcut
     const live = this.input.live; if (live || /Arrow|Space/.test(c)) e.preventDefault(); // no scrolling, no clicking a button that kept the focus
     if (c in STEER) { if (!this.steer.has(c)) this.steer.set(c, ++this.order); this.aim(); }
-    else (TETHER.has(c) ? this.tether : this.boost).set(c, true, live);
+    else (TETHER.has(c) ? this.tether : this.boost).set(c, true, live && !e.repeat); // a repeat we never saw begin is the key that pressed Start
     if (live) this.input.use('keys');
   }
   onUp(e) {
