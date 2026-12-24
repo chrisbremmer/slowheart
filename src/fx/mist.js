@@ -49,7 +49,7 @@ const FLAT = 'flat in vec4 vBall; flat in vec4 vP; in vec3 vW; uniform vec3 uCam
 const MARK = /* glsl */`uniform sampler2D tSolid, tFlat; uniform vec2 uLow; uniform int uTick; layout(location = 0) out vec4 o;
 void main() { ivec2 p = ivec2(gl_FragCoord.xy), hi = ivec2(uLow) - 1; float d = texelFetch(tFlat, p, 0).r; o = vec4(60000.0); if (d > 30000.0 || texelFetch(tSolid, p, 0).r < 50000.0) return;
   float z = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { float s = texelFetch(tSolid, clamp(p + ivec2(x, y), ivec2(0), hi), 0).r; if (s < 50000.0) z = max(z, s); }
-  if ((p.x + 2 * p.y + uTick) % 5 == 0) for (int k = 0; k < 9; k++) if (k != 4 && texelFetch(tSolid, clamp(p + ivec2(k % 3 - 1, k / 3 - 1) * (k % 2 == 0 ? 5 : 11), ivec2(0), hi), 0).r < 50000.0) return;
+  if (z == 0.0 && (p.x + 2 * p.y + uTick) % 5 == 0) for (int k = 0; k < 9; k++) if (k != 4 && texelFetch(tSolid, clamp(p + ivec2(k % 3 - 1, k / 3 - 1) * (k % 2 == 0 ? 5 : 11), ivec2(0), hi), 0).r < 50000.0) return;
   o = vec4(max(d, z * 1.03)); }`;
 const STAMP = 'uniform sampler2D tMark; uniform vec4 uNF; uniform vec2 uLow; in vec2 vUv; layout(location = 0) out vec4 o; void main() { float d = texelFetch(tMark, min(ivec2(gl_FragCoord.xy) / 2, ivec2(uLow) - 1), 0).r; if (d > 30000.0) discard; o = vec4(0.0); gl_FragDepth = uNF.y / (uNF.y - uNF.x) * (1.0 - uNF.x / d); }';
 // Depth of solids at reduced size, from last frame's depth, seen from where the camera is now.
@@ -64,7 +64,8 @@ void main() { // WebGL2 has no gather: read the four nearest texels one by one
   vec2 p = vUv * uLow - 0.5, f = fract(p); ivec2 i = ivec2(floor(p)), hi = ivec2(uLow) - 1; vec4 m[4]; float z[4], b[4], zl = 1e9, zh = 0.0, any = 0.0; vec4 g = vec4(0.0);
   for (int k = 0; k < 4; k++) { ivec2 e = ivec2(k & 1, k >> 1); m[k] = texelFetch(tMist, clamp(i + e, ivec2(0), hi), 0); vec2 q = mix(1.0 - f, f, vec2(e)); b[k] = q.x * q.y; g += m[k] * b[k]; any = max(any, m[k].a); } if (any < 0.003) discard;
   for (int k = 0; k < 4; k++) { z[k] = texelFetch(tSolid, clamp(i + ivec2(k & 1, k >> 1), ivec2(0), hi), 0).r; zl = min(zl, z[k]); zh = max(zh, z[k]); }
-  if (zh > zl * 1.12) { float d = eye(textureLod(tDepth, vUv, 0.0).r), w = 0.0; g = vec4(0.0); for (int k = 0; k < 4; k++) { float q = (b[k] + 0.02) / (0.02 + abs(log(z[k] / d))); g += m[k] * q; w += q; } g /= w; }
+  if (zh > zl * 1.12) { float d = eye(textureLod(tDepth, vUv, 0.0).r), w = 0.0, zs = 0.0; for (int k = 0; k < 4; k++) if (z[k] < 50000.0) zs = max(zs, z[k]); if (zh > 50000.0 && d > zs * 1.015) d = 60000.0; // a stamp just behind a solid is still air
+    g = vec4(0.0); for (int k = 0; k < 4; k++) { float q = (b[k] + 0.02) / (0.02 + abs(log(z[k] / d))); g += m[k] * q; w += q; } g /= w; }
   o = g; }`;
 export class Mist {
   constructor(ctx, skin, flow, tex, hist, rnd, shared, waterFlat) {

@@ -44,9 +44,9 @@ export class History {
       out[o] = x; out[o + 1] = y; out[o + 2] = z; out[o + 3] = q; out[o + 4] = (x - p[n * 3]) * k; out[o + 5] = (y - p[n * 3 + 1]) * k; out[o + 6] = (z - p[n * 3 + 2]) * k; out[o + 7] = 0; p[n * 3] = x; p[n * 3 + 1] = y; p[n * 3 + 2] = z;
     }
   }
-  tops() { // cloud tops under the body, read at every eighth sample
+  tops() { // cloud tops under the body, read at every eighth sample; clouds may open a hole round the animal, which does not count
     const env = this.ctx.env, d = this.ctx.creature.spine.data; let last = 0;
-    for (let i = 0; i < N; i += 8) { const y = d[i * 4 + 1]; let h = this.top[i]; if (Math.abs(y) < 320) h = clamp(env.cloudHeight(d[i * 4], d[i * 4 + 2]), -90, 140); h = this.fresh ? h : this.top[i] + (h - this.top[i]) * 0.35; if (i) for (let j = i - 7; j < i; j++) this.top[j] = last + (h - last) * (j - i + 8) / 8; this.top[i] = last = h; }
+    for (let i = 0; i < N; i += 8) { const y = d[i * 4 + 1]; let h = this.top[i]; if (Math.abs(y) < 320) h = clamp(env.cloudHeight(d[i * 4], d[i * 4 + 2]), -25, 140); h = this.fresh ? h : this.top[i] + (h - this.top[i]) * 0.35; if (i) for (let j = i - 7; j < i; j++) this.top[j] = last + (h - last) * (j - i + 8) / 8; this.top[i] = last = h; }
     for (let i = N - 7; i < N; i++) this.top[i] = last;
   }
   put(k, src) { const o = (((k % ROWS) + ROWS) % ROWS) * C; this.data.set(src, o); this.tex.addUpdateRange(o, C); this.tex.needsUpdate = true; }
