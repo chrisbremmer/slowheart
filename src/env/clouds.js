@@ -36,8 +36,9 @@ const float TMAX = 46000.0, SV = 0.21;   // extinction seen by the eye; the bake
 // Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
 vec4 wk; float style = 0.0;
 float surface(vec3 p, float t, int detail, out float crease, out float w, out float rag) {
-  vec4 k = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
-  if (detail == 0) wk = k; vec3 q = p - k.xyz; float D = macro(q); crease = 0.6; w = 20.0; rag = 0.0;
+  if (detail == 0) wk = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
+  vec4 k = wk;   // the light samples just ahead reuse the push found at the point itself
+  vec3 q = p - k.xyz; float D = macro(q); crease = 0.6; w = 20.0; rag = 0.0;
   if (D > 46.0) return D;
   float churn = clamp(length(k.xyz) * 0.022, 0.0, 1.0);
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
@@ -68,7 +69,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float c1, w1, r1, tau = dn * SV * 2.5;
   float a = surface(p + uSunDir * 8.0, t, 1, c1, w1, r1); tau += dens(a, w1) * SV * 11.0;
   float b = surface(p + uSunDir * 30.0, t, 2, c1, w1, r1); tau += dens(b, w1) * SIGMA * 40.0;
-  float m1 = macro(p + uSunDir * 86.0 - wk.xyz); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0;
+  if (tau < 9.0) { float m1 = macro(p + uSunDir * 86.0 - wk.xyz); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0; }
   vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
   float sv = mix(v.r, 1.0, step(${'1000.0'}, p.y + far.y)); tau += -4.0 * log(max(sv, 0.004));
   tau += -log(max(bodyShadow(p), 0.02)) * 1.0;
@@ -82,7 +83,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.84, 0.97, 1.16) * (0.06 + 0.86 * open * open) * fold;
   vec3 bounce = uSunCol * 0.022 * smoothstep(0.05, 0.7, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
-  vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.016) * (1.15 * smoothstep(-14.0, -52.0, macro(p - wk.xyz)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
+  vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.016) * (1.15 * smoothstep(-14.0, -52.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
   amb += glow;
   return uSunCol * s * powder * mix(mix(0.55, 0.22, phases2.x), 1.06, fold) + amb + bounce;
 }
@@ -135,7 +136,7 @@ void main() {
     if (leap > 45.0) { t += leap; in_ = false; dp = -1.0; continue; }
     float d = surface(p, t, 0, c, w, rag);
     if (d > 0.0) { tp = t; dp = d; in_ = false; t += max(d > 46.0 ? d - m : d * 0.70, 1.5 + px * (1.6 + 1.6 * smoothstep(2000.0, 7000.0, t))); continue; }
-    float dt = mix(2.8, 9.0, rag) + px * 2.0 + (1.0 - T) * 13.0;
+    float dt = mix(3.4, 10.0, rag) + px * 2.2 + (1.0 - T) * 16.0;
     if (!in_) { in_ = true; if (dp > 0.0) { t = mix(tp, t, dp / (dp - d)) + dt * 0.5; if (front) t = min(t, max(tp, tObj - 0.05)); continue; } }   // start exactly at the surface: no step rings
     float dn = dens(d, w);
     dt = min(dt, tEnd - t + 0.5); if (front) dt = min(dt, max(tObj - t, 0.05));
