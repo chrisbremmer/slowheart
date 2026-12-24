@@ -13,7 +13,7 @@ struct Lit { vec3 sun, amb, haze, thru; };
 // All light terms for a point; cheap enough for vertices. Radiance of thin water = sun * weight + amb.
 Lit lightWater(vec3 p, float gain) {
   Lit l; vec3 rd = normalize(p - uCamPos); float m = dot(rd, uSunDir);
-  vec3 s = shSunColor() * shCloudShadow(p) * bodyShade(p);
+  vec3 s = shSunColor(); s = mix(s, vec3(dot(s, vec3(0.333))), 0.22) * shCloudShadow(p) * bodyShade(p);   // light mixes on its way through many drops
   float ph = 0.25 * (0.50 * min(hg(m, 0.80), 16.0) + 0.50 * hg(m, 0.35));
   l.sun = s * (0.24 + ph * gain + bow(rd) * 0.42); l.amb = shAmbient(vec3(0.0, 1.0, 0.0)) * 0.70 + shAmbient(vec3(0.0, -1.0, 0.0)) * 0.40;
   l.haze = shAtmosphere(vec3(0.0), p); l.thru = shAtmosphere(vec3(1.0), p) - l.haze; return l;
@@ -21,3 +21,5 @@ Lit lightWater(vec3 p, float gain) {
 `;
 // Premultiplied HDR over the scene.
 export const PREMUL = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
+// Keeps the smallest value: for distances.
+export const NEAREST = { side: THREE.DoubleSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MinEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor };

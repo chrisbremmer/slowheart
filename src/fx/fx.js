@@ -39,8 +39,8 @@ export class Fx {
     // Share of the water leaving at each place: everywhere a little, most of it round the emitters.
     const flow = (s, th) => { let f = 0.07 + 0.06 * Math.sin(s * 83 + 1) * Math.sin(s * 37 + th); for (const e of E) { const a = (s - e.s) * L / (e.width * 0.55), b = wrap(th - e.theta) / 0.8, q = a * a + b * b; if (q < 9) f += (e.kind === 'spray' ? 0.35 : 1.0) * Math.exp(-q); } return Math.min(f, 1) * (1 - 0.45 * s); };
     const blow = (ctx.creature.emitters || []).find(e => e.kind === 'blowhole') || { s: 0.07, theta: 0 }, k = skin.at(blow.s, 0); this.shared.uBlow.value.z = blow.s; this.shared.uBlowAt.value.set(0, k[1], 0, 0); this.blowS = blow.s;
-    const q = ctx.quality; this.water = buildWater(skin, flow, tex, this.hist); progress(0.7); await rest(); this.spray = buildSpray(skin, flow, this.hist, rng(71), this.shared, q); this.mist = new Mist(ctx, skin, flow, tex, this.hist, rng(19), this.shared); this.near = new Near(ctx, tex, this.hist, rng(5), this.shared);
-    this.object.add(this.water, this.spray, this.mist.over, ...this.near.meshes); const sc = ctx.scene, was = sc.onBeforeRender; sc.onBeforeRender = (r, s, camera, ...x) => { was.call(sc, r, s, camera, ...x); this.shared.uPix.value.x = 2 * Math.tan(camera.fov * Math.PI / 360) / ctx.U.uRes.value.y; this.mist.draw(r, camera); };
+    const q = ctx.quality; let flat; [this.water, flat] = buildWater(skin, flow, tex, this.hist); progress(0.7); await rest(); this.spray = buildSpray(skin, flow, this.hist, rng(71), this.shared, q); this.mist = new Mist(ctx, skin, flow, tex, this.hist, rng(19), this.shared, flat); this.near = new Near(ctx, skin, flow, tex, this.hist, rng(5), this.shared);
+    this.object.add(this.water, this.spray, this.mist.over, this.mist.stamp, ...this.near.meshes); const sc = ctx.scene, was = sc.onBeforeRender; sc.onBeforeRender = (r, s, camera, ...x) => { was.call(sc, r, s, camera, ...x); this.shared.uPix.value.x = 2 * Math.tan(camera.fov * Math.PI / 360) / ctx.U.uRes.value.y; this.mist.draw(r, camera); };
     this.reset(); progress(1); this.buildMs = performance.now() - t0; if (ctx.test) console.log('fx build ms', Math.round(this.buildMs));
   }
   reset() { this.hist.reset(); this.shared.uBlow.value.x = -100; this.shared.uBlow.value.w = 0; this.blown = false; this.camSeen = false; this.shared.uCamVel.value.set(0, 0, 0); this.mist?.reset(); this.near?.reset(); }
@@ -52,7 +52,7 @@ export class Fx {
     if (!this.blown && dry > 1.5 && climb < 0.42) { this.blown = true; this.shared.uBlow.value.x = time; this.shared.uBlow.value.w = 1; }
     const c = camera.position, cv = this.shared.uCamVel.value; if (this.camSeen && dt > 0) { cv.subVectors(c, this.cam).divideScalar(dt); if (cv.length() > 400) cv.set(0, 0, 0); } else cv.set(0, 0, 0); this.cam.copy(c); this.camSeen = true;
     // Nothing wet in sight: draw nothing. In the first moment everything is drawn once, so that all is compiled and uploaded.
-    let wet = time < 0.1; const h = this.hist; for (let j = 0; j < N && !wet; j += 4) wet = h.dry[j] >= 0; this.last = wet ? time : this.last > time ? -100 : this.last ?? -100; const on = wet || time - this.last < 10; this.water.visible = this.spray.visible = this.mist.over.visible = this.mist.on = on;
+    let wet = time < 0.1; const h = this.hist; for (let j = 0; j < N && !wet; j += 4) wet = h.dry[j] >= 0; this.last = wet ? time : this.last > time ? -100 : this.last ?? -100; const on = wet || time - this.last < 10; this.water.visible = this.spray.visible = this.mist.over.visible = this.mist.stamp.visible = this.mist.on = on;
     this.near.update(dt, on);
   }
 }

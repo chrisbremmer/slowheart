@@ -80,9 +80,10 @@ Birth birthAt(float s, float tb) {
 }
 // Crossing of the cloud top: x place on the body, y strength, z height, w speed.
 vec4 crossAt(int which, float tb) { float e; ivec2 y = hrow(max(tb, uSince), e); return hx(${COL_X} + which, y, e) * (tb < uSince ? vec4(1, 0, 1, 1) : vec4(1)); }
+float dryAt(float s, float tb) { float e; ivec2 y = hrow(max(tb, uSince), e); return tb < uSince ? -1.0 : hx(int(clamp(s, 0.0, 1.0) * ${(N - 1).toFixed(1)}), y, e).w; }
 vec4 finAt(float fin, float u, float tb, out vec3 vel) { float e; ivec2 y = hrow(max(tb, uSince), e); float f = clamp(u, 0.0, 0.999) * ${(FIN_PTS - 1).toFixed(1)}; int j = int(f), c = ${COL_F} + (int(fin) * ${FIN_PTS} + j) * 2; f -= float(j); vel = mix(hx(c + 1, y, e), hx(c + 3, y, e), f).xyz; vec4 p = mix(hx(c, y, e), hx(c + 2, y, e), f); if (tb < uSince) p.w = -1.0; return p; }
 // How hard it pours, by seconds since that part came out of the cloud.
-float pour(float dry) { return smoothstep(0.0, 0.35, dry) * (0.85 * exp(-dry / 6.5) + 0.30 * exp(-dry / 22.0)); }
+float pour(float dry) { return smoothstep(0.0, 0.35, dry) * (0.95 * exp(-dry / 5.0) + 0.13 * exp(-dry / 16.0)); }
 // Way travelled after a seconds with drag k, from velocity v0. Heavy water keeps its forward speed longer than its fall would
 // suggest (it drags the air along), so the drag along the flight is a share h of k. That keeps falls hanging under the animal.
 const vec3 AIR = vec3(1.6, 0.0, -0.9);
