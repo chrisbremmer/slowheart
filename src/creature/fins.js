@@ -9,16 +9,16 @@ const FRAG = GLSL_SHADE + /* glsl */`
 uniform sampler2D uFin, uLeather; varying vec3 vW, vN, vS; varying vec4 vF; // vF: u, v, chord metres, thickness 0..1  vS: tangent along the ray
 void main(){
   vec3 v = normalize(uCamPos-vW), ng = normalize(vN); if (dot(ng,v) < 0.) ng = -ng; vec2 q = vF.xy; vec4 f = texture(uFin, vec2(q.x*vF.w, q.y)); 
-  float edge = smoothstep(.55, 1., q.y); if (f.a < edge*edge*.62) discard;
-  vec4 d = texture(uLeather, vec2(q.x*vF.w*2.6, q.y*2.)); vec3 t = normalize(vS - ng*dot(vS,ng)), b = cross(ng,t); float arm = smoothstep(.40,.12,q.y);
-  vec3 n = normalize(ng - (t*(d.x-.5) + b*(d.y-.5))*.9 + t*(texture(uFin, vec2(q.x*vF.w+.004, q.y)).r - texture(uFin, vec2(q.x*vF.w-.004, q.y)).r)*-.9*(1.-arm));
+  float edge = smoothstep(.66, 1., q.y); if (f.a < edge*edge*.50) discard;
+  vec4 d = texture(uLeather, vec2(q.x*vF.w*7., q.y*4.5)); vec3 t = normalize(vS - ng*dot(vS,ng)), b = cross(ng,t); float arm = smoothstep(.40,.12,q.y);
+  vec3 n = normalize(ng - (t*(d.x-.5) + b*(d.y-.5))*.55 + t*(texture(uFin, vec2(q.x*vF.w+.004, q.y)).r - texture(uFin, vec2(q.x*vF.w-.004, q.y)).r)*-.9*(1.-arm));
   float thick = mix(.22 + 1.5*f.r*f.r + .75*f.g + .55*f.b, 7., arm) + .5*(1.-smoothstep(.0,.05,1.-q.y))*.3; 
   float sh = shCloudShadow(vW), ndl = dot(ng,uSunDir); vec3 sun = shSunColor()*sh;
-  vec3 alb = mix(vec3(.030,.036,.046), vec3(.055,.040,.040), 1.-arm)*(.55+.9*d.z*d.w*1.6); alb = mix(alb, vec3(.12,.11,.10), smoothstep(.62,.78,f.b)*.35);
-  vec3 c = wetSkin(alb, n, normalize(mix(ng,n,.45)), ng, v, mix(.6,1.,d.z), .42, .75*smoothstep(.25,.6,d.w), .17, sh, vec3(.35,.12,.06));
+  vec3 alb = mix(vec3(.030,.036,.046), vec3(.040,.030,.031), 1.-arm)*(.55+.9*d.z*d.w*1.6); alb = mix(alb, vec3(.12,.11,.10), smoothstep(.62,.78,f.b)*.35);
+  vec3 c = wetSkin(alb, n, normalize(mix(ng,n,.45)), ng, v, mix(.6,1.,d.z), .50, .50*smoothstep(.35,.65,d.w), .24, sh, vec3(.35,.12,.06));
   // Light from behind: absorbed blue first, then green, so thin web burns orange and thick rays go deep red to black.
-  vec3 T = exp(-thick*vec3(.55,1.75,4.6)); float fw = max(dot(-v,uSunDir),0.), ph = .30 + 1.15*pow(fw,3.) + 2.0*pow(fw,14.);
-  float thru = smoothstep(.02,.55,-ndl) + .10*fw; c += sun*T*vec3(1.0,.62,.40)*ph*thru*.62; c += shSky(-ng)*T*vec3(.5,.30,.2)*.32;
+  vec3 T = exp(-thick*vec3(.72,2.0,4.4)); float fw = max(dot(-v,uSunDir),0.), ph = .34 + .95*pow(fw,3.) + 1.1*pow(fw,14.);
+  float thru = smoothstep(.02,.55,-ndl) + .10*fw; c += sun*T*vec3(1.0,.62,.40)*ph*thru*.40; c += shSky(-ng)*T*vec3(.5,.30,.2)*.13;
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.); }`;
 
 // Rays fan back from the arm and fork; vessels wander between them; the rim is ragged. f.a is the tatter threshold.
@@ -30,7 +30,7 @@ vec4 bake(vec2 u){
   float w = .010*(pn(u*vec2(16.,3.),vec2(16.,64.))-.5) , x = (u.x+w)*22., id = floor(x), fx = fract(x)-.5; float fork = smoothstep(.35,.75,u.y)*.24, r0 = abs(abs(fx)-fork); float wd = mix(.17,.050,u.y); float ray = exp(-r0*r0/(wd*wd)); 
   ray = max(ray, .55*exp(-pow(abs(fract(x*2.)-.5)*2.,2.)*24.)*smoothstep(.3,.7,u.y)); ray *= .82+.36*pn(vec2(u.x*22.,u.y*40.),vec2(22.,64.));
   vec2 q = u*vec2(30.,11.); q += 1.3*vec2(pn(u*vec2(40.,16.),vec2(40.,64.)), pn(u*vec2(40.,16.)+9.,vec2(40.,64.))); float ve = pow(rid(pn(q*vec2(1.,1.),vec2(30.,64.))),11.) + .7*pow(rid(pn(q*vec2(3.,2.6)+3.,vec2(90.,64.))),8.);
-  float mo = .6*pn(u*vec2(9.,4.),vec2(9.,64.))+.4*pn(u*vec2(37.,14.),vec2(37.,64.)); float te = .55*pn(u*vec2(26.,5.),vec2(26.,64.)) + .45*pn(u*vec2(88.,16.),vec2(88.,64.)); te = te + .35*ray;
+  float mo = .6*pn(u*vec2(9.,4.),vec2(9.,64.))+.4*pn(u*vec2(37.,14.),vec2(37.,64.)); float te = .55*pn(u*vec2(26.,5.),vec2(26.,64.)) + .45*pn(u*vec2(88.,16.),vec2(88.,64.)); te = te + .16*ray;
   return vec4(clamp(ray,0.,1.), clamp(ve*(1.-.6*u.y),0.,1.), mo, clamp(te,0.,1.)); }`;
 
 const COMMON = { side: THREE.DoubleSide, forceSinglePass: true };
@@ -38,16 +38,16 @@ export function buildFins(aux, tex) {
   // One closed sheet per fin: the front edge is a rounded fleshy arm, the rest thins to a web.
   const A = 84, B = 22, n = FINS.length, V = n * 2 * (A + 1) * (B + 1), at = new Float32Array(V * 4), dm = new Float32Array(V * 2), idx = []; let k = 0;
   const chordMax = [62, 62, 34, 34, 74, 74];
-  for (let i = 0; i < n; i++) for (let side = 0; side < 2; side++) for (let a = 0; a <= A; a++) for (let b = 0; b <= B; b++, k++) { at[k * 4] = a / A; at[k * 4 + 1] = Math.pow(b / B, 1.35); at[k * 4 + 2] = i; at[k * 4 + 3] = side ? -1 : 1; dm[k * 2] = chordMax[i]; dm[k * 2 + 1] = FINS[i].len; if (a < A && b < B) { const p = k, q = k + B + 1; side ? idx.push(p, q, p + 1, q, q + 1, p + 1) : idx.push(p, p + 1, q, q, p + 1, q + 1); } }
+  for (let i = 0; i < n; i++) for (let side = 0; side < 2; side++) for (let a = 0; a <= A; a++) for (let b = 0; b <= B; b++, k++) { at[k * 4] = -0.11 + 1.11 * a / A; at[k * 4 + 1] = Math.pow(b / B, 1.35); at[k * 4 + 2] = i; at[k * 4 + 3] = side ? -1 : 1; dm[k * 2] = chordMax[i]; dm[k * 2 + 1] = FINS[i].len; if (a < A && b < B) { const p = k, q = k + B + 1; side ? idx.push(p, q, p + 1, q, q + 1, p + 1) : idx.push(p, p + 1, q, q, p + 1, q + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(V * 3), 3)); g.setAttribute('aF', new THREE.BufferAttribute(at, 4)); g.setAttribute('aD', new THREE.BufferAttribute(dm, 2)); g.setIndex(idx);
   const uniforms = { ...LIGHT_UNIFORMS, uSpineTex: U.uSpineTex, uAux: { value: aux }, uFin: { value: tex.fin }, uLeather: { value: tex.leather } };
   const fins = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...COMMON, uniforms, vertexShader: GLSL_RIDE + /* glsl */`
     attribute vec4 aF; attribute vec2 aD; varying vec3 vW, vN, vS; varying vec4 vF; uniform float uTime;
-    vec3 node(float u, int row){ float f = clamp(u,0.,1.)*${(FIN_NODES - 1).toFixed(1)}; int i = int(min(floor(f),${(FIN_NODES - 2).toFixed(1)})); float t = f-float(i); vec3 b = texelFetch(uAux,ivec2(i,row),0).xyz, c = texelFetch(uAux,ivec2(i+1,row),0).xyz, a = i==0?2.*b-c:texelFetch(uAux,ivec2(i-1,row),0).xyz, d = i==${FIN_NODES - 2}?2.*c-b:texelFetch(uAux,ivec2(i+2,row),0).xyz; return .5*(2.*b+(c-a)*t+(2.*a-5.*b+4.*c-d)*t*t+(3.*b-a-3.*c+d)*t*t*t); }
-    float chord(float u, float kind){ if (kind < 3.5) return .30+.70*smoothstep(-.05,.22,u) - .55*smoothstep(.2,1.,u) - .45*pow(u,6.); return .34 + .66*smoothstep(0.,.35,u) - .50*smoothstep(.35,1.,u) - .5*pow(u,5.); }
-    vec3 surf(float u, float v, float sd, out vec3 nr){ int r = 2+int(aF.z)*2; vec3 p = node(u,r), t = normalize(node(u+.02,r)-node(u-.02,r)), c = node(u,r+1); c = normalize(c-t*dot(c,t)); nr = cross(t,c); float C = chord(u,aF.z)*aD.x;
+    vec3 node(float u0, int row){ float u = u0; float f = clamp(u,0.,1.)*${(FIN_NODES - 1).toFixed(1)}; int i = int(min(floor(f),${(FIN_NODES - 2).toFixed(1)})); float t = f-float(i); vec3 b = texelFetch(uAux,ivec2(i,row),0).xyz, c = texelFetch(uAux,ivec2(i+1,row),0).xyz, a = i==0?2.*b-c:texelFetch(uAux,ivec2(i-1,row),0).xyz, d = i==${FIN_NODES - 2}?2.*c-b:texelFetch(uAux,ivec2(i+2,row),0).xyz; vec3 q = .5*(2.*b+(c-a)*t+(2.*a-5.*b+4.*c-d)*t*t+(3.*b-a-3.*c+d)*t*t*t); return u0 < 0. ? q + (c-b)*u0*${(FIN_NODES - 1).toFixed(1)} : q; }
+    float chord(float u, float kind){ if (kind < 3.5) return .20+.80*smoothstep(-.10,.26,u) - .55*smoothstep(.2,1.,u) - .45*pow(u,6.); return .34 + .66*smoothstep(0.,.35,u) - .50*smoothstep(.35,1.,u) - .5*pow(u,5.); }
+    vec3 surf(float u, float v, float sd, out vec3 nr){ int r = 2+int(aF.z)*2; vec3 p = node(u,r), t = normalize(node(max(u,0.)+.02,r)-node(max(u,0.)-.0,r)), c = node(u,r+1); c = normalize(c-t*dot(c,t)); nr = cross(t,c); float C = chord(u,aF.z)*aD.x;
       float scal = 1. + v*(.050*sin(u*41.+aF.z)+.035*sin(u*97.)) , lead = -.24 + .018*sin(u*52.+aF.z*2.)*(1.-v)*smoothstep(.1,.4,u); float x = (v*scal + lead); 
-      float th = C*(.115*sqrt(max(v,0.))*exp(-v*5.2)*2.0 + .0035)*(1.-.55*u) * (1.-smoothstep(.97,1.,v)*.9); 
+      float th = C*(.115*sqrt(max(v,0.))*exp(-v*5.2)*2.0 + .0035)*(1.-.55*u) * (1.-smoothstep(.97,1.,v)*.9) * (1. + 1.9*smoothstep(.13,-.04,u)); 
       float fl = v*v*C*(.115*sin(uTime*1.15 - u*7.5 - v*2.2 + aF.z*1.7) + .045*sin(uTime*2.1 - u*17. + v*3. + aF.z)) * smoothstep(0.,.35,u) + .075*C*v*(1.-v)*sin(u*69.1); float cam = -.16*C*v*v;
       return p + c*x*C*mix(1.,1.12,u) + nr*(th*sd + fl + cam); }
     void main(){ vec3 n, q; float u = min(aF.x,.995), v = aF.y; vec3 p = surf(u,v,aF.w,n), a = surf(u+.004,v,aF.w,q), b = surf(u-.004,v,aF.w,q), c = surf(u,v+.012,aF.w,q), d = surf(u,max(v-.012,0.),aF.w,q); vN = normalize(cross(a-b, c-d))*aF.w; if (dot(vN, vN) < .5) vN = n*aF.w; vS = a-b; vW = p; vF = vec4(aF.xy, aD.x, floor(aD.y/110.+.5)); gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: FRAG }));

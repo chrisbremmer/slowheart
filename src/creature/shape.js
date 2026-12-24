@@ -19,13 +19,13 @@ function curve(keys) {
   for (let i = 0; i < n; i++) m.push(i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i]));
   return s => { s = clamp(s, x[0], x[n - 1]); let i = 0; while (i < n - 2 && s > x[i + 1]) i++; const h = x[i + 1] - x[i], t = (s - x[i]) / h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * y[i] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * y[i + 1] + (t3 - t2) * h * m[i + 1]; };
 }
-const W = curve([[0, 27], [.02, 37], [.05, 46.5], [.085, 53], [.12, 53.5], [.16, 57.5], [.22, 55], [.3, 47], [.4, 37], [.5, 28.5], [.6, 21.5], [.7, 15.6], [.8, 10.4], [.9, 6], [.97, 3.4], [1, 1.2]]);
-const TOP = curve([[0, 11], [.02, 21], [.045, 31], [.07, 40], [.095, 43], [.13, 46], [.17, 51], [.22, 51.5], [.3, 46], [.4, 38], [.5, 31], [.6, 24.5], [.7, 18.5], [.8, 13], [.9, 7.6], [.97, 4], [1, 1.4]]);
-const BOT = curve([[0, 15], [.02, 25], [.045, 36], [.08, 45], [.12, 53], [.16, 60], [.21, 58], [.28, 49], [.4, 38], [.5, 31], [.6, 24], [.7, 18], [.8, 12.6], [.9, 7.4], [.97, 3.9], [1, 1.4]]);
-export const EYE = { s: 0.0755, theta: 1.5, rx: 10.5, ry: 6.4, ball: 12.5 };
+const W = curve([[0, 31], [.02, 43], [.05, 52], [.085, 56], [.12, 54.5], [.16, 57.5], [.22, 55], [.3, 47], [.4, 37], [.5, 28.5], [.6, 21.5], [.7, 15.6], [.8, 10.4], [.9, 6], [.97, 3.4], [1, 1.2]]);
+const TOP = curve([[0, 14], [.02, 27], [.045, 38], [.07, 45], [.095, 46], [.13, 47], [.17, 51], [.22, 51.5], [.3, 46], [.4, 38], [.5, 31], [.6, 24.5], [.7, 18.5], [.8, 13], [.9, 7.6], [.97, 4], [1, 1.4]]);
+const BOT = curve([[0, 19], [.02, 33], [.045, 45], [.08, 52], [.12, 55], [.16, 60], [.21, 58], [.28, 49], [.4, 38], [.5, 31], [.6, 24], [.7, 18], [.8, 12.6], [.9, 7.4], [.97, 3.9], [1, 1.4]]);
+export const EYE = { s: 0.0755, theta: 1.5, rx: 10.5, ry: 6.8, ball: 12.5 };
 export const mouth = curve([[0, 1.70], [.02, 1.74], [.045, 1.86], [.065, 2.02], [.082, 2.24], [.094, 2.42]]);
 export const MOUTH_END = 0.094;
-export const WOUNDS = [{ s: 0.262, theta: 1.42, a: 30, b: 12, depth: 5.5 }, { s: 0.415, theta: -1.05, a: 21, b: 8, depth: 4 }, { s: 0.335, theta: 2.0, a: 15, b: 7, depth: 3 }];
+export const WOUNDS = [{ s: 0.262, theta: 1.46, a: 25, b: 8.5, depth: 5.5 }, { s: 0.415, theta: -1.2, a: 17, b: 6.5, depth: 4 }];
 export const meanRadius = s => Math.max(0.6, (W(s) * 2 + TOP(s) + BOT(s)) / 4 * capOf(s));
 const capOf = s => { const x = clamp(s / 0.021, 0, 1); return Math.pow(Math.max(1e-6, 1 - Math.pow(1 - x, 2.35)), 0.5); };
 const gauss = (x, w) => Math.exp(-(x * x) / (w * w));
@@ -47,7 +47,7 @@ export function shapePoint(s, th, out) {
   r += 0.9 * taper * sstep(0.2, 0.25, s) * (1 - sstep(0.46, 0.56, s)) * sstep(0.7, 1.1, at) * (1 - sstep(2.1, 2.5, at)) * Math.sin((z + at * 26) / 17 * PI * 2 + 0.8 * noise(z / 40, at * 2, 3)) * (0.6 + 0.4 * noise(z / 60, at * 3, 9));
   // Rolls of hide behind the jaw and round the fin roots, where the neck folds.
   const neck = sstep(0.092, 0.115, s) * (1 - sstep(0.15, 0.2, s)) * sstep(0.7, 1.3, at) * (1 - sstep(2.15, 2.5, at));
-  if (neck > 0) { const f = Math.sin((z + 14 * Math.sin(at * 2.2) + 7 * noise(z / 30, at * 2.5, sg)) / 10.5 * PI * 2); r += neck * 1.35 * (Math.pow(0.5 + 0.5 * f, 0.6) * 2 - 1.2); }
+  if (neck > 0) { const f = Math.sin((z + 16 * Math.sin(at * 2.2) + 15 * noise(z / 26, at * 2.1, sg) + 5 * noise(z / 9, at * 5, sg)) / 14 * PI * 2); r += neck * (0.25 + 0.95 * Math.max(0, 0.5 + noise(z / 19 + 40, at * 3.1, sg * 2))) * (Math.pow(0.5 + 0.5 * f, 0.7) * 2 - 1.1); }
   // Head. Lips and the long jaw line.
   const tm = mouth(s), jaw = big * (1 - sstep(MOUTH_END - 0.012, MOUTH_END + 0.004, s)), dm = (at - tm) * R;
   r += jaw * (-4.6 * gauss(dm, 2.1) + 3.0 * gauss(dm - 8.5, 6.5) + 1.8 * gauss(dm + 6.5, 4.5));
@@ -64,7 +64,7 @@ export function shapePoint(s, th, out) {
   r += 2.6 * gauss(e - 17.5, 6); r -= 13.5 * (1 - sstep(6.5, 15.2, e));
   // Throat pleats: broad and shallow here; the fine map sharpens the grooves.
   const pm = pleatMask(s, at); if (pm > 0) { const f = Math.abs(Math.sin(pleatPhase(s, th) * PI)); r += pm * taper * (1.9 * Math.pow(f, 0.55) - 1.2); }
-  for (const o of WOUNDS) { if (o.theta * sg < 0) continue; const a = (s - o.s) * L / o.a, b = (at - Math.abs(o.theta)) * R / o.b, q = Math.hypot(a, b) + 0.16 * noise(z / 6, at * 9, o.a); if (q < 1.7) { const inside = 1 - sstep(0.62, 1.0, q); r += 1.5 * gauss(q - 1.12, 0.2) - o.depth * inside + inside * 2.2 * Math.pow(0.5 + 0.5 * Math.cos((ribPhase(z, at)) * PI * 2), 2); } }
+  for (const o of WOUNDS) { if (o.theta * sg < 0) continue; const a = (s - o.s) * L / o.a, b = (at - Math.abs(o.theta)) * R / o.b, q = Math.hypot(a, b) + 0.30 * noise(z / 7, at * 9, o.a) + 0.12 * noise(z / 2.6, at * 22, o.a); if (q < 1.7) { const inside = 1 - sstep(0.62, 1.0, q); r += 1.5 * gauss(q - 1.12, 0.2) - o.depth * inside + inside * 2.2 * Math.pow(0.5 + 0.5 * Math.cos((ribPhase(z, at)) * PI * 2), 2); } }
   r = Math.max(r, 0.05); out[0] = sn * r; out[1] = cs * r; out[2] = ax; return out;
 }
 export const ribPhase = (z, at) => (z + at * 26) / 8.6;
@@ -73,7 +73,7 @@ export const pleatPhase = (s, th) => th * PLEATS / (PI * 2) + 0.35 * noise(s * L
 export const pleatMask = (s, at) => sstep(0.012, 0.035, s) * (1 - sstep(0.37, 0.44, s)) * sstep(0, 0.16, at - Math.max(2.02 + 0.10 * sstep(0.1, 0.4, s), s < MOUTH_END ? mouth(s) + 0.17 : 0));
 
 // ---- the grid ----
-const ROWS = 840, COLS = 236;
+const ROWS = 780, COLS = 236;
 export class Body {
   constructor() {
     // Rows close together on the head, wider toward the tail.

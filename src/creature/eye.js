@@ -23,6 +23,7 @@ export function buildLids(body) {
     const outer = mix(rm, skin, sstep(0.62, 0.86, q)); let r = mix(ballR, outer, sstep(0.02, 0.72, q));
     // The lid is a thick wet roll, then folds that crowd together above the eye and loosen below it.
     const heavy = up ? 1.25 : 0.85, n = 0.6 * noise(c * 2.2 + 3, s * 2.2, q * 5) + 0.3 * noise(c * 7, s * 7, q * 11 + 5); r += heavy * 1.9 * gauss(q - 0.115, 0.075) * (q < 0.03 ? q / 0.03 : 1) - (q < 0.02 ? 0.9 * (1 - q / 0.02) : 0);
+    r = q > 0.03 ? Math.max(r, ballR + 0.35 + 1.2 * sstep(0.03, 0.2, q)) : r;
     const f = Math.sin((q * (up ? 5.4 : 4.3) + 0.55 * n + 0.12 * Math.sin(a * 3)) * Math.PI * 2), band = sstep(0.17, 0.27, q) * (1 - sstep(0.62, 0.9, q)); r += band * heavy * 1.05 * (Math.pow(0.5 + 0.5 * f, 0.55) * 2 - 1.25) + band * n * 0.9;
     r += (up ? 1.6 : 0.5) * gauss(q - 0.36, 0.17); r += mix(0.12, -0.45, sstep(0.93, 1, q));
     out[0] = Math.sin(th) * r; out[1] = Math.cos(th) * r; out[2] = 0; out[3] = ss; out[4] = th; out[5] = mix(1, 0.42 + 0.58 * Math.pow(0.5 + 0.5 * f, 0.5), band) * (q < 0.05 ? 0.45 + q * 11 : 1); return out;
@@ -51,26 +52,26 @@ export function buildBalls(centre, aux) {
   const uniforms = { ...LIGHT_UNIFORMS, uSpineTex: U.uSpineTex, uAux: { value: aux }, uGaze: { value: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0)] }, uCentre: { value: new THREE.Vector3(...centre) }, uPupil: { value: 0.5 }, uBlink: { value: new THREE.Vector2() } };
   const m = new THREE.ShaderMaterial({ uniforms, vertexShader: GLSL_RIDE + /* glsl */`
     attribute float aSide; uniform vec3 uGaze[2]; uniform vec3 uCentre; varying vec3 vW, vC, vG, vUp, vOut, vTan; 
-    void main(){ vec3 c = uCentre; c.x *= aSide; Ride r = ride(${EYE.s.toFixed(5)}, c); vG = aSide > 0. ? uGaze[0] : uGaze[1]; vec3 n = normalize(position); float d = dot(n, vG); vW = r.pos + n*(${EYE.ball.toFixed(2)} + 1.15*smoothstep(.80, .97, d)); vC = r.pos; vUp = r.up; vTan = r.tan; vOut = normalize(r.right*c.x + r.up*c.y); gl_Position = projectionMatrix*viewMatrix*vec4(vW, 1.); }`,
+    void main(){ vec3 c = uCentre; c.x *= aSide; Ride r = ride(${EYE.s.toFixed(5)}, c); vG = aSide > 0. ? uGaze[0] : uGaze[1]; vec3 n = normalize(position); float d = dot(n, vG); vW = r.pos + n*(${EYE.ball.toFixed(2)} + 1.25*smoothstep(.70, .95, d)); vC = r.pos; vUp = r.up; vTan = r.tan; vOut = normalize(r.right*c.x + r.up*c.y); gl_Position = projectionMatrix*viewMatrix*vec4(vW, 1.); }`,
   fragmentShader: GLSL_SHADE + /* glsl */`
     uniform float uPupil; varying vec3 vW, vC, vG, vUp, vOut, vTan;
     vec3 rad(float a, float k, float r){ return vec3(cos(a)*k, sin(a)*k, r); }
     void main(){
-      const float R = ${EYE.ball.toFixed(2)}; vec3 v = normalize(uCamPos-vW), n0 = normalize(vW-vC), g = normalize(vG), ex = normalize(cross(vUp, g)), ey = cross(g, ex); float d = dot(n0, g), k = smoothstep(.80, .97, d);
+      const float R = ${EYE.ball.toFixed(2)}; vec3 v = normalize(uCamPos-vW), n0 = normalize(vW-vC), g = normalize(vG), ex = normalize(cross(vUp, g)), ey = cross(g, ex); float d = dot(n0, g), k = smoothstep(.70, .95, d);
       vec3 n = normalize(n0 - (n0-g*d)*1.0*k*(1.-k)*2.2); // the cornea stands proud of the ball
       vec3 p = vec3(dot(n0,ex), dot(n0,ey), d); float tear = (shNoise(p.xy*26.+uTime*.05)-.5)*.02; vec3 nw = normalize(n + (ex*tear + ey*tear));
       // White of the eye: dark, wet, threaded with vessels.
-      float ang = atan(p.y, p.x), rr = length(p.xy); float vs = 0.; vec3 q = n0*4.; vs = pow(1.-abs(shNoise(rad(ang,2.6,rr*3.)+shNoise(q*2.)*1.3)*2.-1.), 9.) + .6*pow(1.-abs(shNoise(rad(ang,6.,rr*5.)+shNoise(q*3.)+7.)*2.-1.), 9.);
-      vec3 scl = mix(vec3(.095,.080,.070), vec3(.22,.045,.030), clamp(vs,0.,1.)*.75); scl *= mix(1., .35, smoothstep(.62,.50,rr)); 
+      float ang = atan(p.y, p.x), rr = length(p.xy); float vs = 0.; vec3 q = n0*4.; vs = pow(1.-abs(shNoise(rad(ang,9.,rr*3.)+shNoise(q*5.)*1.1)*2.-1.), 14.) + .5*pow(1.-abs(shNoise(rad(ang,19.,rr*7.)+shNoise(q*9.)+7.)*2.-1.), 12.);
+      vec3 scl = mix(vec3(.0125,.0100,.0095), vec3(.034,.010,.009), clamp(vs,0.,1.)*.55); scl *= mix(1., .3, smoothstep(.82,.68,rr)); 
       // Look through the cornea at a disc set well behind it.
-      vec3 rd = refract(-v, n, .75); float irR = .535*R, pl = .76*R, dn = dot(rd, g); vec3 ro = vW - vC; float t = (pl - dot(ro,g))/min(dn, -.05); vec3 h = ro + rd*max(t,0.); vec2 e = vec2(dot(h,ex), dot(h,ey))/irR; float r = length(e), a = atan(e.y, e.x);
+      vec3 rd = refract(-v, n, .75); float irR = .66*R, pl = .66*R, dn = dot(rd, g); vec3 ro = vW - vC; float t = (pl - dot(ro,g))/min(dn, -.05); vec3 h = ro + rd*max(t,0.); vec2 e = vec2(dot(h,ex), dot(h,ey))/irR; float r = length(e), a = atan(e.y, e.x);
       float fib = shNoise(rad(a,14.,r*2.2))*.55 + shNoise(rad(a,37.,r*3.5+4.))*.32 + shNoise(rad(a,83.,r*5.))*.2, cry = smoothstep(.45,.75, shNoise(rad(a,6.3,r*5.5)));
       vec2 pe = e/vec2(mix(.30,.60,uPupil), mix(.085,.30,uPupil)); float pr = pow(pow(abs(pe.x),2.4)+pow(abs(pe.y),2.0), .44) + .06*(shNoise(rad(a,9.,0.))-.5), pup = smoothstep(.94, 1.06, pr);
-      vec3 iris = mix(vec3(.62,.30,.055), vec3(.23,.085,.018), smoothstep(.45,.95,r)); iris = mix(iris, vec3(.80,.55,.16), smoothstep(1.9,1.0,pr)*.75); iris *= .35+1.25*fib; iris *= 1.-.55*cry; iris = mix(iris, vec3(.030,.040,.050), smoothstep(.80,1.0,r));
-      float sh = shCloudShadow(vC), lid = smoothstep(.60,.10, dot(n0,vUp))*.75+.25; vec3 sun = shSunColor()*sh;
+      vec3 iris = mix(vec3(.62,.30,.055), vec3(.23,.085,.018), smoothstep(.45,.95,r)); iris = mix(iris, vec3(.80,.55,.16), smoothstep(1.9,1.0,pr)*.75); iris *= .35+1.25*fib; iris *= 1.-.55*cry; iris = mix(iris, vec3(.012,.016,.020), smoothstep(.72,.97,r));
+      float sh = shCloudShadow(vC), lid = smoothstep(.50,-.02, dot(n0,vUp)+.10*(shNoise(n0*7.)-.5))*.80+.20; vec3 sun = shSunColor()*sh;
       // Sun bent by the cornea lights the far side of the iris.
-      float cau = .25 + 1.5*smoothstep(-.9,.9, dot(e, -vec2(dot(uSunDir,ex), dot(uSunDir,ey)))) ; float lit = smoothstep(-.15,.5, dot(g,uSunDir)); vec3 inner = iris*(sun*lit*cau*.55 + shAmbient(g)*.95)*pup; inner *= smoothstep(1.25,.9,r)*.9+.1; inner += vec3(.05,.10,.12)*pow(max(1.-pr,0.),2.)*.02;
-      float lim = smoothstep(.555,.515, rr)*step(0., d); vec3 outer = scl*(sun*max(dot(n0,uSunDir)+.12,0.) + shAmbient(n0)); vec3 c = mix(outer, inner, lim)*lid;
+      float cau = .25 + 1.5*smoothstep(-.9,.9, dot(e, -vec2(dot(uSunDir,ex), dot(uSunDir,ey)))) ; float lit = smoothstep(-.15,.5, dot(g,uSunDir)); vec3 inner = iris*(sun*lit*cau*.40 + shAmbient(g)*.80)*pup; inner *= smoothstep(1.25,.9,r)*.9+.1; inner += vec3(.05,.10,.12)*pow(max(1.-pr,0.),2.)*.02;
+      float lim = smoothstep(.695,.640, rr)*step(0., d); vec3 outer = scl*(sun*max(dot(n0,uSunDir)+.12,0.) + shAmbient(n0)); vec3 c = mix(outer, inner, lim)*lid;
       float nv = max(dot(nw,v),.02), F = .024+.976*pow(1.-nv,5.); vec3 H = normalize(v+uSunDir), rf = reflect(-v,nw); float up = smoothstep(.75,.15, dot(rf,vUp)); c += envLight(rf,.03)*F*mix(.25,1.,up)*1.15; 
       c += sun*max(dot(nw,uSunDir),0.)*min(dGGX(max(dot(nw,H),0.), .0045)*.25, 220.)*(.024+.976*pow(1.-max(dot(v,H),0.),5.))*.35;
       gl_FragColor = vec4(shAtmosphere(c, vW), 1.); }` });

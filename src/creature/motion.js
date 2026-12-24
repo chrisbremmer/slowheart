@@ -24,8 +24,8 @@ export const FINS = [
 ];
 
 // The staging in the player's frame when breach() is called: r right, f forward, y up.
-const LAUNCH = { r: -345, f: 700, y: -150 };
-const ARCH = [[-335, 905, 0], [-292, 1070, 200], [-180, 1290, 365], [15, 1545, 432], [235, 1790, 372], [430, 1990, 200], [560, 2135, 0], [660, 2262, -185], [800, 2440, -318], [1000, 2690, -365], [1220, 2960, -360]];
+const LAUNCH = { r: -300, f: 700, y: -150 };
+const ARCH = [[-290, 890, 0], [-245, 1060, 188], [-138, 1285, 338], [40, 1550, 396], [235, 1805, 342], [430, 2005, 188], [560, 2150, 0], [660, 2262, -185], [800, 2440, -318], [1000, 2690, -365], [1220, 2960, -360]];
 const WINDUP_T = 4.6;
 
 export class Motion {
@@ -221,7 +221,7 @@ export class Motion {
       const tl = Math.hypot(q[3], q[4], q[5]), tx = q[3] / tl, ty = q[4] / tl, tz = q[5] / tl;
       let rx = -tz, rz = tx; const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl; const ux = -rz * ty, uy = rz * tx - rx * tz, uz = rx * ty; // up = right x tangent
       // The arch sinks and slides forward the longer it hangs in the air: the tail crests lower than the head did.
-      const g = 1 - Math.exp(-(q[8] * q[8]) / 95), sag = q[7] * g * 128, slide = q[7] * g * 45;
+      const g = 1 - Math.exp(-(q[8] * q[8]) / 95), sag = q[7] * g * 100, slide = q[7] * g * 45;
       // Swimming wave: mostly up and down like a whale, with a sideways eel part. Almost nothing at the head.
       const env = Math.pow(s, 1.75), e = this.effort[i], ph = this.phase - s * Math.PI * 2 * 1.1, ph2 = this.phase2 - s * Math.PI * 2 * 0.8;
       const wu = e * (43 * env * Math.sin(ph) + 2.2 * Math.exp(-s * 14) * Math.sin(this.phase - 0.5)), wr = e * (30 * env * Math.sin(ph2) + 1.8 * Math.exp(-s * 14) * Math.sin(this.phase2 - 0.6));
