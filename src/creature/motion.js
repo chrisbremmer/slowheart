@@ -274,7 +274,7 @@ export class Motion {
     }
     const f = this.frame ||= this.spine.constructor.makeFrame(), fd = this.fd, fc = this.fc, seg = 1 / (FIN_NODES - 1); this.toSpine();
     for (let fi = 0; fi < FINS.length; fi++) {
-      const F = FINS[fi], a = this.arch, m = a ? (this.h - (fi === 1 ? F.s * L / DS * 0.8 : 0) - a.A) * DS : 0, dive = a ? smooth((m - 330) / ((a.D - a.A) * DS - 330)) : 0, level = a ? smooth((m + 200) / 520) : 0; this.spine.frame(F.s, f); const { tan, up, right } = f;
+      const F = FINS[fi], a = this.arch, m = a ? (this.h - (fi === 1 ? F.s * L / DS * 0.8 : 0) - a.A) * DS : 0, dive = a ? smooth((m - 330) / ((a.D - a.A) * DS - 330)) : 0, level = a ? smooth((m + 200) / 520) : 0, brake = a ? smooth((m - 410) / 230) : 0; this.spine.frame(F.s, f); const { tan, up, right } = f;
       // Shut inside the clouds, opening once the root is out, wide and level by the dive.
       const out = smooth((f.pos.y + 10) / 260); this.opens[fi] += ((fi === 2 ? 0.45 + 0.55 * out : out) - this.opens[fi]) * (snap ? 1 : 1 - Math.exp(-dt / 1.5)); const open = this.opens[fi], k = snap ? 1 : 1 - Math.exp(-dt / F.tau), beatP = fi === 2 ? this.phase - along(F.s) - 1.1 : this.phase * 0.62 - F.s * 5;
       for (let sd = 0; sd < 2; sd++) {
@@ -284,7 +284,7 @@ export class Motion {
         for (let n = 0; n < FIN_NODES; n++) {
           const o = (id * FIN_NODES + n) * 3; let dx, dy, dz, cx, cy, cz;
           if (!n) { // the shoulder: spar out and back, blade edge along the body, tipped to the wind
-            dx = right.x * so + up.x * su - tan.x * ca; dy = right.y * so + up.y * su - tan.y * ca; dz = right.z * so + up.z * su - tan.z * ca; const tip = fi === 2 ? 0 : -0.10 - 0.12 * beat - (fi ? 0.35 : 0.85) * level * open; /* held against the air in the dive, as a brake */ cx = -tan.x + up.x * tip; cy = -tan.y + up.y * tip; cz = -tan.z + up.z * tip;
+            dx = right.x * so + up.x * su - tan.x * ca; dy = right.y * so + up.y * su - tan.y * ca; dz = right.z * so + up.z * su - tan.z * ca; const tip = fi === 2 ? 0 : -0.10 - 0.12 * beat - (fi ? 0.35 : 0.85) * brake * open; /* held against the air in the dive, as a brake */ cx = -tan.x + up.x * tip; cy = -tan.y + up.y * tip; cz = -tan.z + up.z * tip;
           } else { // each joint aims where the one before it points now, bent a little further back and down
             const p = o - 3, ax = fd[p], ay = fd[p + 1], az = fd[p + 2], ex = fc[p], ey = fc[p + 1], ez = fc[p + 2], nx = (ay * ez - az * ey) * sg, ny = (az * ex - ax * ez) * sg, nz = (ax * ey - ay * ex) * sg;
             dx = ax + ex * bb + nx * bd; dy = ay + ey * bb + ny * bd; dz = az + ez * bb + nz * bd; cx = ex - ax * bb; cy = ey - ay * bb; cz = ez - az * bb;
