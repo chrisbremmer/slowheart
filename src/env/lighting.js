@@ -11,6 +11,8 @@ export const LIGHT_UNIFORMS = {
   uDeckCol: { value: new THREE.Vector3(1.4, 1.2, 1.2) }, tSkyLut: { value: null }, tSunVol: { value: null },
   tWake: { value: null }, uWakeBox: { value: new THREE.Vector4(0, 0, 0, 0) }, tShaft: { value: null }, uShaftVP: { value: new THREE.Matrix4() },
 };
+// Haze atlas: SX x SY screen tiles, one per distance slice, holding how much of the air up to there is sunlit.
+export const SHAFT = { X: 160, Y: 90, N: 16, near: 160 };
 export const GLSL_LIGHT = /* glsl */`
 #ifndef SH_LIGHT
 #define SH_LIGHT
@@ -39,12 +41,23 @@ float shCloudShadow(vec3 wp) {
 vec3 shAirDepth(vec3 wp) {
   float d = length(wp - uCamPos), a = uCamPos.y, b = wp.y, k = 1.0 / 620.0, u = (b - a) * k;
   float h = exp(-max(a, -1400.0) * k) * (abs(u) < 1e-3 ? 1.0 : (1.0 - exp(-u)) / u);
-  return d * (vec3(5.2e-6, 11.5e-6, 26.0e-6) + vec3(1.9e-5, 1.95e-5, 2.0e-5) * min(h, 14.0));
+  return d * (vec3(5.2e-6, 11.5e-6, 26.0e-6) + vec3(2.5e-5, 2.55e-5, 2.6e-5) * min(h, 10.0));
+}
+// How much of the air between the camera and a point the sun reaches: 1 everywhere, less where clouds shade it.
+float shSunlitAir(vec3 wp) {
+  vec4 c = uShaftVP * vec4(wp, 1.0); if (c.w <= 0.0) return 1.0;
+  vec2 u = clamp(c.xy / c.w * 0.5 + 0.5, 0.0, 1.0) * vec2(${(SHAFT.X - 1).toFixed(1)}, ${(SHAFT.Y - 1).toFixed(1)}) + 0.5;
+  float z = clamp(log2(max(length(wp - uCamPos), 1.0) / ${SHAFT.near.toFixed(1)}) * 2.0, 0.0, ${(SHAFT.N - 1.001).toFixed(3)}), k = floor(z);
+  vec2 s = vec2(${(SHAFT.X * 4).toFixed(1)}, ${(SHAFT.Y * 4).toFixed(1)}), a = vec2(mod(k, 4.0), floor(k / 4.0)), b = vec2(mod(k + 1.0, 4.0), floor((k + 1.0) / 4.0)), t = vec2(${SHAFT.X.toFixed(1)}, ${SHAFT.Y.toFixed(1)});
+  return mix(textureLod(tShaft, (a * t + u) / s, 0.0).r, textureLod(tShaft, (b * t + u) / s, 0.0).r, z - k);
+}
+// Light added by the air on the way to a point, and what the air lets through.
+vec3 shHaze(vec3 wp, out vec3 through) {
+  vec3 v = wp - uCamPos; float d = length(v), m = max(dot(v / d, uSunDir), 0.0); through = exp(-shAirDepth(wp)); float lit = shSunlitAir(wp);
+  vec3 sky = shSky(vec3(v.x, max(abs(v.y) * 0.15, 0.012 * d), v.z));
+  return sky * (1.0 - through) * mix(vec3(0.42, 0.52, 0.70), vec3(1.10, 1.06, 1.0) + vec3(0.9, 0.62, 0.34) * m * m * m * m, lit);
 }
 // Haze between the camera and a point.
-vec3 shAtmosphere(vec3 col, vec3 wp) {
-  vec3 v = wp - uCamPos; float d = length(v); vec3 t = exp(-shAirDepth(wp));
-  return col * t + shSky(vec3(v.x, max(abs(v.y) * 0.15, 0.012 * d), v.z)) * (1.0 - t);
-}
+vec3 shAtmosphere(vec3 col, vec3 wp) { vec3 t, a = shHaze(wp, t); return col * t + a; }
 #endif
 `;

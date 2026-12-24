@@ -4,7 +4,7 @@
 // in front of whatever object the pixel shows.
 import * as THREE from 'three';
 import { U } from '../core/shared.js';
-import { GLSL_LIGHT, LIGHT_UNIFORMS } from './lighting.js';
+import { GLSL_LIGHT, LIGHT_UNIFORMS, SHAFT } from './lighting.js';
 import { GLSL_FIELD, FIELD_UNIFORMS, LOBE_MEAN } from './cloudfield.js';
 import { GLSL_WAKE, WAKE_UNIFORMS } from './wake.js';
 import { pass, draw, target } from './pass.js';
@@ -92,6 +92,17 @@ vec3 ocean(vec3 p, vec3 rd) {
   float gl = pow(max(dot(r, uSunDir), 0.0), 220.0);
   return vec3(0.004, 0.016, 0.030) * 2.0 + shSky(r) * f * 0.55 + uSunCol * lit * (gl * 9.0 * f + vec3(0.001, 0.003, 0.004));
 }
+// Grey curtains of rain hanging under the deck, seen through its openings.
+vec3 rain(vec3 sea, vec3 rd, float to) {
+  float a = max((-360.0 - uCamPos.y) / rd.y, 0.0), len = min(to - a, 5000.0), T = 1.0; vec3 S = vec3(0.0), amb = uSH[0] * 0.16;
+  for (int i = 0; i < 6; i++) {
+    vec3 p = uCamPos + rd * (a + len * (float(i) + 0.5) / 6.0); vec2 q = p.xz + p.y * vec2(0.22, -0.10);
+    float r = smoothstep(0.50, 0.78, textureLod(tLobe, vec3(q / 5200.0, 0.3), 0.0).b) * (0.35 + 1.3 * textureLod(tLobe, vec3(q / 330.0, p.y / 5200.0), 0.0).g);
+    float k = exp(-r * len / 6.0 * 0.0016), lit = smoothstep(0.1, 0.8, textureLod(tSunVol, shVolUv(vec3(p.x, -425.0, p.z) + uSunDir * (-425.0 - p.y) / uSunDir.y), 0.0).r);
+    S += T * (1.0 - k) * (amb + uSunCol * lit * 0.05); T *= k;
+  }
+  return sea * T + S;
+}
 void main() {
   vec2 uv = (gl_FragCoord.xy + uJit) / uLow;
   vec4 h = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos), ro = uCamPos;
@@ -135,18 +146,30 @@ void main() {
   if (T < 0.012) T = 0.0;
   float tm = tw > 1e-4 ? tt / tw : 60000.0;
   if (tw > 1e-4) {
-    vec3 air = exp(-shAirDepth(ro + rd * tm)), sky = shSky(vec3(rd.x, max(abs(rd.y) * 0.15, 0.012), rd.z)); float edge = 1.0 - smoothstep(26000.0, 44000.0, tm);
-    S = mix(sky * (1.0 - T), S * air + sky * (1.0 - air) * (1.0 - T), edge);
-    float tn = min(tm, tObj); air = exp(-shAirDepth(ro + rd * tn)); Sn = Sn * air + sky * (1.0 - air) * (1.0 - Tn);
+    vec3 air, haze = shHaze(ro + rd * tm, air), sky = shSky(vec3(rd.x, max(abs(rd.y) * 0.15, 0.012), rd.z)); float edge = 1.0 - smoothstep(26000.0, 44000.0, tm);
+    S = mix(sky * (1.0 - T), S * air + haze * (1.0 - T), edge);
+    float tn = min(tm, tObj); haze = shHaze(ro + rd * tn, air); Sn = Sn * air + haze * (1.0 - Tn);
   }
   if (rd.y < 0.0 && T > 0.0) {
-    float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 sea = shAtmosphere(ocean(p, rd), p);
+    float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 sea = shAtmosphere(rain(ocean(p, rd), rd, to), p);
     S += T * sea; if (T > 0.5) tm = to; T = 0.0;
   }
   if (uDbg > 0.5) { S = (ni < 15 ? vec3(0) : ni < 30 ? vec3(0,0,1) : ni < 50 ? vec3(0,1,0) : ni < 80 ? vec3(1,1,0) : ni < 200 ? vec3(1,0,0) : vec3(1,0,1)) * 4.0; if (uDbg > 1.5) S = vec3(float(nl) / 16.0); T = 0.0; }
   oFar = vec4(min(S, vec3(400.0)), T); oMeta = vec4(min(tm, 60000.0), min(tObj, 60000.0), 0.0, 1.0); oNear = vec4(min(Sn, vec3(400.0)), Tn);
 }`;
 
+// Sunlit share of the air, slice by slice: this is what makes the light shafts.
+const SHAFTS = /* glsl */`
+precision highp float; precision highp sampler3D; layout(location=0) out vec4 o; uniform mat4 uInvVP; ${GLSL_LIGHT}
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy), t = c / ivec2(${SHAFT.X}, ${SHAFT.Y}); vec2 uv = (vec2(c - t * ivec2(${SHAFT.X}, ${SHAFT.Y}))) / vec2(${SHAFT.X - 1}.0, ${SHAFT.Y - 1}.0); int k = t.y * 4 + t.x;
+  vec4 h = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); float a = 0.0, w = 0.0, d0 = 0.0;
+  for (int i = 0; i <= k * 2 + 1; i++) {
+    float d1 = ${SHAFT.near.toFixed(1)} * exp2(float(i - 1) * 0.25), dt = d1 - d0, d = (d0 + d1) * 0.5; vec3 p = uCamPos + rd * d; d0 = d1; float n = dt * exp(-max(p.y, -200.0) / 620.0) * exp(-d / 26000.0);
+    if (p.y < -60.0) n *= 0.25; a += n * shCloudShadow(p); w += n;
+  }
+  o = vec4(a / max(w, 1e-5));
+}`;
 // Weights keep very bright samples from sparkling; the clamp keeps history from trailing.
 const RESOLVE = /* glsl */`
 precision highp float; layout(location=0) out vec4 o; layout(location=1) out vec4 oD;
@@ -189,16 +212,23 @@ export class Clouds {
     this.hist = [0, 1].map(() => { const t = target(4, 4, { count: 2 }); t.textures[1].type = THREE.HalfFloatType; t.textures[1].format = THREE.RedFormat; t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter; return t; });
     this.coneRt = target(4, 4, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.coneSize = new THREE.Vector2(4, 4); const pix = { value: 0.001 };
     this.cone = pass({ ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, uInvVP: { value: this.invVP }, uSize: { value: this.coneSize }, uPix: pix, uWakeOn: { value: 1 } }, CONE);
+    this.shaftRt = target(SHAFT.X * 4, SHAFT.Y * 4, { type: THREE.UnsignedByteType, format: THREE.RedFormat }); const { tShaft, uShaftVP, ...rest } = LIGHT_UNIFORMS;
+    this.shaft = pass({ ...rest, tShaft: { value: null }, uShaftVP: { value: new THREE.Matrix4() }, uInvVP: { value: this.invVP } }, SHAFTS); tShaft.value = this.shaftRt.texture; uShaftVP.value = this.vp;
     this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 }, uDbg: { value: 0 } }, MARCH);
     this.resolve = pass({ tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, tHistD: { value: null }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uCamPos: U.uCamPos, uValid: { value: 0 } }, RESOLVE);
   }
   resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.coneSize.set(Math.ceil(this.low.x / 8), Math.ceil(this.low.y / 8)); this.coneRt.setSize(this.coneSize.x, this.coneSize.y); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
   reset() { this.valid = 0; this.frame = 0; }
+  // Before the scene is drawn: this frame's matrices, and the haze the materials will read.
+  prepare(camera) {
+    this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.invVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    draw(this.ctx.renderer, this.shaft, this.shaftRt);
+  }
   // Returns the full-resolution cloud image: radiance and what is left of the view behind it.
   render(camera) {
     const r = this.ctx.renderer, i = this.frame++ % 16 + 1, u = this.march.uniforms;
     let a = 0, b = 0, f = 0.5, k = i; while (k) { a += f * (k % 2); k >>= 1; f /= 2; } f = 1 / 3; k = i; while (k) { b += f * (k % 3); k = Math.floor(k / 3); f /= 3; }
-    this.jit.set(a - 0.5, b - 0.5); this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.invVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    this.jit.set(a - 0.5, b - 0.5);
     u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
     draw(r, this.cone, this.coneRt); draw(r, this.march, this.lowRt);
     const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.tHistD.value = old.textures[1]; q.uValid.value = this.valid;

@@ -13,13 +13,13 @@ void main() {
   float a = vUv.x * 6.2831853, y = vUv.y * vUv.y, c = sqrt(max(1.0 - y * y, 0.0)); vec3 d = vec3(cos(a) * c, y, sin(a) * c);
   float R = 6362.0, H = 6.5, t = -R * y + sqrt(R * R * y * y + 2.0 * R * H); vec2 p = d.xz * t;       // km on the shell
   mat2 rot = mat2(0.82, 0.57, -0.57, 0.82); p = rot * p;
-  vec2 w = p * 0.05 + 0.30 * vec2(shNoise(p * 0.030 + 3.0), shNoise(p * 0.030 + 17.0)) + 0.05 * vec2(shFbm(p * 0.21 + 3.0), shFbm(p * 0.21 + 17.0));
-  float cover = smoothstep(0.42, 0.74, shFbm(p * 0.021 + 40.0));
-  float f = 0.0, amp = 0.5; vec2 q = w * vec2(0.9, 6.0); for (int i = 0; i < 6; i++) { f += amp * ridge(q + f * 0.16); q = mat2(1.7, 0.55, -0.35, 2.05) * q + 5.7; amp *= 0.55; }
+  vec2 w = p * 0.05 + 0.10 * vec2(sin(p.y * 0.055 + 1.0) + 0.6 * sin(p.x * 0.071 + p.y * 0.04), sin(p.x * 0.048 + 2.0) + 0.6 * sin(p.x * 0.083 - p.y * 0.03 + 4.0)) + 0.035 * vec2(shFbm(p * 0.35 + 3.0), shFbm(p * 0.35 + 17.0));
+  float cover = smoothstep(0.44, 0.80, shFbm(p * 0.026 + 40.0));
+  float f = 0.0, amp = 0.5; vec2 q = w * vec2(1.1, 8.5); for (int i = 0; i < 6; i++) { f += amp * ridge(q + f * 0.16); q = mat2(1.7, 0.55, -0.35, 2.05) * q + 5.7; amp *= 0.55; }
   float streak = smoothstep(0.62, 1.12, f) * cover;
   float rip = shNoise(rot * p * vec2(0.55, 2.1) + 2.0 * shFbm(p * 0.3)); float mack = smoothstep(0.50, 0.85, shFbm(p * 0.031 + 90.0)) * smoothstep(0.38, 0.8, rip * 0.75 + 0.35 * shFbm(p * 1.9));
   float den = clamp(streak * 0.75 + mack * 0.42, 0.0, 1.0) * smoothstep(0.0, 0.10, y);
-  float path = min(1.0 / max(y + 0.05, 0.05), 6.0); float al = 1.0 - exp(-den * 0.26 * path);
+  float path = min(1.0 / max(y + 0.05, 0.05), 6.0); float al = 1.0 - exp(-den * 0.21 * path);
   float m = dot(d, uSunDir); float ph = 0.22 + 0.50 * pow(max(m, 0.0), 5.0) + 2.0 * pow(max(m, 0.0), 60.0);
   vec3 col = uSunCol * vec3(1.0, 0.90, 0.80) * ph * (0.75 + 0.5 * f) + uSH[0] * 0.35;
   o = vec4(col * al * exp(-path * 0.05), al);

@@ -29,7 +29,7 @@ export class Env {
   }
   cloudDensity(p) { if (p.y < -340) return 0; const d = (this.cloudHeight(p.x, p.z) - p.y) / 30 + 0.2; return Math.min(1, Math.max(0, d)); }
   render(scene, camera) {
-    const r = this.ctx.renderer; r.setRenderTarget(this.rt); r.setClearColor(0, 0); r.clear(); r.render(scene, camera);
+    const r = this.ctx.renderer; this.clouds.prepare(camera); r.setRenderTarget(this.rt); r.setClearColor(0, 0); r.clear(); r.render(scene, camera);
     this.post.render(this.clouds.render(camera), camera);
   }
 }

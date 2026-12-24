@@ -82,6 +82,9 @@ export function bakeField(renderer) {
     h += mix(24., 52., rough) * (tBump2(w * 61., 61, 13) - .5) + mix(14., 32., rough) * (tBump2(w * 127., 127, 14) - .5) - 42.;
     float c = tNoise2(w * 9., 9, 21) + 0.35 * tNoise2(w * 23., 23, 22), open = smoothstep(0.05, 0.32, tNoise2(p * 5., 5, 23));
     float gap = max(smoothstep(0.060, 0.0, abs(c)) * open, smoothstep(-0.56, -0.68, c));
+    // Two openings beside the first minute's flight, for a look down at the sea.
+    vec2 q = (w - .5) * 16384.; float ra = length((q - vec2(-330., -1050.)) / vec2(250., 520.)), rb = length((q - vec2(760., -2700.)) / vec2(360., 800.));
+    gap = max(gap, max(smoothstep(1.12, .72, ra), smoothstep(1.12, .72, rb)));
     h -= gap * 620.;
     o = vec4(h, -330. + 70. * tNoise2(w * 17., 17, 31), gap, 1.); }`);
   draw(renderer, mDeck, deck);
