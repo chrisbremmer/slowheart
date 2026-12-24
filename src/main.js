@@ -24,7 +24,7 @@ renderer.info.autoReset = false;
 // Quality: ?q= in the address, then the player's own choice, then a measured guess. Tests always get 'high' unless they ask.
 const settings = loadSettings(), pace = new Pace(seen30()), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), Math.sqrt(1920 * 1080 / Math.max(innerWidth * innerHeight, 1)), 1.5)); // about the pixels of a full HD screen at most, whatever the shape of the window
 const auto = () => !TEST && !params.get('q') && !isChoice(settings.quality);
-const guess = auto() ? firstGuess(renderer.getContext(), innerWidth * innerHeight * pixelRatio() ** 2, matchMedia('(pointer: coarse)').matches) : null;
+const guess = auto() ? firstGuess(renderer.getContext(), innerWidth * innerHeight * pixelRatio() ** 2 || undefined, matchMedia('(pointer: coarse)').matches) : null;
 const forced = TEST || !!params.get('q'), quality = guess?.level || params.get('q') || (TEST ? 'high' : afterLoss(settings.quality)); pace.on = auto(); if (guess) { pace.reset(guess.step); renderer.resetState(); }
 const ctx = { renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(62, 16 / 9, 1, 40000), U, time: 0, autoplay: params.has('auto'), settings, quality, replaying: false, test: TEST, events: new EventTarget() };
 ctx.input = new Input(ctx); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx);
@@ -35,9 +35,10 @@ let fixedCam = null;
 
 // ---- size ----
 // New buffers cost a few frames, so while the window is being dragged the old picture is only stretched, with the right proportions.
+// Loaded in a frame that is not shown yet the window is 0 x 0: a few pixels then, for no buffer may be empty. Being shown is a resize.
 let sizeDue = 0, seenRatio = devicePixelRatio;
 function resize() {
-  sizeDue = 0; seenRatio = devicePixelRatio; const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1);
+  sizeDue = 0; seenRatio = devicePixelRatio; const w = Math.max(innerWidth, 64), h = Math.max(innerHeight, 36);
   renderer.setPixelRatio(pixelRatio() * pace.scale); renderer.setSize(w, h, false); ctx.camera.aspect = w / h; ctx.camera.updateProjectionMatrix();
   renderer.getDrawingBufferSize(U.uRes.value); ctx.env.resize(U.uRes.value.x, U.uRes.value.y); pace.restart();
 }
