@@ -8,6 +8,10 @@ import { Env } from './env/env.js';
 import { Creature } from './creature/creature.js';
 import { Flight } from './flight/flight.js';
 import { Input } from './input/input.js';
+import { buildGlider } from './glider/glider.js';
+import { Fx } from './fx/fx.js';
+import { Audio } from './audio/audio.js';
+import { Ui } from './ui/ui.js';
 
 const params = new URLSearchParams(location.search), TEST = params.has('test');
 const canvas = document.getElementById('view');
@@ -17,7 +21,8 @@ renderer.info.autoReset = false;
 const ctx = { renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(62, 16 / 9, 1, 40000), U, time: 0, autoplay: params.has('auto'), quality: params.get('q') || 'high', test: TEST, events: new EventTarget() };
 ctx.input = new Input(ctx); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx);
 ctx.env = new Env(ctx); ctx.creature = new Creature(ctx); ctx.flight = new Flight(ctx);
-const parts = [ctx.input, ctx.autopilot, ctx.director, ctx.creature, ctx.flight];
+ctx.fx = new Fx(ctx); ctx.audio = new Audio(ctx); ctx.ui = new Ui(ctx);
+const parts = [ctx.input, ctx.autopilot, ctx.director, ctx.creature, ctx.flight, ctx.fx, ctx.audio];
 let fixedCam = null;
 
 function resize() {
@@ -30,7 +35,7 @@ function simulate(dt) {
   const n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
   for (let i = 0; i < n; i++) { ctx.time += h; ctx.input.step(h); if (ctx.autoplay) ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
   U.uTime.value = ctx.time; U.uDt.value = dt; ctx.creature.update(dt); ctx.env.update(dt);
-  ctx.flight.updateCamera(ctx.camera, dt);
+  ctx.flight.updateCamera(ctx.camera, dt); ctx.glider.update(dt, ctx.flight); ctx.fx.update(dt); if (!TEST || running) { ctx.audio.update(dt); ctx.ui.update(dt); }
 }
 function draw() {
   if (fixedCam) { ctx.camera.position.copy(fixedCam.pos); ctx.camera.up.set(0, 1, 0); ctx.camera.lookAt(fixedCam.look); ctx.camera.fov = fixedCam.fov; ctx.camera.updateProjectionMatrix(); }
@@ -46,6 +51,13 @@ const run = on => { if (on === running) return; running = on; last = 0; if (on) 
 const pct = (a, p) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : 0;
 const r1 = x => Math.round(x * 10) / 10;
 
+// The title screen flies itself. start() hands over the controls; it must be called from a click or key so sound may begin.
+ctx.game = {
+  started: false, paused: false,
+  start() { if (this.started) return; this.started = true; ctx.autoplay = params.has('auto'); fixedCam = null; reset(); ctx.audio.start(); ctx.events.dispatchEvent(new Event('start')); },
+  restart() { if (!this.started) return; reset(); this.pause(false); ctx.events.dispatchEvent(new Event('restart')); },
+  pause(on) { if (!this.started) return; this.paused = on; ctx.audio.setPaused(on); run(!on); ctx.events.dispatchEvent(new Event('pause')); },
+};
 window.SH = {
   isReady: false, ctx, MOMENTS, run, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { simulate(dt); draw(); } },
   // Jump to a named moment. Critics' cameras freeze the world and let temporal effects settle.
@@ -70,9 +82,15 @@ window.SH = {
   },
 };
 async function boot() {
-  const bar = document.getElementById('bar'), jobs = [ctx.env, ctx.creature, ctx.flight];
-  for (let i = 0; i < jobs.length; i++) await jobs[i].build(f => { bar.style.width = ((i + f) / jobs.length * 100) + '%'; });
-  ctx.scene.add(ctx.creature.object, ctx.flight.object); addEventListener('resize', resize); resize(); reset();
-  simulate(1 / 60); draw(); reset(); bar.style.width = '100%'; document.getElementById('load').hidden = true; SH.isReady = true; if (!TEST) run(true);
+  const jobs = [['Gathering clouds', ctx.env], ['Waking something old', ctx.creature], ['Folding wings', ctx.flight], ['Raising spray', ctx.fx]];
+  ctx.ui.build();
+  for (let i = 0; i < jobs.length; i++) { ctx.ui.progress(i / (jobs.length + 1), jobs[i][0]); await new Promise(r => setTimeout(r)); await jobs[i][1].build(f => ctx.ui.progress((i + f) / (jobs.length + 1), jobs[i][0])); }
+  ctx.glider = await buildGlider(ctx); ctx.flight.object.add(ctx.glider.object);
+  ctx.scene.add(ctx.creature.object, ctx.flight.object, ctx.fx.object); addEventListener('resize', resize); resize(); reset();
+  // Compile and draw everything once before play, so nothing compiles in the air.
+  ctx.ui.progress(jobs.length / (jobs.length + 1), 'Almost there'); await renderer.compileAsync(ctx.scene, ctx.camera);
+  ctx.scene.traverse(o => { if (o.isMesh || o.isPoints || o.isLine) { o.userData.fc = o.frustumCulled; o.frustumCulled = false; } }); simulate(1 / 60); draw(); draw();
+  ctx.scene.traverse(o => { if ('fc' in o.userData) o.frustumCulled = o.userData.fc; });
+  reset(); ctx.ui.progress(1, ''); ctx.ui.ready(); SH.isReady = true; if (!TEST) { ctx.autoplay = true; run(true); }
 }
-boot().catch(e => { console.error(e); document.getElementById('msg').textContent = 'Slowheart could not start: ' + e.message; });
+boot().catch(e => { console.error(e); ctx.ui.failed('Slowheart could not start: ' + e.message); });

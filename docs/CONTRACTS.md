@@ -29,6 +29,9 @@ Never allocate per frame in hot paths. Never compile a shader or upload a big te
 
 `Creature`: `object`, `spine`, `build(progress)`, `reset()`, `breach(playerPos, playerYaw)`, `step(dt)`, `update(dt)`, `surface(s, theta) -> {point, normal, tangent, velocity}`, `project(p) -> {distance, s, theta, normal, velocity}`. `surface` and `project` include large relief (within 1 m of what is drawn). Optional critic cameras: `eyeView(dist, fov)`, `chainView()` returning `{pos, look, fov}`.
 
+`Flight` state others read: `pos, vel, quat, yaw, pitch, roll, speed, boost` (charge 0..1), `boosting, skim` (metres to the nearest hide, cloud or chain), `skimKind, load` (g), `kick(amount)` to ask for camera shake.
+`ctx.game`: `start(), restart(), pause(on), started, paused`; `ctx.events` fires `start, restart, pause, breach, splash`. `ctx.input.state`: `x, y` in -1..1 (right, climb), `boost, tether`.
+
 ## Light
 Every world material includes `GLSL_LIGHT`, spreads `LIGHT_UNIFORMS`, and outputs linear HDR radiance: `shSunColor()`, `shSky(dir)`, `shAmbient(n)`, `shCloudShadow(worldPos)`, `shAtmosphere(col, worldPos)`. No tone mapping, gamma or private light colours in materials. Do not hard-code brightness to suit the baseline sky: use physical ratios (wet dark skin albedo 0.02 to 0.12, rust 0.05 to 0.25).
 

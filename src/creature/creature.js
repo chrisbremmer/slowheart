@@ -25,7 +25,7 @@ export class Creature {
   }
   reset() { this.motion.reset(); }
   // Called once by the director. It must come up beside the player wherever they are flying.
-  breach(playerPos, playerYaw) { this.motion.breach(playerPos, playerYaw); }
+  breach(playerPos, playerYaw) { this.motion.breach(playerPos, playerYaw); this.ctx.events.dispatchEvent(new Event('breach')); }
   step(dt) { this.motion.step(dt); }           // fixed-size simulation step: updates the spine
   update(dt) {}                                // once per frame: visuals only
   // Point on the resting skin. theta 0 = back, +PI/2 = its right side, PI = belly.
