@@ -6,11 +6,11 @@ const V3 = () => new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), SPAN = 10,
 export class ChaseCamera {
   constructor(flight) {
     this.fl = flight; this.aspect = 16 / 9; this.pos = V3(); this.look = V3(); this.up = V3(); this.a = V3(); this.b = V3(); this.c = V3(); this.push = V3();
-    this.s = {}; for (const k of ['yaw', 'pitch', 'roll', 'fov', 'orbit', 'pan', 'tilt', 'low', 'top', 'lift', 'vx', 'vy', 'vz', 'px', 'py', 'pz']) this.s[k] = new Spring(); this.trauma = 0;
+    this.s = {}; for (const k of ['yaw', 'pitch', 'roll', 'fov', 'orbit', 'pan', 'tilt', 'low', 'top', 'lift', 'vx', 'vy', 'vz', 'px', 'py', 'pz']) this.s[k] = new Spring(); this.trauma = this.tremor = 0;
   }
   reset() {
     const f = this.fl, s = this.s; for (const k in s) s[k].set(0);
-    s.yaw.set(f.heading); s.fov.set(59); s.top.set(f.ctx.env.cloudHeight(f.pos.x, f.pos.z + 50)); s.vx.set(f.vel.x); s.vy.set(f.vel.y); s.vz.set(f.vel.z); this.trauma = 0; for (let i = 0; i < 90; i++) this.step(1 / 30); // settle
+    s.yaw.set(f.heading); s.fov.set(59); s.top.set(f.ctx.env.cloudHeight(f.pos.x, f.pos.z + 50)); s.vx.set(f.vel.x); s.vy.set(f.vel.y); s.vz.set(f.vel.z); this.trauma = this.tremor = 0; for (let i = 0; i < 90; i++) this.step(1 / 30); // settle
   }
   kick(amount) { this.trauma = Math.min(1, Math.max(this.trauma, amount) + amount * 0.15); }
   step(dt) {
@@ -23,7 +23,7 @@ export class ChaseCamera {
     s.yaw.toAngle(heading, 5.2, 1, dt); s.pitch.to(climb * 0.72, 4.2, 1, dt); s.roll.to(f.bank.x * 0.3, 4.5, 1, dt);
     s.vx.to(f.vel.x, 3.4, 1, dt); s.vy.to(f.vel.y, 3.4, 1, dt); s.vz.to(f.vel.z, 3.4, 1, dt);
     s.fov.to(mix(58, 84, smooth(48, 172, V)) + (f.boosting ? 3 : 0), 3.2, 1, dt);
-    this.trauma *= Math.exp(-dt * 2.6);
+    this.trauma *= Math.exp(-dt * 2.6); this.tremor += (this.trauma * this.trauma - this.tremor) * (1 - Math.exp(-dt * 28));
 
     const fov = s.fov.x, dir = s.yaw.x + s.orbit.x, size = mix(0.084, 0.072, smooth(60, 80, fov)), dist = SPAN / (size * 2 * Math.tan(fov * DEG / 2) * clamp(this.aspect, 1.25, 1.9));
     const cp = Math.cos(s.pitch.x), sp = Math.sin(s.pitch.x), fx = Math.sin(dir) * cp, fz = -Math.cos(dir) * cp;
@@ -32,8 +32,8 @@ export class ChaseCamera {
     const o = this.a.set(-fx * dist, -sp * dist + dist * mix(0.165, 0.13, s.low.x), -fz * dist).add(lag);
     // Stay on top of the cloud: the lens may touch the mist, never go under. The tops are read a fifth of a second ahead and
     // smoothed by the same time, so bumps do not reach the lens. A tower wall (much higher) is flown through, not climbed.
-    const cx = f.pos.x + o.x + f.vel.x * 0.2, cz = f.pos.z + o.z + f.vel.z * 0.2, under = s.top.to(ctx.env.cloudHeight(cx, cz), 10, 1, dt) + 5 - (f.pos.y + o.y);
-    s.lift.to(soft(softplus(under, 3), 60) * (1 - smooth(45, 110, under)), 9, 1, dt); o.y += s.lift.x + soft(softplus(under - 4 - s.lift.x, 2), 16) * (1 - smooth(30, 80, under));
+    const cx = f.pos.x + o.x + f.vel.x * 0.2, cz = f.pos.z + o.z + f.vel.z * 0.2, under = s.top.to(Math.min(ctx.env.cloudHeight(cx, cz), f.deck.x + 75), 10, 1, dt) + 5 - (f.pos.y + o.y);
+    s.lift.to(soft(softplus(under, 3), 90) * (1 - smooth(80, 190, under)), 9, 1, dt); o.y += s.lift.x + soft(softplus(under - 4 - s.lift.x, 2), 14) * (1 - smooth(50, 170, under));
     // Off the hide: a soft push first, then a hard limit so it can never be inside.
     const p = this.pos.copy(f.pos).add(o); let tx = 0, ty = 0, tz = 0;
     if (f.hideDist < 190) { const h = ctx.creature.project(p), g = softplus(CLEAR + 5 - h.distance, 4); tx = h.normal.x * g; ty = h.normal.y * g; tz = h.normal.z * g;
@@ -46,7 +46,7 @@ export class ChaseCamera {
     const gx = f.pos.x - p.x, gy = f.pos.y - p.y, gz = f.pos.z - p.z, half = fov * DEG / 2, wide = Math.atan(Math.tan(half) * clamp(this.aspect, 0.6, 1.9));
     const yg = Math.atan2(gx, -gz), pg = Math.atan2(gy, Math.hypot(gx, gz)), ya = yg - soft(wrap(yg - ya0), wide * 0.36), mid = -0.3 * half, pa = pg - mid - soft(pg - pa0 - mid, half * 0.27);
     // Shake: turned, not slid, and always a smooth curve in time.
-    const T = f.time * 21, k = this.trauma * this.trauma, b = f.buffet * 0.0011 * smooth(50, 140, V), yaw = ya + wobble(T, 1) * (k * 0.045 + b), pit = pa + wobble(T * 1.13, 2) * (k * 0.05 + b);
+    const T = f.time * 13, k = this.tremor, b = f.buffet * 0.0011 * smooth(50, 140, V), yaw = ya + wobble(T, 1) * (k * 0.045 + b), pit = pa + wobble(T * 1.13, 2) * (k * 0.05 + b);
     this.look.set(Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit));
     this.up.copy(Y).applyAxisAngle(this.look, s.roll.x + wobble(T * 0.87, 3) * k * 0.06);
   }

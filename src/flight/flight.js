@@ -49,7 +49,7 @@ export class Flight {
     let near = Infinity, sw = 0; const F = this.t1.set(0, 0, 0);
     for (let i = 0; i < 128; i += 4) {
       const x = d[i * 4], y = d[i * 4 + 1], z = d[i * 4 + 2], q = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (q < near) near = q;
-      const w = smooth(-40, 60, y) * (1 - i / 220) / (1 + q / 90000); if (w > 0) { sw += w; F.x += x * w; F.y += y * w; F.z += z * w; }
+      const w = smooth(-120, 50, y) * (1 - i / 220) / (1 + q / 90000); if (w > 0) { sw += w; F.x += x * w; F.y += y * w; F.z += z * w; }
     }
     if (sw > 1e-4) this.focus.copy(F).multiplyScalar(1 / sw); this.focusW = sw / (sw + 0.7);
     near = Math.sqrt(near); this.hideDist = Math.max(near - 90, 200);
@@ -94,8 +94,8 @@ export class Flight {
     want += idle * this.focusW * smooth(260, 600, far) * soft(off, 1) * 15 * DEG;                                      // hands off and it is slipping out of sight: lean its way
     if (hd < 40) want += idle * soft(this.hideN.dot(this.right), 0.7) * (1 - smooth(8, 40, hd)) * 12 * DEG;             // and lean away from a wall of hide
     // Close over the clouds and sinking: the wing must lift before it may turn. A dive is never deeper than it can be pulled out of.
-    const R = V * V / (2.0 * G), steepest = room => room > 0 ? -Math.acos(Math.max(1 - room / R, 0)) : Math.min(-room * 0.016, 26 * DEG);
-    const flat = this.cloudN.y * this.cloudN.y, floor = Math.max(mix(-1.5, steepest(Math.min(cd / Math.max(this.cloudN.y, 0.3), this.pos.y - this.ahead.x) + 9), flat), steepest(this.pos.y - this.deck.x + 25));
+    const R = V * V / (2.0 * G), steepest = room => room > 0 ? -Math.acos(Math.max(1 - room / R, 0)) : Math.min(-room * 0.03, 30 * DEG);
+    const flat = this.cloudN.y * this.cloudN.y, floor = Math.max(mix(-1.5, steepest(Math.min(cd / Math.max(this.cloudN.y, 0.3), this.pos.y - this.ahead.x) + 5), flat), steepest(this.pos.y - this.deck.x + 25));
     want *= 1 - 0.62 * smooth(0, 14 * DEG, floor - g + 0.02);
     const wr = 4.6 * clamp(Math.sqrt(V / CRUISE), 0.85, 1.35); this.bank.to(this.bank.x + clamp(want - this.bank.x, -0.95, 0.95), wr, 0.86, dt);
     // Climb: steep only while there is speed to pay for it.
