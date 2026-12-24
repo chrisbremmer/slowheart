@@ -21,7 +21,7 @@ const emitters = () => [
 ];
 const tick = () => new Promise(r => setTimeout(r));
 export class Creature {
-  constructor(ctx) { this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx); CU.uExtra.value = this.motion.tex; this.radius = () => 50; this.emitters = []; this.parts = []; this._f = Spine.makeFrame(); }
+  constructor(ctx) { this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx); CU.uExtra.value = this.motion.tex; CU.quality = ctx.quality; this.radius = () => 50; this.emitters = []; this.parts = []; this._f = Spine.makeFrame(); }
   async build(progress = () => {}) {
     const r = this.ctx.renderer, t0 = performance.now(), log = (...a) => { if (this.ctx.test) console.log('creature', ...a, Math.round(performance.now() - t0), 'ms'); };
     const b = new Baker(r); const maps = b.hide(4096, 1024); const grid = b.grid(S + 1, T); log('body maps'); progress(0.3); await tick();

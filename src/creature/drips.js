@@ -9,12 +9,14 @@ void main() { // iA: s (or fin row and place along it when w > 0.5), theta, radi
   vec3 p, vel; float dry; if (iA.w > 0.5) { p = exRow(iA.y, int(iA.x), ${FIN_NODES}).xyz + normalize(exRow(iA.y, int(iA.x) + 1, ${FIN_NODES}).xyz) * iA.z; vel = shSpine(0.2).vel; dry = exRow(iA.y, int(iA.x) + 1, ${FIN_NODES}).w; }
   else { SpineFrame f = shSpine(iA.x); p = f.pos + (f.up * cos(iA.y) + f.right * sin(iA.y)) * iA.z * f.scale; vel = f.vel; dry = shDry(iA.x); }
   float u = fract(uTimeV / iB.y + iB.x), t = u * iB.y, born = dry - t, on = step(0.0, born) * step(dry, 60.0) * exp(-max(born, 0.0) / 5.5); vec3 drop = vec3(0.0, -4.2 * t * t, 0.0) - vel * (0.055 * t * t); vec3 fall = normalize(vec3(0.0, -8.4 * t - 2.5, 0.0) - vel * 0.11 * t);
-  vec3 c = p + drop, side = normalize(cross(fall, uCamPos - c)); float len = iB.w * (0.35 + 1.6 * u), d = distance(uCamPos, c), w = iB.z * (0.5 + 1.8 * u) * max(1.0, d / 900.0); if (on < 0.03 || c.y < -30.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  vW = c + side * position.x * w + fall * position.y * len; vU = position.xy; vI = vec4(on * smoothstep(0.0, 0.06, u) * (1.0 - u) * smoothstep(60.0, 220.0, d), iB.x, u, len); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+  vec3 c = p + drop, side = normalize(cross(fall, uCamPos - c)); float len = iB.w * (0.30 + 0.9 * u), d = distance(uCamPos, c), w = iB.z * (0.5 + 1.8 * u) * max(1.0, d / 900.0); if (on < 0.03 || c.y < -30.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vW = c + side * (position.x * w + 0.5 * sin(iB.x * 80.0 + position.y * 2.0) * u * iB.z) + fall * position.y * len; vU = position.xy; vI = vec4(on * smoothstep(0.0, 0.06, u) * (1.0 - u) * smoothstep(60.0, 220.0, d), iB.x, u, len); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 const FRAG = GLSL_LIT + /* glsl */`varying vec3 vW; varying vec4 vI; varying vec2 vU;
-void main() { vec2 q = vec2(vU.x * 2.2, vU.y * vI.w * 0.16) + vI.y * 91.0; float n = shNoise(vec2(q.x * 5.0, q.y * 0.30)) * 0.65 + shNoise(q * vec2(11.0, 1.6 + 5.0 * vI.z)) * 0.35, a = smoothstep(0.46 + 0.20 * vI.z, 0.74, n) * (1.0 - vU.x * vU.x) * (1.0 - pow(abs(vU.y), 3.0)) * vI.x * 0.42; if (a < 0.004) discard;
-  vec3 V = normalize(uCamPos - vW); float f = pow(max(dot(-V, uSunDir), 0.0), 6.0); vec3 col = shSunColor() * shCloudShadow(vW) * (0.13 + 0.75 * f) + shAmbient(vec3(0.0, 1.0, 0.0)) * 0.55; col = shAtmosphere(col, vW); gl_FragColor = vec4(col * a, a); }`;
+void main() { // a sheet that necks into strings, then strings that pinch into drops
+  float y = vU.y * vI.w, bend = (shNoise(vec2(y * 0.22, vI.y * 57.0)) - 0.5) * 1.1 + (shNoise(vec2(y * 0.8, vI.y * 23.0)) - 0.5) * 0.5, x = vU.x + bend * (0.4 + vI.z), str = shNoise(vec2(x * 3.6 + vI.y * 91.0, y * 0.10)) * 0.6 + shNoise(vec2(x * 9.0, y * 0.35 + vI.y * 40.0)) * 0.4;
+  float bead = shNoise(vec2(x * 4.0 + vI.y * 17.0, y * 1.3)), a = smoothstep(0.50 + 0.12 * vI.z, 0.78, str * 0.75 + bead * mix(0.18, 0.55, vI.z)) * max(0.0, 1.0 - x * x) * (1.0 - vU.x * vU.x) * (1.0 - vU.y * vU.y) * vI.x * 0.26; if (a < 0.004) discard;
+  vec3 V = normalize(uCamPos - vW); float f = pow(max(dot(-V, uSunDir), 0.0), 6.0); vec3 col = shSunColor() * shCloudShadow(vW) * selfShadow(vW, vec3(0.0)) * (0.07 + 0.55 * f) + shAmbient(vec3(0.0, 1.0, 0.0)) * 0.55; col = shAtmosphere(col, vW); gl_FragColor = vec4(col * a, a); }`;
 export function buildDrips(radius, group) {
   const r = rng(31337), A = [], B = [], add = (s, t, R, fin, w, l) => { A.push(s, t, R, fin); B.push(r(), 2.2 + r() * 1.8, w * (0.6 + r() * 0.8), l * (0.6 + r() * 0.9)); };
   for (let i = 0; i < 900; i++) { const a = 30 + 1250 * r() ** 1.35, side = r() < 0.5 ? 1 : -1, t = side * (1.5 + r() * r() * 1.5); add(a / L, t, radius(a / L, t) - 0.6, 0, 1.7, 15); }

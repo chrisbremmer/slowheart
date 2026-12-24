@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { U, GLSL_SPINE, GLSL_NOISE, SPINE_N } from '../core/shared.js';
 import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
 
-export const CU = { uExtra: { value: null }, uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uHeart: { value: 0 }, tWater: { value: null }, tMoss: { value: null }, tHide: { value: null }, tSkin: { value: null } };
+export const CU = { quality: 'high', uExtra: { value: null }, uShadow: { value: null }, uShadowM: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 }, uHeart: { value: 0 }, tWater: { value: null }, tMoss: { value: null }, tHide: { value: null }, tSkin: { value: null } };
 export const BASE_UNIFORMS = { ...LIGHT_UNIFORMS, uSpineTex: U.uSpineTex, uExtra: CU.uExtra };
 export const LIT_UNIFORMS = { ...BASE_UNIFORMS, uShadow: CU.uShadow, uShadowM: CU.uShadowM, uShadowOn: CU.uShadowOn };
 
@@ -26,6 +26,13 @@ float sunSpec(vec3 n, vec3 v, vec3 l, float rough, float f0) {
   vec3 h = normalize(v + l); float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.02), nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0), a = max(rough * rough, 0.012), k = a * 0.5 + 0.02;
   return min(ggx(nh, a) * (f0 + (1.0 - f0) * pow(1.0 - vh, 5.0)) * nl / (4.0 * (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)), 14.0);
 }
+// The same for open water, whose facets follow a bell curve: hot small glints and no wide golden skirt, which reads as bronze on black skin.
+float wetSpec(vec3 n, vec3 v, vec3 l, float rough) {
+  vec3 h = normalize(v + l); float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.05), nh = max(dot(n, h), 0.05), vh = max(dot(v, h), 0.0), a2 = max(rough * rough * rough * rough, 0.0004), c2 = nh * nh;
+  return min(exp((c2 - 1.0) / (c2 * a2)) / (a2 * c2 * c2) * (0.02 + 0.98 * pow(1.0 - vh, 5.0)) * nl / (4.0 * max(nl, nv)), 9.0);
+}
+// Slopes too fine for the picture do not vanish, they spread the highlight: a rough value widened by lost slope variance.
+float widen(float rough, float var) { return sqrt(sqrt(rough * rough * rough * rough + min(var, 0.35))); }
 float fres(float nv, float f0, float rough) { return f0 + (max(1.0 - rough, f0) - f0) * pow(1.0 - clamp(nv, 0.0, 1.0), 5.0); }
 `;
 
@@ -47,3 +54,23 @@ export class SelfShadow {
     const o = renderer.getRenderTarget(); renderer.setRenderTarget(this.rt); renderer.clear(); renderer.render(this.scene, this.cam); renderer.setRenderTarget(o);
   }
 }
+
+// Two of the repeating close-up textures, painted by bake.js. In: u (0..1). Out: h height in metres, k, j, l.
+// Hide, 36 m: short wavy ridges lying roughly along the body like wind on water, never long parallel lines; beads; a few creases and pores.
+export const TILE_HIDE = /* glsl */`
+  vec2 w = u + 0.022 * vec2(pf(u, vec2(5)), pf(u + 0.37, vec2(5))) + 0.007 * vec2(pf(u + 0.1, vec2(18)), pf(u + 0.7, vec2(18))); float turn = pf(u + 0.55, vec2(4));
+  vec3 a = vor(w * vec2(22, 13), vec2(22, 13)), b = vor(w * vec2(46, 36) + 4.0, vec2(46, 36)); float m1 = smoothstep(0.0, 0.35, pf(u, vec2(4))), m2 = smoothstep(-0.1, 0.35, pf(u + 0.5, vec2(6)));
+  vec2 r = vec2(w.x, w.y + 0.030 * turn); float r0 = pn(r * vec2(13, 44) + 31.0, vec2(13, 44)), r1 = 1.0 - 1.7 * abs(pn(r * vec2(31, 116) + 0.25 * r0, vec2(31, 116))), r2 = 1.0 - 1.7 * abs(pn(r * vec2(64, 226) + 3.0, vec2(64, 226))), r3 = pn(r * vec2(120, 330) + 9.0, vec2(120, 330)), calm = 0.30 + 0.70 * smoothstep(-0.30, 0.25, pf(u + 0.91, vec2(6)));
+  h += (0.040 * r0 + 0.048 * r1 * r1 * (0.6 + 0.6 * r0) + 0.020 * r2 * r2 + 0.006 * r3) * calm;
+  h -= 0.014 * (1.0 - smoothstep(0.0, 0.10, a.y)) * m1 * m1; h -= 0.008 * (1.0 - smoothstep(0.0, 0.16, b.y)) * m2 * m1; h += 0.11 * pf(u + 0.21, vec2(11));
+  vec3 p = vor(u * 70.0 + 0.4 * r1, vec2(70)); float bead = step(0.86, p.z) * smoothstep(0.02, 0.25, pf(u + 0.63, vec2(5))); h += 0.060 * bead * sqrt(max(0.0, 1.0 - pow(p.x / 0.27, 2.0)));
+  vec3 q = vor(u * 150.0, vec2(150)); h -= 0.030 * step(0.86, q.z) * (1.0 - smoothstep(0.06, 0.24, q.x)); k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = max(0.4 * (1.0 - smoothstep(0.0, 0.10, a.y)) * m1, smoothstep(0.75, 0.05, r1 + 0.35 * r2 - 0.35 + 0.3 * r0) * calm);`;
+// Water, 24 m: runnels along v that wander, thicken, break and bead; a foam lace; a slow tone; and in l the pale rings old barnacles leave.
+export const TILE_WATER = /* glsl */`
+  vec2 w = u + vec2(0.055 * pn(vec2(u.x * 5.0, u.y * 5.0), vec2(5)) + 0.022 * pn(vec2(u.x * 13.0, u.y * 14.0), vec2(13, 14)) + 0.006 * pn(vec2(u.x * 34.0, u.y * 40.0), vec2(34, 40)), 0.0); float s = 0.0, am = 1.0;
+  for (int i = 0; i < 3; i++) { float n = i == 0 ? 12.0 : i == 1 ? 26.0 : 62.0, m = i == 0 ? 3.0 : i == 1 ? 6.0 : 13.0, g = pn(vec2(w.x * n, u.y * m) + float(i) * 7.0, vec2(n, m)), wd = 0.09 + 0.10 * (0.5 + 0.5 * pn(u * vec2(n, m * 5.0) + 3.0, vec2(n, m * 5.0))); s = max(s, am * smoothstep(wd, wd * 0.3, abs(g - 0.12)) * smoothstep(-0.25, 0.35, pn(vec2(u.x * n * 0.5, u.y * m * 2.0) + 5.0, vec2(n * 0.5, m * 2.0)))); am *= 0.72; }
+  vec3 v = vor(w * vec2(34, 14), vec2(34, 14)), v2 = vor(w * vec2(90, 40), vec2(90, 40)); j = max(1.0 - smoothstep(0.02, 0.20, v.y), 0.8 * (1.0 - smoothstep(0.03, 0.26, v2.y))) * smoothstep(-0.15, 0.35, pf(u, vec2(8, 3))); k = s; l = 0.5 + 0.5 * pf(u + 0.2, vec2(20, 5));
+  float rg = 0.0; for (int o = 0; o < 2; o++) { float n = o == 0 ? 8.0 : 13.0; vec2 g = u * n + float(o) * 0.37 + 0.10 * vec2(pn(u * 22.0, vec2(22)), pn(u * 22.0 + 9.0, vec2(22))), c0 = floor(g);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = c0 + vec2(x, y); float id = h1(c + 17.0 * float(o + 1), vec2(n)); if (id < 0.52) continue; vec2 e = g - c - 0.5 - 0.40 * (vec2(h1(c + 5.0, vec2(n)), h1(c + 41.0, vec2(n))) * 2.0 - 1.0); float R = mix(0.20, 0.46, h1(c + 63.0, vec2(n))), d = length(e * vec2(1.0, 1.0 + 0.25 * (id - 0.6))) / R, an = atan(e.y, e.x), st = 0.09 + 0.05 * h1(c + 23.0, vec2(n)), wob = 0.05 * pn(u * 90.0, vec2(90));
+      float ring = smoothstep(st * 1.35, st * 0.55, abs(d - 0.86 + wob)) * (0.55 + 0.45 * smoothstep(-0.4, 0.2, pn(vec2(an * 1.5915 + id * 9.0, id * 7.0) , vec2(10, 7)))), tick = 0.40 * smoothstep(0.2, 0.9, sin(an * floor(9.0 + 8.0 * id))) * smoothstep(0.40, 0.75, d) * smoothstep(0.95, 0.85, d); rg = max(rg, max(ring, tick + 0.10 * smoothstep(1.0, 0.8, d)) * (0.45 + 0.55 * h1(c + 87.0, vec2(n)))); } }
+  h = rg * 0.1;`;

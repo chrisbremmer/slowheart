@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLSL_NOISE } from '../core/shared.js';
 import { GLSL_SHAPE, shapeUniforms, L } from './shape.js';
+import { TILE_HIDE, TILE_WATER } from './common.js';
 
 const VERT = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
 export class Baker {
@@ -38,19 +39,11 @@ export class Baker {
       vec3 vor(vec2 p, vec2 per) { vec2 i = floor(p); float a = 9.0, b = 9.0, id = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = i + vec2(x, y), o = c + 0.5 + 0.42 * (vec2(h1(c, per), h1(c + 71.0, per)) * 2.0 - 1.0); float d = length(p - o); if (d < a) { b = a; a = d; id = h1(c + 33.0, per); } else b = min(b, d); } return vec3(a, b - a, id); }
       void main() {
         vec2 u = gl_FragCoord.xy / uSize; float h = 0.0, k = 0.0, j = 0.0, l = 0.0;
-        if (uMode == 0) { // hide, 36 m: creases that box the skin into plates, finer ones inside them, pores, scratches
-          vec2 w = u + 0.020 * vec2(pf(u, vec2(5)), pf(u + 0.37, vec2(5))) + 0.006 * vec2(pf(u + 0.1, vec2(18)), pf(u + 0.7, vec2(18)));
-          float big = pf(u, vec2(4)); vec3 a = vor(w * vec2(22, 11), vec2(22, 11)), b = vor(w * vec2(46, 34) + 4.0, vec2(46, 34)), c = vor(w * vec2(104, 88), vec2(104, 88)); float m1 = smoothstep(-0.25, 0.25, big), m2 = smoothstep(-0.3, 0.3, pf(u + 0.5, vec2(6)));
-          { float ph = u.y * 76.0 + 2.4 * pf(u + 0.13, vec2(5)) + 0.55 * pf(u + 0.77, vec2(16)), rg = abs(fract(ph) - 0.5) * 2.0, ph2 = u.y * 31.0 + 1.6 * pf(u + 0.33, vec2(4)); h += 0.040 * (1.0 - rg * rg) * (0.35 + 0.65 * smoothstep(-0.3, 0.2, pf(u + 0.91, vec2(7)))); h += 0.075 * (1.0 - pow(abs(fract(ph2) - 0.5) * 2.0, 2.0)); }
-          h -= 0.085 * (1.0 - smoothstep(0.0, 0.10, a.y)) * m1 * m1; h += 0.05 * (0.4 - a.x); h -= 0.034 * (1.0 - smoothstep(0.0, 0.16, b.y)) * (0.3 + 0.7 * m2); h -= 0.030 * (1.0 - smoothstep(0.0, 0.22, c.y)); h += 0.10 * pf(u + 0.21, vec2(12)) + 0.025 * pf(u, vec2(90));
-          float lw = u.x * 40.0 + 3.0 * pf(u + 0.61, vec2(4)), lt = abs(fract(lw) - 0.5) * 2.0; h -= 0.10 * smoothstep(0.80, 1.0, lt) * smoothstep(-0.05, 0.3, pf(u + 0.83, vec2(7)));
-          vec3 p = vor(u * 150.0, vec2(150)); float pore = step(0.80, p.z) * (1.0 - smoothstep(0.06, 0.24, p.x)); h -= 0.045 * pore; k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = max((1.0 - smoothstep(0.0, 0.10, a.y)) * m1, 0.4 * (1.0 - smoothstep(0.0, 0.12, b.y)) * m2); l = c.z;
+        if (uMode == 0) { ${TILE_HIDE}
         } else if (uMode == 1) { // close skin, 5 m
           vec2 w = u + 0.012 * vec2(pf(u, vec2(8)), pf(u + 0.37, vec2(8))); vec3 a = vor(w * vec2(30, 22), vec2(30, 22)), b = vor(w * vec2(82, 70), vec2(82, 70)), p = vor(u * 46.0 + 9.0, vec2(46));
           h -= 0.020 * (1.0 - smoothstep(0.0, 0.20, a.y)); h += 0.014 * (0.4 - a.x); h -= 0.0065 * (1.0 - smoothstep(0.0, 0.25, b.y)); h += 0.012 * pf(u, vec2(14)); float pore = step(0.66, p.z) * (1.0 - smoothstep(0.10, 0.30, p.x)); h -= 0.016 * pore; k = 0.5 + 0.5 * pf(u + 0.3, vec2(6)); j = 1.0 - smoothstep(0.0, 0.18, a.y); l = pore;
-        } else if (uMode == 2) { // water, 24 m: r rivulets running along v, g foam lace, b drops
-          vec2 w = u + vec2(0.020 * pn(vec2(u.x * 9.0, u.y * 4.0), vec2(9, 4)) + 0.006 * pn(vec2(u.x * 21.0, u.y * 13.0), vec2(21, 13)), 0.0); float s = 0.0, a = 1.0; for (int i = 0; i < 3; i++) { float n = i == 0 ? 17.0 : i == 1 ? 41.0 : 97.0, q = pn(vec2(w.x * n, u.y * (2.0 + float(i) * 2.0)), vec2(n, 2 + i * 2)); s = max(s, a * smoothstep(0.32 + 0.1 * float(i), 0.75, q)); a *= 0.8; }
-          vec3 v = vor(w * vec2(34, 12), vec2(34, 12)), v2 = vor(w * vec2(90, 34), vec2(90, 34)); float lace = max(1.0 - smoothstep(0.02, 0.20, v.y), 0.8 * (1.0 - smoothstep(0.03, 0.26, v2.y))) * smoothstep(-0.15, 0.35, pf(u, vec2(8, 3))); h = 0.05 * s; k = s; j = lace; l = 0.5 + 0.5 * pf(u + 0.2, vec2(20, 5));
+        } else if (uMode == 2) { ${TILE_WATER}
         } else { // moss, 9 m: cushions and blades
           vec3 a = vor(u * 26.0 + 0.3 * pn(u * 30.0, vec2(30)), vec2(26)), b = vor(u * 70.0, vec2(70)); h = 0.22 * (0.7 - a.x) + 0.05 * (0.6 - b.x) + 0.10 * pf(u, vec2(12)) + 0.05 * pf(u + 0.2, vec2(80)); k = a.z; j = smoothstep(0.0, 0.3, a.y); l = 0.5 + 0.5 * pf(u + 0.6, vec2(6));
         }
