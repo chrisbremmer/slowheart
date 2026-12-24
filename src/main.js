@@ -12,13 +12,15 @@ import { buildGlider } from './glider/glider.js';
 import { Fx } from './fx/fx.js';
 import { Audio } from './audio/audio.js';
 import { Ui } from './ui/ui.js';
+import { loadSettings } from './ui/settings.js';
 
 const params = new URLSearchParams(location.search), TEST = params.has('test');
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = false; renderer.setClearColor(0, 0);
 renderer.info.autoReset = false;
-const ctx = { renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(62, 16 / 9, 1, 40000), U, time: 0, autoplay: params.has('auto'), quality: params.get('q') || 'high', test: TEST, events: new EventTarget() };
+const settings = loadSettings();   // before the parts are made: they read ctx.quality as they are built
+const ctx = { settings, renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(62, 16 / 9, 1, 40000), U, time: 0, autoplay: params.has('auto'), quality: params.get('q') || settings.quality, test: TEST, events: new EventTarget() };
 ctx.input = new Input(ctx); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx);
 ctx.env = new Env(ctx); ctx.creature = new Creature(ctx); ctx.flight = new Flight(ctx);
 ctx.fx = new Fx(ctx); ctx.audio = new Audio(ctx); ctx.ui = new Ui(ctx);

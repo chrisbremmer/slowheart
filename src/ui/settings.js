@@ -3,7 +3,9 @@
 // ctx.events fires 'settings' after each change, with event.key naming what changed.
 const KEY = 'slowheart.settings', LEVELS = ['low', 'medium', 'high'];
 const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-export const DEFAULTS = () => ({ sound: true, sensitivity: 1, invertY: false, reducedShake: calm(), quality: 'high' });
+// A phone starts on low; the player can raise it. The size test leaves tablets and touch laptops on high.
+export const isPhone = () => { try { return matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600; } catch { return false; } };
+export const DEFAULTS = () => ({ sound: true, sensitivity: 1, invertY: false, reducedShake: calm(), quality: isPhone() ? 'low' : 'high' });
 
 const VALID = {
   sound: v => typeof v === 'boolean', invertY: v => typeof v === 'boolean', reducedShake: v => typeof v === 'boolean',
