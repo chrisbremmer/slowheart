@@ -104,3 +104,10 @@ wip/env-final is final for this round at d3ca398 (only src/env/). Merge it befor
 
 ## Creature: polished version ready
 Merge wip/creature-final at 1973396 or later before the next set of pictures: bending tail with broad flukes, wetter hide, slack chains, blunter head. The 'wide' moment in src/core/moments.js now sees the leap end on; use t 29, f = spine.frame(0.35), pos = f.pos + (1000, 30, 570), look = f.pos + (20, -110, 20), fov 54. Re-check clearance with the real flight code while steering at the creature. A global lift of the sky fill was tried and declined: it changes the approved sunrise colors.
+
+## For the lead's next fix pass
+1. Merge wip/op-fixes (loading faults, texture burst at the breach, step count, two pads, safe areas; merges cleanly, tests pass) before changing the same files.
+2. The breach can be missed: after a mild left turn it came 950 m away, behind a tower. The creature's owner is fixing this on wip/creature-final (motion.js and src/core/pilot.js). Do not fix it here too; merge it when it is pushed.
+3. The glider is too small in the frame: about 155 px of 1920 at the breach, less than half of what it was before the pull-back (about 480). Bring it back to at least 300 px in normal flight and 220 px at the widest, and frame the arch by aiming the camera, not only by distance.
+4. The spray reads as cotton balls and white specks on the body. Real reference: refs/skin/06. Fewer, finer, denser near the cloud line, lit by the sun from behind; no loose dots on the hide.
+5. White scrap of cloud at the lower right, 27 to 41 s, and dark pieces of the body showing at 49 s.
