@@ -7,11 +7,11 @@ import { SUN_DIR } from '../core/shared.js';
 import { TILE, Y0, Y1 } from './lighting.js';
 import { pass, draw, target, volume, mipmap, rng, GLSL_TILE_NOISE } from './pass.js';
 
-const NX = 1024, NY = 80, K = 13, PAD = 80;                  // field: 16 m x 18 m voxels
-const FX = 256, FY = 20;                                     // far-distance volume: 64 m x 72 m
+const NX = 1024, NY = 80, K = 13, PAD = 112;                  // field: 16 m x 18 m voxels
+const FX = 256, FY = 40, FLAT = 8;                           // far-distance volume: 64 m x 36 m. g: heights count FLAT-fold, for level rays
 const LX = 512, LY = 48;                                     // light volume: 32 m x 30 m
 export const D_LO = -72, D_HI = 120, LOBE_MEAN = 0.56;
-export const SIGMA = 0.062;                                  // extinction inside solid cloud, per metre
+export const SIGMA = 0.10;                                  // extinction inside solid cloud, per metre
 
 // ---- towers -------------------------------------------------------------------------------------------------------------
 function growTower(out, r, X, Z, R, H, lean) {
@@ -112,13 +112,13 @@ export function bakeField(renderer) {
   }
 
   // Far distances: relax a coarse volume so empty space can be crossed in a few long steps.
-  let a = volume(FX, FX, FY, { format: THREE.RedFormat, type: THREE.HalfFloatType }), b = volume(FX, FX, FY, { format: THREE.RedFormat, type: THREE.HalfFloatType });
+  let a = volume(FX, FX, FY, { format: THREE.RGFormat, type: THREE.HalfFloatType }), b = volume(FX, FX, FY, { format: THREE.RGFormat, type: THREE.HalfFloatType });
   const mF0 = pass({ t: { value: mac.texture }, uZ: { value: 0 } }, HEAD + `uniform sampler3D t; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
-    m = m * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; o = vec4(m > 78. ? 3000. : m); }`);
-  const mF1 = pass({ t: { value: null }, uZ: { value: 0 }, uS: { value: 1 } }, HEAD + `uniform sampler3D t; uniform float uZ, uS; void main(){ float m = 1e9; ivec3 c = ivec3(ivec2(gl_FragCoord.xy), int(uZ));
-    for (int k = 0; k < 27; k++) { ivec3 q = (ivec3(k % 3, (k / 3) % 3, k / 9) - 1) * int(uS), n = c + q; if (n.z < 0 || n.z >= ${FY}) continue; n.xy = (n.xy + ${FX * 4}) % ${FX}; m = min(m, texelFetch(t, n, 0).r + length(vec3(q) * vec3(${TILE / FX}., ${TILE / FX}., ${(Y1 - Y0) / FY}.))); } o = vec4(m); }`);
+    m = m * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; o = m > 108. ? vec4(3000., 9000., 0., 0.) : vec4(m); }`);
+  const mF1 = pass({ t: { value: null }, uZ: { value: 0 }, uS: { value: 1 } }, HEAD + `uniform sampler3D t; uniform float uZ, uS; void main(){ vec2 m = vec2(1e9); ivec3 c = ivec3(ivec2(gl_FragCoord.xy), int(uZ));
+    for (int k = 0; k < 27; k++) { ivec3 q = (ivec3(k % 3, (k / 3) % 3, k / 9) - 1) * int(uS), n = c + q; if (n.z < 0 || n.z >= ${FY}) continue; n.xy = (n.xy + ${FX * 4}) % ${FX}; vec3 l = vec3(q) * vec3(${TILE / FX}., ${TILE / FX}., ${(Y1 - Y0) / FY}.); m = min(m, texelFetch(t, n, 0).rg + vec2(length(l), length(l * vec3(1., 1., ${FLAT}.)))); } o = vec4(m, 0., 0.); }`);
   for (let z = 0; z < FY; z++) { mF0.uniforms.uZ.value = (z + 0.5) / FY; draw(renderer, mF0, a, z); }
-  for (const s of [16, 8, 4, 2, 1, 1]) { mF1.uniforms.t.value = a.texture; mF1.uniforms.uS.value = s; for (let z = 0; z < FY; z++) { mF1.uniforms.uZ.value = z; draw(renderer, mF1, b, z); } [a, b] = [b, a]; }
+  for (const s of [32, 16, 8, 4, 2, 1, 1]) { mF1.uniforms.t.value = a.texture; mF1.uniforms.uS.value = s; for (let z = 0; z < FY; z++) { mF1.uniforms.uZ.value = z; draw(renderer, mF1, b, z); } [a, b] = [b, a]; }
   b.dispose();
 
   // Optical depth along a direction by doubling: depth over 2L is depth over L here plus depth over L one stride further on.

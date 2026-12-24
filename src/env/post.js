@@ -13,7 +13,7 @@ void main() {
   float a = vUv.x * 6.2831853, y = vUv.y * vUv.y, c = sqrt(max(1.0 - y * y, 0.0)); vec3 d = vec3(cos(a) * c, y, sin(a) * c);
   float R = 6362.0, H = 6.5, t = -R * y + sqrt(R * R * y * y + 2.0 * R * H); vec2 p = d.xz * t;       // km on the shell
   mat2 rot = mat2(0.82, 0.57, -0.57, 0.82); p = rot * p;
-  vec2 w = p * 0.05 + 0.42 * vec2(shFbm(p * 0.045 + 3.0), shFbm(p * 0.045 + 17.0));
+  vec2 w = p * 0.05 + 0.30 * vec2(shNoise(p * 0.030 + 3.0), shNoise(p * 0.030 + 17.0)) + 0.05 * vec2(shFbm(p * 0.21 + 3.0), shFbm(p * 0.21 + 17.0));
   float cover = smoothstep(0.42, 0.74, shFbm(p * 0.021 + 40.0));
   float f = 0.0, amp = 0.5; vec2 q = w * vec2(0.9, 6.0); for (int i = 0; i < 6; i++) { f += amp * ridge(q + f * 0.16); q = mat2(1.7, 0.55, -0.35, 2.05) * q + 5.7; amp *= 0.55; }
   float streak = smoothstep(0.62, 1.12, f) * cover;
@@ -69,9 +69,9 @@ void main(){
   vec3 c = vec3(texture(t, vUv + ca).r, texture(t, vUv).g, texture(t, vUv - ca).b), b = texture(tBloom, vUv).rgb;
   c = mix(c, b, .055) + b * .012; c *= uExp * (1. - r2 * .36);
   // Highlights drift toward white the way film does; colour is kept in the middle.
-  float l = lum(c); c = mix(c, vec3(l), .35 * smoothstep(1.2, 9., l));
+  float l = lum(c); c = mix(c, vec3(l), .40 * smoothstep(2.0, 12., l));
   c = curve(c * 1.9) / curve(vec3(13.)); c = clamp(c, 0., 1.);
-  l = lum(c); c = mix(vec3(l), c, 1.16 - .10 * l);
+  l = lum(c); c = mix(vec3(l), c, 1.24 - .10 * l);
   c = mix(c, c * c * (3. - 2. * c), .32);
   c += (vec3(-.004, .001, .012) * (1. - l) + vec3(.010, .004, -.006) * l) * .8;
   c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
@@ -95,7 +95,7 @@ export class Post {
     let src = this.hdr; for (let i = 0; i < 7; i++) { this.md.uniforms.t.value = src.texture; this.md.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.md.uniforms.uFirst.value = i ? 0 : 1; draw(r, this.md, this.mips[i]); src = this.mips[i]; }
     for (let i = 5; i >= 0; i--) { this.mu.uniforms.t.value = src.texture; this.mu.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.mu.uniforms.tBase.value = this.mips[i].texture; draw(r, this.mu, this.ups[i]); src = this.ups[i]; }
     // The camera stops down a little when it looks into the sun.
-    camera.getWorldDirection(this.f); const s = Math.max(0, this.f.dot(U.uSunDir.value)); this.mf.uniforms.uExp.value = 0.30 * (1 - 0.30 * s * s);
+    camera.getWorldDirection(this.f); const s = Math.max(0, this.f.dot(U.uSunDir.value)); this.mf.uniforms.uExp.value = 0.27 * (1 - 0.34 * s * s);
     draw(r, this.mf, null);
   }
 }

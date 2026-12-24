@@ -11,15 +11,16 @@ const G = 160, GY = 40, CELL = 20, YC = 24, YB = -450, TX = 8, TY = 5, SEG = 40;
 const SN = [512, 256], SM = 4.2, FN = 256, FM = 5;           // body shadow map and glider trail map, metres per texel
 export const WAKE_UNIFORMS = {
   tWake: LIGHT_UNIFORMS.tWake, uWakeBox: LIGHT_UNIFORMS.uWakeBox, tBody: { value: null }, uBody: { value: new THREE.Vector4() }, uSunX: { value: new THREE.Vector3() }, uSunY: { value: new THREE.Vector3() },
-  tTrail: { value: null }, uTrail: { value: new THREE.Vector4() },
+  tTrail: { value: null }, uTrail: { value: new THREE.Vector4() }, uWakeMin: { value: new THREE.Vector4() }, uWakeMax: { value: new THREE.Vector4() },
 };
 export const GLSL_WAKE = /* glsl */`
-uniform highp sampler2D tWake, tBody, tTrail; uniform vec4 uWakeBox, uBody, uTrail; uniform vec3 uSunX, uSunY;
-bool nearWake(vec3 p) { vec2 q = p.xz - uWakeBox.xy; return q.x > 0.0 && q.y > 0.0 && q.x < ${(G * CELL).toFixed(1)} && q.y < ${(G * CELL).toFixed(1)} && p.y < ${(YB + GY * YC).toFixed(1)}; }
+uniform highp sampler2D tWake, tBody, tTrail; uniform vec4 uWakeBox, uBody, uTrail, uWakeMin, uWakeMax; uniform vec3 uSunX, uSunY;
+// Inside the part of the world the creature has touched in the last seconds?
+bool nearWake(vec3 p) { return all(greaterThan(p, uWakeMin.xyz)) && all(lessThan(p, uWakeMax.xyz)); }
 vec4 wakeAt(vec3 p) {
   vec3 q = vec3((p.xz - uWakeBox.xy) / ${CELL.toFixed(1)}, (p.y - ${YB.toFixed(1)}) / ${YC.toFixed(1)});
   vec4 r = vec4(0.0, 0.0, 0.0, 400.0); vec2 e2 = min(q.xy, ${G.toFixed(1)} - q.xy); float e = min(e2.x, e2.y);
-  if (e > 0.0 && q.z > 0.0 && q.z < ${GY.toFixed(1)}) {
+  if (nearWake(p) && e > 0.0 && q.z > 0.0 && q.z < ${GY.toFixed(1)}) {
     float z = clamp(q.z - 0.5, 0.0, ${(GY - 1.001).toFixed(3)}), k = floor(z); vec2 l = clamp(q.xy, 0.5, ${(G - 0.5).toFixed(1)}), s = vec2(${(G * TX).toFixed(1)}, ${(G * TY).toFixed(1)});
     vec2 a = vec2(mod(k, ${TX.toFixed(1)}), floor(k / ${TX.toFixed(1)})) * ${G.toFixed(1)}, b = vec2(mod(k + 1.0, ${TX.toFixed(1)}), floor((k + 1.0) / ${TX.toFixed(1)})) * ${G.toFixed(1)};
     r = mix(textureLod(tWake, (a + l) / s, 0.0), textureLod(tWake, (b + l) / s, 0.0), z - k); float f = smoothstep(0.0, 14.0, e); r.xyz *= f; r.w = mix(400.0, r.w, f);
@@ -50,7 +51,7 @@ void main() {
     if (d < best) { best = d; e = w; rad = r; v = mix(uVel[i].xyz, uVel[i + 1].xyz, t); }
   }
   float r = length(e), R = rad * 1.10 + 7.0, m = r > R ? r - sqrt(max(r * r - R * R, 0.0)) : R;
-  vec3 dir = e / max(r, 0.5); m *= (1.0 + 0.7 * max(dir.y, 0.0) * smoothstep(R * 1.02, R * 1.7, r)) * (1.0 - smoothstep(R * 3.2, R * 7.0, r));
+  vec3 dir = e / max(r, 0.5); m *= (1.0 + 0.7 * max(dir.y, 0.0) * smoothstep(R * 1.02, R * 1.7, r)) * (1.0 - smoothstep(R * 3.0, R * 6.0, r));
   vec3 n = dir * m;
   // What is left from before relaxes, while curls grow in the open wake.
   vec4 g = textureLod(tLobe, (p + vec3(0.0, uT * 6.0, 0.0)) / 520.0, 1.0), g2 = textureLod(tLobe, (p.zxy - vec3(uT * 5.0, 0.0, 0.0)) / 470.0, 1.0);
@@ -93,6 +94,10 @@ export class Wake {
     const c = this.ctx.creature, r = this.ctx.renderer, f = this.ctx.flight; if (!c?.spine) return; if (!this.rad) this.radii();
     const d = c.spine.data, row = SPINE_N * 4; let mx = 0, mz = 0, my = 0;
     for (let i = 0; i < SEG; i++) { const x = i / (SEG - 1) * (SPINE_N - 1), a = Math.min(SPINE_N - 2, x | 0), t = x - a, o = a * 4, L = q => d[o + q] * (1 - t) + d[o + 4 + q] * t; this.seg[i].set(L(0), L(1), L(2), this.rad[i] * L(3)); this.vel[i].set(L(3 * row), L(3 * row + 1), L(3 * row + 2), 0); mx += this.seg[i].x / SEG; my += this.seg[i].y / SEG; mz += this.seg[i].z / SEG; }
+    // Bounds of everything touched lately: they open at once and close over the life of the wake.
+    const lo = WAKE_UNIFORMS.uWakeMin.value, hi = WAKE_UNIFORMS.uWakeMax.value, z = this.fresh ? 1 : 1 - Math.exp(-dt / 14); let R = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const s of this.seg) { R = Math.max(R, s.w); x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); } R = (R * 1.1 + 7) * 6;
+    lo.set(Math.min(x0 - R, lo.x + (x0 - R - lo.x) * z), y0 - R, Math.min(z0 - R, lo.z + (z0 - R - lo.z) * z), 0); hi.set(Math.max(x1 + R, hi.x + (x1 + R - hi.x) * z), Math.max(y1 + R, hi.y + (y1 + R - hi.y) * z), Math.max(z1 + R, hi.z + (z1 + R - hi.z) * z), 0);
     // The window trails a little behind the body so the closing wake stays inside it.
     const v = this.vel[8], hx = mx - v.x * 4 - G * CELL / 2, hz = mz - v.z * 4 - G * CELL / 2, ox = Math.round(hx / CELL) * CELL, oz = Math.round(hz / CELL) * CELL;
     this.shift.set((ox - this.org.x) / CELL, (oz - this.org.y) / CELL); this.org.set(ox, oz);
