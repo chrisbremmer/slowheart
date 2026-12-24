@@ -90,7 +90,7 @@ export function bakeSky() {
   const read = (dx, dy, dz) => { const v = Math.round(Math.sqrt(Math.max(dy, 0)) * (SKY_H - 1)); let a = Math.abs(Math.atan2(dz, dx) - az0); if (a > Math.PI) a = 2 * Math.PI - a; return (v * SKY_W + Math.round(Math.sqrt(a / Math.PI) * (SKY_W - 1))) * 3; };
   // Order-1 harmonics of everything that is not the sun: sky above, sunlit cloud below.
   const N = 4000; for (let k = 0; k < N; k++) { const y = (k + 0.5) / N, ph = k * 2.39996323, c = Math.sqrt(1 - y * y), i = read(Math.cos(ph) * c, y, Math.sin(ph) * c); for (let q = 0; q < 3; q++) up[q] += lin[i + q] * y * 2 / N; }
-  const deck = up.map((x, q) => 0.78 * (x * 0.8 + sun[q] * 0.20));
+  const deck = up.map((x, q) => 0.80 * (x * 0.8 + sun[q] * 0.33));
   for (let k = 0; k < N; k++) {
     const y = 1 - 2 * (k + 0.5) / N, ph = k * 2.39996323, c = Math.sqrt(1 - y * y), x = Math.cos(ph) * c, z = Math.sin(ph) * c, i = y > 0 ? read(x, y, z) : 0;
     const L = new THREE.Vector3(...(y > 0 ? [lin[i], lin[i + 1], lin[i + 2]] : deck.map((d, q) => d * (1 + 0.35 * (x * SUN_DIR.x + z * SUN_DIR.z) * (q === 2 ? -0.3 : 1)))));

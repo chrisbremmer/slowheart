@@ -41,6 +41,7 @@ const inLane = (x, z, m) => x > -640 - m && x < 1250 + m && z < 1000 + m && z > 
 function growTower(out, r, X, Z, R, H, o = {}) {
   const la = o.lean ?? (0.6 + r() * 0.9), sh = o.shear ?? (0.10 + 0.22 * r()), lx = Math.cos(la) * sh, lz = Math.sin(la) * sh, n = 7 + Math.round(R / 110), spill = r() * 6.28;
   turret(out, r, X, Z, R * 0.44, H, lx, lz);
+  for (let y = BASE; y < H * 0.62; y += R * 0.24) { const q = R * (0.74 - 0.52 * y / H), h = Math.max(y, 0) * 0.8, s = [X + lx * h + (r() - 0.5) * R * 0.2, y, Z + lz * h + (r() - 0.5) * R * 0.2, q, 1, 0]; out.push(s); bud(out, r, s, 0); }   // a solid heart, so no sky shows through
   for (let i = 1; i < n; i++) {
     const a = i * 2.4 + r() * 0.9, f = Math.sqrt(i / n), side = 0.5 + 0.5 * Math.cos(a - spill), off = R * f * (0.62 + 0.55 * side), top = H * Math.max(0.08, (1 - 0.86 * Math.pow(f, 0.8 + 0.5 * side)) * (0.60 + 0.52 * r()));
     turret(out, r, X + Math.cos(a) * off, Z + Math.sin(a) * off, R * (0.42 - 0.16 * f) * (0.75 + 0.5 * r()), top, lx, lz);
@@ -105,7 +106,7 @@ export function bakeField(renderer) {
     float c = tNoise2(w * 9., 9, 21) + 0.35 * tNoise2(w * 23., 23, 22), open = smoothstep(-0.02, 0.26, tNoise2(p * 5., 5, 23));
     float gap = max(min((.075 - abs(c)) * 1300., (open - .5) * 420.), (-.50 - c) * 900.);
     // Broken fields: the sheet falls apart into islands with dark sea between them.
-    float bk = smoothstep(.12, .34, tNoise2(p * 4., 4, 61)); gap = max(gap, min((tNoise2(w * 21., 21, 62) + .5 * tNoise2(w * 47., 47, 63) + .03) * 520., (bk - .45) * 500.));
+    float bk = smoothstep(.12, .34, tNoise2(p * 4., 4, 61)); vec2 bq = (p - .5) * 16384. + 900. * vec2(tNoise2(p * 9., 9, 64), tNoise2(p * 9., 9, 65)); bk = max(bk, smoothstep(1.25, .6, min(length((bq - vec2(-1950., 500.)) / vec2(1150., 900.)), length((bq - vec2(2700., -3000.)) / vec2(1300., 1500.))))); gap = max(gap, min((tNoise2(w * 21., 21, 62) + .5 * tNoise2(w * 47., 47, 63) + .03) * 520., (bk - .45) * 500.));
     // Two openings beside the first minute's flight, for a look down at the sea.
     vec2 q = (w - .5) * 16384.; q += 420. * vec2(tNoise2(p * 26., 26, 51), tNoise2(p * 26., 26, 52)) + 230. * vec2(tNoise2(p * 61., 61, 53), tNoise2(p * 61., 61, 54)) + 110. * vec2(tNoise2(p * 137., 137, 55), tNoise2(p * 137., 137, 56));
     vec2 z1 = (q - vec2(-520., -1050.)) / vec2(270., 620.), z2 = (q - vec2(900., -2750.)) / vec2(400., 900.);
@@ -187,7 +188,7 @@ export function bakeField(renderer) {
     p += 620. * vec2(tNoise2(u * 11., 11, 81), tNoise2(u * 11., 11, 82)) + 330. * vec2(tNoise2(u * 27., 27, 83), tNoise2(u * 27., 27, 84)) + 150. * vec2(tNoise2(u * 61., 61, 85), tNoise2(u * 61., 61, 86)) + 80. * vec2(tNoise2(u * 143., 143, 87), tNoise2(u * 143., 143, 88));
     for (int i = 0; i < ${anvils.length}; i++) { vec4 a = uA[i]; vec2 d = p - a.xy; d -= ${TILE.toFixed(1)} * round(d / ${TILE.toFixed(1)}); vec2 c = vec2(cos(a.w), sin(a.w)); float x = dot(d, c) / a.z, y = (d.y * c.x - d.x * c.y) / a.z;
       float along = x < 0. ? length(vec2(x / .95, y / .95)) : 0., wide = .95 + .42 * max(x, 0.), e = x < 0. ? 1. - along : (1. - abs(y) / wide) * smoothstep(5.2, 1.2, x);
-      float fib = tNoise(vec3(x * 1.3, y * 9., 3.), 64, 91) + .6 * tNoise(vec3(x * 3.1, y * 23., 5.), 128, 92) + .5 * tNoise(vec3(x * 6., y * 13., 5.), 128, 93);
+      float fib = 1.2 * tNoise(vec3(x * 1.1, y * 3.1, 3.), 64, 91) + .7 * tNoise(vec3(x * 2.3, y * 8.3, 5.), 128, 92) + .4 * tNoise(vec3(x * 7., y * 19., 5.), 128, 93);
       e += fib * .42 * smoothstep(-.4, 1.6, x + 1.) * smoothstep(-.12, .25, e); T = max(T, smoothstep(.02, .85, e)); }
     o = vec4(T); }`);
   draw(renderer, mVeil, veil);

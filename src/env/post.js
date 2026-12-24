@@ -82,7 +82,7 @@ void main(){
   l = lum(c); c = mix(vec3(l), c, 1.24 - .10 * l);
   c = mix(c, c * c * (3. - 2. * c), .32);
   // Split toning: shade leans to sea blue instead of violet, light to old gold.
-  l = lum(c); c *= mix(vec3(.50, 1.05, 1.04), vec3(1.06, .99, .80), smoothstep(.02, .42, l)); c = max(c, 0.); c.g -= .22 * max(min(c.r, c.g) - c.b, 0.) * smoothstep(.62, .10, l);   // no olive where gold light meets blue shade
+  l = lum(c); c *= mix(mix(vec3(.92, .97, .96), vec3(.50, 1.05, 1.04), smoothstep(-.01, .06, c.b - c.r)), vec3(1.06, .99, .80), smoothstep(.02, .42, l)); c = max(c, 0.); c.g -= .22 * max(min(c.r, c.g) - c.b, 0.) * smoothstep(.62, .10, l);   // no olive where gold light meets blue shade
   c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
   float n = hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 71.3) - 1.; o = vec4(c + n * .75 / 255., 1.);
 }`;
@@ -104,7 +104,7 @@ export class Post {
     let src = this.hdr; for (let i = 0; i < 7; i++) { this.md.uniforms.t.value = src.texture; this.md.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.md.uniforms.uFirst.value = i ? 0 : 1; draw(r, this.md, this.mips[i]); src = this.mips[i]; }
     for (let i = 5; i >= 0; i--) { this.mu.uniforms.t.value = src.texture; this.mu.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.mu.uniforms.tBase.value = this.mips[i].texture; draw(r, this.mu, this.ups[i]); src = this.ups[i]; }
     // The camera stops down a little when it looks into the sun.
-    camera.getWorldDirection(this.f); const s = this.f.dot(U.uSunDir.value); this.mf.uniforms.uExp.value = 0.30 * (1 - (s > 0 ? 0.34 : 0.14) * s * s);
+    camera.getWorldDirection(this.f); const s = this.f.dot(U.uSunDir.value); this.mf.uniforms.uExp.value = 0.285 * (1 - (s > 0 ? 0.34 : 0.14) * s * s);
     draw(r, this.mf, null);
   }
 }

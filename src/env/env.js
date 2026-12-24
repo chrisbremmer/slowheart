@@ -8,7 +8,7 @@ import { Clouds } from './clouds.js';
 import { Post } from './post.js';
 const SCALE = { high: 0.43, medium: 0.38, low: 0.33 };
 export class Env {
-  constructor(ctx) { this.ctx = ctx; this.wake = new Wake(ctx); this.clouds = new Clouds(ctx, SCALE[ctx.quality] || SCALE.high); this.post = new Post(ctx); }
+  constructor(ctx) { this.ctx = ctx; this.wake = new Wake(ctx); this.clouds = new Clouds(ctx, SCALE[ctx.quality] || SCALE.high); this.post = new Post(ctx); this.clouds.off = ctx.quality === 'noclouds'; }
   async build(progress = () => {}) {
     const r = this.ctx.renderer, sky = bakeSky(), L = LIGHT_UNIFORMS;
     L.uSunCol.value.copy(sky.sun); sky.sh.forEach((v, i) => L.uSH.value[i].copy(v)); L.uDeckCol.value.copy(sky.deck); L.tSkyLut.value = sky.texture;

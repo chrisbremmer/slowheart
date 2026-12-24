@@ -44,7 +44,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   float churn = clamp(length(k.xyz) * 0.022, 0.0, 1.0);
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
   vec3 r = LR * (q + vec3(0.0, -1.1, 0.4) * uTime);
-  vec4 n = textureLod(tLobe, r / 384.0, lod + float(detail) * 0.8);
+  vec4 n = textureLod(tLobe, r / 470.0, max(0.0, lod - 0.3) + float(detail) * 0.8);
   float soft = clamp(smoothstep(10.0, -230.0, p.y) * 0.6 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(max(soft, churn * 0.75), style * 0.95);
   float amp = mix(92.0, 46.0, soft) * (0.55 + 0.75 * n.b);
   float v = mix(n.r - 0.64, (n.g - 0.5) * 1.1, soft * 0.8);
@@ -56,7 +56,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
     float fv = mix(f.r - 0.60, (f.g - 0.5) * 1.6, soft * 0.7);
     d -= nearFade * 17.0 * fv;
     float tiny = 1.0 - smoothstep(140.0, 620.0, t);
-    if (tiny > 0.0 && d < 6.0 && detail == 0) { vec4 g = textureLod(tLobe, (r.yzx + 6.0 * f.g) / 12.5, max(0.0, log2(t * uPix / 0.1) - 0.6)); d -= tiny * 5.4 * mix(g.r - ${LOBE_MEAN}, (g.g - 0.5) * 1.8, 0.25 + 0.6 * soft); }
+    if (tiny > 0.0 && d < 6.0 && detail == 0) { vec4 g = textureLod(tLobe, (r.yzx + 6.0 * f.g) / 12.5, max(0.0, log2(t * uPix / 0.1) - 0.6)); d -= tiny * 7.0 * mix(g.r - ${LOBE_MEAN}, (g.g - 0.5) * 1.9, 0.45 + 0.45 * soft); }
     crease *= mix(1.0, 0.80 + 0.33 * f.r, nearFade);
   }
   w = mix(4.0, 26.0, soft * soft) + t * uPix * 0.8;
@@ -73,15 +73,15 @@ vec3 phases; vec3 phases2;
 vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float c1, w1, r1, tau = dn * SV * 2.5;
   float a = surface(p + uSunDir * 11.0, t, 1, c1, w1, r1); tau += dens(a, w1) * SV * 11.0;
-  float b = surface(p + uSunDir * 42.0, t, 2, c1, w1, r1); tau += dens(b, w1) * SIGMA * 44.0;
+  float b = surface(p + uSunDir * 42.0, t, 2, c1, w1, r1); tau += dens(b + 5.0, w1 + 18.0) * SIGMA * 44.0;
   if (tau < 9.0) { float m1 = macro(p + uSunDir * 86.0 - wk.xyz); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0; }
   vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
   tau += p.y + far.y > ${TOP} ? 0.0 : -10.0 * log(max(v.r, 0.004));
   tau += -log(max(bodyShadow(p), 0.02)) * 1.0;
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
   vec3 s = phases.y * exp(-tau * vec3(0.33, 0.36, 0.42)) + phases.z * exp(-tau * vec3(0.12, 0.145, 0.19));   // light that has wandered further comes out redder
-  float facing = clamp((a - d0) / 11.0, -1.0, 1.4); s *= mix(0.46, 1.16, smoothstep(-0.55, 1.05, facing)) * mix(0.42, 1.14, smoothstep(-0.40, 0.95, (b - d0) / 42.0)); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
-  float powder = 1.0 - 0.45 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
+  float facing = clamp((a - d0) / 11.0, -1.0, 1.4); s *= mix(mix(0.42, 0.74, phases2.x), 1.16, smoothstep(-0.50, 1.05, facing)) * mix(mix(0.30, 0.50, phases2.x), 1.18, smoothstep(-0.32, 0.92, (b - d0) / 42.0)); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
+  float powder = 1.0 - 0.14 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
   float open = v0.g;
   float fold = mix(0.42, 1.0, smoothstep(0.10, 0.85, crease));
@@ -90,7 +90,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.016) * (1.15 * smoothstep(-52.0, -70.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
   amb += glow;
-  return uSunCol * s * powder * mix(vec3(0.90, 0.76, 0.60), vec3(1.05), fold) + amb + bounce;
+  return uSunCol * s * powder * mix(mix(vec3(0.86, 0.72, 0.56), vec3(0.98, 0.88, 0.74), phases2.x), vec3(1.04), fold) + amb + bounce;
 }
 vec3 ocean(vec3 p, vec3 rd) {
   vec2 q = p.xz; float e = 14.0;
@@ -120,8 +120,8 @@ vec4 veil(vec3 ro, vec3 rd, float mu, out float tv) {
   tv = 1e9; if (rd.y < 0.02) return vec4(0.0, 0.0, 0.0, 1.0);
   float t0 = (VY - VH - ro.y) / rd.y, t1 = (VY + VH - ro.y) / rd.y, T = 1.0; if (t0 < 0.0 || t0 > 45000.0) return vec4(0.0, 0.0, 0.0, 1.0); tv = (t0 + t1) * 0.5;
   float l = max(0.0, log2(tv * uPix / rd.y / 16.0) * 0.5); vec3 p = ro + rd * tv; vec2 sd = uSunDir.xz; float k = veilAt(p.xz, l); if (k < 0.004) return vec4(0.0, 0.0, 0.0, 1.0);
-  float s1 = veilAt(p.xz + sd * 130.0, l), s2 = veilAt(p.xz + sd * 420.0, l), s3 = veilAt(p.xz + sd * 1100.0, l), tau = k * 0.9 + s1 * 0.8 + s2 * 1.4 + s3 * 2.0;
-  T = exp(-k * k * 5.5 / sqrt(rd.y * rd.y + 0.05)); float relief = clamp((k - s1) * 3.0, -0.5, 0.8);
+  float s1 = veilAt(p.xz + sd * 130.0, l), s2 = veilAt(p.xz + sd * 420.0, l), s3 = veilAt(p.xz + sd * 1100.0, l), tau = k * 1.6 + s1 * 0.5 + s2 * 1.6 + s3 * 2.4;
+  T = exp(-k * k * 5.5 / sqrt(rd.y * rd.y + 0.05)); float relief = clamp((k - s1) * 1.1, -0.35, 0.5);
   vec3 S = (1.0 - T) * (uSunCol * (phases.x * exp(-1.6 * tau) + (phases.y * exp(-0.85 * tau * vec3(0.9, 1.0, 1.2)) + 0.4 * phases.z * exp(-0.6 * tau * vec3(0.8, 1.0, 1.3))) * (0.8 + 0.7 * relief)) + uSH[0] * vec3(0.24, 0.40, 0.56) * (0.9 + 0.5 * relief));
   vec3 th, hz = shHaze(ro + rd * tv, th); return vec4(S * th + hz * (1.0 - T), T);
 }
@@ -258,6 +258,7 @@ export class Clouds {
     let a = 0, b = 0, f = 0.5, k = i; while (k) { a += f * (k % 2); k >>= 1; f /= 2; } f = 1 / 3; k = i; while (k) { b += f * (k % 3); k = Math.floor(k / 3); f /= 3; }
     this.jit.set(a - 0.5, b - 0.5);
     u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
+    if (this.off) { if (!this.blank) { this.blank = target(4, 4, { count: 1 }); r.setRenderTarget(this.blank); r.setClearColor(0, 1); r.clear(); r.setClearColor(0, 0); } return this.blank.texture; }   // ?q=noclouds: for measuring what the clouds cost
     draw(r, this.cone, this.coneRt); draw(r, this.march, this.lowRt);
     const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.uValid.value = this.valid;
     draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures[0];
