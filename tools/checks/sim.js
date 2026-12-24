@@ -70,7 +70,7 @@ checks.motion = async () => {
   r.note(`top speed ${at('speed')} m/s; jumps while hidden in cloud: ${hiddenJumps.size ? `${at('hidden')} m/s at t=${[...hiddenJumps].slice(0, 5)}` : 'none'}`);
   r.ok(w.velErr && w.velErr.v <= LIM.velErr, `stored velocity row differs from real motion by ${at('velErr')} m/s, limit ${LIM.velErr}`); r.ok(w.up && w.up.v <= LIM.up, `skin roll per frame: ${at('up')} deg, limit ${LIM.up}`);
   r.ok(w.bend.v >= LIM.bend, `tightest bend: radius ${f1(w.bend.v)} x body radius (s=${f1(w.bend.s)}, t=${f1(w.bend.t)}), limit ${LIM.bend}; smallest radius ${at('bendR')} m`);
-  r.ok(w.self.v > 0, `nearest two parts of the body: ${at('self')} m apart (negative is overlap)`); r.ok(w.short.v >= LIM.stretch[0] && w.long.v <= LIM.stretch[1], `stretch: ${at('short')} to ${at('long')}, limits ${LIM.stretch}`);
+  r.ok(w.self.v > 0, `nearest two parts of the body: ${at('self')} m apart (negative is overlap)`); r.ok(w.short.v >= LIM.stretch[0], `shortest stretch of body: ${at('short')} x rest length, limit ${LIM.stretch[0]}`); r.ok(w.long.v <= LIM.stretch[1], `longest stretch of body: ${at('long')} x rest length, limit ${LIM.stretch[1]}`);
   // Delay of the bend from each station to the next, by cross-correlation of the curvature vectors.
   const n = bends.length, lags = [], L = 300;
   for (let i = 0; i + 1 < STATIONS && n; i++) {

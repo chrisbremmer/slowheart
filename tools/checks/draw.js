@@ -90,13 +90,18 @@ checks.gaps = async () => {
   eye.dispose(); return r;
 };
 
-// How much the mean brightness of the 16-pixel tile at (tx, ty) changes from picture A to picture B once each 8-pixel quarter has been found again,
-// up to 64 pixels away: whole search on half-size pictures, then a fine one.
-const halves = new WeakMap();
-function half(L, w, h) { let o = halves.get(L); if (!o) { const W = w >> 1, H = h >> 1; o = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0, q = y * W, p = 2 * y * w; x < W; x++, p += 2) o[q + x] = (L[p] + L[p + 1] + L[p + w] + L[p + w + 1]) / 4; halves.set(L, o); } return o; }
-function follower(w, h) {
-  const seek = (A, B, W, H, x0, y0, n, cx, cy, rx, ry) => { let best = Infinity, bx = cx, by = cy, mean = 0; for (let dy = cy - ry; dy <= cy + ry; dy++) for (let dx = cx - rx; dx <= cx + rx; dx++) { if (x0 + dx < 0 || y0 + dy < 0 || x0 + dx + n > W || y0 + dy + n > H) continue; let sad = 0, sum = 0; for (let y = 0; y < n && sad < best; y++) for (let x = 0, a = (y0 + y) * W + x0, b = (y0 + y + dy) * W + x0 + dx; x < n; x++) { const d = A[a + x] - B[b + x]; sad += Math.abs(d); sum += d; } const cost = sad + (Math.abs(dx) + Math.abs(dy)) * 0.02; if (cost < best) { best = cost; bx = dx; by = dy; mean = sum / (n * n); } } return [bx, by, mean]; };
-  return (A, B, tx, ty) => { const a = half(A, w, h), b = half(B, w, h), W = w >> 1, H = h >> 1, [gx, gy] = seek(a, b, W, H, tx >> 1, ty >> 1, 8, 0, 0, 32, 20); let sum = 0; for (const [ox, oy] of [[0, 0], [8, 0], [0, 8], [8, 8]]) sum += seek(A, B, w, h, tx + ox, ty + oy, 8, gx * 2, gy * 2, 5, 5)[2]; return Math.abs(sum) / 4; };
+// How the picture moves at a tile, and what its mean brightness does once that is followed. The movement is the median over pairs of frames two apart,
+// so a patch that flashes cannot pass by claiming to have come from somewhere else: things keep their speed over a few sixtieths of a second.
+function halve(L, w, h) { const W = w >> 1, H = h >> 1, o = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0, q = y * W, p = 2 * y * w; x < W; x++, p += 2) o[q + x] = (L[p] + L[p + 1] + L[p + w] + L[p + w + 1]) / 4; return o; }
+function follower(F, w, h, TILE, W, H) {
+  const w4 = w >> 2, h4 = h >> 2, Q = F.map(L => halve(halve(L, w, h), w >> 1, h >> 1)), cache = new Map(), mid = v => v.sort((x, y) => x - y)[v.length >> 1];
+  // Best place in B for the n-pixel block of A at (x0, y0), near the shift (cx, cy): [dx, dy, difference of the means, mismatch].
+  const seek = (A, B, W, H, x0, y0, n, cx, cy, rx, ry) => { let best = Infinity, bx = cx, by = cy, mean = 0, miss = Infinity; for (let dy = cy - ry; dy <= cy + ry; dy++) for (let dx = cx - rx; dx <= cx + rx; dx++) { if (x0 + dx < 0 || y0 + dy < 0 || x0 + dx + n > W || y0 + dy + n > H) continue; let sad = (Math.abs(dx - cx) + Math.abs(dy - cy)) * 0.05, sum = 0; for (let y = 0; y < n && sad < best; y++) for (let x = 0, a = (y0 + y) * W + x0, b = (y0 + y + dy) * W + x0 + dx; x < n; x++) { const d = A[a + x] - B[b + x]; sad += Math.abs(d); sum += d; } if (sad < best) { best = sad; bx = dx; by = dy; mean = sum / (n * n); miss = sad; } } return [bx, by, mean, miss]; };
+  // Pixels from one frame to the one before, or null where the pairs do not agree (faster than 64 pixels a frame, or no such thing).
+  const speed = (i, j) => { if (i < 0 || j < 0 || i >= W || j >= H) return null; const k = j * W + i; if (!cache.has(k)) { const X = [], Y = [], x = clamp((i * TILE >> 2) - 2, 0, w4 - 8), y = clamp((j * TILE >> 2) - 2, 0, h4 - 8); for (let f = 2; f < F.length; f += 2) { const m = seek(Q[f], Q[f - 2], w4, h4, x, y, 8, 0, 0, 32, 22); X.push(m[0] * 2); Y.push(m[1] * 2); } const vx = mid([...X]), vy = mid([...Y]), off = mid(X.map((q, o) => Math.hypot(q - vx, Y[o] - vy))); cache.set(k, off <= 4 ? [vx, vy] : null); } return cache.get(k); };
+  // Every 8-pixel quarter takes whichever movement found at or beside the tile suits it best: at an outline there are two.
+  const change = (A, B, tx, ty, V, sign) => { let sum = 0; for (const [ox, oy] of [[0, 0], [8, 0], [0, 8], [8, 8]]) { let best = [0, 0, 0, Infinity]; for (const [x, y] of V) { const m = seek(A, B, w, h, tx + ox, ty + oy, 8, x * sign, y * sign, 4, 4); if (m[3] < best[3]) best = m; } sum += best[2]; } return Math.abs(sum) / 4; };
+  return (i, j, k) => { const seen = new Map(); let lost = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const v = speed(i + x, j + y); if (v) seen.set(v.join(), v); else lost++; } const V = [...seen.values()]; return V.length && lost < 3 ? Math.min(change(F[k], F[k - 1], i * TILE, j * TILE, V, 1), change(F[k - 1], F[k], i * TILE, j * TILE, V, -1)) : null; };
 }
 
 // Neighbouring frames in a straight glide. A tile flickers when its mean brightness leaves the smooth trend of the frames round it
@@ -108,16 +113,19 @@ checks.flicker = async () => {
     const F = [], M = []; let last; for (let k = 0; k < T; k++) { SH.step(1, 1 / FPS); last = pixels(last); const L = Uint8Array.from(luma(last)), m = new Float32Array(n); for (let y = 0; y < H * TILE; y++) for (let x = 0, o = y * w, q = Math.floor(y / TILE) * W; x < W * TILE; x++) m[q + (x >> 4)] += L[o + x]; for (let i = 0; i < n; i++) m[i] /= TILE * TILE; F.push(L); M.push(m); }
     ctx.flight.object.visible = seen;
     const whole = M.map(m => m.reduce((a, x) => a + x, 0) / n), trend = v => { let a = 0, b = 0, c = 0; v.forEach((y, i) => { a += y; b += y * X[i]; c += y * X[i] * X[i]; }); const q = (T * c - s2 * a) / den, k0 = (a - q * s2) / T; return v.map((y, i) => y - (k0 + b / s2 * X[i] + q * X[i] * X[i])); };
-    const follow = follower(w, h), heat = new Float32Array(n), v = new Array(T); let raw = 0;
+    const follow = follower(F, w, h, TILE, W, H), fast = new Set(), heat = new Float32Array(n), v = new Array(T); let raw = 0;
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < T; k++) v[k] = M[k][i]; const e = trend(v), amp = Math.max(...e.map(Math.abs)); if (amp <= LEVEL) { heat[i] = amp; continue; } raw++;
       // Take the two frames with the largest step off the trend. Follow the patch from each to the other: real flicker differs both ways, while something
       // coming out from behind something else differs only one way.
-      let k = 1; for (let j = 2; j < T; j++) if (Math.abs(e[j] - e[j - 1]) > Math.abs(e[k] - e[k - 1])) k = j; const tx = (i % W) * TILE, ty = Math.floor(i / W) * TILE; heat[i] = Math.min(amp, follow(F[k], F[k - 1], tx, ty), follow(F[k - 1], F[k], tx, ty));
+      let k = 1; for (let j = 2; j < T; j++) if (Math.abs(e[j] - e[j - 1]) > Math.abs(e[k] - e[k - 1])) k = j; const c = follow(i % W, Math.floor(i / W), k); if (c === null) { fast.add(i); continue; } heat[i] = Math.min(amp, c); if (heat[i] <= LEVEL) continue;
+      // An outline sweeping across: the tile goes one way only, to a brightness that a tile beside it already had. A flash comes back; a pop has no such neighbour.
+      let hi = v[0], lo = v[0], drop = 0, rise = 0; for (const y of v) { hi = Math.max(hi, y); lo = Math.min(lo, y); drop = Math.max(drop, hi - y); rise = Math.max(rise, y - lo); }
+      let a = Infinity, b = -Infinity; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const X = i % W + x, Y = Math.floor(i / W) + y; if ((x || y) && X >= 0 && Y >= 0 && X < W && Y < H) { const m = M[k - 1][Y * W + X]; a = Math.min(a, m); b = Math.max(b, m); } } if (Math.min(drop, rise) <= LEVEL && v[k] >= a - 1 && v[k] <= b + 1) heat[i] = LEVEL;
     }
-    const order = [...heat.keys()].sort((a, b) => heat[b] - heat[a]), count = heat.reduce((a, x) => a + (x > LEVEL), 0), pump = Math.max(...trend(whole).map(Math.abs)), good = r.ok(count / n <= SHARE && heat[order[0]] <= PEAK && pump <= 0.5, `${name.padEnd(11)} t=${t}: ${count} of ${n} tiles flicker over ${LEVEL} levels (limit ${Math.floor(n * SHARE)}; ${raw} before following movement), worst ${f1(heat[order[0]])} (limit ${PEAK}), whole picture ${f1(pump)} (limit 0.5)`);
+    const order = [...heat.keys()].sort((a, b) => heat[b] - heat[a]), count = heat.reduce((a, x) => a + (x > LEVEL), 0), pump = Math.max(...trend(whole).map(Math.abs)), good = r.ok(count / n <= SHARE && heat[order[0]] <= PEAK && pump <= 0.5 && fast.size <= n * 0.15, `${name.padEnd(11)} t=${t}: ${count} of ${n} tiles flicker over ${LEVEL} levels (limit ${Math.floor(n * SHARE)}; ${raw} before following movement, ${fast.size} too fast to judge), worst ${f1(heat[order[0]])} (limit ${PEAK}), whole picture ${f1(pump)} (limit 0.5)`);
     if (count) r.note(`  worst tiles x,y=level: ${order.slice(0, 6).filter(i => heat[i] > LEVEL).map(i => `${(i % W) * TILE},${h - (Math.floor(i / W) + 1) * TILE}=${f1(heat[i])}`).join('  ')}`);
-    r.pictures.push(picture(`flicker-${name}`, last, w, h, g => { g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, 0, w, h); for (let i = 0; i < n; i++) { const x = heat[i] / LEVEL; if (x < 0.25) continue; g.fillStyle = x > 1 ? `rgba(255,${Math.round(Math.max(0, 200 - x * 60))},0,0.9)` : `rgba(60,140,255,${f1(x * 0.7)})`; g.fillRect((i % W) * TILE, h - (Math.floor(i / W) + 1) * TILE, TILE - 1, TILE - 1); } }, 0.5));
+    r.pictures.push(picture(`flicker-${name}`, last, w, h, g => { g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, 0, w, h); for (const i of fast) { g.fillStyle = 'rgba(190,80,255,0.5)'; g.fillRect((i % W) * TILE, h - (Math.floor(i / W) + 1) * TILE, TILE - 1, TILE - 1); } for (let i = 0; i < n; i++) { const x = heat[i] / LEVEL; if (x < 0.25) continue; g.fillStyle = x > 1 ? `rgba(255,${Math.round(Math.max(0, 200 - x * 60))},0,0.9)` : `rgba(60,140,255,${f1(x * 0.7)})`; g.fillRect((i % W) * TILE, h - (Math.floor(i / W) + 1) * TILE, TILE - 1, TILE - 1); } }, 0.5));
   }
   return r;
 };

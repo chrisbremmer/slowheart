@@ -9,7 +9,7 @@ const ABOUT = {
   spine: 'shSpine on the graphics card equals Spine.frame to 1 cm, at 4096 places in 8 poses',
   motion: '0 to 70 s at 1/60 s, 60 points: velocity jumps, acceleration, jerk, skin roll, stored velocity, bend radius against body radius, overlap, stretch, and that bends travel from head to tail. Jumps deep in cloud are noted, not failed',
   surface: 'creature.surface and project agree with each other and, from about 27 cameras, with the depth of the drawn hide within 1.5 m for 99% of pixels. Mark hide meshes with userData.hide = true if the guess is wrong',
-  flicker: '12 neighbouring frames of a straight glide at 4 times: 16-pixel tiles whose brightness leaves its trend and is not explained by movement; writes heat pictures (orange and red are flicker)',
+  flicker: '12 neighbouring frames of a straight glide at 4 times: 16-pixel tiles whose brightness leaves its trend and is not explained by movement; writes heat pictures (orange and red flicker, blue moves, purple is too fast to judge)',
   determinism: 'two runs to 28 s with a mess in between: same spine, player and camera each second, same final picture',
   gaps: '29 cameras round the body during the breach: pixels that see through the hide, and not-a-number pixels; circles them in gaps-0.jpg and gaps-1.jpg',
   compile: 'no shader is linked and no block of 1 MB or more is uploaded after loading, over the opening, the second breach and key presses',
