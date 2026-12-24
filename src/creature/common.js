@@ -48,12 +48,12 @@ vec3 mirror(vec3 p, vec3 r, float rough) {
 // Black skin sends blue back sooner than red, so its dull sheen is slate even beside gold light; clean water mirrors what is there. hz: how open it lies.
 vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
   vec3 r = reflect(-V, N); return S * sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44)
-    + mirror(p, normalize(r + N * 0.35), rough) * mix(vec3(0.42, 0.62, 1.16), vec3(0.88, 0.90, 1.00), smoothstep(-0.3, 0.3, r.y)) * (0.170 + 0.72 * pow(1.0 - max(dot(N, V), 0.0), 2.6)) * hz;
+    + mirror(p, normalize(r + N * 0.35), rough) * mix(vec3(0.42, 0.56, 1.18), vec3(0.88, 0.90, 1.00), smoothstep(-0.10, 0.50, r.y)) * (0.170 + 0.72 * pow(1.0 - max(dot(N, V), 0.0), 2.6)) * hz;
 }
 // px: metres of skin under a pixel. Far off, the glints of a broken film add up to very little.
 vec3 skinWet(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz, float px) {
   vec3 r = reflect(-V, N); return S * wetSpec(N, V, uSunDir, rough) * mix(vec3(1.0), vec3(0.055, 0.070, 0.095), smoothstep(0.04, 0.45, px))
-    + mirror(p, r, rough) * mix(vec3(0.38, 0.60, 1.18), vec3(0.96, 0.96, 1.00), smoothstep(-0.25, 0.1, r.y)) * (0.140 + 0.78 * pow(1.0 - max(dot(N, V), 0.0), 2.9)) * hz;
+    + mirror(p, r, rough) * mix(vec3(0.40, 0.55, 1.22), vec3(0.96, 0.96, 1.00), smoothstep(-0.08, 0.45, r.y)) * (0.140 + 0.78 * pow(1.0 - max(dot(N, V), 0.0), 2.9)) * hz;
 }
 `;
 

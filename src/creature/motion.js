@@ -180,7 +180,7 @@ export class Motion {
     const a = this.arch, sn = Math.sin(yaw), cs = Math.cos(yaw), v = this.player().speed || 62; if (a && this.h < a.E + 40) {
       const t = this.toWorld([ARCH[I_TOP]], { x: a.pos[0], z: a.pos[1] }, a.yaw)[0], x = t[0] - p.x, z = t[2] - p.z, ahead = -sn * x - cs * z - v * 8, side = cs * x - sn * z;
       // A passing swerve counts for less than the line they have flown for some seconds, but even that must not meet the body.
-      const clear = y => this.clearance({ k0: 1e9, X: [], ...a }, p, y, 0); if (ahead > 250 && ahead < 1500 && Math.abs(side) < ahead * 0.75 && clear(c0 + 0.6 * wrap(facing - c0)) > 45 && clear(facing) > 10) return;
+      const clear = y => this.clearance({ k0: 1e9, X: [], ...a }, p, y, 0); if (ahead > 250 && ahead < 1500 && Math.abs(side) < ahead * 0.75 && clear(c0 + 0.6 * wrap(facing - c0)) > 36 && clear(facing) > 0) return;
     }
     const k = Math.floor(this.h) + 3, x = this.px[k & PM] - p.x, y = this.py[k & PM], z = this.pz[k & PM] - p.z, f = -sn * x - cs * z, r = cs * x - sn * z, head = wrap(this.headYaw() - yaw), low = y < -70 && y > -330;
     if (f > 300 && f < 790 && Math.abs(r - LAUNCH.r) < 240 && Math.abs(head) < 0.7 && low) this.leap(p, yaw, 0, facing);
