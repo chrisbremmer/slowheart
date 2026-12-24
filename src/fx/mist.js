@@ -19,7 +19,7 @@ void main() {
      v0 = b.vel * (up ? 0.12 + 0.75 * r.y * r.y : 0.0) + N * (up ? 4.0 + 16.0 * r.x : 8.0 + 58.0 * r.x * r.x) + vec3(0.0, up ? 10.0 + 42.0 * r.y * r.y : 26.0 + 84.0 * r.y * r.y, 0.0); k = 0.85 + 0.6 * r.z; R = 13.0 + 20.0 * r.y + 7.5 * age; top = x.z - 25.0; }
   else { tb = uBlow.x + r.x * uBlow.y; age = uNow - tb; Birth b = birthAt(uBlow.z, tb); amount = step(0.0, age) * uBlow.w * 0.72; vec3 N = normalize(b.up + r2.x * 0.24 * b.right + r2.y * 0.15 * b.tan); p = b.pos + b.up * uBlowAt.y + b.right * uBlowAt.x; v0 = b.vel * 0.92 + N * (45.0 + 105.0 * r.y); k = 0.95 + 0.5 * r.z; R = 4.0 + 15.0 * sqrt(max(age, 0.0)) * (0.65 + 0.6 * r.z); top = -500.0; fade = smoothstep(0.0, 0.15, age) * smoothstep(6.0, 30.0, R) * exp(-age * 0.55) * smoothstep(6.0, 4.0, age); } // thin while small: many small balls on one spot would make a hard egg
   vec3 c = p + fell(v0, k, kind < 0.5 ? 0.6 : 1.0, age, v); if (kind > 0.5 && kind < 2.5) c.y += 9.81 / k * (age - (1.0 - exp(-k * age)) / k) * 0.8;   // vapour hangs, water does not
-  float d = distance(c, uCamPos); amount *= fade * smoothstep(top - 30.0, top + 10.0, c.y) * smoothstep(R * 0.5, R * 1.6, d);
+  float d = distance(c, uCamPos); amount *= fade * smoothstep(top - 30.0, top + 10.0, c.y) * smoothstep(R * 0.5, R * 1.6, d); if (kind > 0.5 && kind < 2.5) amount *= mix(0.12, 1.0, smoothstep(90.0, 420.0, d));   // the splash close by is thin: it must not hide the glider or the leap
   if (amount < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vBall = vec4(c, R); vP = vec4(amount, age, r.x * 13.0 + iA.w * 7.0, kind);
 #ifndef BARE
