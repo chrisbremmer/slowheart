@@ -26,7 +26,7 @@ const wounded = (a, t) => WOUNDS.some(w => Math.abs(a - w[0]) < w[2] * 1.4 && Ma
 
 // Shells: each colony is two to five overlapping, stretched blots with ragged edges. The large settle first, the small fill in between, a few strays lie outside.
 function placeShells(radius) {
-  const out = [], r = rng(90210);
+  const out = [], mats = [], r = rng(90210);
   COLONIES.forEach(([a0, t0, rad, k], c) => {
     const R0 = Math.max(profile(a0)[0], 6), x0 = t0 * R0, mine = [], blots = [], giants = c === 7 || c === 6 || r() < 0.22;
     for (let i = 0, n = 2 + Math.floor(r() * 3.6); i < n; i++) { const an = r() * TAU, q = (i ? 0.35 + 0.5 * r() : 0) * rad; blots.push([Math.cos(an) * q * 1.35, Math.sin(an) * q * 0.9, rad * (0.30 + 0.34 * r()), 1.2 + r() * 1.1, (r() - 0.5) * 1.3]); }
@@ -38,9 +38,10 @@ function placeShells(radius) {
       if (size > 0.3 * profile(a)[0] || mine.some(q => Math.hypot(q.a - a, q.x - x) < (q.size + size) * 0.90)) continue;
       mine.push({ a, x, t, size, f, c });
     }
-    for (const q of mine) out.push({ ...q, h: radius(q.a / L, q.t) - 0.10 * q.size - 0.15, turn: r() * TAU, lean: (r() - 0.35) * 0.32, seed: r(), tall: 0.52 + 0.42 * r() * r() + 0.12 * r() });
+    for (const q of mine) out.push({ ...q, h: radius(q.a / L, q.t) - 0.10 * q.size - 0.15, turn: r() * TAU, lean: (r() - 0.35) * 0.5, seed: r(), tall: 0.55 + 0.50 * r() * r() + 0.14 * r() });
+    mats.push({ a: a0, t: t0, reach: rad * 1.9, field, k: 0.55 + 0.45 * r() });
   });
-  return out;
+  return { shells: out, mats };
 }
 function placeTrees(radius) { // loose groves, open ground between them, single trees out on the shoulders
   const r = rng(777), out = [], groves = []; for (let i = 0; i < 17; i++) groves.push([215 + 560 * Math.pow((i + r()) / 17, 1.05), (r() - 0.5) * 22, 8 + r() * 24, 0.35 + r()]);
@@ -57,23 +58,25 @@ function placeTrees(radius) { // loose groves, open ground between them, single 
 // r contact darkness, g pale scarred skin, b moss, a crust. Same warp along the body as the hide's own maps.
 export const GROWN = { tGrown: { value: null } };
 export const GLSL_GROWN = /* glsl */`
-uniform sampler2D tGrown; vec4 gwn = vec4(0.0);
+uniform sampler2D tGrown, tMoss, tHide; vec4 gwn = vec4(0.0);
 void grown(float s, float th, float a, inout vec4 m, inout float ao) {
-  vec4 g = texture(tGrown, vec2(shWarpU(s), th / 6.28318531 + 0.5)); ao *= 1.0 - 0.88 * g.x;
+  vec4 g = texture(tGrown, vec2(shWarpU(s), th / 6.28318531 + 0.5)); ao *= 1.0 - 0.82 * g.x;
   m.x = max(m.x * (1.0 - g.w), 0.5 * g.y); m.y *= smoothstep(0.02, 0.75, g.z) * 0.92; m.w = g.w; gwn = g;
 }
 // Skin round the shells: bleached and scarred, then a crust of tiny shells and lice, tan with cream tips.
-vec3 grownSkin(vec3 alb, vec2 p, float dist) {
-  if (gwn.y + gwn.w < 0.01) return alb; vec4 c = texture(tMoss, p / 2.7), b = texture(tMoss, p / 7.3 + 0.3); float far = smoothstep(120.0, 500.0, dist);
-  float halo = gwn.y * smoothstep(0.25, 0.75, 0.55 * b.w + 0.45 * c.z), crust = smoothstep(0.30, 0.62, gwn.w * (0.55 + 0.45 * b.z) + 0.25 * (c.z - 0.5)), tip = smoothstep(0.45, 0.95, c.w) * (0.3 + 0.7 * c.z);
-  alb = mix(alb, vec3(0.200, 0.205, 0.215) * (0.6 + 0.6 * c.z), halo * 0.85); return mix(alb, mix(mix(vec3(0.050, 0.030, 0.018), vec3(0.235, 0.160, 0.098), tip), vec3(0.150, 0.102, 0.064), far), crust * 0.92);
+vec3 grownSkin(vec3 alb, vec2 p, float dist, vec3 A, vec3 B, inout vec3 N) {
+  if (gwn.y + gwn.w < 0.01) return alb; vec4 c = texture(tMoss, p / 3.1), b = texture(tMoss, p / 8.3 + 0.3), f = texture(tHide, p / 23.0); float far = smoothstep(120.0, 500.0, dist);
+  float halo = gwn.y * smoothstep(0.20, 0.60, 0.5 * b.w + 0.5 * f.z), crust = smoothstep(0.30, 0.55, gwn.w * (0.62 + 0.38 * b.z) + 0.22 * (c.z - 0.5)), tip = smoothstep(0.35, 0.95, c.w) * (0.35 + 0.65 * c.z);
+  N = normalize(N - crust * (1.0 - far) * 1.7 * ((c.x - 0.5) * A + (c.y - 0.5) * B)); alb = mix(alb, vec3(0.215, 0.225, 0.240) * (0.55 + 0.7 * f.z), halo * 0.80);
+  return mix(alb, mix(mix(vec3(0.045, 0.034, 0.025), vec3(0.260, 0.205, 0.145), tip), vec3(0.160, 0.126, 0.090), far), crust * 0.92);
 }`;
-function paint(shells, trees, w, h) {
+function paint({ shells, mats }, trees, w, h) {
   const d = new Uint8Array(w * h * 4), put = (i, j, c, v) => { const o = (((j % h) + h) % h * w + i) * 4 + c; if (v * 255 > d[o]) d[o] = v * 255; };
   const splat = (a, t, reach, f) => { const R = Math.max(profile(a)[0], 3), i0 = Math.max(0, Math.floor(warpU((a - reach) / L) * w)), i1 = Math.min(w - 1, Math.ceil(warpU((a + reach) / L) * w)), dj = reach / R / TAU * h, jc = (t / TAU + 0.5) * h; for (let i = i0; i <= i1; i++) { const u = unwarpU((i + 0.5) / w) * L - a; for (let j = Math.floor(jc - dj); j <= jc + dj; j++) { const v = ((j + 0.5) / h - 0.5) * TAU * R - t * R, q = Math.hypot(u, v); if (q < reach) f(i, j, q, a + u, t * R + v); } } };
-  for (const s of shells) { const k = s.size; splat(s.a, s.t, k * 1.25 + 5.5, (i, j, q, a, x) => {
-    put(i, j, 0, 1 - smooth(0.98 * k, 1.12 * k + 0.45, q)); const n = noise(a / 1.7, x / 1.7, 7), b = noise(a / 5, x / 5, 8); put(i, j, 1, 0.75 * (1 - smooth(1.05 * k + 0.5, 1.25 * k + 1.5 + 4.0 * b, q)) * smooth(0.28, 0.60, 0.6 * n + 0.5 * b));
-    put(i, j, 3, (1 - smooth(k + 0.3, k + 1.0 + 2.4 * n, q)) * smooth(-0.35, 0.15, s.f)); }); }
+  // mats of crust follow the same ragged field as the shells; bleached skin frays out round them and trails toward the tail
+  for (const c of mats) { const x0 = c.t * Math.max(profile(c.a)[0], 6); splat(c.a, c.t, c.reach, (i, j, q, a, x) => { const u = a - c.a, v = x - x0, f = c.field(u, v), n = noise(a / 1.6, x / 1.6, 7), b = noise(a / 6, x / 4, 8), fade = 1 - smooth(0.75, 1, q / c.reach);
+    put(i, j, 3, c.k * fade * smooth(-0.02, 0.30, f + 0.5 * (n - 0.5) + 0.5 * (b - 0.6))); put(i, j, 1, 0.9 * fade * smooth(-0.75, -0.05, Math.max(f, c.field(u - 3.5, v)) + 0.7 * (n - 0.5) + 0.9 * (b - 0.5))); }); }
+  for (const s of shells) { const k = s.size; splat(s.a, s.t, k * 1.3 + 4, (i, j, q, a, x) => { const n = noise(a / 1.7, x / 1.7, 7); put(i, j, 0, 1 - smooth(0.96 * k, 1.05 * k + 0.35, q)); put(i, j, 1, 0.8 * (1 - smooth(1.05 * k + 0.4, 1.2 * k + 0.8 + 2.6 * n, q)) * smooth(0.2, 0.6, n)); put(i, j, 3, 0.75 * (1 - smooth(k + 0.1, k + 0.5 + 1.5 * n, q)) * smooth(-0.35, 0.15, s.f)); }); }
   for (const s of trees) splat(s.a, s.t, s.size * 0.45, (i, j, q) => put(i, j, 0, 0.55 * (1 - smooth(0, s.size * 0.45, q))));
   for (let i = 0; i < w; i += 2) { const a = unwarpU((i + 1) / w) * L; if (a < 60 || a > 1110) continue; const R = profile(a)[0], n = Math.min(h / 2, Math.ceil(44 / R / TAU * h)); for (let j = -n; j < n; j += 2) { const v = mossAt(a, (j + 1) / h * TAU * R); if (v > 0) for (let q = 0; q < 4; q++) put(i + (q & 1), h / 2 + j + (q >> 1), 2, v); } }
   const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
@@ -108,7 +111,7 @@ const SHELL_F = HEAD + /* glsl */`
 void main() {
   vec3 N = normalize(vN), V = uCamPos - vW; float d = length(V); V /= d; float a = vU.x, r = vU.y, y = vL.y, seed = vI.x * 40.0, inside = smoothstep(0.50, 0.44, r), f = fract(a * 0.95492966) - 0.5, px = fwidth(a) * 0.955 * ${RIBS.toFixed(1)}, fine = 1.0 - smoothstep(0.25, 0.7, px); if (px > 2.0) fine = 1.0;
   float w = mix(0.43, 0.13, clamp(y, 0.0, 1.0)), fan = smoothstep(-0.03, 0.03, w - abs(f)) * (1.0 - inside), ph = f * ${(RIBS * TAU).toFixed(3)}, rib = cos(ph), edge = smoothstep(0.05, 0.0, abs(abs(f) - w)) * (1.0 - inside);
-  vec4 t1 = texture(tHide, vec2(a * 0.16 + seed, y * 0.10 * vI.y + seed)), t2 = texture(tMoss, vec2(a * 0.45, y * 0.4) + seed); vec3 X = normalize(cross(vAx, N)), Y = cross(N, X);
+  vec2 b = mat2(cos(seed), sin(seed), -sin(seed), cos(seed)) * vec2(cos(a), sin(a)) * r; vec4 t1 = texture(tHide, r < 0.46 ? b * 0.35 + seed : vec2(a * 0.16 + seed, y * 0.10 * vI.y + seed)), t2 = texture(tMoss, r < 0.46 ? b * 0.6 : vec2(a * 0.45, y * 0.4) + seed); vec3 X = normalize(cross(vAx, N)), Y = cross(N, X);
   float ring = sin(y * 34.0 + 5.0 * t1.z + 1.5 * rib * fan + seed), near = 1.0 - smoothstep(12.0, 60.0, d / vI.y);
   vec3 G = X * (-sin(ph) * fan * 0.62 * fine + sign(f) * edge * 0.5 * fine) + Y * ring * 0.13 * near * (1.0 - inside) + (X * (t2.x - 0.5) + Y * (t2.y - 0.5)) * 0.35 * near; if (dot(N, V) < 0.0) N = normalize(N - 1.02 * V * dot(N, V)); N = normalize(mix(N, vAx, 0.75 * smoothstep(0.30, 0.08, r))); vec3 N0 = N; N = normalize(N - G * (1.0 - 0.6 * inside));
   // lime: cream on the ridges and the smooth panels, brown in the grooves, dirt and weed low down
@@ -116,7 +119,7 @@ void main() {
   alb = mix(alb, vec3(0.135, 0.090, 0.058), groove * 0.62 * mix(0.55, 1.0, fine)); alb = mix(alb, vec3(0.10, 0.066, 0.042), edge * 0.6 * fine); alb *= 1.0 - 0.10 * ring * near; alb = mix(alb, vec3(0.42, 0.33, 0.28), (1.0 - fan) * (1.0 - inside) * 0.35 * smoothstep(0.4, 1.0, y));
   alb = mix(alb, mix(vec3(0.060, 0.050, 0.032), vec3(0.052, 0.062, 0.026), t2.z), grime * 0.80); float speck = smoothstep(0.80, 0.90, t2.z * 0.6 + t1.w * 0.5) * near; alb = mix(alb, vec3(0.030), speck * 0.7);
   // mouth: orange membrane round a pale frilled beak with a slit
-  vec2 b = mat2(cos(seed), sin(seed), -sin(seed), cos(seed)) * vec2(cos(a), sin(a)) * r; float frill = length(b * vec2(1.0, 1.6)) + 0.012 * sin(a * 13.0 + seed), lip = smoothstep(0.225, 0.19, frill), slit = smoothstep(0.05, 0.02, abs(b.y)) * smoothstep(0.17, 0.13, abs(b.x));
+  float frill = length(b * vec2(1.0, 1.6)) + 0.012 * sin(a * 13.0 + seed), lip = smoothstep(0.225, 0.19, frill), slit = smoothstep(0.05, 0.02, abs(b.y)) * smoothstep(0.17, 0.13, abs(b.x));
   vec3 flesh = mix(vec3(0.30, 0.125, 0.062), vec3(0.27, 0.195, 0.125), smoothstep(0.45, 0.30, r) * (0.55 + 0.6 * t1.z)); flesh = mix(flesh, vec3(0.42, 0.345, 0.275), lip * (0.75 + 0.25 * sin(a * 26.0 + seed))); flesh = mix(flesh, vec3(0.20, 0.070, 0.034), slit); alb = mix(alb, flesh * mix(0.45, 0.95, fract(vI.x * 3.1)), inside);
   float ao = mix(0.30, 1.0, smoothstep(-0.05, 0.45, y)) * mix(1.0, mix(0.42, 0.80, smoothstep(0.42, 0.15, r)), inside) * (1.0 - 0.35 * groove * fine) * (1.0 - 0.3 * edge * fine);
   float wet = mix(smoothstep(0.35, 0.65, t1.z * 0.6 + 0.4 * t2.w), 1.0, inside), s = shCloudShadow(vW) * selfShadow(vW, N0) * mix(1.0, smoothstep(0.0, 0.5, dot(normalize(mix(vAx, N0, 0.3)), uSunDir) + 0.25), inside); vec3 S = shSunColor() * s;
@@ -158,7 +161,7 @@ void main() {
   if (vU.x < 0.0) { if (vU.x > -0.5) discard; if (dot(N, V) < 0.0) N = -N; alb = vec3(0.046, 0.039, 0.032) * (0.5 + 0.9 * shNoise(vL * vec3(60.0, 9.0, 60.0))); ao = 0.50 + 0.50 * smoothstep(0.0, 0.35, vL.y); }
   else { vec4 t = texture(tLeaf, vU); if (t.w < mix(0.5, 0.28, smoothstep(60.0, 400.0, d))) discard; float hue = fract(vI.x * 7.3); alb = mix(vec3(0.013, 0.021, 0.009), vec3(0.036, 0.044, 0.018), t.x * 0.7 + 0.3 * hue); alb = mix(alb, vec3(0.095, 0.060, 0.024), smoothstep(0.80, 0.98, hue) * 0.5); leaf = 1.0; ao = mix(0.30, 1.0, vSh); }
   float s = shCloudShadow(vW) * selfShadow(vW + uSunDir * 3.0, N * 0.5), nl = dot(N, uSunDir), to = max(dot(-V, uSunDir), 0.0); vec3 S = shSunColor() * s, col = alb * (S * mix(max(nl, 0.0), max(0.0, nl * 0.65 + 0.35), leaf) * mix(ao, 1.0, 0.35) + shAmbient(N) * ao);
-  col += leaf * alb * vec3(1.25, 1.0, 0.35) * S * (0.35 * max(-nl, 0.0) + 1.9 * pow(to, 5.0)) * ao; col += S * sunSpec(N, V, uSunDir, 0.45, 0.035) * mix(1.0, 0.6, leaf) * ao + shSky(reflect(-V, N)) * fres(abs(dot(N, V)), 0.03, 0.6) * ao * 0.7;
+  col += leaf * alb * vec3(1.25, 1.0, 0.35) * S * (0.45 * max(-nl, 0.0) + 2.6 * pow(to, 4.0)) * mix(ao, 1.0, 0.3); col += S * sunSpec(N, V, uSunDir, 0.45, 0.035) * mix(1.0, 0.6, leaf) * ao + shSky(reflect(-V, N)) * fres(abs(dot(N, V)), 0.03, 0.6) * ao * mix(0.7, 0.2, leaf);
   gl_FragColor = vec4(shAtmosphere(col, vW), 1.0);
 }`;
 function tuft() { const p = []; for (let i = 0; i < 9; i++) { const a = i * 2.4, c = Math.cos(a), s = Math.sin(a), R = 0.62 * Math.sqrt(i / 9), w = 0.038, x = Math.cos(i * 1.7) * R, z = Math.sin(i * 1.7) * R, h = 0.55 + 0.45 * ((i * 37) % 10) / 10; p.push(x - s * w, 0, z + c * w, x + s * w, 0, z - c * w, x + c * 0.16, h, z + s * 0.16); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g; }
@@ -182,8 +185,8 @@ export function buildGrowth(radius, shadow, group, pieces, ctx = {}) {
       }; group.add(m); pieces.push(m); }
     if (cast) { const g = instances(geo, list), q = lod[lod.length - 1]; g.setDrawRange(q[0], q[1]); shadow.add(g, vert, { ...BASE_UNIFORMS, uTimeV: time, uCamPos: LIT_UNIFORMS.uCamPos }); }
   };
-  const shells = placeShells(radius), trees = placeTrees(radius), shell = shellGeometry(), SV = GLSL_NOISE + SHELL_V;
-  GROWN.tGrown.value = paint(shells, trees, Q ? 4096 : 2048, Q ? 1024 : 512); ctx.renderer?.initTexture(GROWN.tGrown.value);
+  const grown = placeShells(radius), { shells } = grown, trees = placeTrees(radius), shell = shellGeometry(), SV = GLSL_NOISE + SHELL_V;
+  GROWN.tGrown.value = paint(grown, trees, Q ? 4096 : 2048, Q ? 1024 : 512); ctx.renderer?.initTexture(GROWN.tGrown.value);
   const q = [0.3, 0.6, 1][Q], patch = v => v.c, size = (lo, hi) => shells.filter(v => v.size > lo && v.size <= hi);
   plant(shell, size(1.7, 99), SV, SHELL_F, { key: patch, steps: [40 * q, 150 * q, 650 * q] }); plant(shell, size(0.8, 1.7), SV, SHELL_F, { key: patch, cast: false, steps: [9 * q, 55 * q, 260 * q], end: 1600 * q }); plant(shell, size(0, 0.8), SV, SHELL_F, { key: patch, cast: false, steps: [-1, 20 * q, 90 * q], end: 520 * q });
   const leaf = { tLeaf: { value: leafMap() } }, kinds = [tree(11), tree(29, { trunk: 0.50, pads: 13, spread: 1.15 }), tree(43, { trunk: 0.72, pads: 9, spread: 0.9 }), tree(57, { pads: 7, dead: true }), tree(71, { trunk: 0.34, pads: 12, spread: 1.05 })];
