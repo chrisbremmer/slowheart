@@ -55,8 +55,13 @@ export class LightVolumes {
   full(i, eye, n) { this.cas[i].at = 0; for (let k = 0; k < n * this.parts; k++) this.part(i, eye); }
   // After a cut everything is settled at once.
   settle(eye) { const z = new Float32Array([0, 0, 0, 1]), g = this.r.getContext(); for (const c of this.cas) for (const v of c.v) for (const t of v.targets) { this.r.setRenderTarget(t); for (let a = 0; a < this.group; a++) g.clearBufferfv(g.COLOR, a, z); }
-    this.cas.forEach(c => { c.c[0].set(1e7, 0); c.c[1].set(1e7, 0); }); this.u.uHyst.value = 0; for (let k = 0; k < 2; k++) { this.full(2, eye, 14); this.full(1, eye, 14); this.full(0, eye, 14); } this.publish(); this.r.setRenderTarget(null); }
-  update(eye, reset) { if (reset) return this.settle(eye); this.u.uHyst.value = 0.4; const n = this.parts / 2; for (let k = 0; k < n; k++) this.part(0, eye); const t = this.turn++ % 4; for (let k = 0; k < Math.max(1, this.parts / 8 * 2); k++) this.part(t === 3 ? 2 : 1, eye); this.publish(); this.r.setRenderTarget(null); }
+    this.cas.forEach(c => { c.c[0].set(1e7, 0); c.c[1].set(1e7, 0); }); this.u.uHyst.value = 0; this.full(2, eye, 14); this.full(1, eye, 16); this.full(0, eye, 14); this.publish(); this.r.setRenderTarget(null); }
+  // Per frame: a quarter of the near box, and an eighth of the middle or far one in turn (8 layers a group).
+  update(eye, reset) {
+    if (reset) return this.settle(eye); this.u.uHyst.value = 0.25; const e = Math.max(1, this.parts / 8);
+    for (let k = 0; k < 2 * e; k++) this.part(0, eye); const t = this.turn++ % 4; for (let k = 0; k < e; k++) this.part(t === 3 ? 2 : 1, eye);
+    this.publish(); this.r.setRenderTarget(null);
+  }
 }
 export const GLSL_VOLUME = `
 uniform sampler3D uV0, uV1, uV2; uniform vec2 uVC[3];

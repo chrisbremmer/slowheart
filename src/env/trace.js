@@ -24,7 +24,7 @@ void main(){
   vec3 L = vec3(0), Lh = vec3(0), BL = vec3(0); float T = 1.0, BT = 1.0, Dw = 0.0, Ww = 0.0; bool cap = tObj > 9e8; float n = 0.0;
   t += dith * min(3.0 + 0.004 * t, 60.0);
   for (int i = 0; i < STEPS; i++) {
-    if (t >= tEnd || T < 0.012) break; n += 1.0; float pix = t * uNF.z; float eps = max(pix * 1.3, 2.5) * (i > 60 ? 1.0 + float(i - 60) * 0.06 : 1.0);
+    if (t >= tEnd || T < 0.02) break; n += 1.0; float pix = t * uNF.z; float eps = max(pix * 1.3, 2.5) * (i > 60 ? 1.0 + float(i - 60) * 0.06 : 1.0);
     if (!cap && t >= tObj) { cap = true; BL = L + Lh; BT = T; }
     vec3 p = ro + rd * t; 
     if (p.y < YB - 60.0) {                                                       // under the deck: open air, with rain below the tall ones
@@ -43,23 +43,23 @@ void main(){
       if (t < 900.0) { vec4 g = textureLod(uN2, (p.zyx + vec3(uTime * 0.5, 0.0, 0.0)) / 27.0, max(0.0, log2(pix / 0.42))); d += (1.0 - smoothstep(350.0, 900.0, t)) * ((g.r - 0.6) * 6.5 + (g.g - 0.6) * 3.5 + (g.a - 0.5) * 5.0); } }
     float soft = mix(17.0, 11.0, hard) + 20.0 * tear + pix; float core = smoothstep(0.0, soft, d), w = smoothstep(-wisp, 6.0, d); w = w * w * smoothstep(0.42, 0.78, nn.a * 0.6 + f.a * 0.4) * mix(0.05, 0.10, tear);
     float den = max(core * (0.55 + 0.45 * smoothstep(0.0, 90.0, d)), w) * smoothstep(YB - 60.0, YB + 40.0, p.y);
-    float ds = max(clamp(abs(d) * 0.35, 5.0, 34.0), eps) * (0.7 + 0.6 * fract(dith + float(i) * 0.618034)); ds = min(ds, max(tEnd - t, 1.0));
+    float ds = max(clamp(abs(d) * 0.35, 5.0, 34.0), eps) * (0.7 + 0.6 * fract(dith + float(i) * 0.618034)); ds *= 1.0 + 1.6 * (1.0 - T); ds = min(ds, max(tEnd - t, 1.0));
     if (den < 0.002) { t += ds; continue; }
     vec4 v = lightAt(p); float tau = v.g, lit = 1.0;
     // The volume cannot see single lobes: one look towards the sun puts their shade back.
     if (t < 9000.0) { vec3 q = p + uSunDir * 24.0; vec4 m2 = mapAt(q.xz, max(0.0, log2(pix / 24.0))); float d2 = baseD(q, m2, wk.x) + disp(textureLod(uN1, n1p(q, wk), max(1.0, log2(pix / 9.0))), amp); lit = exp(-${(SIGMA * 0.75).toFixed(4)} * clamp(d2 + 4.0, 0.0, 34.0)); }
     float crease = smoothstep(0.12, 0.62, nn.g * 0.45 + nn.b * 0.3 + f.r * 0.25);
-    vec3 S = sunC * (ph1 * exp(-tau) * lit + 0.9 * ph2 * exp(-0.28 * tau) * mix(lit, 1.0, 0.25) + 0.42 * ph3 * v.b * mix(0.45, 1.0, crease));
-    S += uCloudSky * v.a * mix(0.55, 1.0, crease) * 0.72;
+    vec3 S = sunC * (ph1 * exp(-tau) * lit + 0.9 * ph2 * exp(-0.28 * tau) * mix(lit, 1.0, 0.25) + 0.42 * ph3 * v.b * mix(0.55, 1.0, crease));
+    S += uCloudSky * v.a * mix(0.68, 1.0, crease) * 0.76;
     float sg = den * ${SIGMA}; vec3 ext = shHazeT(ro, rd, t);
     if (!cap && t + ds >= tObj) { float a = 1.0 - exp(-sg * (tObj - t)); BL = L + Lh + T * a * mix(hazeC, S, ext); BT = T * (1.0 - a); cap = true; }
     float a = 1.0 - exp(-sg * ds); L += T * a * S * ext; Lh += T * a * (1.0 - ext) * hazeC; Dw += T * a * t; Ww += T * a; T *= 1.0 - a; t += ds;
   }
-  if (T < 0.02) T = 0.0; if (!cap) { BL = L + Lh; BT = T; }
+  T = max(T - 0.03, 0.0) / 0.97; if (!cap) { BL = L + Lh; BT = T; }
   float D = Ww > 1e-3 ? Dw / Ww : min(tEnd, 40000.0);
   // Shafts: how much of the lit air along this ray is really in the sun.
   float vis = 0.0, sw = 0.0, far = min(mix(min(tEnd, 14000.0), D, 1.0 - T), 14000.0); for (int i = 0; i < 10; i++) { float x = (float(i) + dith) / 10.0; vec3 p = ro + rd * far * x * x; float g = p.y > 1000.0 ? 1.0 : exp(-0.6 * lightAt(p).g), w = x * exp(-max(p.y, -200.0) / 420.0); vis += g * w; sw += w; } vis /= max(sw, 1e-4);
-  float toSun = pow(max(mu, 0.0), 3.0); vec3 air = 1.0 - shHazeT(ro, rd, far); vec3 beam = air * sunC * (0.03 + 0.32 * toSun * hg(mu, 0.55) * 0.25) * (vis - 0.72);
+  float toSun = pow(max(mu, 0.0), 3.0); vec3 air = 1.0 - shHazeT(ro, rd, far); vec3 beam = air * sunC * (0.03 + 0.32 * toSun * hg(mu, 0.55) * 0.25) * (vis - 0.72) * smoothstep(-0.30, -0.02, rd.y);
   L += Lh * mix(1.0, 0.45 + 0.75 * vis, 0.8) + beam; L = max(L, vec3(0));
   if (uDebug > 0.5) { L = vec3(n / float(STEPS), n > 60.0, n > 90.0); T = 0.0; }
   o0 = vec4(L, T); o1 = vec4(BL, BT); o2 = vec4(D, min(tObj, 60000.0), 0.0, 1.0);
@@ -71,15 +71,17 @@ vec4 cr(sampler2D t, vec2 uv, vec2 sz){ vec2 p = uv * sz, c = floor(p - 0.5) + 0
 void main(){
   // Samples of this frame sit at (i + 0.5 + jitter); weigh them by distance to this pixel.
   vec2 p = vUv * uSize - uJit; ivec2 c = ivec2(floor(p)), mx = ivec2(uSize) - 1; vec4 s = vec4(0), m1 = vec4(0), m2 = vec4(0), lo = vec4(1e5), hi = vec4(-1e5), sb = vec4(0); float sw = 0.0, best = 0.0, D = 0.0, dw = 0.0, bw = 0.0; float tNear = 1e9;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 q = clamp(c + ivec2(x, y), ivec2(0), mx); vec2 e = vec2(c + ivec2(x, y)) + 0.5 - p; float d2 = dot(e, e), w = exp(-2.6 * d2); vec4 a = texelFetch(tA, q, 0); vec4 g = texelFetch(tD, q, 0);
-    s += a * w; sw += w; best = max(best, exp(-5.0 * d2)); m1 += a; m2 += a * a; lo = min(lo, a); hi = max(hi, a); D += g.x * w * (1.05 - a.a); dw += w * (1.05 - a.a); float wb = w * (g.y < 50000.0 ? 1.0 : 0.001); sb += texelFetch(tB, q, 0) * wb; bw += wb; tNear = min(tNear, g.y); }
-  s /= sw; D /= dw; sb /= bw; m1 /= 9.0; vec4 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 o = ivec2(x, y), q = clamp(c + o, ivec2(0), mx); vec2 e = vec2(c + o) + 0.5 - p; float d2 = dot(e, e), w = exp(-2.6 * d2); vec4 a = texelFetch(tA, q, 0);
+    s += a * w; sw += w; best = max(best, exp(-5.0 * d2)); m1 += a; m2 += a * a; lo = min(lo, a); hi = max(hi, a);
+    if (x == 0 || y == 0) { vec2 g = texelFetch(tD, q, 0).xy; float k = w * (1.05 - a.a); D += g.x * k; dw += k; tNear = min(tNear, g.y); } }
+  s /= sw; D /= dw; m1 /= 9.0; vec4 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)); bool obj = tNear < 50000.0; sb = vec4(0, 0, 0, 1);
+  if (obj) { sb = vec4(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 o = ivec2(x, y), q = clamp(c + o, ivec2(0), mx); vec2 e = vec2(c + o) + 0.5 - p; float w = exp(-2.6 * dot(e, e)) * (texelFetch(tD, q, 0).y < 50000.0 ? 1.0 : 0.001); sb += texelFetch(tB, q, 0) * w; bw += w; } sb /= bw; }
   vec4 fp = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(fp.xyz / fp.w - uCam); vec4 h = uPrevVP * vec4(uCam + rd * D, 1.0); vec2 hv = h.xy / h.w * 0.5 + 0.5;
   bool ok = uReset < 0.5 && h.w > 0.0 && all(greaterThan(hv, vec2(0))) && all(lessThan(hv, vec2(1)));
   if (!ok) { o0 = s; o1 = sb; return; }
   float mv = length((hv - vUv) * uOut); float gam = mix(1.6, 1.1, clamp(mv / 24.0, 0.0, 1.0)); vec4 a = clamp(cr(hA, hv, uOut), max(lo, m1 - gam * sd) , min(hi, m1 + gam * sd) );
   float k = max(mix(0.035, 0.16, best), 1.0 / (uCount + 1.0)); k = mix(k, max(k, 0.12), clamp(mv / 40.0, 0.0, 1.0)); o0 = mix(a, s, k);
-  o1 = tNear < 50000.0 ? mix(clamp(textureLod(hB, hv, 0.0), sb - sb * 0.15 - 0.04, sb + sb * 0.15 + 0.04), sb, 0.14) : sb;
+  o1 = obj ? mix(clamp(textureLod(hB, hv, 0.0), sb - sb * 0.15 - 0.04, sb + sb * 0.15 + 0.04), sb, 0.14) : sb;
 }`;
 export class CloudView {
   constructor(r, vol, scale = 3, steps = 110) {
