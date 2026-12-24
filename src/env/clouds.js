@@ -4,7 +4,7 @@
 // in front of whatever object the pixel shows.
 import * as THREE from 'three';
 import { U } from '../core/shared.js';
-import { GLSL_LIGHT, LIGHT_UNIFORMS, SHAFT, Y1 } from './lighting.js';
+import { GLSL_CAST, GLSL_LIGHT, LIGHT_UNIFORMS, SHAFT, Y1 } from './lighting.js';
 import { GLSL_FIELD, FIELD_UNIFORMS, LOBE_MEAN, RAIN } from './cloudfield.js';
 import { GLSL_WAKE, WAKE_UNIFORMS } from './wake.js';
 import { pass, draw, target, floatType } from './pass.js';
@@ -36,7 +36,7 @@ const march = (Q, away) => /* glsl */`
 precision highp float; precision highp int; precision highp sampler3D;
 layout(location=0) out vec4 oFar; layout(location=1) out vec4 oMeta; layout(location=2) out vec4 oNear;
 uniform sampler2D tDepth, tCone; uniform vec4 uRain[RAINS]; uniform mat4 uInvVP; uniform vec2 uJit, uLow; uniform float uPix; uniform float uWakeOn;
-${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}
+${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}${GLSL_CAST}
 const float TMAX = 46000.0, SV = 0.21;   // extinction seen by the eye; the baked light volumes use the softer SIGMA
 // Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
 vec4 wk; vec3 jig = vec3(0.0); float style = 0.0, land = 1.0; ${away ? '' : 'const '}float back = 0.0;   // back: 1 when looking away from the sun, 0 toward it and to the side
@@ -89,8 +89,8 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float m1 = macro(p + uSunDir * 86.0 - wk.xyz), broad = smoothstep(-0.25, 0.85, (m1 - d0) / 86.0); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0;
   // Thin cloud far off toward the sun lays wide soft shadows over towers and deck.
   tau += 4.6 * smoothstep(0.50, 0.80, textureLod(tLobe, (p - uSunDir * p.y / uSunDir.y * 0.12) / 2900.0 + 0.17, 1.0).b) * mix(0.8, 1.0, smoothstep(120.0, 420.0, p.y)) * (1.0 - back);
-  // Seen with the light they are what models a cloud at all: broad passages that sink into grey and come up again.
-  if (back > 0.0) tau += back * mix(3.0, 4.4, smoothstep(40.0, 260.0, p.y)) * smoothstep(0.44, 0.74, textureLod(tLobe, (p + vec3(0.0, 0.6 * p.y, 0.0)) / 1700.0 + vec3(0.31, 0.11, 0.57), 1.0).b + 0.16 * jig.x);
+  // Seen with the light, the shadows of whole banks are what models a cloud at all. Behind the start they are already in the sunlight volume.
+  if (back > 0.0 && p.z < 60.0) tau += 14.0 * back * smoothstep(60.0, -330.0, p.z) * castShade(tLobe, p, jig);
   vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
   if (back > 0.0) v.r = mix(v.r, textureLod(tSunVol, shVolUv(p + far + jig * vec3(110.0, 60.0, 110.0)), 0.0).r, back);
   tau += p.y + far.y > ${TOP} ? 0.0 : mix(-10.0 * log(max(v.r, 0.004)), 15.0 * pow(1.0 - v.r, 1.4), back);   // the coarse volume shows its cells if the edge is cut hard
@@ -98,16 +98,20 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
   vec3 s = phases.y * exp(-tau * vec3(0.355, 0.387, 0.44)) + phases.z * exp(-tau * vec3(0.165, 0.18, 0.205)) * smoothstep(17.0, 7.0, tau);   // light that has wandered further comes out redder
   float high = back * smoothstep(30.0, 240.0, p.y);   // a tower seen with the light: the wide shadows model it, small folds fill with scattered light
-  crease = mix(crease, max(crease, 0.62), high); float facing = clamp((a - d0) / 11.0, -1.0, 1.4); s *= mix(mix(0.42, 0.88 - 0.40 * back + 0.36 * high, face), 1.14, smoothstep(-0.50, 1.05, facing)) * mix(mix(0.30, 0.70 - 0.22 * back, face), 1.16, smoothstep(-0.32, 0.92, (b - d0) / 42.0)) * mix(1.0, mix(0.52 - 0.20 * back, 1.08 + 0.08 * back, broad), 0.35 + 0.65 * phases2.x); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
+  crease = mix(crease, max(crease, 0.70), high); float facing = clamp((a - d0) / 11.0, -1.0, 1.4), form = 1.0, slant = 1.0;
+  if (back > 0.0) {   // far off, metre-sized slopes are grain: let the slope of the whole lobe and of the tower itself carry the light, as big soft forms
+    float far1 = high * smoothstep(700.0, 1800.0, t); facing = mix(facing, clamp((b - d0) / 42.0 * 1.1 + 0.1, -1.0, 1.2), 0.75 * far1);
+    slant = smoothstep(-0.25, 0.80, (m1 - macro(p - wk.xyz)) / 86.0); form = mix(1.0, mix(0.34, 1.16, slant), high);
+  } s *= mix(mix(0.42, 0.88 - 0.40 * back + 0.36 * high, face), 1.14, smoothstep(-0.50, 1.05, facing)) * mix(mix(0.30, 0.70 - 0.22 * back, face), 1.16, smoothstep(-0.32, 0.92, (b - d0) / 42.0)) * mix(1.0, mix(0.52 - 0.20 * back, 1.08 + 0.08 * back, broad), 0.35 + 0.65 * phases2.x); s *= form; s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
   // Half-lit gold prints as brown. Away from the sun, light falls off quickly into the blue instead, and near cloud is cream rather than rose.
-  float lvl = s.r / (phases.y + phases.z); s *= mix(1.0, smoothstep(-0.05, 0.50, lvl) * (0.62 + 0.42 * min(lvl, 1.2)) * mix(0.84, 1.06, smoothstep(0.25, 0.92, crease)), back); s *= mix(vec3(1.0), mix(vec3(1.0, 1.045, 0.92), vec3(0.985, 1.03, 1.02), high), back * smoothstep(5200.0, 2600.0, t));
+  float lvl = s.r / (phases.y + phases.z); s *= mix(1.0, mix(smoothstep(-0.05, 0.50, lvl), smoothstep(-0.12, 0.34, lvl), high) * (0.62 + 0.42 * min(lvl, 1.2)) * mix(0.84, 1.06, smoothstep(0.25, 0.92, crease)), back); s *= mix(vec3(1.0), mix(vec3(1.0, 1.045, 0.92), vec3(0.985, 1.03, 1.02), high), back * smoothstep(5200.0, 2600.0, t));
   s *= mix(vec3(1.0), vec3(0.90, 1.05, 1.16), back * smoothstep(0.80, 0.15, lvl) * smoothstep(7000.0, 3000.0, t));   // half light is grey, not brown
   float powder = 1.0 - 0.14 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
   float open = v0.g;
   float fold = mix(mix(0.56, 0.74, face), 1.0, smoothstep(0.10, 0.85, crease));
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 1.02, 1.24) * (0.18 + 0.78 * open * open) * fold * mix(0.74, 1.18, smoothstep(-0.5, 0.9, facing));
-  amb *= 1.0 + 0.30 * back * (1.0 - smoothstep(-0.05, 0.62, lvl));
+  amb *= mix(vec3(1.0), mix(vec3(0.98, 1.0, 0.86) * mix(0.42, 1.02, smoothstep(0.05, 0.75, slant + 0.35 * facing)), vec3(1.30, 1.22, 1.00), high), back * (1.0 - smoothstep(-0.05, 0.62, lvl)));   // shaded cloud is modelled by the glow of the sky on the sun's side
   vec3 bounce = uSunCol * vec3(0.012, 0.011, 0.012) * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.006) * (1.15 * smoothstep(-52.0, -70.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
