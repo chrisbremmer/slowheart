@@ -58,7 +58,7 @@ First breach at 17 s, then every 75 s, and never less than 30 s after the tail w
 
 ## Settings and quality
 `ctx.settings` exists before any part is constructed: `sound, sensitivity (0.5..1.5), invertY, reducedShake, quality ('auto' or a level)`. Read it live.
-`ctx.quality` is `low`, `medium` or `high`, settled before the first constructor and fixed until the page reloads: `?q=` in the address, else the player's choice, else a measured guess (core/quality.js). The test page (`?test=1`) always gets `high` unless `?q=` says otherwise.
+`ctx.quality` is `low`, `medium` or `high`, settled before the first constructor and fixed until the page reloads: `?q=` in the address, else the player's choice, else a measured guess (core/quality.js). After a lost graphics card the next visit starts one level lower, once even against the choice. The test page (`?test=1`) always gets `high` unless `?q=` says otherwise.
 On `auto` the number of drawn pixels may later drop to 0.85, 0.72 or 0.6 of each edge when frames stay slow, never during a breach or the 4 s before it. A part learns of any new size through `env.resize(w, h)` and `U.uRes`. A window being dragged gets new buffers only once it has rested for 0.16 s.
 
 ## Light

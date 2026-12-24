@@ -4,7 +4,7 @@ import { U, steps } from './core/shared.js';
 import { MOMENTS, moment } from './core/moments.js';
 import { Director } from './core/director.js';
 import { Autopilot } from './core/autopilot.js';
-import { firstGuess, isChoice, Pace, remember } from './core/quality.js';
+import { afterLoss, firstGuess, isChoice, Pace, remember, rememberLoss } from './core/quality.js';
 import { Env } from './env/env.js';
 import { Creature } from './creature/creature.js';
 import { Flight } from './flight/flight.js';
@@ -25,7 +25,7 @@ renderer.info.autoReset = false;
 const settings = loadSettings(), pace = new Pace(), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), Math.sqrt(1920 * 1080 / Math.max(innerWidth * innerHeight, 1)), 1.5)); // about the pixels of a full HD screen at most, whatever the shape of the window
 const auto = () => !TEST && !params.get('q') && !isChoice(settings.quality);
 const guess = auto() ? firstGuess(renderer.getContext(), innerWidth * innerHeight * pixelRatio() ** 2, matchMedia('(pointer: coarse)').matches) : null;
-const quality = guess?.level || params.get('q') || (TEST ? 'high' : settings.quality); pace.on = auto(); if (guess) { pace.reset(guess.step); renderer.resetState(); }
+const forced = TEST || !!params.get('q'), quality = guess?.level || params.get('q') || (TEST ? 'high' : afterLoss(settings.quality)); pace.on = auto(); if (guess) { pace.reset(guess.step); renderer.resetState(); }
 const ctx = { renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(62, 16 / 9, 1, 40000), U, time: 0, autoplay: params.has('auto'), settings, quality, replaying: false, test: TEST, events: new EventTarget() };
 ctx.input = new Input(ctx); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx);
 ctx.env = new Env(ctx); ctx.creature = new Creature(ctx.director.pilot.view); ctx.flight = new Flight(ctx);
@@ -75,7 +75,7 @@ document.addEventListener('visibilitychange', () => { last = 0; });
 // The player's own choice of quality ends the automatic one. The level itself starts with the next page load, the full number of pixels at once.
 ctx.events.addEventListener('settings', e => { if (e.key !== 'quality') return; const was = pace.scale; remember(null); pace.on = auto(); pace.reset(); if (pace.scale === was) return; if (running) sizeDue = 1; else { resize(); draw(); } });
 // A lost graphics card takes every baked texture with it: stop, let the interface say so and offer a reload.
-canvas.addEventListener('webglcontextlost', () => { lost = true; run(false); ctx.audio.setPaused(true); document.exitPointerLock?.(); }); // the pointer comes back, or nobody could press the button
+canvas.addEventListener('webglcontextlost', () => { lost = true; run(false); if (!forced) rememberLoss(quality); ctx.audio.setPaused(true); document.exitPointerLock?.(); }); // the pointer comes back, or nobody could press the button
 const pct = (a, p) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : 0;
 const r1 = x => Math.round(x * 10) / 10;
 

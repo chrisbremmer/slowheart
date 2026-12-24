@@ -1,8 +1,9 @@
 // Picture quality without asking. ctx.quality ('low' | 'medium' | 'high') is fixed when the world is built; after that only the
-// number of drawn pixels can change. A choice made by the player always wins over everything in this file.
+// number of drawn pixels can change. A choice made by the player wins over everything in this file but a lost graphics card.
 //   first guess   a short timing of the graphics card before anything is built
 //   while flying  Pace watches the frames and gives up pixels when they stay slow, never during a breach
 //   next visit    if that was not enough, the next visit starts one level lower, for a few days
+//   lost card     the next visit starts one level lower, once even against the player's own choice
 export const LEVELS = ['low', 'medium', 'high'];
 const NOTE = 'slowheart.pace', DAYS = 3;
 // The probe's time on the reference card (M1 Pro), where 1920 x 1080 takes 15, 13 and 11 ms a frame in the breach on high, medium and low.
@@ -36,7 +37,14 @@ export function firstGuess(gl, pixels, phone) {
   try { const o = JSON.parse(localStorage.getItem(NOTE)); if (o && isChoice(o.level) && Date.now() < o.until && LEVELS.indexOf(o.level) < LEVELS.indexOf(q)) q = o.level; } catch { /* no storage: nothing remembered */ }
   return { level: q, step, ms };
 }
-export function remember(level) { try { if (level) localStorage.setItem(NOTE, JSON.stringify({ level, until: Date.now() + DAYS * 864e5 })); else localStorage.removeItem(NOTE); } catch { /* the next visit starts from the guess */ } }
+export function remember(level, lost = false) { try { if (level) localStorage.setItem(NOTE, JSON.stringify({ level, until: Date.now() + DAYS * 864e5, lost })); else localStorage.removeItem(NOTE); } catch { /* the next visit starts from the guess */ } }
+
+// The graphics card let go of the game: build less next time.
+export const rememberLoss = level => remember(lower(level), true);
+// The level to start with after that, else the given one. Counts once: from then on the note is an ordinary one, which a choice overrules.
+export function afterLoss(level) {
+  try { const o = JSON.parse(localStorage.getItem(NOTE)); if (!o?.lost || !isChoice(o.level)) return level; remember(o.level); return Date.now() < o.until && LEVELS.indexOf(o.level) < LEVELS.indexOf(level) ? o.level : level; } catch { return level; }
+}
 
 // Watches real frame times. frame() returns a new pixel scale when it is time to change, else 0.
 const STEPS = [1, 0.85, 0.72, 0.6], WINDOW = 120, SLOW = 21, SETTLE = 60; // SLOW: a mean above this many ms means that more than a quarter of the frames at 60 Hz came late

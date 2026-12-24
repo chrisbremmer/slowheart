@@ -1,5 +1,5 @@
 // Headless checks of the director and the automatic quality, in a second or two and without a browser: node tools/checks/core.test.mjs
-import { Spine } from '../../src/core/spine.js'; import { Motion } from '../../src/creature/motion.js'; import { Director, BREACH_AT, BREACH_AGAIN } from '../../src/core/director.js'; import { Pace, pick } from '../../src/core/quality.js';
+import { Spine } from '../../src/core/spine.js'; import { Motion } from '../../src/creature/motion.js'; import { Director, BREACH_AT, BREACH_AGAIN } from '../../src/core/director.js'; import { afterLoss, Pace, pick, remember, rememberLoss } from '../../src/core/quality.js';
 let failed = 0; const ok = (c, what, got = '') => { if (!c) failed++; console.log(`${c ? '  ok  ' : '  FAIL'} ${what}  ${got}`); }, f1 = x => x.toFixed(1);
 
 // The real spine and motion with a plain stand-in for the flight. hands(t, flight) steers.
@@ -35,4 +35,8 @@ p = new Pace(); ok(run(p, 33.3, 9000).join() === '0.85,0.72,0.6,1' && p.scale ==
 p = new Pace(); ok(run(p, 40, 900, false).length === 0 && run(p, 16.7, 1).join() === '0.85', 'slow in the breach: waits for its end, then steps down at once'); p = new Pace(); p.on = false; ok(run(p, 60, 2000).length === 0, "the player's own choice: never touched");
 const say = (...a) => { const { level, step } = pick(...a); return level + step; }; ok([say(2), say(5), say(7), say(9), say(12), say(30), say(0), say(4.4, 1920 * 1080 * 1.6)].join() === 'high0,high0,medium0,low0,low1,low3,medium0,medium0', 'levels and first pixel step from the probe', [say(2), say(7), say(30)].join(' '));
 p = new Pace(); p.reset(3); ok(run(p, 40, 2000).length === 0 && p.scale === 0.6, 'begun at the fewest pixels and still slow: stays there');
+// What is remembered between visits, with a pretend storage.
+const kept = new Map(); Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: k => kept.delete(k) } });
+ok(afterLoss('high') === 'high', 'no card lost: the choice stands'); rememberLoss('high'); ok(afterLoss('high') === 'medium' && afterLoss('high') === 'high', 'a lost card: one visit a level below the choice, then the choice again');
+rememberLoss('high'); ok(afterLoss('low') === 'low', 'never above the choice'); remember('medium'); ok(afterLoss('high') === 'high', 'slow frames alone never overrule a choice'); remember(null);
 console.log(failed ? `${failed} failed` : 'all good'); process.exit(failed ? 1 : 0);
