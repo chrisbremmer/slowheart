@@ -53,7 +53,7 @@ vec3 node(float t, int k) { float f = clamp(t, 0.0, 1.0) * ${(NODES - 1).toFixed
 vec3 place(float t, float s, int k) {
   float kf = float(k); vec3 p = node(t, k), d = normalize(node(t + 0.02, k) - node(t - 0.02, k)); float ph = uFlap.x - t * 11.0 + kf * 2.3;
   float tw = 0.25 + kf * 0.5 + sin(ph * 0.55) * 0.9 * t + sin(ph * 0.31 + 1.0) * 0.5 * t; vec3 r = normalize(cross(vec3(0.0, 1.0, 0.0), d)), u = cross(d, r), wd = r * cos(tw) + u * sin(tw), nn = cross(d, wd);
-  float w = (k == 0 ? 0.092 : 0.082) * (0.90 + 0.10 * sin(t * 17.0 + kf * 3.0)) * (0.10 + 0.90 * smoothstep(-0.015, 0.20, t)); p += wd * s * w * (1.0 - 0.10 * abs(sin(ph * 0.7))) + nn * (sin(ph) * 0.040 + sin(ph * 1.9 + s * 1.2) * 0.014) * t * uFlap.y + nn * s * s * w * 0.30 * sin(ph * 0.43 + 2.0) + nn * (0.017 * sin(s * 4.6 + 1.6 * sin(t * 4.0 + kf) + ph * 0.12) + 0.007 * sin(s * 11.0 - t * 6.0)) * (1.0 - 0.45 * t) * smoothstep(-0.02, 0.16, t);
+  float w = (k == 0 ? 0.092 : 0.082) * (0.90 + 0.10 * sin(t * 17.0 + kf * 3.0)) * (0.26 + 0.74 * smoothstep(-0.01, 0.20, t)); p += wd * s * w * (1.0 - 0.10 * abs(sin(ph * 0.7))) + nn * (sin(ph) * 0.040 + sin(ph * 1.9 + s * 1.2) * 0.014) * t * uFlap.y + nn * s * s * w * 0.30 * sin(ph * 0.43 + 2.0) + nn * (0.017 * sin(s * 4.6 + 1.6 * sin(t * 4.0 + kf) + ph * 0.12) + 0.007 * sin(s * 11.0 - t * 6.0)) * (1.0 - 0.45 * t) * smoothstep(-0.02, 0.16, t);
   p.x += uBody.x * 0.10 * smoothstep(0.35, 0.0, t); return p;
 }
 void main() { int k = int(position.z + 0.5); float t = position.x, s = position.y; vec3 p = place(t, s, k), a = place(t + 0.01, s, k) - place(t - 0.01, s, k), b = place(t, s + 0.05, k) - place(t, s - 0.05, k);
