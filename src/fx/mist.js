@@ -20,7 +20,7 @@ void main() {
   else { tb = uBlow.x + r.x * uBlow.y; age = uNow - tb; Birth b = birthAt(uBlow.z, tb); amount = step(0.0, age) * uBlow.w * 0.72; vec3 N = normalize(b.up + r2.x * 0.24 * b.right + r2.y * 0.15 * b.tan); p = b.pos + b.up * uBlowAt.y + b.right * uBlowAt.x; v0 = b.vel * 0.92 + N * (45.0 + 105.0 * r.y); k = 0.95 + 0.5 * r.z; R = 4.0 + 15.0 * sqrt(max(age, 0.0)) * (0.65 + 0.6 * r.z); top = -500.0; fade = smoothstep(0.0, 0.15, age) * smoothstep(6.0, 30.0, R) * exp(-age * 0.55) * smoothstep(6.0, 4.0, age); } // thin while small: many small balls on one spot would make a hard egg
   vec3 c = p + fell(v0, k, kind < 0.5 ? 0.6 : 1.0, age, v); if (kind > 0.5 && kind < 2.5) c.y += 9.81 / k * (age - (1.0 - exp(-k * age)) / k) * 0.8;   // vapour hangs, water does not
   float d = distance(c, uCamPos); amount *= fade * smoothstep(top - 30.0, top + 10.0, c.y) * smoothstep(R * 0.5, R * 1.6, d);
-  if (amount < 0.006) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (amount < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vBall = vec4(c, R); vP = vec4(amount, age, r.x * 13.0 + iA.w * 7.0, kind);
 #ifndef BARE
   Lit l = lightWater(c + uSunDir * R * 0.3, 0.8); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru;
@@ -77,7 +77,7 @@ void main() { // WebGL2 has no gather: read the four nearest texels one by one
 export class Mist {
   constructor(ctx, skin, flow, tex, hist, rnd, shared, waterFlat) {
     this.ctx = ctx; const A = [], B = [], C = [], one = (s, th, kind, x, amount, life) => { A.push(s, th, kind, rnd()); B.push(x[0], x[1], x[2], amount); C.push(x[3], x[4], life); };
-    for (let n = 0, i = 0; n < 130 && i < 20000; i++) { const s = 0.01 + 0.9 * rnd() ** 1.15, th = (rnd() < 0.5 ? -1 : 1) * (1.6 + 1.5 * rnd()); if (rnd() > flow(s, th)) continue; n++; one(s, th, 0, skin.at(s, th), 1, 7 + 3 * rnd()); }
+    for (let n = 0, i = 0; n < 84 && i < 20000; i++) { const s = 0.01 + 0.9 * rnd() ** 1.15, th = (rnd() < 0.5 ? -1 : 1) * (1.6 + 1.5 * rnd()); if (rnd() > flow(s, th)) continue; n++; one(s, th, 0, skin.at(s, th), 1, 7 + 3 * rnd()); }
     for (let i = 0; i < 160; i++) one(0, (rnd() * 2 - 1) * Math.PI, i % 5 < 2 ? 1 : 2, [44 + 14 * rnd(), 0, 0, 0, 0], 1, 4.5 + 3 * rnd());
     for (let i = 0; i < 64; i++) one(rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
