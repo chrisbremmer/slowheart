@@ -62,3 +62,9 @@ Known faults seen in the merged version at 7722f5b. Critics: check each one and 
 - Major: in the wide view it reads as an eel, not as something a mile long.
 - Minor: the iris has turned a cloudy tan; it was darker and better on wip/cf-head at ac19202.
 - Minor: small barnacles read as gold beads; some chains stick out in stiff, sharp angles instead of hanging with weight.
+
+## Notes for the opening merge: water effects (wip/fx at 818c10a, finished)
+- Merge all of `src/fx/` from `wip/fx`. It has never run with `wip/creature-final`: check pictures, a 1/60 s strip near the body's outline (flicker) and frame time after merging.
+- Falling water is drawn twice if both `src/creature/drips.js` and fx are on. Keep one: compare them beside a real breach photo.
+- Over its 1.0 ms budget on heavy mixes (0.6 to 2.1 ms). The falling water reads as combed parallel threads; real water has dense white masses at the base and loose drops.
+- No splash where the cloud top at the dive is below about -170 m. The sky owner has been asked to close the gap there.
