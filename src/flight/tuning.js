@@ -19,7 +19,7 @@ export const T = {
   // the soft walls
   body: 2.5, wallRate: 1.6, wallFloor: 2, deckGap: 10, deckDip: 6, deckLook: 0.9, deckLow: -70, ceiling: 620, ceilingTop: 860,
   // camera
-  fovSlow: 58, fovFast: 84, span: 10, sizeSlow: 0.086, sizeFast: 0.071, low: 0.34, tilt: 15.5 * DEG,
+  fovSlow: 58, fovFast: 84, span: 10, sizeSlow: 0.086, sizeFast: 0.077, low: 0.34, tilt: 15.5 * DEG,
   orbitW: 4.1, lead: 0.2, camRoll: 0.31,
 };
 export function turnRate(v) { const a = T.turnAt; if (v <= a[0][0]) return a[0][1]; for (let i = 1; i < a.length; i++) if (v < a[i][0]) { const t = (v - a[i - 1][0]) / (a[i][0] - a[i - 1][0]); return a[i - 1][1] + (a[i][1] - a[i - 1][1]) * t; } return a[a.length - 1][1]; }

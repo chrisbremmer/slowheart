@@ -20,7 +20,7 @@ export class ChaseCamera {
     for (const k of ['orbitYaw', 'orbitPitch', 'lead', 'leadPitch', 'bank', 'pull', 'sideBias', 'upBias', 'lift', 'near']) this[k].set(0);
     this.fov.set(T.fovSlow); this.shove.set(0, 0, 0); this.homeTurn = 0; this.behind = 0; this.lookYaw = 0; this.lookPitch = 0; this.posed = false;
   }
-  punch() { this.fov.v += 46; this.pull.v += 26; }
+  punch() { this.fov.v += 78; this.pull.v += 30; }
 
   // Where the creature is, as one soft point: the parts above the clouds, the head and the near parts counting most.
   findCreature(h) {
@@ -32,7 +32,7 @@ export class ChaseCamera {
     let side = 0, lift = 0, home = 0, back = 0; const seen = smooth(0.15, 1.6, w);
     if (w > 1e-4) {
       x /= w; y /= w; z /= w; const flat = Math.hypot(x, z), b = wrap(Math.atan2(-x, -z) - f.pathYaw), el = Math.atan2(y, flat), hush = smooth(20, 160, flat);
-      side = 0.34 * Math.sin(b) * hush; lift = clamp(el * 0.34, -0.10, 0.23) * smooth(-0.35, 0.45, Math.cos(b)) * hush;
+      side = 0.40 * Math.sin(b) * hush; lift = clamp(el * 0.34, -0.10, 0.23) * smooth(-0.35, 0.45, Math.cos(b)) * hush;
       back = smooth(0.1, -0.7, Math.cos(b)) * smooth(60, 240, flat);
       home = Math.sin(b) * smooth(0.6, 1.2, Math.abs(b)) * smooth(220, 520, flat);
     }
@@ -45,7 +45,7 @@ export class ChaseCamera {
     this.orbitYaw.step(f.pathYaw, T.orbitW, 1, h); this.orbitPitch.step(f.pathPitch * 0.62, 3.6, 1, h);
     this.lead.step(clamp(f.rate * T.lead, -0.2, 0.2), 5, 1, h); this.leadPitch.step(clamp(f.pitchRate * 0.10, -0.09, 0.09), 5, 1, h);
     this.bank.step(clamp(f.roll * T.camRoll, -0.42, 0.42), 4.4, 1, h);
-    this.fov.step(lerp(T.fovSlow, T.fovFast, ez), 3.2, 0.85, h); this.pull.step(clamp(f.accel * 0.16, -4, 9), 3.4, 0.9, h);
+    this.fov.step(Math.min(T.fovFast, lerp(T.fovSlow, T.fovFast, ez) + (f.boosting ? 5 : 0)), 3.2, 0.9, h); this.pull.step(clamp(f.accel * 0.16, -4, 9), 3.4, 0.9, h);
     this.near.step(smooth(60, 8, -f.depth), 2.2, 1, h);
     this.pose(h);
   }
