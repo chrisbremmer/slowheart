@@ -6,7 +6,7 @@ import { bakeField, FIELD_UNIFORMS } from './cloudfield.js';
 import { Wake } from './wake.js';
 import { Clouds } from './clouds.js';
 import { Post } from './post.js';
-const SCALE = { high: 0.5, medium: 0.42, low: 0.34 };
+const SCALE = { high: 0.43, medium: 0.38, low: 0.33 };
 export class Env {
   constructor(ctx) { this.ctx = ctx; this.wake = new Wake(ctx); this.clouds = new Clouds(ctx, SCALE[ctx.quality] || SCALE.high); this.post = new Post(ctx); }
   async build(progress = () => {}) {
