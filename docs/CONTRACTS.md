@@ -49,5 +49,13 @@ clouds 6.0, creature 2.5, post 1.2, fx 1.0, glider 0.3, the rest spare. CPU unde
 - `node tools/perf.mjs --root .` waits until nobody else uses the graphics card, then measures. Do not measure any other way.
 - Keep checks to about a minute, and run independent ones side by side with at most 2 browsers of your own at once.
 
+## The photo test
+Nothing visual is finished until it has been beside a real photo. Each round: make a sheet with the reference and our frame at the same size, write down the three biggest differences, fix the worst, compare again. Sample colours from both instead of trusting the eye. Report what a photographer would still spot as fake. Lead and critics apply the same test to every merge.
+- Cloud: one connected mass, crisp lobes at three scales, small ones riding on large ones, torn shreds around it; the lit side is gold, not white; large dark areas make the light blaze.
+- Hide: almost black, coloured by a broad cool reflection of the sky, broken by fine parallel ridges, beads and running water. No brown, no blotches, no painted-on scars.
+- Fins: even glow between dark, tapering rays; thin, scalloped, uneven edges.
+- Iron: dark brown and matte with flakes and pits, near-black contact shadows, worn metal only where parts rub.
+- Motion: watch neighbouring frames too. A still that looks real can move like a toy.
+
 ## Git
 Work on your own branch in your own worktree. Commit each working step with a clear message. The lead merges and pushes. Never commit reference photos, screenshots, local paths, names or addresses.
