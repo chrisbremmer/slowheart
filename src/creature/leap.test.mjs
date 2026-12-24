@@ -2,10 +2,10 @@
 // Some two hundred pilots fly the first minute with the real flight, director, course and motion, among the towers of the real sky, and for each
 // is measured: when the head bursts out, how far off, how far the nearest part ever is until the tail is under, how much of what stands above
 // the clouds is inside the picture, and how much of it no cloud hides from the camera. Exit code 1 when a pilot flying normally misses it.
-import fs from 'node:fs'; import zlib from 'node:zlib';
+import fs from 'node:fs'; import zlib from 'node:zlib'; import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { Flight } from '../flight/flight.js'; import { Autopilot } from '../core/autopilot.js'; import { Director } from '../core/director.js'; import { Spine } from '../core/spine.js';
-import { Motion } from './motion.js'; import { profile, L } from './shape.js'; import { growTowers } from '../env/cloudfield.js'; import { TILE, Y0, volV, volY } from '../env/lighting.js';
+import { Motion } from './motion.js'; import { profile, L } from './shape.js'; import { growTowers } from '../env/cloudfield.js'; import { TILE, Y0, volV, volY } from '../env/lighting.js'; import { Env } from '../env/env.js';
 
 const args = process.argv.slice(2), opt = n => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; }, flag = n => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); };
 const FPS = (opt('--fps') || '60').split(',').map(Number), LIST = flag('--list'), SKY = opt('--sky'), ONLY = args[0];
@@ -23,10 +23,7 @@ else {
   for (let i = 0; i < HN * HN; i++) { let open = 0, h = height[i]; for (let k = 0; k < HY && open <= 170; k++) if (solid[k * HN * HN + i]) { h = Math.max(h, ys[k] + 14); open = 0; } else open += k ? ys[k] - ys[k - 1] : 0; height[i] = h; }
 }
 const wrapN = i => (i % HN + HN) % HN;
-const env = {
-  cloudHeight(x, z) { const u = (x / TILE + 0.5) * HN - 0.5, v = (z / TILE + 0.5) * HN - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, H = (p, q) => height[wrapN(q) * HN + wrapN(p)]; return (H(i, j) * (1 - a) + H(i + 1, j) * a) * (1 - b) + (H(i, j + 1) * (1 - a) + H(i + 1, j + 1) * a) * b; },
-  cloudDensity(p) { if (p.y < Y0 + 60) return 0; const i = wrapN(Math.round((p.x / TILE + 0.5) * HN - 0.5)), j = wrapN(Math.round((p.z / TILE + 0.5) * HN - 0.5)), k = Math.min(HY - 1, Math.max(0, Math.round(volV(p.y) * HY - 0.5))); return Math.max(0, Math.min(1, (solid[k * HN * HN + j * HN + i] / 255 - 0.5) * 4.27 + 0.2)); },
-};
+const sky = { field: { HN, HY, solid, height }, wake: { hole: () => 1e9 } }, env = Object.fromEntries(['cloudHeight', 'cloudDensity', 'blocked'].map(n => [n, Env.prototype[n].bind(sky)])); // the sky's own functions
 
 // ---- one flight ----
 const girth = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), R = s => girth[Math.round(Math.min(Math.max(s, 0), 1) * 40)], EYES = Array.from({ length: 40 }, (_, i) => Math.round(i / 39 * 127));
@@ -44,7 +41,7 @@ export function fly(hands, fps = 60, until = 75) {
     for (let k = 0; k < n; k++) { ctx.time += h; if (hands) hands(ctx.input.state, ctx.time, F, ctx); else ctx.autopilot.step(h); ctx.director.step(h); motion.step(h); F.step(h); }
     F.updateCamera(cam, 1 / fps); const t = ctx.time;
     // A body that is suddenly elsewhere may only be so where nobody can see it.
-    if (was) { const j = Math.hypot(D[0] - was[0], D[1] - was[1], D[2] - was[2]); if (j > 40) { const sn = -Math.sin(F.yaw), cs = -Math.cos(F.yaw), rise = B => { let top = -1e9; for (let m = 0; m < 128; m++) { const x = B[m * 4], z = B[m * 4 + 2]; if (sn * (x - F.pos.x) + cs * (z - F.pos.z) > 0) top = Math.max(top, B[m * 4 + 1] + R(m / 127) - env.cloudHeight(x, z)); } return top; }; if (Math.max(rise(was), rise(D)) > -35) out.jump = Math.max(out.jump, j); } } was = D.slice(0, 512);
+    if (was) { const j = Math.hypot(D[0] - was[0], D[1] - was[1], D[2] - was[2]); if (j > 40 && [was, D].some(B => EYES.some(m => { const x = B[m * 4], y = B[m * 4 + 1], z = B[m * 4 + 2], r = R(m / 127); q.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); return q.z < 0 && Math.abs(q.x) < -q.z * 1.15 && y + r > -330 && !blocked(cam.position, x, y + r * 0.7, z, r * 0.3); }))) out.jump = Math.max(out.jump, j); } was = D.slice(0, 512);
     if (Math.round(t * fps) % Math.max(1, Math.round(fps / 6))) continue;
     const g = F.pos, over = m => D[m * 4 + 1] - Math.max(env.cloudHeight(D[m * 4], D[m * 4 + 2]), -40), head = Math.hypot(D[8] - g.x, D[9] - g.y, D[10] - g.z); out.near = Math.min(out.near, F.body.gap + 3.2);
     if (!(out.burst > 0)) { if (over(2) < 0 || D[9] < -20) continue; out.burst = t; out.dist = head; }
@@ -79,15 +76,26 @@ for (const x of [-0.35, 0.35]) add('circling', `${x}, wide`, s => set(s, x, 0), 
 const PATH = [[2.2, 0, 95, -134], [5.4, 88, 95, -300], [9, 37, 131, -493], [12.8, -55, 60, -781], [14.6, -120, 60, -987], [16.8, -127, 60, -1212], [18.8, -197, 60, -1385], [21.2, -287, 60, -1566], [23.2, -361, 60, -1713], [25.2, -473, 60, -1805], [29.2, -716, 60, -1973], [32, -871, 60, -2103], [34.2, -886, 60, -2263], [37.2, -872, 62, -2499], [40, -731, 63, -2679]];
 const along = t => { const i = Math.max(1, PATH.findIndex(a => a[0] > t)); if (t >= PATH.at(-1)[0]) return null; const a = PATH[i - 1], b = PATH[i], u = Math.max(0, (t - a[0]) / (b[0] - a[0])); return a.map((v, j) => v + (b[j] - v) * u); };
 const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
-add('recorded', 'a mild left turn, one boost', (s, t, f) => { const a = along(t + 1.6); if (!a) return set(s, 0, 0); const yaw = Math.atan2(-(a[1] - f.pos.x), -(a[3] - f.pos.z)), d = Math.hypot(a[1] - f.pos.x, a[3] - f.pos.z); set(s, t < 2 ? 0 : Math.max(-1, Math.min(1, -2.2 * wrap(yaw - f.yaw))), Math.max(-1, Math.min(1, (a[2] - f.pos.y) / 40)), t > 11 && t < 12.8); });
+for (let n = 0; n < 16; n++) add('recorded', n ? `with other small errors ${n}` : 'a mild left turn, one boost', (s, t, f) => { const a = along(t + 1.6); if (!a) return set(s, 0, 0); const yaw = Math.atan2(-(a[1] - f.pos.x), -(a[3] - f.pos.z)), d = Math.hypot(a[1] - f.pos.x, a[3] - f.pos.z); set(s, t < 2 ? 0 : Math.max(-1, Math.min(1, -2.2 * wrap(yaw - f.yaw) + (n ? 0.1 * Math.sin(t * (0.5 + n * 0.11) + n * 2) : 0))), Math.max(-1, Math.min(1, (a[2] - f.pos.y) / 40)), t > 11 && t < 12.8); });
 
-const rows = [], LIM = { burst: 32, near: 60 };
 export const run = name => { const P = pilots.find(p => p.name.includes(name)), r = fly(P.hands, FPS[0]); console.log(line(P.name, r)); };
-if (import.meta.url === 'file://' + fs.realpathSync(process.argv[1])) {
-  const [K, OF] = (process.env.SHARD || '0/1').split('/').map(Number);
-  for (const [i, P] of pilots.entries()) if (i % OF === K && (!ONLY || P.name.includes(ONLY))) for (const fps of FPS) { const r = fly(P.hands, fps); rows.push({ ...P, fps, ...r }); if (LIST || ONLY) console.log(line(P.name + (FPS.length > 1 ? ` @${fps}` : ''), rows.at(-1))); }
+if (process.env.SHARD) { // a helper: every OFth pilot, sent back to the one that asked
+  const [K, OF] = process.env.SHARD.split('/').map(Number);
+  for (const [i, P] of pilots.entries()) if (i % OF === K && (!ONLY || P.name.includes(ONLY))) for (const fps of FPS) await new Promise(sent => process.send({ i, group: P.group, name: P.name + (FPS.length > 1 ? ` @${fps}` : ''), normal: P.normal, ...fly(P.hands, fps) }, sent));
+  process.disconnect();
+} else if (import.meta.url === 'file://' + fs.realpathSync(process.argv[1])) {
+  const rows = [], OF = ONLY ? 1 : 4; await Promise.all(Array.from({ length: OF }, (_, k) => new Promise(done => fork(fileURLToPath(import.meta.url), process.argv.slice(2), { env: { ...process.env, SHARD: `${k}/${OF}` }, serialization: 'advanced' }).on('message', m => rows.push(m)).on('disconnect', done)))); rows.sort((a, b) => a.i - b.i);
+  if (LIST || ONLY) for (const r of rows) console.log(line(r.name, r));
   const by = {}; for (const r of rows) (by[r.group] ||= []).push(r); const col = (a, k, pick) => pick(...a.map(r => Number.isFinite(r[k]) ? r[k] : pick === Math.max ? 999 : 0));
   console.log('\n' + 'group'.padEnd(24) + 'n   burst s      head then m  nearest at most  in picture  free of cloud  sees it  clearance');
   for (const [g, a] of Object.entries(by)) console.log(g.padEnd(24) + `${a.length}`.padEnd(4) + `${col(a, 'burst', Math.min).toFixed(1)}..${col(a, 'burst', Math.max).toFixed(1)}`.padEnd(13) + `${col(a, 'dist', Math.min).toFixed(0)}..${col(a, 'dist', Math.max).toFixed(0)}`.padEnd(13) + `${col(a, 'far', Math.max).toFixed(0)}`.padEnd(17) + ['inView', 'clear', 'sees'].map((k, i) => `${(100 * col(a, k, Math.min)).toFixed(0)}+%`.padEnd([12, 15, 9][i])).join('') + `${col(a, 'near', Math.min).toFixed(0)}`);
+  if (!ONLY) {
+    const N = rows.filter(r => r.normal), of = (k, f) => N.map(r => Number.isFinite(r[k]) ? r[k] : 999).sort((a, b) => a - b)[Math.round((N.length - 1) * f)], part = f => N.filter(f).length / N.length; let bad = 0;
+    const check = (what, v, lo, hi) => { const ok = v >= lo && v <= hi; if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what.padEnd(64)} ${v.toFixed(2)}   [${lo}, ${hi}]`); }; console.log(`\n${N.length} who fly anything like normally`);
+    check('share whose head bursts out within 12 s of the call', part(r => r.burst - r.call <= 12), 0.98, 1); check('and who see no leap at all', part(r => !Number.isFinite(r.burst)), 0, 0); check('share whose head bursts out by 32 s', part(r => r.burst <= 32), 0.98, 1);
+    check('hands off: burst at, s', N[0].burst, 18.5, 21); check('head at the burst, m: middle one', of('dist', 0.5), 600, 860); check('and furthest in ten', of('dist', 0.9), 600, 950);
+    check('share of what stands above the clouds that is seen: middle one', of('sees', 0.5), 0.95, 1); check('and worst in ten', of('sees', 0.1), 0.6, 1); check('share who see less than a third', part(r => r.sees < 0.33), 0, 0.02);
+    check('share who come nearer than 60 m to it', part(r => r.near < 60), 0, 0.05); check('share in front of whom it was moved in plain sight', part(r => r.jump > 0), 0, 0.01); process.exitCode = bad ? 1 : 0;
+  }
 }
 function line(n, r) { return n.padEnd(48) + `call ${r.call.toFixed(1)}  burst ${r.burst.toFixed(1)}  head ${r.dist.toFixed(0)}  nearest<=${r.far.toFixed(0)}  in ${(r.inView * 100).toFixed(0)}%  free ${(r.clear * 100).toFixed(0)}%  sees ${(r.sees * 100).toFixed(0)}%  clear ${r.near.toFixed(0)}  end ${r.end.toFixed(0)}${r.jump ? '  JUMP ' + r.jump.toFixed(0) : ''}`; }

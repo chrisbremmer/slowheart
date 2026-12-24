@@ -16,11 +16,12 @@ export class Stage {
     this.arch = arch.slice(0, last + 1); this.at = [0]; for (let i = 1; i <= last; i++) this.at.push(this.at[i - 1] + Math.hypot(...arch[i].map((v, c) => v - arch[i - 1][c])));
   }
   // yaw: the way they fly now. rate: how fast that turns. course: their mean course over the last seconds.
-  foresee(pos, speed, yaw, rate, course) {
+  // weave: 0 for a pilot who turns to go somewhere, 1 for one who swings about a course.
+  foresee(pos, speed, yaw, rate, course, weave = 0) {
     const { x, z, a, v } = this; this.y = pos.y; for (let k = 0; k < STEPS; k++) v[k] = 66 + (speed - 66) * Math.exp(-k * STEP / 4.5);
     for (let w = 0; w < WAYS; w++) {
       let px = pos.x, pz = pos.z, back = wrap(course - yaw); const tau = w === 1 ? 3.2 : 1.1, held = clamp(rate, -0.9, 0.9);
-      for (let k = 0, i = w * STEPS; k < STEPS; k++, i++) { const t = k * STEP, h = w === 2 ? yaw + back * (1 - Math.exp(-t / 2.5)) : yaw + clamp(held * tau * (1 - Math.exp(-t / tau)), -1.5, 1.5); x[i] = px; z[i] = pz; a[i] = h; px -= Math.sin(h) * v[k] * STEP; pz -= Math.cos(h) * v[k] * STEP; }
+      for (let k = 0, i = w * STEPS; k < STEPS; k++, i++) { const t = k * STEP, home = back * (1 - Math.exp(-t / 2.5)), on = clamp(held * tau * (1 - Math.exp(-t / tau)), -1.5, 1.5), h = yaw + (w === 2 ? home : on + (home - on) * weave); x[i] = px; z[i] = pz; a[i] = h; px -= Math.sin(h) * v[k] * STEP; pz -= Math.cos(h) * v[k] * STEP; }
     }
   }
   // Where the first future is after t seconds.
@@ -30,6 +31,11 @@ export class Stage {
     const env = this.ctx?.env, p = this.p, dx = x - ex, dy = y - ey, dz = z - ez, l = Math.hypot(dx, dy, dz); let sum = 0;
     if (env?.blocked) { const e = this.e ||= { x: 0, y: 0, z: 0 }, u = Math.max(0, 1 - skip / l); e.x = ex; e.y = ey; e.z = ez; p.x = ex + dx * u; p.y = ey + dy * u; p.z = ez + dz * u; return env.blocked(e, p) > 0.5; } if (!env?.cloudDensity) return false;
     for (let d = 50; d < l - skip; d += 28) { const u = d / l; p.x = ex + dx * u; p.y = ey + dy * u; p.z = ez + dz * u; sum += env.cloudDensity(p); if (sum > 1.4) return true; } return false;
+  }
+  // Is it lost in the clouds, the deck counted too, for a player at e?
+  sunk(x, y, z, e) {
+    const env = this.ctx?.env, p = this.p, dx = x - e.x, dy = y - e.y - 12, dz = z - e.z, l = Math.hypot(dx, dy, dz); let sum = 0; if (!env?.cloudDensity) return true;
+    for (let d = l - 24; d > 40; d -= 24) { const u = d / l; p.x = e.x + dx * u; p.y = e.y + 12 + dy * u; p.z = e.z + dz * u; if (p.y > 260) break; sum += env.cloudDensity(p); if (sum > 3) return true; } return false; // walked from the far end: the cover is there
   }
   // What a leap is worth, at most 1. place: x, z, yaw, side, df, dr, lift. burst: seconds until the nose is out.
   worth(place, burst) {
