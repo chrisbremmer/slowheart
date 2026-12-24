@@ -78,10 +78,11 @@ export class ChaseCamera {
   // Once the head is under, more and more the tail end, so that both flukes go in inside the picture, then the hole they left, and
   // then the eye eases back. The lens opens as wide as the creature spreads, slowly, and closes again as it goes.
   observe(by, dt) {
-    const s = this.ctx.creature.spine; if (!s) return; const b = this.b, G = b.pos, D = s.data, n = D.length / 16, V = n * 12, late = this.dive, Q = this.seenAt ||= new Float64Array(EYES * 3), O = this.hole; let sum = 0, all = 0, ax = 0, az = 0, al = 0, qx = 0, qy = 0, qz = 0, out = 0, edge = -1;
+    const s = this.ctx.creature.spine; if (!s) return; const b = this.b, G = b.pos, D = s.data, n = D.length / 16, V = n * 12, late = this.dive, rear = smooth(0.5, 0.25, this.out), Q = this.seenAt ||= new Float64Array(EYES * 3), O = this.hole; let sum = 0, all = 0, ax = 0, az = 0, al = 0, qx = 0, qy = 0, qz = 0, out = 0, edge = -1;
     for (let i = 0; i < EYES; i++) {
       const u0 = 0.01 + 0.97 * i / (EYES - 1), j = Math.round(u0 * (n - 1)) * 4, x = D[j] - G.x, y = D[j + 1] - G.y, z = D[j + 2] - G.z, l = Math.hypot(x, y, z) || 1, over = D[j + 1] + 30 - b.top(D[j], D[j + 2]), o = smooth(-60, 30, over); Q[i * 3] = 0; if (o <= 0) continue; if (edge < 0) edge = j;
-      const u = o * Math.exp(-l / 900), w = u * smooth(-0.95, 0, (-Math.sin(by) * x - Math.cos(by) * z) / l) * lerp(1, 0.15 + 2.2 * u0 * u0, late); out += smooth(0, 60, over); all += u; ax += x * u; az += z * u; al += l * u; sum += w; qx += x / l * w; qy += y / l * w; qz += z / l * w; Q[i * 3] = w; Q[i * 3 + 1] = Math.atan2(-x, -z); Q[i * 3 + 2] = Math.asin(y / l);
+      const u = o * Math.exp(-l / 900), f = (-Math.sin(by) * x - Math.cos(by) * z) / l, w = u * smooth(-0.95, 0, f) * lerp(1, (0.15 + 2.2 * u0 * u0) * lerp(smooth(-0.1, 0.55, f), 1, rear), late);   // the tail counts once it has come round to the front, not while it is still passing overhead
+      out += smooth(0, 60, over); all += u; ax += x * u; az += z * u; al += l * u; sum += w; qx += x / l * w; qy += y / l * w; qz += z / l * w; Q[i * 3] = w; Q[i * 3 + 1] = Math.atan2(-x, -z); Q[i * 3 + 2] = Math.asin(y / l);
     }
     this.excite *= Math.exp(-dt / 5); this.out = out / EYES; const e = b.sight, k = Math.round(HEAD * (n - 1)) * 4, vy = D[V + k + 1], hx = D[k] - G.x, hy = D[k + 1] - G.y, hz = D[k + 2] - G.z, over = D[k + 1] - b.top(D[k], D[k + 2]), l = Math.hypot(hx, hy, hz) || 1;
     const head = this.headUp.to(smooth(-110 - 120 * this.excite, 10, over + clamp(vy, -60, 90) * 0.7) * smooth(-0.95, -0.2, (-Math.sin(by) * hx - Math.cos(by) * hz) / l) * smooth(1700, 1000, l), 3, 1, dt);
@@ -90,7 +91,7 @@ export class ChaseCamera {
     if (over > 60) this.armed = true; if (this.armed && over < 0 && vy < 0) this.under = true; if (this.under) { if (this.out > 0.03) this.holeFor = HOLD; else this.under = this.armed = false; }
     this.holeFor = Math.max(0, this.holeFor - dt); this.dive += ((this.holeFor > 0 ? 1 : 0) - this.dive) * ease(this.holeFor > 0 ? 0.9 : 0.7, dt);
     if (this.holeFor > 0 && edge >= 0) { const g = O.y ? ease(2.5, dt) : 1; O.x += (D[edge] - O.x) * g; O.z += (D[edge + 2] - O.z) * g; O.y = 20 + b.top(O.x, O.z) || 1; } else if (this.dive < 0.02) O.y = 0;
-    if (O.y) { const x = O.x - G.x, y = O.y - G.y, z = O.z - G.z, q = Math.hypot(x, y, z) || 1, w = (0.25 + 0.5 * smooth(0.12, 0, this.out)) * smooth(0, 1.5, this.holeFor) * late * smooth(-0.9, -0.1, (-Math.sin(by) * x - Math.cos(by) * z) / q) * Math.exp(-q / 1800); sum += w; qx += x / q * w; qy += y / q * w; qz += z / q * w; }
+    if (O.y) { const x = O.x - G.x, y = O.y - G.y, z = O.z - G.z, q = Math.hypot(x, y, z) || 1, w = (lerp(0.7, 0.25, rear) + 0.5 * smooth(0.12, 0, this.out)) * smooth(0, 1.5, this.holeFor) * late * smooth(-0.9, -0.1, (-Math.sin(by) * x - Math.cos(by) * z) / q) * Math.exp(-q / 1800); sum += w; qx += x / q * w; qy += y / q * w; qz += z / q * w; }
 
     e.worth = 1 - Math.exp(-all * 1.2); if (all > 1e-3) { e.bearing = Math.atan2(-ax, -az); e.distance = al / all; }
     const c = lerp(1, 0.8, smooth(0.02, 0.15, this.out)) * head * (1 - 0.12 * this.wide.x) * (1 - late), m = sum > 1e-3 ? (1 - c) / Math.hypot(qx, qy, qz) : 0; qx = qx * m + hx / l * c; qy = qy * m + hy / l * c; qz = qz * m + hz / l * c;
