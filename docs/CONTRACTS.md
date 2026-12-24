@@ -51,3 +51,14 @@ clouds 6.0, creature 2.5, post 1.2, fx 1.0, glider 0.3, the rest spare. CPU unde
 
 ## Git
 Work on your own branch in your own worktree. Commit each working step with a clear message. The lead merges and pushes. Never commit reference photos, screenshots, local paths, names or addresses.
+
+## Creature: decisions and known faults (critics and lead, read this)
+Decision: the user chose to keep the one enormous, almond-shaped eye. It is not a fault. Do not make it small or round to match real whales.
+Known faults seen in the merged version at 7722f5b. Critics: check each one and say whether it is still there. Lead: fix the major ones first, the dive before the rest.
+- Major: the dive (breach-over) hangs straight down like a post, the pectoral fins read as thin spikes and the throat pleats are as even as corduroy.
+- Major: at the crest (breach-apex) much of the body is above the frame.
+- Major: blocky, pixelated edges where vapour meets the body, and on chains seen in front of it.
+- Major: hide too dark in shade, and the flank (hide view) looks combed, like fur.
+- Major: in the wide view it reads as an eel, not as something a mile long.
+- Minor: the iris has turned a cloudy tan; it was darker and better on wip/cf-head at ac19202.
+- Minor: small barnacles read as gold beads; some chains stick out in stiff, sharp angles instead of hanging with weight.
