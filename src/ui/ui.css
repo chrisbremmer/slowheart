@@ -1,0 +1,85 @@
+/* Title controls, readout, pause panel and numbers. Colours and type are set in index.html. */
+#cut{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+
+/* Title: lettering in the sky, instructions over the deck. */
+#front.live{pointer-events:auto;cursor:pointer}
+#front::before,#front::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+#front::before{background:linear-gradient(#14264699,#14264600 46%)}
+#front::after{background:radial-gradient(110% 90% at 0 100%,#101f3fd9,#11214199 34%,#1222423d 56%,#12224200 78%)}
+#front{transition:opacity .5s ease-out}
+#front.away{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .5s ease-out,visibility 0s .5s}
+#front.away header{transform:translateY(-14px);transition:transform .5s ease-in}
+#steer{margin:0 0 22px;font-size:clamp(17px,1.05vw,20px);line-height:1.4}
+#steer div{display:flex;gap:14px;padding:3px 0}
+#steer dt{width:3.4em;flex:none;font-style:italic;color:var(--brass)}
+#steer dd{margin:0}
+
+/* In flight. */
+#hud{position:fixed;left:var(--edge);bottom:clamp(18px,3.6vh,40px);z-index:2;width:190px;pointer-events:none;animation:arrive .6s .25s both}
+/* A soft corner of dusk keeps the figures readable over bright cloud. Anchored in the corner so no edge or blob shows. */
+#hud::before{content:"";position:fixed;left:0;bottom:0;width:min(760px,100vw);height:380px;z-index:-1;background:radial-gradient(farthest-side at 0 100%,#12224299,#1222426b 30%,#12224230 58%,#12224200)}
+@keyframes arrive{from{opacity:0}}
+.line{display:flex;align-items:baseline;gap:7px}
+.speed{font-size:30px;line-height:1;font-weight:500;font-variant-numeric:lining-nums tabular-nums}
+.unit{font-size:14px;color:var(--dim)}
+.rule{--rate:0;position:relative;height:16px;margin-top:7px;color:#f8edd8b3;background:var(--ticks) 0 0/100% 6px no-repeat;border-right:1px solid}
+.rule::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:currentColor}
+.fill{position:absolute;left:0;bottom:0;width:100%;height:calc(3px + 5px*var(--rate));transform-origin:0 100%;transform:scaleX(0);overflow:hidden;background:var(--brass)}
+.stream{position:absolute;inset:0 -40px 0 0;opacity:var(--rate);background:repeating-linear-gradient(90deg,#fff3d600 0 6px,#fff3d6 34px,#fff3d600 40px)}
+.burning .fill{background:var(--sail)}
+.word{height:20px;margin-top:5px;font-size:15px;line-height:20px;font-style:italic;opacity:0;transition:opacity .3s}
+.word.on{opacity:1}
+#note{position:fixed;z-index:3;left:50%;top:clamp(20px,5vh,56px);transform:translateX(-50%);padding:7px 18px 9px;border-radius:3px;background:#0d1a30cc;font-size:17px;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#note.on{opacity:1}
+#stop{position:fixed;z-index:3;right:calc(var(--edge) - 12px);top:clamp(8px,2.4vh,30px);width:48px;height:48px;display:flex;gap:6px;align-items:center;justify-content:center;border:0;border-radius:50%;background:#0d1a3059;cursor:pointer;opacity:.75;transition:opacity .2s}
+#stop i{width:3px;height:16px;background:var(--sail)}
+#stop:hover,#stop:focus-visible{opacity:1}
+.locked #stop{opacity:0}
+.paused :is(#hud,#numbers,#stop,#note){visibility:hidden}
+
+/* Numbers. */
+#numbers{position:fixed;z-index:3;left:var(--edge);top:clamp(14px,3.6vh,40px);width:min(340px,calc(100vw - 2*var(--edge) - 52px));padding:12px 16px 13px;border-radius:3px;background:#0d1a30d1;font-size:15px;line-height:1.5;pointer-events:none;font-variant-numeric:lining-nums tabular-nums}
+#numbers dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:0 16px}
+#numbers dt{color:var(--dim)}
+#numbers dd{margin:0;text-align:right}
+#numbers p{margin:8px 0 0;font-size:14px;line-height:1.35;color:var(--dim)}
+
+/* Pause: a sheet at the left edge, the stopped picture stays in view. */
+#pause{position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;padding:0;border:0;background:none;color:var(--sail);overflow:hidden}
+#pause::backdrop{background:#0d1a3040}
+.sheet{width:min(400px,100%);height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:clamp(18px,5vh,60px) clamp(20px,2.4vw,40px) 28px var(--edge);box-sizing:content-box;max-width:100%;background:#0e1a2cf0}
+@media (max-width:560px){.sheet{box-sizing:border-box;width:100%}}
+.sheet h2{margin:0 0 .4em;font-size:44px;line-height:1.1;font-weight:600;font-style:italic;letter-spacing:-.015em}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+.quiet{font:500 17px/1.2 var(--serif);min-height:48px;padding:9px 18px 11px;border:1px solid #f8edd866;border-radius:3px;background:none;color:var(--sail);cursor:pointer}
+.quiet:hover{border-color:var(--sail);background:#f8edd814}
+.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px;min-height:54px;margin:0;padding:0;border:0;border-top:1px solid #f8edd826}
+label.row{cursor:pointer}
+.row.tall{padding:12px 0 4px}
+.row output{font-variant-numeric:lining-nums tabular-nums;color:var(--dim)}
+input[type=checkbox]{appearance:none;flex:none;width:50px;height:28px;margin:0;border:1px solid #f8edd880;border-radius:14px;cursor:pointer;position:relative;transition:background .15s}
+input[type=checkbox]::before{content:"";position:absolute;left:4px;top:4px;width:18px;height:18px;border-radius:50%;background:var(--dim);transition:transform .15s}
+input[type=checkbox]:checked{background:var(--brass);border-color:var(--brass)}
+input[type=checkbox]:checked::before{transform:translateX(22px);background:var(--ink)}
+input[type=range]{appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer;--at:.5}
+input[type=range]::-webkit-slider-runnable-track{height:16px;color:#f8edd880;background:linear-gradient(90deg,var(--brass) calc(var(--at)*100%),#f8edd840 0) 0 100%/100% 3px no-repeat,var(--ticks) 0 0/100% 6px no-repeat}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:14px;height:24px;margin-top:-1px;border:0;border-radius:2px;background:var(--sail)}
+input[type=range]::-moz-range-track{height:16px;color:#f8edd880;background:linear-gradient(90deg,var(--brass) calc(var(--at)*100%),#f8edd840 0) 0 100%/100% 3px no-repeat,var(--ticks) 0 0/100% 6px no-repeat}
+input[type=range]::-moz-range-thumb{width:14px;height:24px;border:0;border-radius:2px;background:var(--sail)}
+fieldset.row{display:block;padding:12px 0 14px;min-width:0}
+.row legend{float:left;width:100%;padding:0;margin-bottom:8px}
+.pick{clear:both;display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #f8edd866;border-radius:3px}
+.pick label{position:relative;cursor:pointer}
+.pick label+label{border-left:1px solid #f8edd866}
+.pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pick span{display:grid;place-items:center;min-height:44px;padding-bottom:2px}
+.pick label:hover span{background:#f8edd814}
+.pick input:checked+span{background:var(--sail);color:var(--ink);font-weight:600}
+.pick input:focus-visible+span{outline:3px solid var(--brass);outline-offset:3px}
+.later{display:flex;align-items:center;gap:14px;margin:0;font-size:15px;line-height:1.35;color:var(--dim)}
+.later .quiet{flex:none;font-size:16px}
+
+/* Thumbs rest at the bottom of a touch screen: move the readout up out of their way. */
+@media (pointer:coarse){#hud{bottom:auto;top:clamp(14px,3vh,32px);width:150px}#hud::before{bottom:auto;top:0;height:260px;background:radial-gradient(farthest-side at 0 0,#12224299,#1222426b 30%,#12224230 58%,#12224200)}#numbers{top:120px}}
+@media (max-height:520px){#steer{margin-bottom:12px;font-size:15px}h1{font-size:clamp(48px,20vh,90px)}#front{padding-bottom:18px}}
+@media (prefers-reduced-motion:reduce){#front,#front.away,#front.away header{transition-duration:.01s;transform:none}#hud{animation:none}.word,#note{transition:none}input[type=checkbox],input[type=checkbox]::before{transition:none}}
