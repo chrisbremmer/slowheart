@@ -6,7 +6,7 @@ const clamp = (x, a, b) => Math.min(Math.max(x, a), b), wrap = a => a - Math.PI 
 
 export const STEP = 0.5, STEPS = 80, WAYS = 3;               // futures: seconds between points, points, how many futures
 const TIMES = [1, 3, 5.5, 8.5, 12, 16, 20], PACE = 116;       // moments after the nose is out, and its mean speed over the leap
-const NEAR = 850, FAR = 760;                                  // metres: the head at the burst, and the nearest part later, should be no further than this
+const NEAR = 980, FAR = 890;                                  // metres: the head at the burst, and the nearest part later, should be no further than this
 export const PLACES = []; for (const side of [1, -1]) for (const turn of [0, 0.3, -0.3, 0.6, -0.6]) for (const [df, dr] of [[0, 0], [160, 40], [-110, -60], [330, 60]]) PLACES.push({ side, turn, df, dr });
 
 export class Stage {

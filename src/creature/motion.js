@@ -32,14 +32,14 @@ const NF = FINS.length * 2, WIDE = FINS.filter((_, i) => i !== 1).map(F => ({ i:
 
 // The staging in the player's frame at the moment of the call: r right, f forward, y up. The leap crosses the view from left to
 // right some 800 m ahead, as near as the whole arch still fits the picture, while the player flies in under it. It may be laid mirrored.
-const LAUNCH = { r: -520, f: 630, y: -170 };
-const ARCH = [[-512, 785, 0], [-460, 910, 150], [-330, 1070, 262], [-120, 1255, 305], [110, 1440, 265], [310, 1590, 150], [440, 1705, 0], [545, 1820, -180], [650, 1980, -320], [800, 2220, -368], [960, 2500, -362]];
+const LAUNCH = { r: -520, f: 780, y: -170 };
+const ARCH = [[-512, 935, 0], [-460, 1060, 150], [-330, 1220, 262], [-120, 1405, 305], [110, 1590, 265], [310, 1740, 150], [440, 1855, 0], [545, 1970, -180], [650, 2130, -320], [800, 2370, -368], [960, 2650, -362]]; // right, forward, up of a player who flies straight on. Much nearer, and the arch no longer fits the picture
 const LEAN = [[0, 0, 0], [0, 0, 60], [0, 0, 130], [80, 0, 0], [-80, 0, 0], [0, 100, 0], [0, -100, 0], [170, 0, 40], [-170, 0, 40], [0, 170, 40], [0, -170, 40], [130, 0, 130], [-130, 0, 130], [0, 130, 130], [0, -130, 130]]; // ways to drift off the player: right, forward, up
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
 const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wave: a kilometre long at the head, 760 m at the tail, running back a little faster than the body runs forward
 const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
 const NOW = 24; // path steps before the surface from which there is no turning back
-const GOOD = 0.70, KEEP = 0.45, GIVE = 0.2; // what a leap must be worth to be laid, and to be kept. Every second after the call both give way by so much: a player who goes on turning sees a fair leap now better than a fine one later
+const FINE = 0.86, GOOD = 0.70, KEEP = 0.45, GIVE = 0.2; // what a leap must be worth to be laid early, to be laid when it is time, and to be kept. Every second after the call both give way by so much: a player who goes on turning sees a fair leap now better than a fine one later
 const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
 
 export class Motion {
@@ -141,8 +141,8 @@ export class Motion {
   less() { return GIVE * Math.max(0, this.late - 0.3); }
   // Will the player still see the leap already laid, and does it still keep clear of them?
   holds() { if (this.late > 9) return true; this.foresee(); return (this.stage.worth(this.arch.place, this.toBurst()) > KEEP - this.less()) && this.passes(); } // by the likeliest future alone: the others are 15 s of guessing, and giving up costs the player 5 s of waiting
-  // Would the leap already laid keep clear for the next 12 seconds, leaning off the player if it must? What comes later it can still lean away from.
-  passes() { const c = { k0: 1e9, X: [], ...this.arch }, sn = Math.sin(c.place.yaw), cs = Math.cos(c.place.yaw); for (const [r, f, y] of LEAN) if (this.clearance(c, 1, cs * r - sn * f, y, -sn * r - cs * f, 24) > 35) return true; return false; }
+  // Would the leap already laid keep clear for the next 12 seconds, or 7 when it is all but out, leaning off the player if it must? What comes later it can still lean away from.
+  passes() { const late = this.toBurst() < 2, c = { k0: 1e9, X: [], ...this.arch }, sn = Math.sin(c.place.yaw), cs = Math.cos(c.place.yaw); for (const [r, f, y] of LEAN) if (this.clearance(c, 1, cs * r - sn * f, y, -sn * r - cs * f, late ? 14 : 24) > (late ? 15 : 35)) return true; return false; }
   // The best leap that can be reached by bending on from where the nose is, or nothing. call: seconds until the moment the staging is written for.
   bend(call, least) {
     this.foresee(); let best = null, top = least; const i = (Math.floor(this.h) + 3) & PM, j = (i - 1) & PM, x = this.px[i], z = this.pz[i], way = Math.atan2(this.px[j] - x, this.pz[j] - z);
@@ -151,7 +151,7 @@ export class Motion {
       const g = -sn * dx - cs * dz - q.df * 0.4; if (g < LAUNCH.f - 550 || g > LAUNCH.f - 60 || Math.abs(r - LAUNCH.r) > 60 + 0.45 * (LAUNCH.f - g) || Math.abs(wrap(way - q.yaw)) > 0.6) continue;
       const w = this.stage.worth(q, Math.max(call + 2, 1)) + (o.turn || o.df || m ? 0 : 0.05); if (w > top) { top = w; best = q; }
     }
-    const c = best && this.draft(best, call); return c && c.clear > SAFE ? c : null;
+    const c = best && this.draft(best, call); return c && c.clear > 35 ? c : null; // what is short of SAFE it leans away
   }
   // How near any part of it (hide, ribbon, fins, flukes) comes to the player on any of their futures, at a slow and a fast glide.
   clearance(c, ways = WAYS, gx = 0, gy = 0, gz = 0, till = 67) {
@@ -266,7 +266,7 @@ export class Motion {
     }
     this.acc += (clamp((want - this.speed) * 1.1, -15, 15) - this.acc) * (1 - Math.exp(-dt * 2.4)); this.speed += this.acc * dt; const h0 = this.h; this.h += this.speed * dt / DS;
     if (!this.pending && !this.arch && tb < WINDUP_T && tb > 0.5 && (this.look -= dt) < 0) { // gather for a leap that starts where the player will be, a little to this side or that of where the nose already is
-      this.look = 0.15; const c = this.bend(tb, GOOD); if (c) { this.take(c); this.windup = true; this.look = 0.4; } else if (tb < 3) this.pending = { t: 0 };
+      this.look = 0.15; const c = this.bend(tb, tb > 3 ? FINE : GOOD); if (c) { this.take(c); this.windup = true; this.look = 0.4; } else if (tb < 2.6) this.pending = { t: 0 };
     }
     while (this.kEnd < this.h + 6) this.cruise(tb);
     for (let j = Math.floor(h0) + 1; j <= Math.floor(this.h); j++) this.pt[j & PM] = this.t - (this.h - j) * DS / this.speed;
