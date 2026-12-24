@@ -51,6 +51,8 @@ void main() {
         ivec2 n = clamp(ivec2(ip) + ivec2(i & 3, i >> 2) - 1, ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).g;
         if (abs(g - t) < t * 0.1 + 12.0) { s += texelFetch(tNear, n, 0) * 4.0; w += 4.0; }
       }
+      if (w < 0.05) { s = vec4(0.0); w = 0.0; for (int i = 0; i < 4; i++) {   // thinner than the low-resolution grid: judge by the depth of the cloud itself
+        ivec2 n = clamp(ivec2(ip) + ivec2(i & 1, i >> 1), ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).r, in_ = smoothstep(t + 45.0, t + 5.0, g); vec4 v = texelFetch(tNear, n, 0); s += mix(vec4(0.0, 0.0, 0.0, 1.0), v, in_); w += 1.0; } }
       nr = s / w;
     }
     vec3 ob = obj.rgb * nr.a + nr.rgb * al;

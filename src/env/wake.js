@@ -47,7 +47,10 @@ void main() {
   vec4 h = vec4(0.0, 0.0, 0.0, 400.0); ivec2 s = l + ivec2(uShift);
   if (uFresh < 0.5 && s.x >= 0 && s.y >= 0 && s.x < ${G} && s.y < ${G}) h = texelFetch(tOld, tile * ${G} + s, 0);
   float best = 1e9, rad = 1.0, at = 0.0; vec3 e = vec3(0.0, 1.0, 0.0);
-  for (int i = 0; i < ${SEG - 1}; i++) {
+  // Nearest piece of the body: every third joint first, then the pieces around the best one.
+  int mid = 0; float bd = 1e9; for (int i = 1; i < ${SEG}; i += 3) { vec4 s4 = uSeg[i]; float d = distance(p, s4.xyz) - s4.w; if (d < bd) { bd = d; mid = i; } }
+  int i0 = clamp(mid - 3, 0, ${SEG - 7});
+  for (int i = i0; i < i0 + 6; i++) {
     vec3 a = uSeg[i].xyz, b = uSeg[i + 1].xyz - a, q = p - a; float t = clamp(dot(q, b) / max(dot(b, b), 1e-3), 0.0, 1.0); vec3 w = q - b * t; float r = mix(uSeg[i].w, uSeg[i + 1].w, t), d = length(w) - r;
     if (d < best) { best = d; e = w; rad = r; at = float(i) + t; }
   }
@@ -93,6 +96,15 @@ export class Wake {
   radii() {
     const c = this.ctx.creature; this.rad = [];
     for (let i = 0; i < SEG; i++) { const s = i / (SEG - 1), f = c.spine.frame(s); let r = 0; for (let k = 0; k < 8; k++) r += c.surface(s, k / 8 * 6.2832).point.distanceTo(f.pos) / 8; this.rad.push(r / Math.max(f.scale, 0.01)); }
+  }
+  // Metres from a point to the edge of the hole the body keeps open; negative inside.
+  hole(p) {
+    let best = 1e9; if (this.fresh) return best;
+    for (let i = 0; i < SEG - 1; i++) {
+      const a = this.seg[i], b = this.seg[i + 1], x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, t = Math.min(1, Math.max(0, ((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z) / Math.max(x * x + y * y + z * z, 1e-3)));
+      best = Math.min(best, Math.hypot(p.x - a.x - x * t, p.y - a.y - y * t, p.z - a.z - z * t) - (a.w + (b.w - a.w) * t) - 5);
+    }
+    return best;
   }
   update(dt) {
     const c = this.ctx.creature, r = this.ctx.renderer, f = this.ctx.flight; if (!c?.spine) return; if (!this.rad) this.radii();

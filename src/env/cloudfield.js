@@ -153,7 +153,9 @@ export function bakeField(renderer) {
   mipmap(renderer, lobe);
   // Height of the cloud tops for play: read back once.
   const HN = 512, top = target(HN, HN, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  const mTop = pass({ t: { value: mac.texture } }, HEAD + uvw + `uniform sampler3D t; float D(float v){ return textureLod(t, vec3(vUv, v), 0.).r * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; } void main(){ float v = 1., a = 1.; for (int k = 0; k < 90; k++) { v = 1. - (float(k) + .5) / 90.; if (D(v) < 0.) break; a = v; } for (int k = 0; k < 5; k++) { float m = (a + v) * .5; if (D(m) < 0.) v = m; else a = m; } o = vec4(Y0 + v * YH, 0., 0., 1.); }`);
+  const mTop = pass({ t: { value: mac.texture }, tL: { value: lobe.texture } }, HEAD + uvw + `uniform sampler3D t, tL; const mat3 LR = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.0, 0.48, 0.64, 0.60);
+    float D(float v){ float d = textureLod(t, vec3(vUv, v), 0.).r * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; if (d > 45.) return d; vec3 p = vec3((vUv.x - .5) * TILE, Y0 + v * YH, (vUv.y - .5) * TILE); vec4 n = textureLod(tL, LR * p / 384., 2.5); return d - 52. * (.55 + .75 * n.b) * (n.r - ${LOBE_MEAN}) - 8.; }   // with the big lobes, and a little margin for the small ones
+    void main(){ float v = 1., a = 1.; for (int k = 0; k < 90; k++) { v = 1. - (float(k) + .5) / 90.; if (D(v) < 0.) break; a = v; } for (int k = 0; k < 5; k++) { float m = (a + v) * .5; if (D(m) < 0.) v = m; else a = m; } o = vec4(Y0 + v * YH, 0., 0., 1.); }`);
   draw(renderer, mTop, top); const px = new Float32Array(HN * HN * 4); renderer.readRenderTargetPixels(top, 0, 0, HN, HN, px);
   const height = new Float32Array(HN * HN); for (let i = 0; i < height.length; i++) height[i] = px[i * 4];
   renderer.setRenderTarget(null); [layer, p, q, sum, sum2, top, deck].forEach(t => t.dispose()); [mDeck, mSplat, mRes, mF0, mF1, mT0, mT1, mAdd, mPack, mLobe, mTop].forEach(m => m.dispose()); g.dispose();

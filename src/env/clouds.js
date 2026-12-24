@@ -43,7 +43,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
   vec3 r = LR * (q + vec3(0.0, -1.1, 0.4) * uTime);
   vec4 n = textureLod(tLobe, r / 384.0, lod + float(detail) * 0.8);
-  float soft = clamp(smoothstep(30.0, -150.0, p.y) * 0.75 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(max(soft, churn * 0.75), style * 0.85);
+  float soft = clamp(smoothstep(10.0, -230.0, p.y) * 0.6 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(max(soft, churn * 0.75), style * 0.85);
   float amp = mix(66.0, 40.0, soft) * (0.55 + 0.75 * n.b);
   float v = mix(n.r - ${LOBE_MEAN}, (n.g - 0.5) * 1.1, soft * 0.8);
   float d = D - amp * v; crease = clamp(n.r * 1.25, 0.0, 1.0);
@@ -82,7 +82,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.84, 0.97, 1.16) * (0.06 + 0.86 * open * open) * fold;
   vec3 bounce = uSunCol * 0.022 * smoothstep(0.05, 0.7, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
-  vec3 glow = (uSH[0] * vec3(0.95, 1.0, 1.06) + uSunCol * 0.045) * (1.15 * smoothstep(-14.0, -52.0, macro(p - wk.xyz)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
+  vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.016) * (1.15 * smoothstep(-14.0, -52.0, macro(p - wk.xyz)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
   amb += glow;
   return uSunCol * s * powder * mix(mix(0.55, 0.22, phases2.x), 1.06, fold) + amb + bounce;
 }
@@ -113,7 +113,7 @@ void main() {
   float z = texelFetch(tDepth, ivec2(uv * vec2(textureSize(tDepth, 0))), 0).r, tObj = 1e9;
   if (z < 1.0) { vec4 o = uInvVP * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0); tObj = length(o.xyz / o.w - ro); }
   float mu = dot(rd, uSunDir);
-  phases = 3.14159265 * vec3(0.95 * hg(mu, 0.84) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
+  phases = 3.14159265 * vec3(0.66 * hg(mu, 0.82) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
   phases2 = vec3(smoothstep(0.8, -0.7, mu));
   float t = 0.0, tEnd = TMAX;
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${'985.0'} - ro.y) / rd.y));
@@ -127,7 +127,7 @@ void main() {
   float c, w, rag, tp = t, dp = -1.0, slope = abs(rd.y); bool in_ = false;
   int ni = 0;
   for (int i = 0; i < 200; i++) { ni++;
-    if (t >= tEnd || T < 0.012) break;
+    if (t >= tEnd || T < 0.02) break;
     if (front && t >= tObj) { front = false; Sn = S; Tn = T; }
     vec3 p = ro + rd * t; float px = t * uPix;
     float m = mix(36.0, 12.0, smoothstep(700.0, 3500.0, t)); vec3 f = textureLod(tFar, shVolUv(p), 0.0).rgb; style = f.z; float gap = 56.0 + m + (uWakeOn > 0.5 && nearWake(p) ? 130.0 : 0.0) - min(px * 2.0, 50.0), leap = f.x - gap;
@@ -135,7 +135,7 @@ void main() {
     if (leap > 45.0) { t += leap; in_ = false; dp = -1.0; continue; }
     float d = surface(p, t, 0, c, w, rag);
     if (d > 0.0) { tp = t; dp = d; in_ = false; t += max(d > 46.0 ? d - m : d * 0.70, 1.5 + px * (1.6 + 1.6 * smoothstep(2000.0, 7000.0, t))); continue; }
-    float dt = mix(2.8, 9.0, rag) + px * 2.0 + (1.0 - T) * 7.0;
+    float dt = mix(2.8, 9.0, rag) + px * 2.0 + (1.0 - T) * 13.0;
     if (!in_) { in_ = true; if (dp > 0.0) { t = mix(tp, t, dp / (dp - d)) + dt * 0.5; if (front) t = min(t, max(tp, tObj - 0.05)); continue; } }   // start exactly at the surface: no step rings
     float dn = dens(d, w);
     dt = min(dt, tEnd - t + 0.5); if (front) dt = min(dt, max(tObj - t, 0.05));
@@ -147,7 +147,7 @@ void main() {
   }
   if (ni >= 200 && t < tEnd && T > 0.0) { vec3 p = ro + rd * t; vec3 L = light(p, t, 0.0, 0.5, 0.7, 20.0); S += T * L; tt += t * T; tw += T; T = 0.0; }
   if (front) { Sn = S; Tn = T; if (tObj > TMAX) { Sn = vec3(0.0); Tn = 1.0; } }
-  if (T < 0.012) T = 0.0;
+  if (T < 0.02) T = 0.0;
   float tm = tw > 1e-4 ? tt / tw : 60000.0;
   if (tw > 1e-4) {
     vec3 air, haze = shHaze(ro + rd * tm, air), sky = shSky(vec3(rd.x, max(abs(rd.y) * 0.15, 0.012), rd.z)); float edge = 1.0 - smoothstep(26000.0, 44000.0, tm);
@@ -193,20 +193,21 @@ vec4 cubic(vec2 uv) {
 }
 void main() {
   vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec3 sk = shSky(vec3(rd.x, max(rd.y, 0.001), rd.z)); K = max(sk.r, max(sk.g, sk.b));
-  vec2 q = vUv * uLow - uJit, ip = floor(q) , sc = uRes / uLow; vec4 sum = vec4(0.0), wide = vec4(0.0), m1 = vec4(0.0), m2 = vec4(0.0), lo = vec4(9.0), hi = vec4(-9.0); float ws = 0.0, ww = 0.0, wm = 0.0, tm = 1e9;
+  vec2 q = vUv * uLow - uJit, ip = floor(q) , sc = uRes / uLow; vec4 sum = vec4(0.0), wide = vec4(0.0), m2 = vec4(0.0); float ws = 0.0, ww = 0.0, wm = 0.0, tm = 1e9, ta = 0.0, ka = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = clamp(ivec2(ip) + ivec2(x, y), ivec2(0), ivec2(uLow) - 1); vec4 v = enc(texelFetch(tFar, c, 0)); vec2 d = (vec2(ip) + vec2(x, y) + 0.5 - q); float r2 = dot(d * sc, d * sc);
-    float w = exp(-r2 * 1.9), b = exp(-dot(d, d) * 2.3); sum += v * w; ws += w; wide += v * b; ww += b; wm = max(wm, w); m1 += v; m2 += v * v; lo = min(lo, v); hi = max(hi, v); tm = min(tm, texelFetch(tMeta, c, 0).r);
+    float w = exp(-r2 * 0.95), b = exp(-dot(d, d) * 2.3); sum += v * w; ws += w; wide += v * b; ww += b; wm = max(wm, w); m2 += v * v * b; if (x == 0 || y == 0) { float z = texelFetch(tMeta, c, 0).r; tm = min(tm, z); ta += z * b; ka += b; }
   }
-  wide /= ww; m1 /= 9.0; vec4 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
+  ta /= ka; if (tm > ta * 0.85) tm = ta;   // the nearest depth only where there is a real step
+  wide /= ww; vec4 sd = sqrt(max(m2 / ww - wide * wide, 0.0));   // weighted, so the clamp box slides smoothly instead of jumping per low-res cell
   vec4 pc = uPrevVP * vec4(uCamPos + rd * tm, 1.0); vec2 pv = pc.xy / pc.w * 0.5 + 0.5;
   bool ok = uValid > 0.5 && pc.w > 0.0 && all(greaterThan(pv, vec2(0.0))) && all(lessThan(pv, vec2(1.0)));
   vec4 r = wide;
   if (ok) {
-    vec4 hist = cubic(pv); float move = clamp(length((pv - vUv) * uRes) / 24.0, 0.0, 1.0), g = mix(2.4, 1.3, move);
-    vec4 a = max(lo - 0.015 * (1.0 - move), m1 - g * sd), b = min(hi + 0.015 * (1.0 - move), m1 + g * sd); vec4 cl = clamp(hist, min(a, b), max(a, b));
+    vec4 hist = cubic(pv); float move = clamp(length((pv - vUv) * uRes) / 24.0, 0.0, 1.0), g = mix(2.3, 1.25, move);
+    vec4 box = g * sd + 0.012 * (1.0 - move), cl = clamp(hist, wide - box, wide + box);
     float gone = clamp(length(hist - cl) * 3.0, 0.0, 1.0);
-    float al = clamp(wm, 0.0, 1.0) * 0.16 + 0.010; al = mix(al, max(al, 0.35), gone * 0.5);
+    float al = clamp(wm, 0.0, 1.0) * 0.105 + 0.006; al = mix(al, 0.42, smoothstep(0.05, 0.6, gone));
     vec4 cur = mix(wide, sum / max(ws, 1e-5), smoothstep(0.02, 0.3, wm) * (1.0 - smoothstep(0.03, 0.25, gone))); r = mix(cl, cur, al);
   }
   o = dec(max(r, 0.0)); o.a = min(o.a, 1.0);

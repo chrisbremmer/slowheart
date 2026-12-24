@@ -27,7 +27,11 @@ export class Env {
     const f = this.field; if (!f) return 0; const n = f.HN, u = (x / TILE + 0.5 - Math.floor(x / TILE + 0.5)) * n - 0.5, v = (z / TILE + 0.5 - Math.floor(z / TILE + 0.5)) * n - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, h = f.height, w = n - 1;
     return (h[(j & w) * n + (i & w)] * (1 - a) + h[(j & w) * n + ((i + 1) & w)] * a) * (1 - b) + (h[((j + 1) & w) * n + (i & w)] * (1 - a) + h[((j + 1) & w) * n + ((i + 1) & w)] * a) * b;
   }
-  cloudDensity(p) { if (p.y < -340) return 0; const d = (this.cloudHeight(p.x, p.z) - p.y) / 30 + 0.2; return Math.min(1, Math.max(0, d)); }
+  // 0 in clear air, 1 inside cloud, with the hole round the creature left out.
+  cloudDensity(p) {
+    if (p.y < -340) return 0; const d = (this.cloudHeight(p.x, p.z) - p.y) / 30 + 0.2; if (d <= 0) return 0;
+    return Math.max(0, Math.min(1, d, this.wake.hole(p) / 20));
+  }
   render(scene, camera) {
     const r = this.ctx.renderer; this.clouds.prepare(camera); r.setRenderTarget(this.rt); r.setClearColor(0, 0); r.clear(); r.render(scene, camera);
     this.post.render(this.clouds.render(camera), camera);
