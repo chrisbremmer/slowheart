@@ -46,13 +46,14 @@ void main() {
 // seam shows. One pixel in five is never stamped. There the true depth of solids stays readable for the next frame (SOLID), and a sky that
 // skips the cloud behind filled depth (it looks 16 px away on both diagonals) always finds a gap. Near a solid, which fills some of those four
 // places itself, and at the border of the picture, a chequered pattern that swaps every 16 px keeps all of them open; MARK flags that zone with a minus sign.
+// There the pixel left of each unstamped one is always stamped: the sky fills a gap from its four neighbours, and in a bare chequer it would find none and print dots.
 const FLAT = 'flat in vec4 vBall; flat in vec4 vP; in vec3 vW; uniform vec3 uCamPos, uFwd; layout(location = 0) out vec4 o; void main() { if (vP.x < 0.05) discard; vec3 rd = normalize(vW - uCamPos), oc = vBall.xyz - uCamPos; float m = dot(oc, rd), h2 = vBall.w * vBall.w * 0.62 - dot(oc, oc) + m * m; if (h2 <= 0.0 || m < 1.0) discard; o = vec4(m * dot(rd, uFwd)); }';
 const MARK = /* glsl */`uniform sampler2D tSolid, tFlat; uniform vec2 uLow; layout(location = 0) out vec4 o;
 void main() { ivec2 p = ivec2(gl_FragCoord.xy), hi = ivec2(uLow) - 1; float d = texelFetch(tFlat, p, 0).r; o = vec4(60000.0); if (d > 30000.0 || texelFetch(tSolid, p, 0).r < 50000.0) return;
   float z = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { float s = texelFetch(tSolid, clamp(p + ivec2(x, y), ivec2(0), hi), 0).r; if (s < 50000.0) z = max(z, s); }
   float near = any(lessThan(p, ivec2(9))) || any(greaterThan(p, hi - 9)) ? -1.0 : 1.0; for (int k = 0; k < 8 && near > 0.0; k++) if (texelFetch(tSolid, clamp(p + (ivec2(k & 1, k >> 1 & 1) * 2 - 1) * (k < 4 ? 8 : 10), ivec2(0), hi), 0).r < 50000.0) near = -1.0;
   o = vec4(max(d, z * 1.03) * near); }`;
-const STAMP = 'uniform sampler2D tMark; uniform vec4 uNF; uniform vec2 uLow; in vec2 vUv; layout(location = 0) out vec4 o; void main() { ivec2 q = ivec2(gl_FragCoord.xy); if ((q.x + 2 * q.y) % 5 == 0) discard; float d = texelFetch(tMark, min(q / 2, ivec2(uLow) - 1), 0).r; if (d > 30000.0 || (d < 0.0 && ((q.x + q.y + (q.x >> 4)) & 1) == 1)) discard; d = abs(d); o = vec4(0.0); gl_FragDepth = uNF.y / (uNF.y - uNF.x) * (1.0 - uNF.x / d); }';
+const STAMP = 'uniform sampler2D tMark; uniform vec4 uNF; uniform vec2 uLow; in vec2 vUv; layout(location = 0) out vec4 o; void main() { ivec2 q = ivec2(gl_FragCoord.xy); int five = (q.x + 2 * q.y) % 5; if (five == 0) discard; float d = texelFetch(tMark, min(q / 2, ivec2(uLow) - 1), 0).r; if (d > 30000.0 || (d < 0.0 && five != 4 && ((q.x + q.y + (q.x >> 4)) & 1) == 1)) discard; d = abs(d); o = vec4(0.0); gl_FragDepth = uNF.y / (uNF.y - uNF.x) * (1.0 - uNF.x / d); }';
 // Depth of solids at reduced size, from last frame's depth, seen from where the camera is now.
 const SOLID = /* glsl */`uniform highp sampler2D tDepth; uniform mat4 uInvVP, uPrevVP; uniform vec4 uNF; uniform vec2 uFull; in vec2 vUv; layout(location = 0) out vec4 o;
 float eye(float z) { return z >= 1.0 ? 60000.0 : uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }
