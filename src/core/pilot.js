@@ -5,6 +5,7 @@ const wrap = a => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 const EASE = 1.2;      // seconds over which the heading is averaged
 const GATHER = 5;      // from this long before a breach until the tail is in, the course only follows a turn that goes past SLACK
 const SLACK = 0.45;    // radians
+const SETTLE = 2;    // seconds: until the breach is called the course still eases to the true one inside the slack, or the rest of a turn just flown would stay as an error and the leap would pass wide
 const LATE = 5, LOOSER = 0.3; // a breach that has not shown this long after its call: every second more, this much more slack, until it comes even to a player who circles
 
 export class Pilot {
@@ -22,5 +23,6 @@ export class Pilot {
     this.mean += wrap(now - this.mean) * Math.min(1, dt / EASE); const off = wrap(this.mean - this.yaw), slack = since > 0 ? SLACK + LOOSER * Math.max(0, since - LATE) : since === 0 || left < GATHER ? SLACK : 0;
     this.slack = this.slack > slack ? Math.max(slack, this.slack - dt * 0.3) : slack; // given back slowly, so that the course never jumps
     if (Math.abs(off) > this.slack) this.yaw += off - Math.sign(off) * this.slack;
+    else if (since < 0) this.yaw += off * Math.min(1, dt / SETTLE);
   }
 }
