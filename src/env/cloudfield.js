@@ -28,13 +28,19 @@ function turret(out, r, X, Z, R, top, lx, lz) {
 function bud(out, r, s, gen) {
   const n = gen ? 6 : 13;
   for (let i = 0; i < n; i++) {
-    const a = i * 2.39996 + r() * 1.7, up = -0.45 + 1.43 * Math.sqrt((i + r()) / n), c = Math.sqrt(Math.max(0, 1 - up * up)), q = s[3] * (gen ? 0.30 + 0.24 * r() : 0.22 + 0.30 * r() * r() + 0.10 * r());
+    const a = i * 2.39996 + r() * 1.7, up = -0.45 + 1.43 * Math.sqrt((i + r()) / n), c = Math.sqrt(Math.max(0, 1 - up * up)), q = s[3] * (gen ? 0.30 + 0.24 * r() : 0.20 + 0.42 * r() * r() * r() + 0.14 * r());
     if (q < 21) continue; const d = s[3] * (0.84 + 0.20 * r());
     const b = [s[0] + Math.cos(a) * c * d, s[1] + up * d, s[2] + Math.sin(a) * c * d, q, 1, 0]; if (b[1] + b[3] < -130) continue;
     out.push(b); if (gen < 1) bud(out, r, b, gen + 1);
   }
 }
 // The air the opening is flown in: from the start to beyond the breach, wider on the side the creature dives to.
+// Shelves of cloud that rain on the deck: x, z, radius of the curtain, height of the shelf. They hang between the towers, off the flight path.
+export const RAIN = [[4250, -8700, 680, 560], [-3300, -7000, 460, 560]];
+function growShelf(out, r, [X, Z, R, H]) {
+  for (let i = 0; i < 30; i++) { const a = r() * 6.28, f = Math.sqrt(r()), q = 150 + 130 * r(); out.push([X + Math.cos(a) * f * R * 1.05, H + q * 0.45 + 60 * r(), Z + Math.sin(a) * f * R * 1.2, q * (1.2 - 0.5 * f), 1.4, 0]); }
+  for (let i = 0; i < 7; i++) { const a = i * 2.4 + r(), f = Math.sqrt(i / 7), top = (1 - 0.8 * f) * (0.7 + 0.6 * r()) * R * 0.6; let x = X + Math.cos(a) * f * R * 0.9, z = Z + Math.sin(a) * f * R, q = R * (0.42 - 0.14 * f); for (let y = H + q * 0.8; ; y += q * 0.6) { const s = [x, y, z, q, 1, 0]; out.push(s); bud(out, r, s, 0); if (y > H + top) break; x += (r() - 0.3) * q * 0.6; z += (r() - 0.5) * q * 0.6; q *= 0.86; } }
+}
 const inLane = (x, z, m) => x > -640 - m && x < 1250 + m && z < 1000 + m && z > -5600 - m;
 // A tower is one connected mass: crowns of unequal height over a broad body, spilling down on one side, with a skirt of low domes.
 function growTower(out, r, X, Z, R, H, o = {}) {
@@ -46,7 +52,7 @@ function growTower(out, r, X, Z, R, H, o = {}) {
     turret(out, r, X + Math.cos(a) * off, Z + Math.sin(a) * off, R * (0.42 - 0.16 * f) * (0.75 + 0.5 * r()), top, lx, lz);
   }
   const m = 14 + Math.round(R / 40);
-  for (let i = 0; i < m; i++) { const a = r() * 6.28, f = 0.8 + 1.1 * r() * r(), q = (60 + 120 * r()) * (1.25 - 0.3 * f); if (inLane(X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q * 2.2)) continue; turret(out, r, X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q, q * (0.35 + 0.75 * r()) + 20, lx, lz); }
+  for (let i = 0; i < m; i++) { const a = r() * 6.28, f = 0.8 + 1.1 * r() * r(), q = (60 + 120 * r()) * (1.25 - 0.3 * f); if (inLane(X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q * 2.2)) continue; turret(out, r, X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q, q * (0.15 + 0.45 * r()) + 12, lx, lz); }
   // Scraps: torn and soft, low on the shaded flank, where they cannot throw round shadows on the sunlit face.
   const k = 1 + Math.round(R / 300), away = Math.atan2(-LIGHT_DIR.z, -LIGHT_DIR.x);
   for (let i = 0; i < k; i++) { const a = away + (r() - 0.5) * 2.2, off = R * (0.75 + 0.3 * r()), y = 60 + r() * H * 0.25; let x = X + Math.cos(a) * off + lx * y, z = Z + Math.sin(a) * off + lz * y, yy = y; for (let j = 0; j < 8; j++) { out.push([x, yy, z, 30 + 60 * r(), 1.8 + 1.8 * r(), 1]); x += (r() - 0.3) * 120; z += (r() - 0.5) * 90; yy += (r() - 0.45) * 60; } }
@@ -72,8 +78,9 @@ export function growTowers() {
     for (let i = 0, n = 3 + Math.floor(r() * 4); i < n; i++) { const a = r() * 6.28, d = i ? 500 + 1100 * r() : 0, k = big * (i ? 0.35 + 0.5 * r() : 1), H = 350 + 1900 * k * k, R = 260 + 820 * k, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (ok(x, z, R, H)) list.push([x, z, R, H, {}]); }
   }
   for (const [x, z, R, H, o] of list) growTower(out, r, x, z, R, H, o);
+  for (const s of RAIN) growShelf(out, r, s);
   // Low heaps in patches, so the deck itself is never one even sheet.
-  for (let f = 0; f < 34; f++) { const cx = (r() - 0.5) * TILE, cz = (r() - 0.5) * TILE; for (let i = 0; i < 6; i++) { const x = cx + (r() - 0.5) * 1500, z = cz + (r() - 0.5) * 1500, R = 70 + 150 * r(), H = R * (0.25 + 0.7 * r()) + 20; if (inLane(x, z, R * 2.2)) continue; turret(out, r, x, z, R, H, 0.2, 0.12); } }
+  for (let f = 0; f < 34; f++) { const cx = (r() - 0.5) * TILE, cz = (r() - 0.5) * TILE; for (let i = 0; i < 6; i++) { const x = cx + (r() - 0.5) * 1500, z = cz + (r() - 0.5) * 1500, R = 70 + 150 * r(), H = R * (0.10 + 0.30 * r()) + 10; if (inLane(x, z, R * 2.2)) continue; turret(out, r, x, z, R, H, 0.2, 0.12); } }
   return { out, anvils: list.filter(t => t[4].anvil).map(([x, z, R, H, o]) => [x, z, R, o.wind]) };
 }
 
@@ -99,19 +106,19 @@ export function bakeField(renderer, Q) {
     float rough = smoothstep(-0.22, 0.30, tNoise2(p * 5., 5, 8) + .35 * tNoise2(p * 13., 13, 9)), lane = smoothstep(.10, .34, tNoise2(p * 4., 4, 44) + .3 * tNoise2(p * 11., 11, 45)); rough *= 1. - .85 * lane;
     // Calmer along the flight line of the opening, so the glider starts in clear air.
     vec2 m = (p - .5) * 16384. - vec2(0., -2300.); float calm = 1. - .62 * smoothstep(1.35, .7, length(m / vec2(1100., 3600.)));
-    float h = 170. * tNoise2(p * 5., 5, 1) + 120. * tNoise2(w * 12., 12, 2), roll = smoothstep(-.05, .3, tNoise2(p * 4., 4, 41));
-    h += (18. + 26. * roll) * roll * sin(6.2831853 * dot(w, vec2(19., -14.)) + 2.6 * tNoise2(w * 8., 8, 42));
-    h += mix(26., 150., rough) * (tBump2(w * 13., 13, 11) - .5) + mix(14., 104., rough) * (tBump2(w * 29., 29, 12) - .5); h *= calm;
+    float h = (170. * tNoise2(p * 5., 5, 1) + 120. * tNoise2(w * 12., 12, 2)) * calm + 58. * tNoise2(w * 10., 10, 46) * (1. - calm) * 1.6, street = tNoise2(vec2(24. * p.x - 16. * p.y, 8. * p.x + 8. * p.y) + .8 * tNoise2(p * 13., 13, 64), 8, 63), roll = smoothstep(-.12, .22, tNoise2(p * 4., 4, 41));
+    h += 40. * street; h += (20. + 30. * roll) * roll * sin(6.2831853 * dot(w, vec2(19., -14.)) + 2.6 * tNoise2(w * 8., 8, 42));
+    h += mix(26., 150., rough) * calm * (tBump2(w * 13., 13, 11) - .5) + mix(14., 104., rough) * (tBump2(w * 29., 29, 12) - .5) * calm;
     h += mix(8., 62., rough) * (tBump2(w * 61. + 1.5 * tNoise2(w * 23., 23, 15), 61, 13) - .5) + mix(5., 34., rough) * (tBump2(w * 127., 127, 14) - .5) - 42.;
     float c = tNoise2(w * 9., 9, 21) + 0.35 * tNoise2(w * 23., 23, 22), open = smoothstep(-0.02, 0.26, tNoise2(p * 5., 5, 23));
     float gap = max(min((.075 - abs(c)) * 1300. + 95. * open, (open - .4) * 520.), (-.50 - c) * 900.);
     // Broken fields: the sheet falls apart into islands with dark sea between them.
     float bk = smoothstep(.12, .34, tNoise2(p * 4., 4, 61)); vec2 bq = (p - .5) * 16384. + 900. * vec2(tNoise2(p * 9., 9, 64), tNoise2(p * 9., 9, 65)); bk = max(bk, smoothstep(1.25, .6, min(length((bq - vec2(-1700., -1100.)) / vec2(800., 1000.)), length((bq - vec2(2500., -3300.)) / vec2(1300., 1500.))))); gap = max(gap, min((tNoise2(w * 21., 21, 62) + .5 * tNoise2(w * 47., 47, 63) + .8 * bk - .56) * 620., (bk - .3) * 700.));
-    // Two openings beside the first minute's flight, for a look down at the sea.
-    vec2 q = (w - .5) * 16384.; q += 420. * vec2(tNoise2(p * 26., 26, 51), tNoise2(p * 26., 26, 52)) + 230. * vec2(tNoise2(p * 61., 61, 53), tNoise2(p * 61., 61, 54)) + 110. * vec2(tNoise2(p * 137., 137, 55), tNoise2(p * 137., 137, 56));
-    vec2 z1 = (q - vec2(-520., -1050.)) / vec2(270., 620.), z2 = (q - vec2(900., -2750.)) / vec2(400., 900.);
+    // An opening beside the first minute's flight, for a look down at the sea.
+    vec2 q = (w - .5) * 16384.; q += 420. * vec2(tNoise2(p * 26., 26, 51), tNoise2(p * 26., 26, 52)) + 230. * vec2(tNoise2(p * 61., 61, 53), tNoise2(p * 61., 61, 54)) + 60. * vec2(tNoise2(p * 137., 137, 55), tNoise2(p * 137., 137, 56));
+    vec2 z2 = (q - vec2(900., -2750.)) / vec2(400., 900.);
     vec2 pw = (w - .5) * 16384.; float keep = smoothstep(1.25, .8, length((pw - vec2(-40., -2300.)) / vec2(420., 3300.)));   // no accidental holes right under the start
-    gap = mix(gap, min(gap, -260.), keep); gap = max(gap, max((1. - length(z1)) * 300., (1. - length(z2)) * 380.));
+    gap = mix(gap, min(gap, -260.), keep); gap = max(gap, (1. - length(z2)) * 380.);
     h -= 105. * smoothstep(-420., 60., gap);   // the sheet sags toward its openings
     o = vec4(h, -330. + 70. * tNoise2(w * 17., 17, 31), gap, 1.); }`);
   draw(renderer, mDeck, deck);
@@ -152,7 +159,7 @@ export function bakeField(renderer, Q) {
   const soft = target(FX, FX, { type: F, format: THREE.RGFormat });
   const mF0 = pass({ t: { value: mac.texture }, tS: { value: soft.texture }, uZ: { value: 0 } }, HEAD + NOISE + uvw + `uniform sampler3D t; uniform sampler2D tS; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
     m = m * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; // b: how smooth and veiled the cloud is here. Towers are always crisp; the deck drifts between lumpy and silky over kilometres.
-    vec2 p = vUv; float s = .5 + 1.5 * tNoise2(p * 11., 11, 61) + .7 * tNoise2(p * 27., 27, 62); s = smoothstep(.55, 1.05, s) * smoothstep(170., 60., volY(uZ)) * .8; vec2 e = texture(tS, vUv).rg; s = max(s, e.g / max(e.r, 1e-5) * smoothstep(.0005, .01, e.r));
+    vec2 p = vUv; float lane = tNoise2(vec2(24. * p.x - 16. * p.y, 8. * p.x + 8. * p.y) + .8 * tNoise2(p * 13., 13, 64), 8, 63), s = .5 + 1.5 * lane + 1.5 * tNoise2(p * 11., 11, 61) + .7 * tNoise2(p * 27., 27, 62); s = smoothstep(.42, .95, s) * mix(.42, .85, smoothstep(190., 60., volY(uZ))); vec2 e = texture(tS, vUv).rg; s = max(s, e.g / max(e.r, 1e-5) * smoothstep(.0005, .01, e.r));
     o = m > 108. ? vec4(3000., 9000., s, 0.) : vec4(m, m, s, 0.); }`);
   const mF1 = pass({ t: { value: null }, uZ: { value: 0 }, uS: { value: 1 } }, HEAD + uvw + `uniform sampler3D t; uniform float uZ, uS; void main(){ vec2 m = vec2(1e9); ivec3 c = ivec3(ivec2(gl_FragCoord.xy), int(uZ));
     for (int k = 0; k < 27; k++) { ivec3 q = (ivec3(k % 3, (k / 3) % 3, k / 9) - 1) * int(uS), n = c + q; if (n.z < 0 || n.z >= ${FY}) continue; n.xy = (n.xy + ${FX * 4}) % ${FX}; vec3 l = vec3(q) * vec3(${TILE / FX}., ${TILE / FX}., 1.); l.z = volY((float(n.z) + .5) / ${FY}.) - volY((float(c.z) + .5) / ${FY}.); m = min(m, texelFetch(t, n, 0).rg + vec2(length(l), length(l * vec3(1., 1., ${FLAT}.)))); } o = vec4(m, texelFetch(t, c, 0).b, 0.); }`);

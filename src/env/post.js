@@ -22,7 +22,7 @@ void main() {
   float den = clamp(streak * 0.62 + mack * 0.30, 0.0, 1.0) * smoothstep(0.0, 0.10, y);
   float path = min(1.0 / max(y + 0.05, 0.05), 6.0); float al = 1.0 - exp(-den * 0.21 * path);
   float m = dot(d, uSunDir); float ph = 0.30 + 0.62 * pow(max(m, 0.0), 4.0) + 2.6 * pow(max(m, 0.0), 40.0);
-  vec3 col = uSunCol * vec3(1.0, 0.95, 0.92) * ph * (0.75 + 0.5 * f) + uSH[0] * 0.45;
+  vec3 col = uSunCol * mix(vec3(1.06, 0.80, 0.74), vec3(1.04, 0.88, 0.76), smoothstep(0.75, 0.99, m)) * ph * (0.75 + 0.5 * f) + uSH[0] * 0.45;
   o = vec4(col * al * exp(-path * 0.05), al);
 }`;
 const COMPOSE = GLSL_LIGHT + /* glsl */`
@@ -65,7 +65,7 @@ void main(){
   l = lum(c); c = mix(vec3(l), c, 1.24 - .10 * l);
   c = mix(c, c * c * (3. - 2. * c), .32);
   // Split toning: shade leans to sea blue instead of violet, light to old gold.
-  l = lum(c); c *= mix(mix(vec3(.92, .97, .96), vec3(.50, 1.05, 1.04), smoothstep(-.01, .06, c.b - c.r)), vec3(1.06, .99, .80), smoothstep(.02, .42, l)); c = max(c, 0.); c.g -= .13 * max(min(c.r, c.g) - c.b, 0.) * smoothstep(.62, .10, l);   // no olive where gold light meets blue shade
+  l = lum(c); c *= mix(mix(vec3(.92, .97, .96), vec3(.50, 1.05, 1.04), smoothstep(-.01, .06, c.b - c.r)), vec3(1.05, .985, .83), smoothstep(.02, .42, l)); c = max(c, 0.); c.g -= .13 * max(min(c.r, c.g) - c.b, 0.) * smoothstep(.62, .10, l);   // no olive where gold light meets blue shade
   c = pow(clamp(c, 0., 1.), vec3(1. / 2.2));
   float n = hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 71.3) - 1.; o = vec4(c + n * .75 / 255., 1.);
 }`;
@@ -87,7 +87,7 @@ export class Post {
     let src = this.hdr; for (let i = 0; i < this.n; i++) { this.md.uniforms.t.value = src.texture; this.md.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.md.uniforms.uFirst.value = i ? 0 : 1; draw(r, this.md, this.mips[i]); src = this.mips[i]; }
     for (let i = this.n - 2; i >= 0; i--) { this.mu.uniforms.t.value = src.texture; this.mu.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.mu.uniforms.tBase.value = this.mips[i].texture; draw(r, this.mu, this.ups[i]); src = this.ups[i]; }
     // The camera stops down a little when it looks into the sun.
-    camera.getWorldDirection(this.f); const s = this.f.dot(U.uSunDir.value); this.mf.uniforms.uExp.value = 0.262 * (1 - (s > 0 ? 0.34 : 0.14) * s * s);
+    camera.getWorldDirection(this.f); const s = this.f.dot(U.uSunDir.value); this.mf.uniforms.uExp.value = 0.262 * (1 - (s > 0 ? 0.34 : 0.24) * s * s);
     draw(r, this.mf, null);
   }
 }

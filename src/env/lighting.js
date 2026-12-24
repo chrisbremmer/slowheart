@@ -63,7 +63,9 @@ float shSunlitAir(vec3 wp) {
 vec3 shHaze(vec3 wp, out vec3 through) {
   vec3 v = wp - uCamPos; float d = length(v), m = max(dot(v / d, uSunDir), 0.0); through = exp(-shAirDepth(wp)); float lit = mix(shSunlitAir(wp), 1.0, smoothstep(5000.0, 20000.0, d));
   vec3 sky = shSky(vec3(v.x, max(abs(v.y) * 0.15, 0.012 * d), v.z));
-  return sky * (1.0 - through) * mix(vec3(0.42, 0.52, 0.70), vec3(1.10, 1.06, 1.0) + vec3(1.5, 1.0, 0.52) * m * m * m * m, lit);
+  // Shaded air only sees the blue of the whole sky; sunlit air glows, and deeper layers of it glow redder.
+  vec3 warm = mix(vec3(1.0), vec3(1.06, 0.84, 0.86), smoothstep(5000.0, 18000.0, d));
+  return (1.0 - through) * mix(uSH[0] * vec3(0.30, 0.42, 0.62), sky * warm * (vec3(1.10, 1.06, 1.0) + vec3(1.5, 0.92, 0.55) * m * m * m * m), lit);
 }
 // Haze between the camera and a point.
 vec3 shAtmosphere(vec3 col, vec3 wp) { vec3 t, a = shHaze(wp, t); return col * t + a; }
