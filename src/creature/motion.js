@@ -45,7 +45,7 @@ export class Motion {
   }
 
   reset() {
-    this.t = 0; this.phase = 0.6; this.phase2 = 2.1; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.spread = 0.25; this.breath = 0; this.beat = 0;
+    this.t = 0; this.phase = 0.6; this.phase2 = 2.1; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.spread = 0.25; this.breath = 0; this.beat = 0; this.yawS = this.player().yaw || 0;
     // Start deep under the player's left, moving with them.
     const x = -150, y = -372, z = -262, n = 640;
     for (let k = 0; k < PN; k++) { this.px[k] = x; this.py[k] = y; this.pz[k] = z; this.pr[k] = 0; this.pw[k] = 0; this.pt[k] = -1e4; }
@@ -63,12 +63,14 @@ export class Motion {
   timeToBreach() { const d = this.ctx?.director; return d && Number.isFinite(d.next) ? Math.max(0, d.next - this.ctx.time) : 40; }
   player() { const f = this.ctx?.flight; return f && f.pos ? f : { pos: { x: 0, y: 95, z: 0 }, vel: { x: 0, y: 0, z: -62 }, yaw: 0, speed: 62 }; }
 
+  // A weaving pilot has one course and many headings: plan on the course.
+  course() { const y = this.player().yaw || 0; return this.yawS === undefined ? y : this.yawS + 0.35 * wrap(y - this.yawS); }
   station(tb, out) {
-    const p = this.player(), sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), x = clamp((4 - tb) / 4, 0, 1);
+    const p = this.player(), yaw = this.course(), sn = Math.sin(yaw), cs = Math.cos(yaw), x = clamp((4 - tb) / 4, 0, 1);
     const run = 4 * ((1 - x * x * x) - (1 - x * x * x * x) / 2), t = Math.min(tb, 30);
     const f = LAUNCH.f - 22 * t - 28 * run, r = LAUNCH.r + 215 * smooth((t - 4.5) / 11);
     // Forward at yaw 0 is -Z, right is +X.
-    out.x = p.pos.x - sn * f + cs * r; out.z = p.pos.z - cs * f - sn * r; out.yaw = p.yaw;
+    out.x = p.pos.x - sn * f + cs * r; out.z = p.pos.z - cs * f - sn * r; out.yaw = yaw;
     out.y = mix(-88, -350, smooth((tb - 9.5) / 7)); return out;
   }
 
@@ -136,11 +138,12 @@ export class Motion {
     this.arch = { E, A, D, yaw, dx: Math.cos(yaw) * 0.62 - Math.sin(yaw) * 0.78, dz: -Math.sin(yaw) * 0.62 - Math.cos(yaw) * 0.78 };
   }
 
-  breach(p, yaw) {
+  breach(p, facing) {
+    const yaw = this.yawS + 0.35 * wrap(facing - this.yawS);
     // Is the nose where it can reach the launch point in one clean sweep?
     const sn = Math.sin(yaw), cs = Math.cos(yaw), k = Math.floor(this.h) + 3, x = this.px[k & PM] - p.x, y = this.py[k & PM], z = this.pz[k & PM] - p.z;
     const f = -sn * x - cs * z, r = cs * x - sn * z, head = wrap(this.headYaw() - yaw);
-    if (f > 420 && f < 800 && Math.abs(r - LAUNCH.r) < 170 && Math.abs(head) < 0.5 && y < -70 && y > -330) { this.windup = false; this.layArch(p, yaw, false); }
+    if (f > 380 && f < 860 && Math.abs(r - LAUNCH.r) < 240 && Math.abs(head) < 0.7 && y < -70 && y > -330) { this.windup = false; this.layArch(p, yaw, false); }
     else this.pending = { t: 0 };
   }
   headYaw() { const a = this.X, x = a[0] - a[3], z = a[2] - a[5]; return Math.atan2(-x, -z); }
@@ -157,7 +160,7 @@ export class Motion {
 
   // ---- one step ----
   step(dt) {
-    this.t += dt; const tb = this.timeToBreach(), k = this.h, a = this.arch;
+    this.t += dt; const pl = this.player(); this.yawS += wrap(pl.yaw - this.yawS) * Math.min(1, dt / 6); const tb = this.timeToBreach(), k = this.h, a = this.arch;
     // Speed: gather, launch, hang, fall, coast.
     let want;
     if (a && k < a.D + 2100 / DS) {
@@ -173,14 +176,14 @@ export class Motion {
     const h0 = this.h; this.h += this.speed * dt / DS;
     // Keep the path ahead of the nose.
     if (!this.windup && !this.arch && !this.pending && tb < WINDUP_T && tb > 1.5) {
-      const p = this.player(), yaw = p.yaw, sp = p.speed || 62, P = { x: p.pos.x - Math.sin(yaw) * sp * tb, z: p.pos.z - Math.cos(yaw) * sp * tb };
+      const p = this.player(), yaw = this.course(), sp = p.speed || 62, P = { x: p.pos.x - Math.sin(yaw) * sp * tb, z: p.pos.z - Math.cos(yaw) * sp * tb };
       const sn = Math.sin(yaw), cs = Math.cos(yaw), i = this.kEnd & PM, dx = this.px[i] - P.x, dz = this.pz[i] - P.z, f = -sn * dx - cs * dz, r = cs * dx - sn * dz;
-      if (f > 90 && f < 385 && Math.abs(r - LAUNCH.r) < 150 && Math.abs(wrap(this.cur.yaw - yaw)) < 0.4) { this.windup = true; this.layArch(P, yaw, true); }
+      if (f > 60 && f < 420 && Math.abs(r - LAUNCH.r) < 260 && Math.abs(wrap(this.cur.yaw - yaw)) < 0.6) { this.windup = true; this.layArch(P, yaw, true); }
     }
     while (this.kEnd < this.h + 6) this.extendCruise(tb);
     for (let j = Math.floor(h0) + 1; j <= Math.floor(this.h); j++) this.pt[j & PM] = this.t - (this.h - j) * DS / this.speed;
     // Out of reach: let the whole animal sink, move it while nobody can see it, bring it back up on its mark.
-    if (this.pending) { this.pending.t += dt; if (this.top() < -190 || this.pending.t > 9) { const p = this.player(), W = this.toWorld([[LAUNCH.r, 330, 0]], p.pos, p.yaw)[0]; this.relocate(W[0], 0, W[2], p.yaw); this.pending = null; this.windup = true; this.arch = null; const sp = p.speed || 62, q = { x: p.pos.x - Math.sin(p.yaw) * sp * 1.6, z: p.pos.z - Math.cos(p.yaw) * sp * 1.6 }; this.layArch(q, p.yaw, true); } }
+    if (this.pending) { this.pending.t += dt; if (this.top() < -190 || this.pending.t > 9) { const p = this.player(), W = this.toWorld([[LAUNCH.r, 330, 0]], p.pos, p.yaw)[0]; this.yawS = p.yaw; this.relocate(W[0], 0, W[2], p.yaw); this.pending = null; this.windup = true; this.arch = null; const sp = p.speed || 62, q = { x: p.pos.x - Math.sin(p.yaw) * sp * 1.6, z: p.pos.z - Math.cos(p.yaw) * sp * 1.6 }; this.layArch(q, p.yaw, true); } }
     else if (!this.arch && tb < 17 && tb > 11 && this.top() < -190) { const st = this.station(tb, this._s3 ||= {}), dx = st.x - this.X[0], dz = st.z - this.X[2]; if (Math.hypot(dx, dz) > 420) this.relocate(st.x, 0, st.z, st.yaw); }
     const sT = this.pending ? -420 : 0, wS = this.pending ? 0.9 : 1.5; this.vsink += (wS * wS * (sT - this.sink) - 2 * wS * this.vsink) * dt; this.sink += this.vsink * dt;
     if (this.windup && !this.arch) this.windup = false;
