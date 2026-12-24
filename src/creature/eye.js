@@ -12,18 +12,18 @@ void main() {
   vec3 P = vL / EYE_R, d = normalize(vL), V = normalize(uCamPos - vW), v = V * uHead, s = uSunDir * uHead, g = uGaze; float dist = length(uCamPos - vW), fine = 1.0 - smoothstep(150.0, 600.0, dist), bag = eyeOpen(d * EYE_R);
   vec3 fw, uu; eyeAxes(fw, uu); vec3 ix = normalize(fw - g * dot(fw, g)), iy = cross(ix, g); if (iy.y < 0.0) iy = -iy;
   float k = acos(clamp(dot(d, g), -1.0, 1.0)), lim = smoothstep(0.54, 0.64, k); vec3 cn = normalize(P - g * 0.44), n = normalize(mix(cn, d, smoothstep(0.46, 0.68, k)));
-  float ao = smoothstep(0.35, -2.4, bag), under = smoothstep(0.1, -1.4, bag);
+  float ao = mix(0.12, 1.0, smoothstep(0.3, -2.2, bag)), under = smoothstep(0.1, -1.4, bag);
   // what little shows of the white is stained dark brown, with drowned veins
   float vn = abs(shNoise(d * 13.0 + 2.0 * shNoise(d * 7.0)) - 0.5) * 2.0; vec3 sc = mix(vec3(0.020, 0.017, 0.017), vec3(0.010, 0.009, 0.010), smoothstep(0.62, 1.05, k)) * (0.6 + 0.8 * shNoise(d * 5.0)); sc = mix(sc, vec3(0.030, 0.010, 0.009), 0.5 * smoothstep(0.12, 0.0, vn) * fine);
   // through the cornea to the iris plane
   vec3 rf = refract(-v, cn, 1.0 / 1.34); float t = (0.80 - dot(P, g)) / min(dot(rf, g), -0.12); vec3 ip = P + rf * max(t, 0.0); vec2 q = vec2(dot(ip, ix), dot(ip, iy)) / 0.62; float r = length(q), an = atan(q.y, q.x);
   float fib = mix(0.5, shNoise(vec2(an * 24.0, r * 2.2 + 5.0)) * 0.6 + shNoise(vec2(an * 63.0, r * 4.0)) * 0.4, fine), blot = shNoise(q * 3.1 + 3.0), coll = exp(-pow((r - 0.62 - 0.08 * (shNoise(vec2(an * 5.0, 1.0)) - 0.5)) / 0.09, 2.0));
-  vec3 ir = mix(vec3(0.034, 0.024, 0.017), vec3(0.021, 0.021, 0.022), smoothstep(0.42, 0.90, r)); ir *= 0.70 + 0.55 * fib + 0.25 * coll; ir *= 0.70 + 0.55 * blot; ir *= 1.0 - 0.75 * smoothstep(0.80, 1.0, r);
+  vec3 ir = mix(vec3(0.090, 0.071, 0.054), vec3(0.056, 0.061, 0.068), smoothstep(0.42, 0.90, r)); ir *= 0.70 + 0.55 * fib + 0.25 * coll; ir *= 0.70 + 0.55 * blot; ir *= 1.0 - 0.75 * smoothstep(0.80, 1.0, r);
   vec2 pq = q / vec2(0.50, uPupil - 0.05 * q.x * q.x); float pw = pow(pow(abs(pq.x), 2.3) + pow(abs(pq.y), 2.3), 1.0 / 2.3) + 0.05 * (fib - 0.5); ir = mix(ir * (1.0 - 0.4 * smoothstep(1.5, 1.0, pw)), vec3(0.0016, 0.0018, 0.0024), smoothstep(1.10, 0.92, pw));
   vec2 sq = vec2(dot(s, ix), dot(s, iy)); float pool = pow(clamp(0.45 - dot(q, sq) * 0.8, 0.0, 1.2), 2.0) * 1.5, face = max(dot(s, g) + 0.25, 0.0); vec3 N = normalize(uHead * n); // sunlight pools on the far side of the iris
   vec3 S = shSunColor() * shCloudShadow(vW) * mix(1.0, selfShadow(vW, N), 0.8), amb = shAmbient(N) * ao; float nl = max(dot(n, s) + 0.15, 0.0) / 1.15;
   vec3 c = mix(ir * (S * face * pool * under * 0.55 + amb * 0.9), sc * (S * nl * under + amb), lim); c *= mix(1.0, 0.55, smoothstep(0.12, 0.0, abs(k - 0.59)));
-  c += vec3(0.0075, 0.0085, 0.0100) * (S * nl * under + amb) * (1.0 - lim) * (0.5 + 0.9 * shNoise(d * 6.0 + 9.0));   // an old eye is a little clouded
+  c += vec3(0.0032, 0.0042, 0.0056) * (S * nl * under + amb) * (1.0 - lim) * (0.5 + 0.9 * shNoise(d * 6.0 + 9.0));   // an old eye is a little clouded
   // water stands along the lower lid; the ball is a dark mirror, shaded by the brow
   float men = smoothstep(-0.70, -0.15, bag) * smoothstep(0.15, -0.1, dot(d, uu)); vec3 nw = normalize(n + men * (uu * 0.9 + EYE_A * 0.3) + 0.010 * fine * (vec3(shNoise(d * 22.0), shNoise(d * 22.0 + 7.0), shNoise(d * 22.0 + 13.0)) - 0.5)), W = normalize(uHead * nw), R = reflect(-V, W); float nv = max(dot(W, V), 0.02), brow = smoothstep(0.85, 0.05, dot(R, uHead[1]));
   c += shSky(R) * fres(nv, 0.028, 0.03) * mix(ao, 0.5, men) * mix(0.18, 1.0, brow) + S * under * sunSpec(W, V, uSunDir, 0.12, 0.028);
