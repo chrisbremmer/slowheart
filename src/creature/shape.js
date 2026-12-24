@@ -8,7 +8,7 @@ export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79
 // metres from nose: half width, height above the spine, depth below it, squareness of the section
 const PROFILE = [
   [0, 14, 7.5, 12, 2.2], [30, 24, 11.5, 25, 2.35], [62, 33, 15.5, 39, 2.5], [100, 42, 22.5, 50, 2.5], [140, 47.5, 30, 55, 2.45], [185, 52, 38, 58, 2.35], [230, 59, 45, 62, 2.25], [300, 71, 53, 69, 2.2], [380, 77, 58, 71, 2.15],
-  [500, 72, 58, 64, 2.1], [680, 55, 50, 49, 2.05], [880, 37, 39, 35, 2], [1080, 23, 31, 26, 2], [1260, 17.5, 26, 20.5, 2], [1420, 14.5, 21, 16, 2], [1520, 14.5, 13, 10, 2], [1564, 11, 6.6, 5.8, 2], [1584, 4.2, 2.4, 2.2, 2], [1597, 1.6, 1.0, 1.0, 2], [1602, 0.05, 0.05, 0.05, 2], [1609, 0.02, 0.02, 0.02, 2],
+  [500, 72, 58, 64, 2.1], [680, 55, 50, 49, 2.05], [880, 37, 39, 35, 2], [1080, 26.5, 34.5, 29, 2], [1260, 20, 29, 23.5, 2], [1400, 14.5, 22, 17, 2], [1490, 12.2, 15, 11.5, 2], [1540, 12.5, 9.6, 7.8, 2], [1566, 11, 6.4, 5.6, 2], [1584, 4.2, 2.4, 2.2, 2], [1597, 1.6, 1.0, 1.0, 2], [1602, 0.05, 0.05, 0.05, 2], [1609, 0.02, 0.02, 0.02, 2],
 ];
 export const PROF_N = 1024, HEAD_END = 340;
 function monotone(xs, ys) { // Fritsch-Carlson: smooth, never overshoots
@@ -35,7 +35,7 @@ export const EYE = (() => { const x = 40.5, y = 2.5, a = 146, l = Math.hypot(0.9
 export const WOUNDS = [[420, 1.16, 19, 7.2], [612, -0.95, 14, 5.5], [655, 1.42, 9, 3.8]];  // a, theta, half length, half height
 
 // The oval where each kind of fin leaves the hide: half length along the body (m), shift toward the tail (m), half width round the body (rad), depth under the skin (m).
-export const RING = [[37, 13, 0.46, 0.9], [15, 6, 0.44, 0.6], [30, 9, 1.35, 0.25]];
+export const RING = [[37, 13, 0.46, 0.9], [15, 6, 0.44, 0.6], [50, -13, 1.35, 0.25]];
 
 // Rows of a close window crowd together toward its middle, where the lids are. t and the result run 0..1.
 export const crowd = t => { const u = 2 * t - 1; return 0.5 + 0.5 * u * (0.42 + 0.58 * u * u); };
@@ -129,7 +129,7 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   vec3 E = P3 - EYE_C; float near = a < 260.0 ? length(E) : 999.0, calm = 1.0 - smoothstep(20.0, 52.0, near), bag = 99.0;
   if (near < 60.0) { float z = dot(E, EYE_A); vec3 l = E - EYE_A * z; float t = 116.0 - dot(l, l); bag = eyeOpen(l + EYE_A * (6.0 + sqrt(0.5 * (t - 36.0 + sqrt((t - 36.0) * (t - 36.0) + 400.0))) * 0.55)); } // measured where the lids lie, not on the bare skull
   float below = 99.0; // metres above the closed mouth
-  float fine = 1.0 - smoothstep(0.7, 2.0, fw), nose = smoothstep(4.0, 46.0, a), tailF = 1.0 - smoothstep(1350.0, 1560.0, a), size = clamp(R0 / 50.0, 0.12, 1.1), h = 0.0;
+  float fine = 1.0 - smoothstep(0.7, 2.0, fw), nose = smoothstep(4.0, 46.0, a), tailF = 1.0 - smoothstep(1440.0, 1580.0, a), size = clamp(R0 / 50.0, 0.12, 1.1), h = 0.0;
   // muscle and blubber: slow swells, longer than they are wide
   float slow = fb3(Q * vec3(0.0105, 0.021, 0.021) + 4.0); h += slow * 4.6 * size * nose * (1.0 - calm) * mix(0.5, 1.0, smoothstep(150.0, 280.0, a)); h += fb3(Q * vec3(0.034, 0.05, 0.05) + 11.0) * mix(0.9, 1.7, smoothstep(150.0, 280.0, a)) * size * nose * (1.0 - calm);
   // keel: a knuckled ridge down the back, one hump per vertebra

@@ -8,9 +8,9 @@ import { HIDE_SHADE, hideUniforms, hideDefines } from './hide.js';
 
 // By kind (0 pectoral, 1 pelvic, 2 fluke). UB: how much of the length is shoulder. The shoulder starts on the hide as an
 // oval RING.
-const UB = [0.15, 0.17, 0.11];
+const UB = [0.15, 0.17, 0.17];
 const phi = v => Math.PI * Math.pow(v, 0.55), vec = (a, k) => `vec3(${a.map(x => (k === undefined ? x : x[k]).toFixed(5)).join(', ')})`;
-const REF = [54, 54, 60, 60], LEN = [232, 232, 128, 128];  // metres that one row of the membrane map stands for
+const REF = [54, 54, 84, 84], LEN = [232, 232, 160, 160];  // metres that one row of the membrane map stands for
 const RIB = [180, 40];
 
 const GLSL_FIN = GLSL_ATTACH + /* glsl */`
@@ -26,7 +26,7 @@ void outline(float u, out float lead, out float chord, out float thick) {
   if (aFin.y < 0.5) { chord = 60.0 * pow(max(0.0, 1.0 - pow(u, 2.3)), 0.72) * (0.64 + 0.46 * smoothstep(0.0, 0.42, u)) * (0.95 + 0.10 * bump(u * 4.0 + z)) + 0.6;
     lead = chord * 0.30 + 6.0 * sin(u * 3.0) + 5.2 * (bump(u * 13.0 + z) - 0.4) * smoothstep(0.16, 0.36, u) * (1.0 - u * 0.6) + 1.1 * bump(u * 41.0 + z) * smoothstep(0.2, 0.4, u) * (1.0 - u); thick = mix(13.0, 1.6, pow(u, 0.85)); }
   else if (aFin.y < 1.5) { chord = 36.0 * pow(max(0.0, 1.0 - pow(u, 2.0)), 0.75) * (0.7 + 0.4 * smoothstep(0.0, 0.3, u)) + 0.3; lead = chord * 0.28 + 0.8 * bump(u * 14.0 + z); thick = mix(5.5, 0.5, pow(u, 0.7)); }
-  else { chord = 66.0 * pow(max(0.0, 1.0 - pow(u, 1.45)), 0.95) * (0.93 + 0.12 * smoothstep(0.05, 0.26, u)) + 0.5; lead = chord * 0.40 * smoothstep(-0.16, 0.30, u) + 5.0 * sin(u * 3.14159) + 0.9 * bump(u * 17.0 + z) * (1.0 - u); thick = mix(9.5, 0.6, pow(u, 0.6)); }
+  else { chord = 96.0 * pow(max(0.0, 1.0 - pow(u, 1.55)), 0.86) * (0.90 + 0.14 * smoothstep(0.05, 0.30, u)) + 0.5; lead = chord * mix(0.52, 0.40, smoothstep(0.0, 0.40, u)) + 6.0 * sin(u * 3.14159) + 0.9 * bump(u * 17.0 + z) * (1.0 - u); thick = mix(10.5, 0.6, pow(u, 0.6)); }
 }
 float flesh(float u, float v, float thick) { return thick * mix(5.0, 2.5, smoothstep(0.42, 0.08, u)) * sqrt(max(v, 0.0)) * pow(1.0 - v, mix(5.0, 2.7, smoothstep(0.42, 0.08, u))); }
 vec3 section(float u, float v, float side, out vec3 D, out vec3 N) {

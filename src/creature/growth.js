@@ -61,8 +61,8 @@ function placeTrees(radius) { // loose groves, open ground between them, single 
 export const GROWN = { tGrown: { value: null } };
 export const GLSL_GROWN = /* glsl */`
 uniform sampler2D tGrown, tMoss; vec4 gwn = vec4(0.0);
-void grown(float s, float th, float a, inout vec4 m, inout float ao) {
-  vec4 g = texture(tGrown, vec2(shWarpU(s), th / 6.28318531 + 0.5)); ao *= 1.0 - 0.82 * g.x;
+void grown(float s, float th, float a, float dist, inout vec4 m, inout float ao) {
+  vec4 g = texture(tGrown, vec2(shWarpU(s), th / 6.28318531 + 0.5)); ao *= 1.0 - mix(0.82, 0.30, smoothstep(120.0, 600.0, dist)) * g.x; /* far off, the thin contact lines are lost between the shells */
   m.x = max(m.x * (1.0 - g.w), 0.5 * g.y); m.y *= smoothstep(0.02, 0.75, g.z) * 0.92; m.w = g.w; gwn = g;
 }
 // Skin round the shells: bleached and scarred, then a crust of tiny shells and lice, tan with cream tips.
@@ -70,7 +70,7 @@ vec3 grownSkin(vec3 alb, vec2 p, float dist, vec3 A, vec3 B, inout vec3 N) {
   if (gwn.y + gwn.w < 0.01) return alb; vec4 c = texture(tMoss, p / 17.0), c2 = texture(tMoss, p / 5.3 + 0.4), b = texture(tMoss, p / 41.0 + 0.3), f = texture(tHide, p / 23.0); float far = smoothstep(150.0, 600.0, dist);
   float halo = gwn.y * smoothstep(0.20, 0.60, 0.5 * b.w + 0.5 * f.z), e = gwn.w * (0.60 + 0.40 * b.z) + 0.30 * (c.z - 0.5) * (1.0 - 0.6 * far), crust = smoothstep(0.36, 0.44 + 0.12 * far, e), rim = crust * (1.0 - smoothstep(0.44, 0.62, e)), bead = c.w * (0.35 + 0.65 * c2.w), tip = (0.30 + 0.45 * smoothstep(0.1, 0.9, bead)) * (0.25 + 0.95 * smoothstep(0.30, 0.70, 0.5 * f.z + 0.5 * c.z));
   N = normalize(N - crust * (1.0 - far) * (1.0 * ((c.x - 0.5) * A + (c.y - 0.5) * B) + 0.6 * ((c2.x - 0.5) * A + (c2.y - 0.5) * B))); alb = mix(alb, vec3(0.120, 0.138, 0.172) * (0.5 + 1.2 * f.z), halo * 0.78 * (1.0 - smoothstep(0.24, 0.36, e) * 0.7));
-  return mix(alb, mix(mix(vec3(0.085, 0.080, 0.074), vec3(0.36, 0.355, 0.345), tip), vec3(0.185, 0.183, 0.178), far) * (1.0 - 0.45 * rim), crust * 0.95);
+  return mix(alb, mix(mix(vec3(0.085, 0.080, 0.074), vec3(0.36, 0.355, 0.345), tip), vec3(0.300, 0.290, 0.270), far) * (1.0 - 0.45 * rim), crust * 0.95);
 }`;
 function paint({ shells, mats }, trees, w, h) {
   const d = new Uint8Array(w * h * 4), put = (i, j, c, v) => { const o = (((j % h) + h) % h * w + i) * 4 + c; if (v * 255 > d[o]) d[o] = v * 255; };
@@ -123,7 +123,7 @@ void main() {
   // mouth: orange membrane round a pale frilled beak with a slit
   float frill = length(b * vec2(1.0, 1.6)) + 0.012 * sin(a * 13.0 + seed), lip = smoothstep(0.225, 0.19, frill), slit = smoothstep(0.05, 0.02, abs(b.y)) * smoothstep(0.17, 0.13, abs(b.x));
   vec3 flesh = mix(vec3(0.30, 0.125, 0.062), vec3(0.27, 0.195, 0.125), smoothstep(0.45, 0.30, r) * (0.55 + 0.6 * t1.z)); flesh *= mix(0.6, 1.05, fract(vI.x * 3.1)); flesh = mix(flesh, vec3(0.50, 0.42, 0.34), lip * (0.72 + 0.28 * sin(a * 26.0 + seed))); flesh = mix(flesh, vec3(0.20, 0.070, 0.034), slit); flesh = mix(flesh, vec3(0.20, 0.165, 0.135), smoothstep(20.0, 90.0, d / vI.y)); alb = mix(alb, flesh, inside);
-  float tiny = smoothstep(60.0, 220.0, d / vI.y); N = normalize(mix(N, vAx, 0.62 * tiny)); alb = mix(alb, vec3(0.335, 0.325, 0.305) * mix(0.72, 1.12, fract(vI.x * 5.7)), 0.70 * tiny); // too small to see plates: one chalky speck, no black hole in it
+  float tiny = smoothstep(60.0, 220.0, d / vI.y); N = normalize(mix(N, vAx, 0.62 * tiny)); alb = mix(alb, vec3(0.430, 0.415, 0.385) * mix(0.72, 1.12, fract(vI.x * 5.7)), 0.70 * tiny); // too small to see plates: one chalky speck, no black hole in it
   float away = smoothstep(25.0, 90.0, d / vI.y); alb *= mix(1.0, mix(1.08, 0.66, fan) * (0.72 + 0.6 * t1.z), away * (1.0 - inside));
   float ao = mix(0.30, 1.0, smoothstep(-0.05, 0.45 + 0.25 * away, y)) * mix(1.0, mix(0.50, 0.95, smoothstep(0.42, 0.18, r)), inside) * (1.0 - 0.35 * groove * fine) * (1.0 - 0.3 * edge * fine); ao = mix(ao, 0.82, 0.75 * tiny);
   float wet = mix(smoothstep(0.35, 0.65, t1.z * 0.6 + 0.4 * t2.w), 1.0, inside) * (1.0 - 0.85 * away), s = shCloudShadow(vW) * selfShadow(vW, N0) * mix(1.0, smoothstep(0.0, 0.5, dot(normalize(mix(vAx, N0, 0.3)), uSunDir) + 0.25), inside); vec3 S = shSunColor() * s;
@@ -163,14 +163,14 @@ const TREE_F = HEAD + /* glsl */`varying float vSh;
 void main() {
   vec3 N = normalize(vN), V = uCamPos - vW; float d = length(V); V /= d; vec3 alb; float leaf = 0.0, ao = 1.0;
   if (vU.x < 0.0) { if (vU.x > -0.5) discard; if (dot(N, V) < 0.0) N = -N; alb = vec3(0.046, 0.039, 0.032) * (0.5 + 0.9 * shNoise(vL * vec3(60.0, 9.0, 60.0))); ao = 0.50 + 0.50 * smoothstep(0.0, 0.35, vL.y); }
-  else { vec4 t = texture(tLeaf, vU); if (t.w < mix(0.5, 0.28, smoothstep(60.0, 400.0, d))) discard; float hue = fract(vI.x * 7.3); alb = mix(vec3(0.013, 0.021, 0.009), vec3(0.036, 0.044, 0.018), t.x * 0.7 + 0.3 * hue); alb = mix(alb, vec3(0.050, 0.038, 0.020), smoothstep(0.85, 0.98, hue) * 0.4); leaf = 1.0; ao = mix(0.30, 1.0, vSh); }
+  else { vec4 t = texture(tLeaf, vU); if (t.w < mix(0.5, 0.28, smoothstep(60.0, 400.0, d))) discard; float hue = fract(vI.x * 7.3); alb = mix(vec3(0.024, 0.040, 0.014), vec3(0.072, 0.092, 0.030), t.x * 0.7 + 0.3 * hue); alb = mix(alb, vec3(0.120, 0.082, 0.036), smoothstep(0.85, 0.98, hue) * 0.4); leaf = 1.0; ao = mix(0.30, 1.0, vSh); }
   float s = shCloudShadow(vW) * selfShadow(vW + uSunDir * 3.0, N * 0.5), nl = dot(N, uSunDir), to = max(dot(-V, uSunDir), 0.0); vec3 S = shSunColor() * s, col = alb * (S * mix(max(nl, 0.0), max(0.0, nl * 0.65 + 0.35), leaf) * mix(ao, 1.0, 0.35) + shAmbient(N) * ao);
-  col += leaf * alb * vec3(1.25, 1.0, 0.35) * S * (0.45 * max(-nl, 0.0) + 2.6 * pow(to, 4.0)) * mix(ao, 1.0, 0.3); col += S * sunSpec(N, V, uSunDir, 0.45, 0.035) * mix(1.0, 0.6, leaf) * ao + shSky(reflect(-V, N)) * fres(abs(dot(N, V)), 0.03, 0.6) * ao * mix(0.7, 0.2, leaf);
+  col += leaf * alb * vec3(1.25, 1.0, 0.35) * S * (0.60 * max(-nl, 0.0) + 2.4 * pow(to, 3.0)) * mix(ao, 1.0, 0.3); col += S * sunSpec(N, V, uSunDir, 0.45, 0.035) * mix(1.0, 0.6, leaf) * ao + shSky(reflect(-V, N)) * fres(abs(dot(N, V)), 0.03, 0.6) * ao * mix(0.7, 0.2, leaf);
   gl_FragColor = vec4(shAtmosphere(col, vW), 1.0);
 }`;
 function tuft() { const p = []; for (let i = 0; i < 9; i++) { const a = i * 2.4, c = Math.cos(a), s = Math.sin(a), R = 0.62 * Math.sqrt(i / 9), w = 0.038, x = Math.cos(i * 1.7) * R, z = Math.sin(i * 1.7) * R, h = 0.55 + 0.45 * ((i * 37) % 10) / 10; p.push(x - s * w, 0, z + c * w, x + s * w, 0, z - c * w, x + c * 0.16, h, z + s * 0.16); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); return g; }
 const GRASS_V = ATT + 'uniform vec3 uCamPos;' + /* glsl */`void main() { vU = vec2(position.y, 0.0); vec3 p = position; float k = p.y * p.y; p.x += k * (0.5 + 0.22 * sin(uTimeV * 2.6 + iA.x * 900.0) + 0.10 * sin(uTimeV * 6.1 + iB.z * 60.0)); p.z += k * 0.16 * sin(uTimeV * 3.3 + iB.z * 40.0); stand(p, vec3(0.0, 1.0, 0.0), 0.0); if (distance(vW, uCamPos) > 260.0 * (0.4 + 0.6 * iB.z)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`;
-const GRASS_F = HEAD + /* glsl */`void main() { vec3 N = normalize(vN), V = normalize(uCamPos - vW), alb = mix(vec3(0.014, 0.021, 0.007), mix(vec3(0.046, 0.056, 0.020), vec3(0.085, 0.066, 0.034), fract(vI.x * 5.7)), vU.x); float s = shCloudShadow(vW) * selfShadow(vW + uSunDir * 2.0, N); vec3 S = shSunColor() * s; float nl = dot(N, uSunDir); vec3 col = alb * (S * (0.25 + 0.6 * max(nl, 0.0) + 1.6 * pow(max(dot(-V, uSunDir), 0.0), 5.0) * vU.x) + shAmbient(N)) * mix(0.35, 1.0, vU.x); gl_FragColor = vec4(shAtmosphere(col, vW), 1.0); }`;
+const GRASS_F = HEAD + /* glsl */`void main() { vec3 N = normalize(vN), V = normalize(uCamPos - vW), alb = mix(vec3(0.022, 0.034, 0.010), mix(vec3(0.075, 0.094, 0.030), vec3(0.150, 0.115, 0.055), fract(vI.x * 5.7)), vU.x); float s = shCloudShadow(vW) * selfShadow(vW + uSunDir * 2.0, N); vec3 S = shSunColor() * s; float nl = dot(N, uSunDir); vec3 col = alb * (S * (0.25 + 0.6 * max(nl, 0.0) + 1.6 * pow(max(dot(-V, uSunDir), 0.0), 5.0) * vU.x) + shAmbient(N)) * mix(0.35, 1.0, vU.x); gl_FragColor = vec4(shAtmosphere(col, vW), 1.0); }`;
 
 export function buildGrowth(radius, shadow, group, pieces, ctx = {}) {
   const Q = ctx.quality === 'low' ? 0 : ctx.quality === 'medium' ? 1 : 2, r = rng(5150), time = LIT_UNIFORMS.uTime, row = v => [v.a / L, v.t, v.h, v.size, v.turn, v.lean, v.seed, v.tall];
