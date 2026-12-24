@@ -1,84 +1,61 @@
-// Slowheart: one mile of old animal. This file puts the parts together and answers questions about its surface.
+// Slowheart itself: a mile of old, wet, overgrown animal. This file builds the parts and hangs them all from the one spine.
 import * as THREE from 'three';
-import { BODY_LENGTH as L, SPINE_N } from '../core/shared.js';
+import { SPINE_N, U, GLSL_NOISE } from '../core/shared.js';
 import { Spine } from '../core/spine.js';
 import { Motion } from './motion.js';
-import { Body, EYE, fleshWeight, WOUNDS } from './shape.js';
 import { Baker } from './bake.js';
-import { HIDE_VERT, HIDE_FRAG, hideUniforms } from './hide.js';
-import { buildLids, buildBalls } from './eye.js';
-import { buildFins, FIN_BAKE } from './fins.js';
-import { buildGrowth, colonies } from './growth.js';
+import { CU, BASE_UNIFORMS, SelfShadow } from './common.js';
+import { L } from './shape.js';
+import { buildFins } from './fins.js';
+import { Eyes } from './eye.js';
+import { buildGrowth } from './growth.js';
+import { buildDrips } from './drips.js';
+import { S, T, buildBody, eyePatch, EYE_WIN, HIDE_VERT, radiusFrom } from './hide.js';
 
-const clamp = (x, a, b) => Math.min(Math.max(x, a), b), tick = () => new Promise(r => setTimeout(r));
+// Places where water leaves the body, for the effects builder. width is in metres along the body.
+const emitters = () => [
+  ...[[0.045, 1.72, 60], [0.085, 1.80, 60], [0.045, -1.72, 60], [0.085, -1.80, 60], [0.075, 0.95, 40], [0.075, -0.95, 40]].map(([s, theta, width]) => ({ s, theta, width, kind: 'waterfall' })), // jaw line and brow
+  ...[0.20, 0.30, 0.42, 0.55, 0.70].flatMap(s => [2.1, -2.1].map(theta => ({ s, theta, width: 90 * (1.1 - s), kind: 'waterfall' }))),
+  ...[0.02, 0.14, 0.178, 0.35, 0.56, 0.80, 0.972].flatMap(s => [1.6, -1.6].map(theta => ({ s, theta, width: 70 * (1.1 - s * 0.8), kind: 'spray' }))),
+  { s: 118 / L, theta: 0.11, width: 5, kind: 'blowhole' }, { s: 118 / L, theta: -0.11, width: 5, kind: 'blowhole' },
+];
+const tick = () => new Promise(r => setTimeout(r));
 export class Creature {
-  constructor(ctx) {
-    this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx);
-    this._f = Spine.makeFrame(); this._o = new Array(6).fill(0); this._v = new THREE.Vector3(); this._w = new THREE.Vector3(); this._d = new THREE.Vector3();
-    this.gaze = [new THREE.Vector3(), new THREE.Vector3()]; this.gazeV = [new THREE.Vector3(), new THREE.Vector3()]; this.blink = 0; this.eyeT = 0; this.pupil = 0.5;
-    // For the effects builder: where water leaves the body. width in metres.
-    this.emitters = [
-      { s: 0.064, theta: 0, kind: 'blowhole', width: 9 },
-      { s: 0.012, theta: 3.14, kind: 'spray', width: 34 }, { s: 0.05, theta: 1.25, kind: 'spray', width: 26 }, { s: 0.05, theta: -1.25, kind: 'spray', width: 26 },
-      { s: 0.088, theta: 2.25, kind: 'waterfall', width: 22 }, { s: 0.088, theta: -2.25, kind: 'waterfall', width: 22 },
-      { s: 0.13, theta: 1.9, kind: 'waterfall', width: 30 }, { s: 0.13, theta: -1.9, kind: 'waterfall', width: 30 },
-      { s: 0.18, theta: 2.0, kind: 'waterfall', width: 46 }, { s: 0.18, theta: -2.0, kind: 'waterfall', width: 46 },
-      { s: 0.235, theta: 3.14, kind: 'waterfall', width: 60 }, { s: 0.262, theta: 1.55, kind: 'waterfall', width: 18 }, { s: 0.33, theta: 2.4, kind: 'waterfall', width: 40 }, { s: 0.42, theta: -2.4, kind: 'waterfall', width: 34 },
-      { s: 0.50, theta: 2.15, kind: 'waterfall', width: 26 }, { s: 0.50, theta: -2.15, kind: 'waterfall', width: 26 }, { s: 0.62, theta: 3.14, kind: 'waterfall', width: 26 }, { s: 0.75, theta: 3.14, kind: 'waterfall', width: 18 },
-      { s: 0.35, theta: 0, kind: 'spray', width: 30 }, { s: 0.6, theta: 0, kind: 'spray', width: 24 }, { s: 0.975, theta: 1.57, kind: 'spray', width: 60 }, { s: 0.975, theta: -1.57, kind: 'spray', width: 60 },
-    ];
-  }
+  constructor(ctx) { this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx); CU.uExtra.value = this.motion.tex; this.radius = () => 50; this.emitters = []; this.parts = []; this._f = Spine.makeFrame(); }
   async build(progress = () => {}) {
-    const r = this.ctx.renderer, cols = colonies(), aux = this.motion.auxTex; this.body = new Body(); progress(0.25); await tick();
-    this.motion.rootAt = (s, th) => { this.body.at(s, th, this._o); return Math.hypot(this._o[0], this._o[1]) - 9 * clamp(1 - s * 1.0, 0.1, 1); };
-    const bk = new Baker(r), tex = { leather: bk.leather(), folds: bk.folds(), crust: bk.crust(), fin: bk.run(1024, 512, FIN_BAKE, { wrapT: THREE.ClampToEdgeWrapping, aniso: 8 }) }; progress(0.4); await tick();
-    [tex.a, tex.b] = bk.body(cols, this.ctx.quality === 'low' ? 4096 : 8192); progress(0.6); await tick();
-    const u = this.uniforms = hideUniforms(tex, aux), b = this.body, g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(b.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(b.nor, 3)); g.setAttribute('aST', new THREE.BufferAttribute(b.st, 2)); g.setIndex(new THREE.BufferAttribute(b.index, 1));
-    const add = m => { m.frustumCulled = false; this.object.add(m); return m; };
-    this.hide = add(new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, vertexShader: HIDE_VERT, fragmentShader: HIDE_FRAG }))); progress(0.7); await tick();
-    const lids = buildLids(b); this.eyeCentre = lids.centre; add(new THREE.Mesh(lids.geometry, new THREE.ShaderMaterial({ uniforms: u, defines: { LID: 1 }, vertexShader: HIDE_VERT, fragmentShader: HIDE_FRAG })));
-    this.balls = add(buildBalls(lids.centre, aux)); this.balls.material.uniforms.uGaze.value = this.gaze; 
-    const [fins, rib] = buildFins(aux, tex); rib.userData.fill(b); add(fins); add(rib); progress(0.85); await tick();
-    for (const m of buildGrowth(b, aux, tex, cols)) add(m);
-    this.reset(); progress(1);
+    const r = this.ctx.renderer, t0 = performance.now(), log = (...a) => { if (this.ctx.test) console.log('creature', ...a, Math.round(performance.now() - t0), 'ms'); };
+    const b = new Baker(r); const maps = b.hide(4096, 1024); const grid = b.grid(S + 1, T); log('body maps'); progress(0.3); await tick();
+    CU.tHide.value = b.tile(0, 2048, 36); CU.tSkin.value = b.tile(1, 1024, 5); CU.tWater.value = b.tile(2, 1024, 24); CU.tMoss.value = b.tile(3, 1024, 9); log('tiles'); progress(0.45); await tick();
+    this.shadow = new SelfShadow(); const body = buildBody(grid, maps, this.object); this.chunks = body.chunks; this.radius = radiusFrom(body.rad); this.motion.radiusAt = this.radius; this.shadow.add(body.shadowGeometry, HIDE_VERT, BASE_UNIFORMS); log('body');
+    this.patches = [1, -1].map(side => { const w = EYE_WIN(side), m = eyePatch(b.grid(200, 170, w), 200, 170, w, b.hide(1024, 896, w)); m.userData.s = (w[0] + w[2]) / 2 / L; m.userData.side = side; m.userData.out = new THREE.Vector3(); this.object.add(m); return m; }); log('eye skin'); progress(0.6); await tick();
+    buildFins(b, GLSL_NOISE, this.radius, this.shadow, this.object); log('fins'); progress(0.75); await tick();
+    this.eyes = new Eyes(this, this.object); this.parts.push(this.eyes); log('eyes', JSON.stringify(buildGrowth(this.radius, this.shadow, this.object, this.chunks))); progress(0.9); await tick();
+    this.drips = buildDrips(this.radius, this.object); this.emitters = emitters();
+    b.dispose(); progress(1); this.reset(); log('done');
   }
-  reset() { this.motion.reset(); this.blink = 0; this.eyeT = 0; this.pupil = 0.5; this.eyes(0); this.eyes(0); }
+  reset() { this.motion.reset(); this.heart = 0; for (const p of this.parts) p.reset?.(); this.place(); }
+  // Called once by the director. It comes up beside the player wherever they are flying.
   breach(playerPos, playerYaw) { this.motion.breach(playerPos, playerYaw); this.ctx.events.dispatchEvent(new Event('breach')); }
-  step(dt) { this.motion.step(dt); if (this.eyeT === 0) this.eyes(0); this.eyes(dt); }
-
-  eyeAt(side, out) { const f = this.spine.frame(EYE.s, this._f), c = this.eyeCentre || [40, 4, 0], a = this.motion.aux, w = fleshWeight(c[0], c[1]), i = Math.round(EYE.s * (SPINE_N - 1)) * 4; return out.copy(f.pos).addScaledVector(f.right, c[0] * side * f.scale + a[i] * w).addScaledVector(f.up, c[1] * f.scale + a[i + 1] * w); }
-  // The eye follows the player: slow, heavy, a little behind. It never leaves its socket.
-  eyes(dt) {
-    const p = this.ctx.flight && this.ctx.flight.pos; if (!p) return; const c = this.eyeCentre || [40, 4, 0], l = Math.hypot(c[0], c[1]);
-    for (let k = 0; k < 2; k++) {
-      const side = k ? -1 : 1, e = this.eyeAt(side, this._v), f = this._f, out = this._w.set(0, 0, 0).addScaledVector(f.right, c[0] * side / l).addScaledVector(f.up, c[1] / l), d = this._d.copy(p).sub(e).normalize(), co = d.dot(out), lim = 0.80;
-      if (co < lim) { d.addScaledVector(out, -co); const m = d.length(); if (m > 1e-4) d.multiplyScalar(Math.sqrt(1 - lim * lim) / m); d.addScaledVector(out, lim); }
-      const g = this.gaze[k], v = this.gazeV[k]; if (dt === 0) { g.copy(d); v.set(0, 0, 0); continue; }
-      const w = 3.4; v.x += (w * w * (d.x - g.x) - 1.9 * w * v.x) * dt; v.y += (w * w * (d.y - g.y) - 1.9 * w * v.y) * dt; v.z += (w * w * (d.z - g.z) - 1.9 * w * v.z) * dt; g.addScaledVector(v, dt).normalize();
-    }
-    this.eyeT += dt; const T = this.eyeT % 11.5, q = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }; this.blink = T > 9.3 ? q((T - 9.3) / 0.55) * (1 - q((T - 10.0) / 0.95)) : 0; this.pupil += (0.42 + 0.2 * Math.sin(this.eyeT * 0.23) - this.pupil) * Math.min(1, dt);
+  step(dt) { this.motion.step(dt); this.heart = (this.heart + dt / 5.2) % 1; for (const p of this.parts) p.step?.(dt); }
+  update(dt) {
+    const h = this.heart, beat = x => Math.exp(-((h - x) ** 2) * 260); CU.uHeart.value = 0.35 + 1.0 * beat(0.2) + 0.65 * beat(0.34); this.place(); for (const p of this.parts) p.update?.(dt); this.eyes?.pose();
+    if (this.shadow) this.shadow.update(this.ctx.renderer, this.spine, U.uSunDir.value);
   }
-  update() {
-    if (!this.uniforms) return; const t = this.motion.t, h = (t * 0.21) % 1, beat = Math.exp(-(((h - 0.12) / 0.07) ** 2)) + 0.6 * Math.exp(-(((h - 0.34) / 0.10) ** 2)); this.uniforms.uBeat.value = 0.22 + 0.55 * beat;
-    const b = 0.04 + 0.96 * this.blink; this.uniforms.uBlink.value.set(b, b); this.balls.material.uniforms.uPupil.value = this.pupil;
+  // Where each piece is now, so that pieces out of view are skipped.
+  place() {
+    if (!this.chunks) return; const d = this.spine.data, set = (sp, s0, s1, pad) => { const i0 = Math.floor(s0 * (SPINE_N - 1)), i1 = Math.min(SPINE_N - 1, Math.ceil(s1 * (SPINE_N - 1))); let x = 0, y = 0, z = 0, n = 0; for (let i = i0; i <= i1; i++) { x += d[i * 4]; y += d[i * 4 + 1]; z += d[i * 4 + 2]; n++; } x /= n; y /= n; z /= n; let r = 0; for (let i = i0; i <= i1; i++) r = Math.max(r, Math.hypot(d[i * 4] - x, d[i * 4 + 1] - y, d[i * 4 + 2] - z)); sp.center.set(x, y, z); sp.radius = r + pad; };
+    this.bound ||= set; for (const c of this.chunks) set(c.geometry.boundingSphere, c.geometry.userData.s0, c.geometry.userData.s1, c.geometry.userData.pad || 75); for (const p of this.patches) { set(p.geometry.boundingSphere, p.userData.s, p.userData.s, 85); const k = Math.round(p.userData.s * (SPINE_N - 1)) * 4, a = SPINE_N * 4 + k, b = SPINE_N * 8 + k; p.userData.out.set(d[a + 1] * d[b + 2] - d[a + 2] * d[b + 1], d[a + 2] * d[b] - d[a] * d[b + 2], d[a] * d[b + 1] - d[a + 1] * d[b]).multiplyScalar(p.userData.side); }
   }
-
-  // Point on the hide, with the same relief, girth and jiggle that is drawn.
+  eyeView(dist = 70, fov = 40) { return this.eyes.view(dist, fov); }
+  // Point on the skin. theta 0 = back, +PI/2 = its right side, PI = belly. The normal follows the large shape.
   surface(s, theta) {
-    const f = this.spine.frame(s), o = this.body ? this.body.at(s, theta, this._o) : [Math.sin(theta) * 50, Math.cos(theta) * 50, 0, Math.sin(theta), Math.cos(theta), 0];
-    const fi = clamp(s, 0, 1) * (SPINE_N - 1), i = Math.min(Math.floor(fi), SPINE_N - 2), t = fi - i, a = this.motion.aux, l = Math.hypot(o[0], o[1]), w = fleshWeight(o[0], o[1]) * Math.min(1, l / 30), jr = (a[i * 4] * (1 - t) + a[i * 4 + 4] * t) * w, ju = (a[i * 4 + 1] * (1 - t) + a[i * 4 + 5] * t) * w;
-    const point = f.pos.clone().addScaledVector(f.right, o[0] * f.scale + jr).addScaledVector(f.up, o[1] * f.scale + ju).addScaledVector(f.tan, o[2]);
-    return { point, normal: new THREE.Vector3().addScaledVector(f.right, o[3]).addScaledVector(f.up, o[4]).addScaledVector(f.tan, o[5]).normalize(), tangent: f.tan.clone(), velocity: f.vel.clone() };
+    const f = this.spine.frame(s), at = (s, t) => this.radius(Math.min(Math.max(s, 0), 1), t), R = at(s, theta), e = 5 / L, q = 5 / Math.max(R, 4), ga = (at(s + e, theta) - at(s - e, theta)) / (Math.min(s + e, 1) - Math.max(s - e, 0)) / L, gt = (at(s, theta + q) - at(s, theta - q)) / (2 * q * Math.max(R, 1));
+    const rad = f.up.clone().multiplyScalar(Math.cos(theta)).addScaledVector(f.right, Math.sin(theta)), aro = f.right.clone().multiplyScalar(Math.cos(theta)).addScaledVector(f.up, -Math.sin(theta));
+    return { point: f.pos.clone().addScaledVector(rad, R * f.scale), normal: rad.clone().addScaledVector(f.tan, ga).addScaledVector(aro, -gt).normalize(), tangent: f.tan.clone(), velocity: f.vel.clone() };
   }
+  // Signed distance to the skin (negative inside), with where it is on the body.
   project(p) {
-    const s = this.spine.nearest(p), f = this.spine.frame(s, this._f), d = this._v.copy(p).sub(f.pos), x = d.dot(f.right), y = d.dot(f.up), z = d.dot(f.tan), theta = Math.atan2(x, y), h = this.surface(s, theta), rad = Math.hypot(x, y);
-    const skin = Math.hypot(this._w.copy(h.point).sub(this._f.pos).dot(this._f.right), this._w.dot(this._f.up));
-    return { distance: s < 0.002 && z > 0 ? Math.hypot(Math.max(0, rad - skin), z) : rad - skin, s, theta, normal: h.normal, velocity: h.velocity };
-  }
-  // A critic's camera in front of the eye that is nearer the player.
-  eyeView(dist = 70, fov = 40) {
-    const p = this.ctx.flight.pos, a = this.eyeAt(1, new THREE.Vector3()), b = this.eyeAt(-1, new THREE.Vector3()), side = a.distanceTo(p) <= b.distanceTo(p) ? 1 : -1, e = side > 0 ? a : b, f = this.spine.frame(EYE.s);
-    return { pos: e.clone().addScaledVector(f.right, side * dist * 0.90).addScaledVector(f.tan, dist * 0.38).addScaledVector(f.up, dist * 0.06), look: e, fov };
+    const s = this.spine.nearest(p), f = this.spine.frame(s, this._f), dx = p.x - f.pos.x, dy = p.y - f.pos.y, dz = p.z - f.pos.z, x = dx * f.right.x + dy * f.right.y + dz * f.right.z, y = dx * f.up.x + dy * f.up.y + dz * f.up.z, theta = Math.atan2(x, y), h = this.surface(s, theta), rx = f.up.x * Math.cos(theta) + f.right.x * Math.sin(theta), ry = f.up.y * Math.cos(theta) + f.right.y * Math.sin(theta), rz = f.up.z * Math.cos(theta) + f.right.z * Math.sin(theta);
+    const d = Math.hypot(dx, dy, dz) - this.radius(s, theta) * f.scale, c = Math.max(0.35, h.normal.x * rx + h.normal.y * ry + h.normal.z * rz); return { distance: d * c, s, theta, normal: h.normal, velocity: h.velocity };
   }
 }

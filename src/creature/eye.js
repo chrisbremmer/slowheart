@@ -1,79 +1,57 @@
-// The eyes: a wet ball with a refracting cornea over a sunken iris, and heavy folded lids cut as a finer piece of hide.
+// The eyes: wet dome, an iris with real depth behind it, and a gaze that slowly finds the player.
 import * as THREE from 'three';
-import { U, BODY_LENGTH as L } from '../core/shared.js';
-import { LIGHT_UNIFORMS } from '../env/lighting.js';
-import { GLSL_RIDE, GLSL_SHADE } from './hide.js';
-import { EYE, meanRadius, noise, sstep } from './shape.js';
+import { EYE, L, sectionRadius } from './shape.js';
+import { LIT_UNIFORMS, GLSL_LIT } from './common.js';
 
-const mix = (a, b, t) => a + (b - a) * t, gauss = (x, w) => Math.exp(-(x * x) / (w * w));
-export const EYE_R = meanRadius(EYE.s);
-// The hide around the socket, ignoring the bowl: averaged from a ring outside it.
-function rim(body) { const o = []; const n = 48, r = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; body.at(EYE.s + Math.cos(a) * 27 / L, EYE.theta + Math.sin(a) * 21 / EYE_R, o); r.push(Math.hypot(o[0], o[1])); } return r; }
-
-export function buildLids(body) {
-  const A = 112, B = 44, V = (A + 1) * (B + 1), pos = new Float32Array(V * 6), nor = new Float32Array(V * 6), st = new Float32Array(V * 4), lid = new Float32Array(V * 8), uv = new Float32Array(V * 4), idx = [], ring = rim(body), o = [];
-  const avg = ring.reduce((a, b) => a + b) / ring.length, Cr = avg - EYE.ball + 1.6;
-  const place = (a, q, close, out) => {
-    const c = Math.cos(a), s = Math.sin(a), up = s < 0; // theta grows downward, so negative is the upper lid
-    let ex = EYE.rx * c * (1 - 0.06 * s), ey = EYE.ry * s * (up ? 0.86 : 0.92) * Math.pow(Math.abs(s) + 1e-4, 0.12) + 0.9 * c * c * c;
-    const line = EYE.ry * 0.55 * (1 - c * c) + 0.9 * c * c * c; ey = mix(ey, up ? line + 0.25 : line - 0.1, close);
-    const e = Math.pow(q, 1.25), dz = mix(ex, c * 27, e), dc = mix(ey, s * 21, e);
-    const th = EYE.theta + dc / EYE_R, ss = EYE.s + dz / L, ballR = Cr + Math.sqrt(Math.max(4, (EYE.ball + 0.25) ** 2 - dz * dz - dc * dc));
-    body.at(ss, th, o); const skin = Math.hypot(o[0], o[1]), i = ((a / (Math.PI * 2)) * 48 + 48) % 48, i0 = Math.floor(i), rm = mix(ring[i0 % 48], ring[(i0 + 1) % 48], i - i0);
-    const outer = mix(rm, skin, sstep(0.62, 0.86, q)); let r = mix(ballR, outer, sstep(0.02, 0.72, q));
-    // The lid is a thick wet roll, then folds that crowd together above the eye and loosen below it.
-    const uw = sstep(-0.45, 0.45, -s), heavy = mix(0.85, 1.25, uw), n = 0.6 * noise(c * 2.2 + 3, s * 2.2, q * 5) + 0.3 * noise(c * 7, s * 7, q * 11 + 5); r += heavy * 1.9 * gauss(q - 0.115, 0.075) * (q < 0.03 ? q / 0.03 : 1) - (q < 0.02 ? 0.9 * (1 - q / 0.02) : 0);
-    r = q > 0.03 ? Math.max(r, ballR + 0.35 + 1.2 * sstep(0.03, 0.2, q)) : r;
-    const f = Math.sin((q * mix(4.3, 5.4, uw) + 0.55 * n + 0.12 * Math.sin(a * 3)) * Math.PI * 2), band = sstep(0.17, 0.27, q) * (1 - sstep(0.62, 0.9, q)); r += band * heavy * 1.05 * (Math.pow(0.5 + 0.5 * f, 0.55) * 2 - 1.25) + band * n * 0.9;
-    r += mix(0.5, 1.6, uw) * gauss(q - 0.36, 0.17); r += mix(0.12, -0.45, sstep(0.93, 1, q));
-    out[0] = Math.sin(th) * r; out[1] = Math.cos(th) * r; out[2] = 0; out[3] = ss; out[4] = th; out[5] = mix(1, 0.42 + 0.58 * Math.pow(0.5 + 0.5 * f, 0.5), band) * (q < 0.05 ? 0.45 + q * 11 : 1); return out;
-  };
-  const p = [], c = []; let k = 0;
-  for (let side = 0; side < 2; side++) for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++, k++) {
-    const a = (i % A) / A * Math.PI * 2, q = Math.pow(j / B, 1.25), m = side ? -1 : 1; place(a, q, 0, p); place(a, q, 1, c); const w = Math.pow(1 - sstep(0.0, 0.75, q), 1.2);
-    pos[k * 3] = p[0] * m; pos[k * 3 + 1] = p[1]; pos[k * 3 + 2] = 0; st[k * 2] = p[3]; st[k * 2 + 1] = p[4] * m; uv[k * 2] = p[5]; uv[k * 2 + 1] = q;
-    lid[k * 4] = (c[0] - p[0]) * m * w + 1.0 * m * w * gauss(q, 0.3); lid[k * 4 + 1] = (c[1] - p[1]) * w; lid[k * 4 + 2] = -(c[3] - p[3]) * L * w; lid[k * 4 + 3] = m;
+const R = 13.4, IRIS = 8.3;
+const VERT = /* glsl */`uniform mat3 uGaze, uHead; uniform vec3 uEye; varying vec3 vW, vN, vP, vH;
+void main() { vec3 p = normalize(position); float c = acos(clamp(p.z, -1.0, 1.0)); float b = 1.15 * smoothstep(0.62, 0.0, c); vec3 q = p * (${R.toFixed(2)} + b); vP = q; vec3 n = normalize(p + vec3(p.xy, 0.0) * 0.10 * smoothstep(0.62, 0.0, c)); vN = uGaze * n; vec3 w = uGaze * q; vH = transpose(uHead) * w; vW = uEye + w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
+const FRAG = GLSL_LIT + /* glsl */`
+uniform mat3 uGaze, uHead; uniform float uLid, uPupil; varying vec3 vW, vN, vP, vH;
+void main() {
+  vec3 N = normalize(vN), V = normalize(uCamPos - vW); mat3 gi = transpose(uGaze); vec3 n = gi * N, v = gi * V, l = gi * uSunDir; float d = length(uCamPos - vW), fine = 1.0 - smoothstep(150.0, 600.0, d);
+  // look through the dome to the iris, which lies well behind it
+  vec3 r = refract(-v, n, 1.0 / 1.34); float zi = 11.15, k = (zi - vP.z) / min(r.z, -0.05); vec2 h = vP.xy + r.xy * max(k, 0.0); float rr = length(h) / ${IRIS.toFixed(2)}, an = atan(h.y, h.x), limb = smoothstep(1.02, 0.86, rr);
+  float f1 = shNoise(vec2(an * 21.0, rr * 2.2)), f2 = shNoise(vec2(an * 58.0 + 3.0 * f1, rr * 4.0 + 7.0)), f3 = shNoise(vec2(an * 7.0, rr * 9.0 + 2.0)), crypt = smoothstep(0.55, 0.8, shNoise(vec2(an * 13.0 + f1, rr * 6.0)));
+  vec2 pp = vec2(h.x * 0.62, h.y * 1.25 - 0.16 * h.x * h.x * 0.12); float pr = length(pp) - uPupil + 0.12 * (f1 - 0.5), pupil = smoothstep(0.10, -0.12, pr), ruff = exp(-pow((pr - 0.42) / 0.30, 2.0));
+  vec3 ic = mix(vec3(0.050, 0.030, 0.014), vec3(0.150, 0.098, 0.042), f2 * 0.75 + 0.25 * f3); ic = mix(ic, vec3(0.026, 0.044, 0.056), smoothstep(0.38, 0.85, rr) * 0.9); ic *= 0.45 + 0.85 * f1 * f2 + 0.35 * f3; ic *= 1.0 - 0.55 * crypt; ic = mix(ic, vec3(0.120, 0.055, 0.018), 0.45 * ruff); ic *= mix(0.16, 1.0, smoothstep(1.0, 0.72, rr));
+  // the dome gathers light on the far side of the iris
+  float gather = 0.35 + 1.5 * pow(max(0.0, dot(normalize(h + 1e-4), -normalize(l.xy + 1e-4))), 2.0) * smoothstep(0.15, 0.9, rr) * length(l.xy);
+  vec2 e = vH.xy; float up = step(0.0, e.y), op = length(e / vec2(${EYE.w.toFixed(2)}, mix(${EYE.hl.toFixed(2)}, ${EYE.hu.toFixed(2)}, up))), lidAO = mix(1.0, 0.10, smoothstep(0.42, 1.05, op) * (0.45 + 0.55 * up)); 
+  float sun = shCloudShadow(vW) * mix(1.0, selfShadow(vW, N), 0.7) * smoothstep(0.02, 0.35, dot(N, uSunDir) + 0.1); vec3 S = shSunColor() * sun, amb = shAmbient(N) * lidAO;
+  vec3 iris = mix(ic * (S * gather * 0.55 + amb * 0.9), vec3(0.002, 0.002, 0.003), pupil);
+  // white of the eye is dark, stained brown, with veins
+  vec3 q = vP * 0.35; float ve = smoothstep(0.42, 0.5, abs(shFbm(q * vec3(1.0, 2.2, 1.0) + 4.0) * 2.0 - 1.0) * -1.0 + 0.55) * fine; vec3 sc = mix(vec3(0.014, 0.011, 0.011), vec3(0.006, 0.005, 0.006), shFbm(q * 1.3)); sc = mix(sc, vec3(0.045, 0.012, 0.010), ve * 0.12); sc = mix(sc, vec3(0.050, 0.022, 0.020), smoothstep(0.80, 1.1, op) * 0.6);
+  vec3 white = sc * (S * max(dot(N, uSunDir) * 0.8 + 0.2, 0.0) + amb); vec3 col = mix(white, iris, limb * step(vP.z, 40.0) * smoothstep(0.0, 4.0, vP.z));
+  col = mix(col, (vec3(0.20, 0.17, 0.16) * (0.6 + 0.6 * shFbm(vH * 0.5))) * (S * 0.5 + amb), 0.82 * smoothstep(0.4, -0.4, e.x - mix(-14.0, 13.0, uLid))); // inner lid sweeps across now and then
+  vec3 Nw = normalize(N + uHead * vec3(shNoise(vH.xy * 0.55 + 3.0) - 0.5, shNoise(vH.xy * 0.55 + 11.0) - 0.5, 0.0) * 0.045 * fine), Rf = reflect(-V, Nw); float nv = max(dot(Nw, V), 0.0), hood = mix(1.0, 0.25, smoothstep(0.35, 0.95, op * up + 0.25 * max(0.0, dot(Rf, uHead[1]))));
+  col += shSky(Rf) * fres(nv, 0.035, 0.03) * hood * 1.1 + min(S * sunSpec(Nw, V, uSunDir, 0.11, 0.04), vec3(90.0));
+  float tear = smoothstep(0.80, 0.93, op) * (1.0 - smoothstep(0.96, 1.08, op)) * (1.0 - up); col += tear * (shSky(normalize(Rf + uHead[1] * 0.6)) * 0.10 + S * 0.010) * (0.5 + 0.5 * shNoise(vec2(vH.x * 1.3, 2.0))); col *= mix(1.0, 0.25, smoothstep(0.90, 1.12, op));
+  gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
+}`;
+export class Eyes {
+  constructor(creature, group) {
+    this.c = creature; const g = new THREE.SphereGeometry(1, 72, 54); g.rotateX(Math.PI / 2); g.boundingSphere = null;
+    this.eyes = [1, -1].map(side => { const u = { uGaze: { value: new THREE.Matrix3() }, uHead: { value: new THREE.Matrix3() }, uEye: { value: new THREE.Vector3() }, uLid: { value: 0 }, uPupil: { value: 1.9 } }; const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...LIT_UNIFORMS, ...u }, vertexShader: VERT, fragmentShader: FRAG })); m.frustumCulled = false; group.add(m); return { side, u, yaw: 0, pitch: 0, center: new THREE.Vector3(), n: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() }; });
+    this.f = creature.spine.constructor.makeFrame(); this.v = new THREE.Vector3(); this.q = new THREE.Vector3(); this.reset();
   }
-  const at = (n, j, i) => n * (A + 1) * (B + 1) + j * (A + 1) + ((i % A) + A) % A;
-  for (let side = 0; side < 2; side++) for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) {
-    const P = v => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2] - st[v * 2] * L], l = P(at(side, j, i - 1)), r = P(at(side, j, i + 1)), d = P(at(side, Math.max(j - 1, 0), i)), u = P(at(side, Math.min(j + 1, B), i)), x1 = r[0] - l[0], y1 = r[1] - l[1], z1 = r[2] - l[2], x2 = u[0] - d[0], y2 = u[1] - d[1], z2 = u[2] - d[2], m = side ? -1 : 1, v = (side * (B + 1) + j) * (A + 1) + i;
-    let x = y1 * z2 - z1 * y2, y = z1 * x2 - x1 * z2, z = x1 * y2 - y1 * x2; const q = Math.hypot(x, y, z) || 1, g = (x * m < 0 ? -1 : 1) / q; nor[v * 3] = x * g; nor[v * 3 + 1] = y * g; nor[v * 3 + 2] = z * g;
+  reset() { this.t = 0; for (const e of this.eyes) { e.yaw = e.pitch = 0; } this.pose(); }
+  // Head axes at the socket: x toward the tail, y up the head, z straight out. The eye rides in them.
+  pose() {
+    const f = this.c.spine.frame(EYE.a / L, this.f), c = Math.cos(EYE.theta), s0 = Math.sin(EYE.theta), R0 = sectionRadius(EYE.a, EYE.theta) * f.scale;
+    for (const e of this.eyes) {
+      const s = s0 * e.side; e.n.copy(f.up).multiplyScalar(c).addScaledVector(f.right, s).addScaledVector(f.tan, 0.10).normalize(); e.x.copy(f.tan).negate(); e.x.addScaledVector(e.n, -e.x.dot(e.n)).normalize(); e.y.crossVectors(e.n, e.x); if (e.y.dot(f.up) < 0) e.y.negate();
+      const ct = Math.cos(EYE.tilt), st = Math.sin(EYE.tilt); this.v.copy(e.x).multiplyScalar(ct).addScaledVector(e.y, -st); e.y.multiplyScalar(ct).addScaledVector(e.x, st); e.x.copy(this.v);
+      e.center.copy(f.pos).addScaledVector(f.up, c * R0).addScaledVector(f.right, s * R0).addScaledVector(e.n, 3.4 - R);
+      const h = e.u.uHead.value; h.set(e.x.x, e.y.x, e.n.x, e.x.y, e.y.y, e.n.y, e.x.z, e.y.z, e.n.z); e.u.uEye.value.copy(e.center);
+      const z = this.v.copy(e.n).multiplyScalar(Math.cos(e.yaw) * Math.cos(e.pitch)).addScaledVector(e.x, Math.sin(e.yaw) * Math.cos(e.pitch)).addScaledVector(e.y, Math.sin(e.pitch)).normalize(), x = this.q.copy(e.x).addScaledVector(z, -e.x.dot(z)).normalize(), yx = z.y * x.z - z.z * x.y, yy = z.z * x.x - z.x * x.z, yz = z.x * x.y - z.y * x.x;
+      e.u.uGaze.value.set(x.x, yx, z.x, x.y, yy, z.y, x.z, yz, z.z);
+    }
   }
-  for (let side = 0; side < 2; side++) for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = (side * (B + 1) + j) * (A + 1) + i, b = a + A + 1; if (!side) idx.push(a, b, a + 1, b, b + 1, a + 1); else idx.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aST', new THREE.BufferAttribute(st, 2)); g.setAttribute('aLid', new THREE.BufferAttribute(lid, 4)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
-  return { geometry: g, centre: [Math.sin(EYE.theta) * Cr, Math.cos(EYE.theta) * Cr, 0] };
-}
-
-export function buildBalls(centre, aux) {
-  const sp = new THREE.SphereGeometry(1, 72, 48), n = sp.attributes.position.count, a = new Float32Array(n * 2), side = new Float32Array(n * 2), p = new Float32Array(n * 6), idx = [];
-  for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { p.set(sp.attributes.position.array.subarray(i * 3, i * 3 + 3), (k * n + i) * 3); side[k * n + i] = k ? -1 : 1; }
-  for (let k = 0; k < 2; k++) for (const i of sp.index.array) idx.push(i + k * n);
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aSide', new THREE.BufferAttribute(side, 1)); g.setIndex(idx);
-  const uniforms = { ...LIGHT_UNIFORMS, uSpineTex: U.uSpineTex, uAux: { value: aux }, uGaze: { value: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0)] }, uCentre: { value: new THREE.Vector3(...centre) }, uPupil: { value: 0.5 }, uBlink: { value: new THREE.Vector2() } };
-  const m = new THREE.ShaderMaterial({ uniforms, vertexShader: GLSL_RIDE + /* glsl */`
-    attribute float aSide; uniform vec3 uGaze[2]; uniform vec3 uCentre; varying vec3 vW, vC, vG, vUp, vOut, vTan; 
-    void main(){ vec3 c = uCentre; c.x *= aSide; Ride r = ride(${EYE.s.toFixed(5)}, c); vG = aSide > 0. ? uGaze[0] : uGaze[1]; vec3 n = normalize(position); float d = dot(n, vG); vW = r.pos + n*(${EYE.ball.toFixed(2)} + 1.25*smoothstep(.70, .95, d)); vC = r.pos; vUp = r.up; vTan = r.tan; vOut = normalize(r.right*c.x + r.up*c.y); gl_Position = projectionMatrix*viewMatrix*vec4(vW, 1.); }`,
-  fragmentShader: GLSL_SHADE + /* glsl */`
-    uniform float uPupil; varying vec3 vW, vC, vG, vUp, vOut, vTan;
-    vec3 rad(float a, float k, float r){ return vec3(cos(a)*k, sin(a)*k, r); }
-    void main(){
-      const float R = ${EYE.ball.toFixed(2)}; vec3 v = normalize(uCamPos-vW), n0 = normalize(vW-vC), g = normalize(vG), ex = normalize(cross(vUp, g)), ey = cross(g, ex); float d = dot(n0, g), k = smoothstep(.70, .95, d);
-      vec3 n = normalize(n0 - (n0-g*d)*1.0*k*(1.-k)*2.2); // the cornea stands proud of the ball
-      vec3 p = vec3(dot(n0,ex), dot(n0,ey), d); float tear = (shNoise(p.xy*26.+uTime*.05)-.5)*.02; vec3 nw = normalize(n + (ex*tear + ey*tear));
-      // White of the eye: dark, wet, threaded with vessels.
-      float ang = atan(p.y, p.x), rr = length(p.xy); float vs = 0.; vec3 q = n0*4.; vs = pow(1.-abs(shNoise(rad(ang,9.,rr*3.)+shNoise(q*5.)*1.1)*2.-1.), 14.) + .5*pow(1.-abs(shNoise(rad(ang,19.,rr*7.)+shNoise(q*9.)+7.)*2.-1.), 12.);
-      vec3 scl = mix(vec3(.0085,.0075,.0078)*(.7+.6*shNoise(n0*9.)), vec3(.034,.010,.009), clamp(vs,0.,1.)*.14); scl *= mix(1., .3, smoothstep(.82,.68,rr)); 
-      // Look through the cornea at a disc set well behind it.
-      vec3 rd = refract(-v, n, .75); float irR = .66*R, pl = .66*R, dn = dot(rd, g); vec3 ro = vW - vC; float t = (pl - dot(ro,g))/min(dn, -.05); vec3 h = ro + rd*max(t,0.); vec2 e = vec2(dot(h,ex), dot(h,ey))/irR; float r = length(e), a = atan(e.y, e.x);
-      float fib = shNoise(rad(a,14.,r*2.2))*.55 + shNoise(rad(a,37.,r*3.5+4.))*.32 + shNoise(rad(a,83.,r*5.))*.2, cry = smoothstep(.45,.75, shNoise(rad(a,6.3,r*5.5)));
-      vec2 pe = e/vec2(mix(.30,.60,uPupil), mix(.085,.30,uPupil)); float pr = pow(pow(abs(pe.x),2.4)+pow(abs(pe.y),2.0), .44) + .06*(shNoise(rad(a,9.,0.))-.5), pup = smoothstep(.94, 1.06, pr);
-      vec3 iris = mix(vec3(.44,.225,.055), vec3(.15,.062,.018), smoothstep(.40,.92,r)); iris = mix(iris, vec3(.60,.42,.14), smoothstep(1.9,1.0,pr)*.75); iris *= .35+1.25*fib; iris *= 1.-.55*cry; iris = mix(iris, vec3(.012,.016,.020), smoothstep(.72,.97,r));
-      float sh = shCloudShadow(vC), lid = smoothstep(.50,-.02, dot(n0,vUp)+.10*(shNoise(n0*7.)-.5))*.80+.20; vec3 sun = shSunColor()*sh;
-      // Sun bent by the cornea lights the far side of the iris.
-      float cau = .25 + 1.5*smoothstep(-.9,.9, dot(e, -vec2(dot(uSunDir,ex), dot(uSunDir,ey)))) ; float lit = smoothstep(-.15,.5, dot(g,uSunDir)); vec3 inner = iris*(sun*lit*cau*.40 + shAmbient(g)*.80)*pup; inner *= smoothstep(1.25,.9,r)*.9+.1; inner += vec3(.05,.10,.12)*pow(max(1.-pr,0.),2.)*.02;
-      float lim = smoothstep(.695,.640, rr)*step(0., d); vec3 outer = scl*(sun*max(dot(n0,uSunDir)+.12,0.) + shAmbient(n0)); vec3 c = mix(outer, inner, lim)*lid;
-      float nv = max(dot(nw,v),.02), F = .024+.976*pow(1.-nv,5.); vec3 H = normalize(v+uSunDir), rf = reflect(-v,nw); float up = smoothstep(.75,.15, dot(rf,vUp)); c += envLight(rf,.03)*F*mix(.25,1.,up)*1.15; 
-      c += sun*max(dot(nw,uSunDir),0.)*min(dGGX(max(dot(nw,H),0.), .0045)*.25, 220.)*(.024+.976*pow(1.-max(dot(v,H),0.),5.))*.35;
-      gl_FragColor = vec4(shAtmosphere(c, vW), 1.); }` });
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; return mesh;
+  step(dt) {
+    this.t += dt; const p = this.c.ctx.flight?.pos; if (!p) return; const k = 1 - Math.exp(-dt * 1.3);
+    for (const e of this.eyes) { this.v.copy(p).sub(e.center); const z = this.v.dot(e.n), x = this.v.dot(e.x), y = this.v.dot(e.y), see = z > 0, yaw = see ? Math.atan2(x, z) : 0, pit = see ? Math.atan2(y, Math.hypot(x, z)) : 0; e.yaw += (Math.max(-0.42, Math.min(0.42, yaw)) - e.yaw) * k; e.pitch += (Math.max(-0.16, Math.min(0.16, pit)) - e.pitch) * k; }
+    const c = (this.t + 3.2) % 11.5, lid = c < 2.4 ? Math.sin(Math.PI * c / 2.4) ** 2 : 0; for (const e of this.eyes) { e.u.uLid.value = lid; e.u.uPupil.value = 1.95 + 0.14 * Math.sin(this.t * 0.7); }
+  }
+  view(dist, fov) { const e = this.eyes[0], look = e.center.clone().addScaledVector(e.n, R - 1); return { pos: look.clone().addScaledVector(e.n, dist).addScaledVector(e.x, -dist * 0.16).addScaledVector(e.y, -dist * 0.10), look, fov }; }
 }
