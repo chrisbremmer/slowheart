@@ -111,3 +111,4 @@ Merge wip/creature-final at 1973396 or later before the next set of pictures: be
 3. The glider is too small in the frame: about 155 px of 1920 at the breach, less than half of what it was before the pull-back (about 480). Bring it back to at least 300 px in normal flight and 220 px at the widest, and frame the arch by aiming the camera, not only by distance.
 4. The spray reads as cotton balls and white specks on the body. Real reference: refs/skin/06. Fewer, finer, denser near the cloud line, lit by the sun from behind; no loose dots on the hide.
 5. White scrap of cloud at the lower right, 27 to 41 s, and dark pieces of the body showing at 49 s.
+6. Merge wip/env-final at a43b989 or later (deep shade away from the sun, falling rain on the left, higher collar at the dive). It merges cleanly.
