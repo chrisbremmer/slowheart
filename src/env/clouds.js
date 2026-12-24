@@ -40,7 +40,7 @@ float field(vec3 p, float fp, int level, out float crease, out float hard, out f
   f = min(f, (base - 110.0 * a.a) * 0.6);
   if (wa.b > 0.0) {
     float mid = 0.5 * (wa.r + wa.g), hh = 0.5 * (wa.r - wa.g), in1 = smoothstep(-26.0, 22.0, hh - abs(p.y - mid)), n = a.a * 0.6 + a.b * 0.4;
-    torn = smoothstep(n * 0.75 - 0.12, n * 0.75 + 0.34, wa.b) * in1; thin += 0.016 * in1 * smoothstep(-6.0, 40.0, f) * smoothstep(0.30, 0.62, a.a) * wa.b; f = min(f, 90.0) - torn * 150.0;
+    torn = smoothstep(n * 0.75 - 0.12, n * 0.75 + 0.34, wa.b) * in1; thin += 0.010 * in1 * smoothstep(-6.0, 40.0, f) * smoothstep(0.30, 0.62, a.a) * wa.b; f = min(f, 90.0) - torn * 150.0; if (torn > 0.02) f = max(f, -24.0);
   }
   if (level == 0 && fp < 14.0 && f > -16.0 && f < 60.0) {
     vec4 c = textureLod(tFine, q / 143.0, max(log2(max(fp, 0.5) / 2.2), 0.0)); float k = (1.0 - smoothstep(4.0, 14.0, fp)) * mix(0.55, 1.35, smoothstep(0.30, 0.66, a.a)) * mix(1.0, 0.75, hard);
@@ -64,8 +64,8 @@ float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.005
 float sunDepth(vec3 p, float t, float fp){
   float c, h, tn, rn, tau = 0.0, s = 0.0, w = clamp(4.0 + fp * 5.0, 4.0, 9.0); int n = t < 5000.0 ? 5 : 3; if (n == 3) w = 50.0;
   for (int i = 0; i < n; i++) {
-    float m = s + w * 0.55; vec3 q = p + uSunDir * m; float f = field(q, fp + m * 0.06, i < 2 ? 0 : i < 3 ? 1 : 2, c, h, tn, rn);
-    tau += densityOf(f, fp + m * 0.10, h, tn) * w * 0.5; s += w; w *= 2.6; if (tau > 16.0) break;
+    float m = s + w * 0.55; vec3 q = p + uSunDir * m; float f = field(q, fp + m * 0.06, i < (fp < 2.0 ? 3 : 1) ? 0 : i < 3 ? 1 : 2, c, h, tn, rn);
+    tau += densityOf(f, fp + m * 0.10, h, tn) * w * 0.65; s += w; w *= 2.6; if (tau > 16.0) break;
   }
   float far = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).g; tau += clamp((far + 30.0 - p.y) * 0.03, 0.0, 14.0);
   float e = wakeEdge(p.xz); if (e > 0.0) { vec2 b = textureLod(tBodyShade, (p.xz - uWakeC) / 4096.0 + 0.5, 0.0).rg - 3000.0; tau += e * 5.0 * smoothstep(-14.0, 14.0, min(b.x - p.y, p.y + b.y)); }
@@ -81,34 +81,36 @@ void main(){
   vec3 ambU = shAmbient(vec3(0, 1, 0)), ambD = shAmbient(vec3(0, -1, 0)), ambS = shAmbient(uSunDir), sun = shSunColor() * PI;
   float p0 = mix(hg(mu, 0.84), hg(mu, 0.30), 0.55), p1 = mix(hg(mu, 0.45), hg(mu, -0.15), 0.4), p2 = 0.0796 * (1.0 + 0.25 * mu);
   vec3 col = vec3(0.0); float T = 1.0, t0 = -1.0, dSum = 0.0, dSq = 0.0, wSum = 0.0, inTau = 0.0; 
+  float glance = min(1.0 / (abs(rd.y) + 0.45), 2.2); // the deck is a gentle slope: rays running along it may stride
   float c, hard, torn, thin, was = -1.0, went = 0.0; int i = 0; float tau = 0.0;
   for (; i < 120; i++) {
-    if (t > tmax || T < 0.02) break;
+    if (t > tmax || T < 0.03) break;
     vec3 p = ro + rd * t; float fp = t * px;
-    float f = field(p, fp, 0, c, hard, torn, thin), stepMin = max(3.0, t * 0.0078) * (1.0 + float(i * i * i) * 1.1e-5);
+    float f = field(p, fp, 0, c, hard, torn, thin), stepMin = max(3.0, t * 0.0078) * (1.0 + float(i * i * i) * 5.0e-6);
     if (f < -60.0 && p.y > 70.0) { float top = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).b; float room = (p.y - top - 130.0) / max(-rd.y, 0.001); if (room > 60.0) { t += min(room, 560.0); was = f; went = 0.0; continue; } }
     if (f <= 0.0 && thin > 1e-4) {
       // Rain and torn mist: too thin to hide what is behind, lit through by the low sun.
-      float ds = max(9.0, t * 0.012), a = 1.0 - exp(-thin * ds), g = T * a, lit = exp(-clamp((textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).g - p.y) * 0.004, 0.0, 6.0));
-      col += (ambU * 0.8 + sun * lit * (p0 * 0.6 + p1 * 0.5 + p2)) * g; if (t0 < 0.0) t0 = t; float r = t + 0.5 * ds - t0; dSum += r * g; dSq += r * r * g; wSum += g; T *= 1.0 - a; t += min(ds, max(-f * 0.8, 9.0)); was = f; went = 0.0; continue;
+      float ds = max(9.0, t * 0.012), a = 1.0 - exp(-thin * ds), g = T * a; vec2 up = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).rg - p.y;
+      float lit = exp(-clamp(torn > 0.0 ? up.x * 0.022 : up.y * 0.004, 0.0, 6.0));
+      col += (ambU * 0.8 + sun * lit * (p0 * 0.6 + p1 * 0.5 + p2)) * g; if (t0 < 0.0) t0 = t; float r = t + 0.5 * ds - t0; dSum += r * g; dSq += r * r * g; wSum += g; T *= 1.0 - a; went = min(ds, max(-f * 0.8, 9.0)); t += went; was = f; continue;
     }
-    if (f <= 0.0) { went = max(-f * 0.8, stepMin); t += went; was = f; inTau = 0.0; continue; }
+    if (f <= 0.0) { went = max(-f * 0.85 * mix(glance, 1.0, smoothstep(0.0, 0.3, hard)), stepMin); t += went; was = f; inTau = 0.0; continue; }
     // Stepped in from outside: go back to where the surface was crossed, so long strides leave no trace.
     if (went > 1.5 && was < 0.0) { t -= went * f / (f - was) * 0.96; went = 0.0; continue; }
     float ds = max(3.6, t * 0.004) * (1.0 + 1.5 * inTau), s = densityOf(f, fp, hard, torn);
     if (s > 1e-4) {
-      if (inTau < 1.6) tau = sunDepth(p, t, fp); else tau += s * ds * 0.25; float k = clamp((c - 0.38) * 2.6, 0.0, 1.0), deep = exp(-f * 0.013), powder = 1.0 - 0.55 * exp(-tau * 1.4 - f * 0.05) * (1.0 - max(mu, 0.0));
-      vec3 L = sun * powder * mix(0.60, 1.0, k) * (p0 * exp(-tau) + 1.2 * p1 * exp(-tau * 0.36) + 2.2 * p2 * exp(-tau * 0.24));
-      L += (ambU * vec3(0.86, 1.04, 1.22) * (0.25 + 0.75 * k) + 0.06 * ambD * k) * mix(0.30, 1.0, deep);
+      if (inTau < 1.1) tau = sunDepth(p, t, fp); else tau += s * ds * 0.25; float k = clamp((c - 0.38) * 2.6, 0.0, 1.0), deep = exp(-f * 0.013), powder = 1.0 - 0.55 * exp(-tau * 1.4 - f * 0.05) * (1.0 - max(mu, 0.0));
+      vec3 L = sun * powder * mix(0.60, 1.0, k) * (p0 * exp(-tau) + 1.2 * p1 * exp(-tau * 0.36) + vec3(1.95, 2.2, 2.45) * p2 * exp(-tau * 0.24));
+      L += (ambU * vec3(0.80, 1.06, 1.24) * (0.25 + 0.75 * k) + 0.06 * ambD * k) * mix(0.30, 1.0, deep);
       float a = exp(-s * ds), g = T * (1.0 - a); col += L * g; if (t0 < 0.0) t0 = t; float r = t + 0.4 * ds - t0; dSum += r * g; dSq += r * r * g; wSum += g; T *= a; inTau += s * ds;
     }
     t += ds;
   }
   // Out of steps while skimming the deck far away: what is left is lost in the haze.
-  if (i == 120 && T > 0.02 && rd.y < 0.01) { col += T * shSky(vec3(rd.x, 0.012, rd.z)); if (t0 < 0.0) t0 = t; dSum += (t - t0) * T; dSq += (t - t0) * (t - t0) * T; wSum += T; T = 0.0; }
+  if (i == 120 && T > 0.03 && rd.y < 0.01) { col += T * shSky(vec3(rd.x, 0.012, rd.z)); if (t0 < 0.0) t0 = t; dSum += (t - t0) * T; dSq += (t - t0) * (t - t0) * T; wSum += T; T = 0.0; }
   float dm = 38000.0, sd = 1.0; if (wSum > 1e-4) { dSum /= wSum; dm = t0 + dSum; sd = sqrt(max(dSq / wSum - dSum * dSum, 0.0)); }
   float see = min(dm, 15000.0), vis = 0.0; for (int q = 0; q < 6; q++) vis += shCloudShadow(ro + rd * see * (float(q) + j) / 6.0) / 6.0;
-  if (T < 0.021) { col /= 1.0 - T; T = 0.0; }
+  if (T < 0.031) { col /= 1.0 - T; T = 0.0; }
   oC = vec4(col, T); oD = vec4(sd, dm, vis, 1.0);
 }`;
 

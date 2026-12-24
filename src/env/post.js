@@ -61,7 +61,7 @@ void main(){
   c.r = mix(c.r, texture(tCol, vUv + d * r2 * 0.0035).r, 0.8); c.b = mix(c.b, texture(tCol, vUv - d * r2 * 0.0035).b, 0.8);
   c = mix(c, texture(tBloom, vUv).rgb, 0.09); c *= uExp * (1.0 - 0.42 * r2);
   c = film(c); float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = mix(vec3(l), c, 1.10); c *= mix(vec3(0.965, 0.99, 1.05), vec3(1.015, 1.0, 0.975), smoothstep(0.05, 0.75, l));
+  c = mix(vec3(l), c, 1.15); c *= mix(vec3(0.93, 1.0, 1.07), vec3(1.015, 1.0, 0.975), smoothstep(0.05, 0.75, l));
   c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   vec2 p = gl_FragCoord.xy + uSeed * 61.7; c += (vec3(h(p), h(p + 17.3), h(p + 41.9)) - vec3(h(p + 5.1), h(p + 23.7), h(p + 57.3))) / 255.0; o = vec4(c, 1.0);
 }`;

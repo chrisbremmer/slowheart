@@ -41,7 +41,7 @@ flat in vec4 vA, vB; flat in vec3 vVel; in vec2 vP; layout(location = 0) out vec
 void main(){
   vec2 ab = vB.xz - vA.xz; float k = clamp(dot(vP - vA.xz, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0); vec4 c = mix(vA, vB, k); vec2 e = vP - c.xz;
   float r = c.w, d = length(e), w = exp(-d * d / (r * r * 3.0 + 60.0)) * step(2.0, r) * smoothstep(-460.0, -200.0, c.y + r); vec2 v = vVel.xz / (length(vVel) + 1.0);
-  o = vec4((v * 85.0 + e / (d + 20.0) * 55.0) * w, w, w * w);
+  o = vec4((v * 48.0 + e / (d + 20.0) * 34.0) * w, w, w * w);
 }`;
 const SHADOW = HEAD + /* glsl */`
 flat in vec4 vA, vB; flat in vec3 vVel; in vec2 vP; uniform vec3 uSun; layout(location = 0) out vec4 o;
