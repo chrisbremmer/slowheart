@@ -5,7 +5,7 @@ import { SUN_DIR } from '../core/shared.js';
 
 const RG = 6360, RT = 6460, CAM = 1.9;                       // km; the cloud tops sit about 1.4 km above the ocean
 const BR = [5.802e-3, 13.558e-3, 33.1e-3], BMS = 4.6e-3, BME = 5.2e-3, BO = [0.650e-3, 1.881e-3, 0.085e-3], G = 0.78;
-const SOLAR = [42.0, 40.6, 44.0];                            // white-balanced a little toward the sun, as a camera would be at dawn
+const SOLAR = [41.0, 45.0, 62.0];                            // white-balanced for dawn: low sun lands on cream-gold, shade on blue
 const dens = h => [Math.exp(-h / 8), Math.exp(-h / 1.2), Math.max(0, 1 - Math.abs(h - 25) / 15)];
 const toTop = (r, mu) => -r * mu + Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + RT * RT));
 const hitsGround = (r, mu) => mu < 0 && r * r * (mu * mu - 1) + RG * RG >= 0;
@@ -50,6 +50,17 @@ function M(h, mu, out) {
   for (let q = 0; q < 3; q++) out[q] = (multi[o + q] * (1 - fx) + multi[o + 3 + q] * fx) * (1 - fy) + (multi[o + w + q] * (1 - fx) + multi[o + w + 3 + q] * fx) * fy;
   return out;
 }
+const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+// The colours of a clear dawn that a thin model misses: gold low round the sun, rose to either side, and opposite the sun a pink
+// belt over the blue shadow of the earth. y: sine of the elevation, ca: cosine of the azimuth away from the sun.
+function dawn(y, ca, o) {
+  const e = Math.asin(Math.min(1, y)) * 57.3, l = 0.30 * o[0] + 0.56 * o[1] + 0.14 * o[2], put = (c, k) => { for (let q = 0; q < 3; q++) o[q] += (c[q] * l - o[q]) * k; };
+  const sunny = ss(-0.1, 0.95, ca), side = ss(-0.75, 0.0, ca) * (1 - 0.75 * ss(0.35, 0.95, ca)), anti = ss(0.25, -0.85, ca);
+  put([1.78, 0.80, 0.26], 0.84 * sunny * Math.exp(-((e / 7) ** 1.5)));
+  put([1.55, 0.86, 0.66], 0.66 * side * Math.exp(-(((e - 2.0) / 5.2) ** 2)));
+  put([1.36, 0.88, 0.96], 0.62 * anti * Math.exp(-(((e - 8.5) / 4.6) ** 2)));
+  put([0.66, 1.00, 1.62], 0.72 * anti * ss(6.2, 1.8, e)); const dim = 1 - 0.34 * anti * ss(6.5, 1.0, e); for (let q = 0; q < 3; q++) o[q] *= dim;
+}
 const tm = [0, 0, 0];
 function sky(dx, dy, dz, out) {
   const r = RG + CAM, L = toTop(r, dy), n = 36, c = dx * SUN_DIR.x + dy * SUN_DIR.y + dz * SUN_DIR.z, pr = phR(c), pm = phM(c), th = [1, 1, 1]; out[0] = out[1] = out[2] = 0;
@@ -74,7 +85,7 @@ export function bakeSky() {
   const lin = new Float32Array(SKY_W * SKY_H * 3);
   for (let j = 0; j < SKY_H; j++) for (let i = 0; i < SKY_W; i++) {
     const y = (j / (SKY_H - 1)) ** 2, a = az0 + (i / (SKY_W - 1)) ** 2 * Math.PI, c = Math.sqrt(Math.max(0, 1 - y * y));
-    sky(Math.cos(a) * c, y, Math.sin(a) * c, o); const lowSky = Math.exp(-y * 9), warm = [0.42, 0.10, -0.16]; for (let q = 0; q < 3; q++) o[q] *= 1 + warm[q] * lowSky; const k = (j * SKY_W + i); for (let q = 0; q < 3; q++) { lin[k * 3 + q] = o[q]; data[k * 4 + q] = hf(Math.min(o[q], 6e4)); } data[k * 4 + 3] = hf(1);
+    sky(Math.cos(a) * c, y, Math.sin(a) * c, o); dawn(y, Math.cos(a - az0), o); const k = (j * SKY_W + i); for (let q = 0; q < 3; q++) { lin[k * 3 + q] = o[q]; data[k * 4 + q] = hf(Math.min(o[q], 6e4)); } data[k * 4 + 3] = hf(1);
   }
   const read = (dx, dy, dz) => { const v = Math.round(Math.sqrt(Math.max(dy, 0)) * (SKY_H - 1)); let a = Math.abs(Math.atan2(dz, dx) - az0); if (a > Math.PI) a = 2 * Math.PI - a; return (v * SKY_W + Math.round(Math.sqrt(a / Math.PI) * (SKY_W - 1))) * 3; };
   // Order-1 harmonics of everything that is not the sun: sky above, sunlit cloud below.

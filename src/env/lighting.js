@@ -1,10 +1,18 @@
 // The one lighting model. Every world material includes GLSL_LIGHT and spreads LIGHT_UNIFORMS, so sky, clouds and objects agree.
 // Env.build() fills these in once: the sky table, sun and ambient colours, and the baked sunlight volume of the cloud field.
 import * as THREE from 'three';
-import { U } from '../core/shared.js';
+import { U, SUN_DIR } from '../core/shared.js';
 
-// The cloud field repeats every TILE metres and lives between Y0 and Y1.
-export const TILE = 16384, Y0 = -430, Y1 = 1010;
+// The cloud field repeats every TILE metres and lives between Y0 and Y1. Layers are thin near the deck and thicker up in the towers:
+// height fraction = WARP * v + (1 - WARP) * v * v, with v the volume's own coordinate.
+export const TILE = 16384, Y0 = -430, Y1 = 3130, WARP = 0.5;
+export const volY = v => Y0 + (Y1 - Y0) * (WARP * v + (1 - WARP) * v * v);
+export const volV = y => (Math.sqrt(WARP * WARP + 4 * (1 - WARP) * Math.max(y - Y0, 0) / (Y1 - Y0)) - WARP) / (2 * (1 - WARP));
+export const GLSL_WARP = `float volY(float v) { return ${Y0.toFixed(1)} + ${(Y1 - Y0).toFixed(1)} * (${WARP.toFixed(2)} * v + ${(1 - WARP).toFixed(2)} * v * v); }
+float volV(float y) { float h = max(y - (${Y0.toFixed(1)}), 0.0) * ${(1 / (Y1 - Y0)).toFixed(9)}; return (sqrt(${(WARP * WARP).toFixed(4)} + ${(4 * (1 - WARP)).toFixed(3)} * h) - ${WARP.toFixed(2)}) * ${(0.5 / (1 - WARP)).toFixed(4)}; }
+`;
+// The light that shapes the clouds stands a little higher than the drawn sun, or every tower would black out the deck for 20 km.
+export const LIGHT_DIR = (() => { const e = 6.4 * Math.PI / 180, h = Math.hypot(SUN_DIR.x, SUN_DIR.z); return new THREE.Vector3(SUN_DIR.x / h * Math.cos(e), Math.sin(e), SUN_DIR.z / h * Math.cos(e)); })();
 export const LIGHT_UNIFORMS = {
   uSunDir: U.uSunDir, uCamPos: U.uCamPos, uTime: U.uTime,
   uSunCol: { value: new THREE.Vector3(8.9, 6, 3.7) }, uSH: { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
@@ -31,17 +39,17 @@ vec3 shSky(vec3 d) {
 }
 // Diffuse skylight and cloud bounce arriving at a surface with this normal.
 vec3 shAmbient(vec3 n) { return max(uSH[0] + uSH[1] * n.x + uSH[2] * n.y + uSH[3] * n.z, vec3(0.02)); }
-vec3 shVolUv(vec3 p) { return vec3(p.xz / ${TILE.toFixed(1)} + 0.5, (p.y - ${Y0.toFixed(1)}) / ${(Y1 - Y0).toFixed(1)}); }
+${GLSL_WARP}vec3 shVolUv(vec3 p) { return vec3(p.xz / ${TILE.toFixed(1)} + 0.5, volV(p.y)); }
 // 0 in full cloud shadow, 1 in clear sun.
 float shCloudShadow(vec3 wp) {
-  float s = textureLod(tSunVol, shVolUv(wp), 0.0).r;
+  float s = textureLod(tSunVol, shVolUv(wp), 0.0).r; s = s * s * sqrt(s);   // stored as exp(-depth / 10), read as exp(-depth / 4)
   return mix(smoothstep(0.02, 0.92, s), 1.0, smoothstep(${(Y1 - 60).toFixed(1)}, ${Y1.toFixed(1)}, wp.y));
 }
 // Optical depth of the clear air between the camera and a point: blue-heavy molecules plus a low layer of haze.
 vec3 shAirDepth(vec3 wp) {
   float d = length(wp - uCamPos), a = uCamPos.y, b = wp.y, k = 1.0 / 620.0, u = (b - a) * k;
   float h = exp(-max(a, -1400.0) * k) * (abs(u) < 1e-3 ? 1.0 : (1.0 - exp(-u)) / u);
-  return d * (vec3(5.2e-6, 11.5e-6, 26.0e-6) + vec3(2.5e-5, 2.55e-5, 2.6e-5) * min(h, 10.0));
+  return d * (vec3(5.2e-6, 11.5e-6, 26.0e-6) + vec3(1.9e-5, 1.95e-5, 2.0e-5) * min(h, 10.0));
 }
 // How much of the air between the camera and a point the sun reaches: 1 everywhere, less where clouds shade it.
 float shSunlitAir(vec3 wp) {

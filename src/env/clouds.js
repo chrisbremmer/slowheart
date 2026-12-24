@@ -4,12 +4,13 @@
 // in front of whatever object the pixel shows.
 import * as THREE from 'three';
 import { U } from '../core/shared.js';
-import { GLSL_LIGHT, LIGHT_UNIFORMS, SHAFT } from './lighting.js';
+import { GLSL_LIGHT, LIGHT_UNIFORMS, SHAFT, Y1 } from './lighting.js';
 import { GLSL_FIELD, FIELD_UNIFORMS, LOBE_MEAN } from './cloudfield.js';
 import { GLSL_WAKE, WAKE_UNIFORMS } from './wake.js';
 import { pass, draw, target } from './pass.js';
 
 // A tiny first pass sends one fat cone per 8 x 8 rays through the empty space, so the real rays start close to the surface.
+const TOP = (Y1 - 25).toFixed(1);
 const CONE = /* glsl */`
 precision highp float; precision highp int; precision highp sampler3D; layout(location=0) out vec4 o;
 uniform mat4 uInvVP; uniform vec2 uSize; uniform float uPix, uWakeOn;
@@ -17,10 +18,10 @@ ${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize; vec4 h = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos), ro = uCamPos;
   float k = uPix * 6.6, t = 0.0, tEnd = 46000.0, s = abs(rd.y) + k;
-  if (rd.y > k) tEnd = min(tEnd, max(0.0, (985.0 - ro.y) / (rd.y - k))); if (ro.y > 985.0 && rd.y < 0.0) t = (985.0 - ro.y) / (rd.y - k);
+  if (rd.y > k) tEnd = min(tEnd, max(0.0, (${TOP} - ro.y) / (rd.y - k))); if (ro.y > ${TOP} && rd.y < 0.0) t = (${TOP} - ro.y) / (rd.y - k);
   for (int i = 0; i < 140; i++) {
     if (t >= tEnd) { t = 60000.0; break; }
-    vec3 p = ro + rd * t; float r = t * k, m = mix(36.0, 12.0, smoothstep(700.0, 3500.0, t)); bool near = uWakeOn > 0.5 && nearWake(p);
+    vec3 p = ro + rd * t; float r = t * k, m = mix(40.0, 16.0, smoothstep(900.0, 5000.0, t)); bool near = uWakeOn > 0.5 && nearWake(p);
     vec2 f = textureLod(tFar, shVolUv(p), 0.0).rg; float gap = 56.0 + m + (near ? 150.0 : 0.0), a = f.x - gap; if (s < 0.125) a = max(a, f.y - 8.0 * (gap - 32.0) - 7.0 * r);
     if (a < 45.0) { vec3 q = near ? p - wakeAt(p).xyz : p; a = max(a, macro(q) - m - (near ? 52.0 : 6.0)); }
     a -= r; if (a < 3.0 + t * 0.0015) break; t += a;
@@ -44,21 +45,21 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
   vec3 r = LR * (q + vec3(0.0, -1.1, 0.4) * uTime);
   vec4 n = textureLod(tLobe, r / 384.0, lod + float(detail) * 0.8);
-  float soft = clamp(smoothstep(10.0, -230.0, p.y) * 0.6 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(max(soft, churn * 0.75), style * 0.85);
-  float amp = mix(66.0, 40.0, soft) * (0.55 + 0.75 * n.b);
-  float v = mix(n.r - ${LOBE_MEAN}, (n.g - 0.5) * 1.1, soft * 0.8);
+  float soft = clamp(smoothstep(10.0, -230.0, p.y) * 0.6 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(max(soft, churn * 0.75), style * 0.95);
+  float amp = mix(92.0, 46.0, soft) * (0.55 + 0.75 * n.b);
+  float v = mix(n.r - 0.64, (n.g - 0.5) * 1.1, soft * 0.8);
   float d = D - amp * v; crease = clamp(n.r * 1.25, 0.0, 1.0);
-  float nearFade = 1.0 - smoothstep(500.0, 2600.0, t);
-  if (nearFade > 0.0 && d < 16.0 && detail < 2) {
-    float lod2 = max(0.0, log2(t * uPix / 0.45) - 0.4);
+  float nearFade = 1.0 - smoothstep(1200.0, 5600.0, t);
+  if (nearFade > 0.0 && d < 20.0 && detail < 2) {
+    float lod2 = max(0.0, log2(t * uPix / 0.45) - 0.6);
     vec4 f = textureLod(tLobe, (r.zxy + 24.0 * n.g) / 57.0, lod2 + float(detail));
-    float fv = mix(f.r - ${LOBE_MEAN}, (f.g - 0.5) * 1.6, soft * 0.7);
-    d -= nearFade * 14.0 * fv;
-    float tiny = 1.0 - smoothstep(90.0, 420.0, t);
-    if (tiny > 0.0 && d < 5.0 && detail == 0) { vec4 g = textureLod(tLobe, (r.yzx + 6.0 * f.g) / 12.5, max(0.0, log2(t * uPix / 0.1) - 0.4)); d -= tiny * 4.4 * mix(g.r - ${LOBE_MEAN}, (g.g - 0.5) * 1.8, 0.25 + 0.6 * soft); }
-    crease *= mix(1.0, 0.62 + 0.62 * f.r, nearFade);
+    float fv = mix(f.r - 0.60, (f.g - 0.5) * 1.6, soft * 0.7);
+    d -= nearFade * 17.0 * fv;
+    float tiny = 1.0 - smoothstep(140.0, 620.0, t);
+    if (tiny > 0.0 && d < 6.0 && detail == 0) { vec4 g = textureLod(tLobe, (r.yzx + 6.0 * f.g) / 12.5, max(0.0, log2(t * uPix / 0.1) - 0.6)); d -= tiny * 5.4 * mix(g.r - ${LOBE_MEAN}, (g.g - 0.5) * 1.8, 0.25 + 0.6 * soft); }
+    crease *= mix(1.0, 0.80 + 0.33 * f.r, nearFade);
   }
-  w = mix(5.0, 40.0, soft * soft) + t * uPix * 0.8;
+  w = mix(4.0, 26.0, soft * soft) + t * uPix * 0.8;
   if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); }   // the hole the body leaves
   rag = soft; return d;
 }
@@ -67,33 +68,33 @@ float hg(float m, float g) { float k = 1.0 + g * g - 2.0 * g * m; return (1.0 - 
 vec3 phases; vec3 phases2;
 vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float c1, w1, r1, tau = dn * SV * 2.5;
-  float a = surface(p + uSunDir * 8.0, t, 1, c1, w1, r1); tau += dens(a, w1) * SV * 11.0;
-  float b = surface(p + uSunDir * 30.0, t, 2, c1, w1, r1); tau += dens(b, w1) * SIGMA * 40.0;
+  float a = surface(p + uSunDir * 11.0, t, 1, c1, w1, r1); tau += dens(a, w1) * SV * 11.0;
+  float b = surface(p + uSunDir * 42.0, t, 2, c1, w1, r1); tau += dens(b, w1) * SIGMA * 44.0;
   if (tau < 9.0) { float m1 = macro(p + uSunDir * 86.0 - wk.xyz); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0; }
   vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
-  float sv = mix(v.r, 1.0, step(${'1000.0'}, p.y + far.y)); tau += -4.0 * log(max(sv, 0.004));
+  tau += p.y + far.y > ${TOP} ? 0.0 : -10.0 * log(max(v.r, 0.004));
   tau += -log(max(bodyShadow(p), 0.02)) * 1.0;
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
-  float s = phases.y * exp(-0.36 * tau) + phases.z * exp(-0.14 * tau);
-  float facing = clamp((a - d0) / 8.0, -1.0, 1.4); s *= mix(0.30, 1.22, smoothstep(-0.45, 1.05, facing)) * mix(0.50, 1.12, smoothstep(-0.35, 0.95, (b - d0) / 30.0)); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
+  vec3 s = phases.y * exp(-tau * vec3(0.33, 0.36, 0.42)) + phases.z * exp(-tau * vec3(0.12, 0.145, 0.19));   // light that has wandered further comes out redder
+  float facing = clamp((a - d0) / 11.0, -1.0, 1.4); s *= mix(0.46, 1.16, smoothstep(-0.55, 1.05, facing)) * mix(0.42, 1.14, smoothstep(-0.40, 0.95, (b - d0) / 42.0)); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
   float powder = 1.0 - 0.45 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
-  float open = mix(v0.g, 1.0, smoothstep(900.0, 1000.0, p.y));
-  float fold = mix(0.34, 1.0, smoothstep(0.15, 0.95, crease));
-  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.84, 0.97, 1.16) * (0.06 + 0.86 * open * open) * fold;
-  vec3 bounce = uSunCol * 0.022 * smoothstep(0.05, 0.7, v0.r) * (1.0 - 0.6 * open) * fold;
+  float open = v0.g;
+  float fold = mix(0.42, 1.0, smoothstep(0.10, 0.85, crease));
+  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.84, 0.97, 1.16) * (0.05 + 0.58 * open * open) * fold * mix(0.62, 1.18, smoothstep(-0.5, 0.9, facing));
+  vec3 bounce = uSunCol * 0.022 * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
-  vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.016) * (1.15 * smoothstep(-14.0, -52.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
+  vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.016) * (1.15 * smoothstep(-52.0, -70.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
   amb += glow;
-  return uSunCol * s * powder * mix(mix(0.55, 0.22, phases2.x), 1.06, fold) + amb + bounce;
+  return uSunCol * s * powder * mix(vec3(0.90, 0.76, 0.60), vec3(1.05), fold) + amb + bounce;
 }
 vec3 ocean(vec3 p, vec3 rd) {
   vec2 q = p.xz; float e = 14.0;
   vec3 n = vec3(0.0, 1.0, 0.0); vec4 a = textureLod(tLobe, vec3(q / 610.0, uTime * 0.012), 0.0), b = textureLod(tLobe, vec3(q.yx / 173.0, uTime * 0.021), 0.0);
   vec4 g = textureLod(tLobe, vec3(q / 47.0, uTime * 0.05), max(0.0, log2(length(p - uCamPos) * uPix / 0.4)));
   n.xz = (a.gb - 0.5) * 0.12 + (b.gr - 0.5) * 0.16 + (g.rg - vec2(0.56, 0.5)) * 0.22; n = normalize(n);
-  vec3 r = reflect(rd, n); r.y = abs(r.y); float f = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
-  float lit = textureLod(tSunVol, shVolUv(p + uSunDir * (${'-430.0'} - p.y) / uSunDir.y), 0.0).r; lit = smoothstep(0.05, 0.8, lit);
+  vec3 r = reflect(rd, n); r.y = max(abs(r.y), 0.30); float f = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+  float lit = textureLod(tSunVol, shVolUv(p + uSunDir * (${'-430.0'} - p.y) / uSunDir.y), 0.0).r; lit = smoothstep(0.30, 0.92, lit);
   float gl = pow(max(dot(r, uSunDir), 0.0), 220.0);
   return vec3(0.004, 0.016, 0.030) * 2.0 + shSky(r) * f * 0.55 + uSunCol * lit * (gl * 9.0 * f + vec3(0.001, 0.003, 0.004));
 }
@@ -103,10 +104,25 @@ vec3 rain(vec3 sea, vec3 rd, float to) {
   for (int i = 0; i < 6; i++) {
     vec3 p = uCamPos + rd * (a + len * (float(i) + 0.5) / 6.0); vec2 q = p.xz + p.y * vec2(0.22, -0.10);
     float r = smoothstep(0.50, 0.78, textureLod(tLobe, vec3(q / 5200.0, 0.3), 0.0).b) * (0.35 + 1.3 * textureLod(tLobe, vec3(q / 330.0, p.y / 5200.0), 0.0).g);
-    float k = exp(-r * len / 6.0 * 0.0016), lit = smoothstep(0.1, 0.8, textureLod(tSunVol, shVolUv(vec3(p.x, -425.0, p.z) + uSunDir * (-425.0 - p.y) / uSunDir.y), 0.0).r);
+    float k = exp(-r * len / 6.0 * 0.0016), lit = smoothstep(0.4, 0.92, textureLod(tSunVol, shVolUv(vec3(p.x, -425.0, p.z) + uSunDir * (-425.0 - p.y) / uSunDir.y), 0.0).r);
     S += T * (1.0 - k) * (amb + uSunCol * lit * 0.05); T *= k;
   }
   return sea * T + S;
+}
+// The anvil sheet: a few looks through a thin slab of ice cloud. Dark underneath, burning where it is thin against the sun.
+const float VY = 2660.0, VH = 170.0;
+float veilAt(vec2 q, float l) { return textureLod(tVeil, q / 16384.0 + 0.5, l).r; }
+vec4 veil(vec3 ro, vec3 rd, float mu, out float tv) {
+  tv = 1e9; if (rd.y < 0.02) return vec4(0.0, 0.0, 0.0, 1.0);
+  float t0 = (VY - VH - ro.y) / rd.y, t1 = (VY + VH - ro.y) / rd.y, T = 1.0; if (t0 < 0.0 || t0 > 45000.0) return vec4(0.0, 0.0, 0.0, 1.0); tv = (t0 + t1) * 0.5;
+  float l = max(0.0, log2(t0 * uPix / rd.y / 16.0) * 0.5), dt = (t1 - t0) / 6.0; vec3 S = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    vec3 p = ro + rd * (t0 + dt * (float(i) + 0.5)); float k = veilAt(p.xz, l), h = abs(p.y - VY) / VH, n = smoothstep(0.0, 0.35, k - h * h * 0.8 - 0.02) * k; if (n < 0.004) continue;
+    float s1 = veilAt(p.xz + uSunDir.xz * 170.0, l), s2 = veilAt(p.xz + uSunDir.xz * 620.0, l), tau = (s1 * 1.1 + s2 * 2.6) + n;
+    float a = 1.0 - exp(-n * dt * 0.0075); vec3 L = uSunCol * (phases.x * exp(-1.2 * tau) + phases.y * exp(-0.55 * tau * vec3(0.9, 1.0, 1.2)) * 0.8 + phases.z * exp(-0.35 * tau * vec3(0.8, 1.0, 1.3)) * 0.5) + uSH[0] * vec3(0.30, 0.42, 0.56) * (0.75 + 0.5 * (k - s1) * 4.0 * 0.2);
+    S += T * a * L; T *= 1.0 - a;
+  }
+  vec3 th, hz = shHaze(ro + rd * tv, th); return vec4(S * th + hz * (1.0 - T), T);
 }
 void main() {
   vec2 uv = (gl_FragCoord.xy + uJit) / uLow;
@@ -117,8 +133,8 @@ void main() {
   phases = 3.14159265 * vec3(0.66 * hg(mu, 0.82) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
   phases2 = vec3(smoothstep(0.8, -0.7, mu));
   float t = 0.0, tEnd = TMAX;
-  if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${'985.0'} - ro.y) / rd.y));
-  if (ro.y > 985.0 && rd.y < 0.0) t = (985.0 - ro.y) / rd.y;
+  if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${TOP} - ro.y) / rd.y));
+  if (ro.y > ${TOP} && rd.y < 0.0) t = (${TOP} - ro.y) / rd.y;
   if (rd.y < 0.0) tEnd = min(tEnd, (${'-425.0'} - ro.y) / rd.y);
   // Safe start: the nearest of the surrounding cones.
   vec2 cs = vec2(textureSize(tCone, 0)), cq = uv * cs - 0.5; ivec2 ci = ivec2(floor(cq)), cm = ivec2(cs) - 1; float t0 = 1e9;
@@ -131,7 +147,7 @@ void main() {
     if (t >= tEnd || T < 0.02) break;
     if (front && t >= tObj) { front = false; Sn = S; Tn = T; }
     vec3 p = ro + rd * t; float px = t * uPix;
-    float m = mix(36.0, 12.0, smoothstep(700.0, 3500.0, t)); vec3 f = textureLod(tFar, shVolUv(p), 0.0).rgb; style = f.z; float gap = 56.0 + m + (uWakeOn > 0.5 && nearWake(p) ? 130.0 : 0.0) - min(px * 2.0, 50.0), leap = f.x - gap;
+    float m = mix(40.0, 16.0, smoothstep(900.0, 5000.0, t)); vec3 f = textureLod(tFar, shVolUv(p), 0.0).rgb; style = f.z; float gap = 56.0 + m + (uWakeOn > 0.5 && nearWake(p) ? 130.0 : 0.0) - min(px * 2.0, 50.0), leap = f.x - gap;
     if (slope < 0.125) leap = max(leap, f.y - 8.0 * (gap - 32.0));
     if (leap > 45.0) { t += leap; in_ = false; dp = -1.0; continue; }
     float d = surface(p, t, 0, c, w, rag);
@@ -141,7 +157,7 @@ void main() {
     float dn = dens(d, w);
     dt = min(dt, tEnd - t + 0.5); if (front) dt = min(dt, max(tObj - t, 0.05));
     if (dn > 0.004) {
-      vec3 L = light(p, t, d, dn, c, w); float a = exp(-SV * mix(1.0, 0.40, rag) * dn * dt), k = T * (1.0 - a);
+      vec3 L = light(p, t, d, dn, c, w); float a = exp(-SV * mix(1.0, 0.50, rag) * dn * dt), k = T * (1.0 - a);
       S += L * k; tt += t * k; tw += k; T *= a;
     }
     t += dt;
@@ -156,9 +172,10 @@ void main() {
     float tn = min(tm, tObj); haze = shHaze(ro + rd * tn, air); Sn = Sn * air + haze * (1.0 - Tn);
   }
   if (rd.y < 0.0 && T > 0.0) {
-    float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 sea = shAtmosphere(rain(ocean(p, rd), rd, to), p);
+    float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 th, hz = shHaze(p, th), deep = uSH[0] * vec3(0.10, 0.20, 0.34); float down = smoothstep(0.02, 0.16, -rd.y); vec3 sea = rain(ocean(p, rd), rd, to); sea = sea * th + mix(hz, deep * (1.0 - th), down);
     S += T * sea; if (T > 0.5) tm = to; T = 0.0;
   }
+  if (T > 0.0 && rd.y > 0.0) { float tv; vec4 v = veil(ro, rd, mu, tv); S += T * v.rgb; if (T > 0.5 && v.a < 0.9) tm = tv; T *= v.a; }
   oFar = vec4(min(S, vec3(400.0)), T); oMeta = vec4(min(tm, 60000.0), min(tObj, 60000.0), 0.0, 1.0); oNear = vec4(min(Sn, vec3(400.0)), Tn);
 }`;
 
