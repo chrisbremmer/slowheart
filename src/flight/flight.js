@@ -46,12 +46,14 @@ export class Flight {
   // What is near: the hide, the cloud tops, and which part of the body is out in the open.
   sense(dt) {
     const { env, creature } = this.ctx, p = this.pos, d = creature.spine.data;
-    let near = Infinity, sw = 0; const F = this.t1.set(0, 0, 0);
+    let near = Infinity, sw = 0, sf = 0; const F = this.t1.set(0, 0, 0);
     for (let i = 0; i < 128; i += 4) {
       const x = d[i * 4], y = d[i * 4 + 1], z = d[i * 4 + 2], q = (x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2; if (q < near) near = q;
-      const w = smooth(-120, 50, y) * (1 - i / 220) / (1 + q / 90000); if (w > 0) { sw += w; F.x += x * w; F.y += y * w; F.z += z * w; }
+      const w = smooth(-120, 50, y) * (1 - i / 220) / (1 + q / 90000); if (w <= 0) continue;
+      // What lies ahead counts most, so the view follows the head down again instead of staring back along the body.
+      const c = ((x - p.x) * this.f.x + (z - p.z) * this.f.z) / Math.sqrt(q + 1), k = w * (0.12 + 0.88 * smooth(-0.2, 0.75, c)); sw += w; sf += k; F.x += x * k; F.y += y * k; F.z += z * k;
     }
-    if (sw > 1e-4) this.focus.copy(F).multiplyScalar(1 / sw); this.focusW = sw / (sw + 0.7);
+    if (sf > 1e-4) this.focus.copy(F).multiplyScalar(1 / sf); this.focusW = sw / (sw + 0.7);
     near = Math.sqrt(near); this.hideDist = Math.max(near - 90, 200);
     if (near < 320) { const h = creature.project(p); this.hideDist = h.distance; this.hideN.copy(h.normal); if (h.velocity) this.hideV.copy(h.velocity); }
     // Distance to a sloping cloud top, not just the height above it, so the side of a tower counts as close.
