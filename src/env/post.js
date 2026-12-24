@@ -18,7 +18,9 @@ vec3 sea(vec3 p, vec3 rd, float t){
   vec2 g = vec2(shNoise(q * 0.021 + w * 0.05) - shNoise(q * 0.021 + 40.0 - w * 0.04), shNoise(q * 0.019 + 90.0 + w * 0.05) - shNoise(q * 0.019 + 140.0)) * 0.10 + (vec2(shNoise(q * 0.11 + w * 0.2), shNoise(q * 0.11 + 70.0 - w * 0.2)) - 0.5) * 0.16 * far;
   vec3 n = normalize(vec3(g.x, 1.0, g.y)), r = reflect(rd, n); r.y = abs(r.y); float f = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
   float open = textureLod(tShShade, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0).a; vec3 h = normalize(uSunDir - rd); float nh = max(dot(n, h), 0.0);
-  return vec3(0.006, 0.020, 0.036) * shAmbient(vec3(0, 1, 0)) + shSky(r) * f * 0.45 + shSunColor() * f * open * 26.0 * pow(nh, 260.0);
+  // The sea mirrors what is above it: nearly everywhere the dark underside of the deck, only here and there the sky.
+  vec3 up = shAmbient(vec3(0, 1, 0)), lid = mix(up * vec3(0.10, 0.15, 0.22), shSky(r), 0.10 + 0.22 * open * smoothstep(0.35, 0.75, shNoise(q * 0.0016)));
+  return vec3(0.005, 0.018, 0.032) * up + lid * f * 0.7 + shSunColor() * f * (0.15 + 0.85 * open) * (30.0 * pow(nh, 420.0) + 1.2 * pow(nh, 40.0));
 }
 void main(){
   vec3 rd = normalize(mat3(uCamM) * vec3((vUv * 2.0 - 1.0) * uTan, -1.0)), ro = uCamPos, fwd = -uCamM[2].xyz; float cz = dot(rd, fwd);
@@ -26,7 +28,7 @@ void main(){
   if (ob.a > 0.002 && ob.a < 0.998) { vec2 e = 1.0 / uFull; z = min(z, min(min(texture(tDepth, vUv + vec2(e.x, 0)).r, texture(tDepth, vUv - vec2(e.x, 0)).r), min(texture(tDepth, vUv + vec2(0, e.y)).r, texture(tDepth, vUv - vec2(0, e.y)).r))); }
   float dist = viewZ(z) / cz; vec4 cc = cubicB(tCC, vUv, uHalf); vec3 cd = texture(tCD, vUv).xyz; float T = clamp(cc.a, 0.0, 1.0);
   vec3 bg;
-  if (rd.y < -0.002) { float t = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * t; bg = T > 0.004 ? shAtmosphere(sea(p, rd, t), p) : vec3(0.0); }
+  if (rd.y < -0.002) { float t = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * t; if (T > 0.004) { vec3 h = shHaze(p); bg = sea(p, rd, t) * h + shSky(vec3(rd.x, 0.05, rd.z)) * vec3(0.20, 0.25, 0.32) * (1.0 - h); } else bg = vec3(0.0); }
   else { bg = shSky(rd); float s = dot(rd, uSunDir), r = sqrt(max(2.0 - 2.0 * s, 0.0)); bg += shSunColor() * 420.0 * (1.0 - smoothstep(0.0050, 0.0062, r)) + shSunColor() * (0.55 * exp(-r * 20.0) + 0.10 * exp(-r * 6.0)); }
   // Haze in front of the cloud. Where towers shade the air it loses its sunlit part, which draws long soft shafts.
   vec3 cp = ro + rd * cd.y, hz = shHaze(cp), air = shSky(vec3(rd.x, max(rd.y, 0.012), rd.z)) * mix(0.62, 1.06, cd.z), cl = cc.rgb * hz + air * (1.0 - hz) * (1.0 - T);

@@ -16,10 +16,10 @@ uniform sampler2D tMap; uniform sampler3D tShape, tFine; uniform vec3 uMean; uni
 float macro(vec3 p, int level, out float tw, out float rain, out vec4 wa, out vec4 wb){
   vec4 w = textureLod(tMap, p.xz * ${(1 / CLOUD_TILE).toFixed(10)}, 0.0); float e = wakeEdge(p.xz); wa = wb = vec4(0.0);
   if (e > 0.0 && level < 2) { vec2 u = p.xz / 4096.0; wa = textureLod(tWakeA, u, 0.0); wb = textureLod(tWakeB, u, 0.0) * e; wa.ba *= e; }
-  float d = w.r + wa.a - wb.b - p.y; d *= mix(1.0, 0.32, 1.0 - smoothstep(-260.0, -60.0, w.r)); float v = clamp(p.y / w.g, 0.0, 1.4), t = w.b - 0.62 * w.g * pow(v, 2.6) - 120.0 * (1.0 - smoothstep(0.0, 0.42, v));
+  float d = w.r + wa.a - wb.b - p.y; d *= mix(1.0, 0.55, 1.0 - smoothstep(-260.0, -60.0, w.r)); float v = clamp(p.y / w.g, 0.0, 1.4), t = w.b - 0.62 * w.g * pow(v, 2.6) - 120.0 * (1.0 - smoothstep(0.0, 0.42, v));
   t = min(t, w.g * 1.04 - p.y); rain = 0.0;
   if (w.a > 0.02) { rain = w.a * smoothstep(60.0, 220.0, w.b) * (1.0 - smoothstep(260.0, 420.0, p.y)) * smoothstep(-0.0, 60.0, p.y - w.r); t = min(t, mix(2000.0, p.y - 250.0, w.a)); }
-  tw = clamp(0.5 + (t - d) / 180.0, 0.0, 1.0); float k = max(60.0 - abs(t - d), 0.0) / 60.0; return max(t, d) + k * k * 15.0;
+  tw = max(clamp(0.5 + (t - d) / 180.0, 0.0, 1.0), 0.95 * (1.0 - smoothstep(-190.0, -50.0, w.r))); float k = max(60.0 - abs(t - d), 0.0) / 60.0; return max(t, d) + k * k * 15.0;
 }
 // fp = size of a pixel at this distance, in metres: detail finer than that fades out. level 0 = everything, 1 = no fine detail, 2 = large billows only.
 float field(vec3 p, float fp, int level, out float crease, out float hard, out float torn, out float thin){
@@ -121,7 +121,6 @@ void main(){
   oC = vec4(col, T); oD = vec4(sd, dm, vis, 1.0);
 }`;
 
-//DBG
 const RESOLVE = /* glsl */`
 uniform sampler2D tC, tD, tHC, tHD; uniform mat4 uCamM, uPrev; uniform vec3 uMove; uniform vec2 uTan, uHalf, uQuar; uniform ivec2 uOff; uniform float uCut;
 layout(location = 0) out vec4 oC; layout(location = 1) out vec4 oD;

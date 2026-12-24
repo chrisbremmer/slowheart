@@ -44,7 +44,11 @@ void main(){
     if (k.x > 0.66 || length(d0 - vec2(-600.0, -2500.0)) < 5600.0 || (along > 0.0 && along < 9500.0 && side < 3000.0)) continue;
     tower(wrapd(w - c), mix(330.0, 900.0, h.z), mix(380.0, 1100.0, k.y) * (k.z > 0.7 ? -1.0 : 1.0), 40 + wrapi(g.x, 7) * 7 + wrapi(g.y, 7), acc, best); }
   float hT = acc.a > 0.0 ? acc.r / acc.a : 300.0, rain = acc.a > 0.0 ? acc.g / acc.a : 0.0; best += (lob - 0.6) * 190.0 * smoothstep(-300.0, 0.0, best);
-  float open = fb(q, 6, 88) + 0.35 * fb(q, 24, 93) + 0.16 * (0.6 - domes(w / L, 58, 97)), gap = smoothstep(0.30, 0.52, open) * (1.0 - smoothstep(-300.0, 100.0, best)); deck = mix(deck, -560.0, gap);
+  float open = fb(q, 6, 88) + 0.35 * fb(q, 24, 93) + 0.16 * (0.6 - domes(w / L, 58, 97)), gap = smoothstep(0.30, 0.52, open) * (1.0 - smoothstep(-300.0, 100.0, best)); 
+  // A long rift ahead and to the right of the start, running toward the sun: at a glider's flat view only something this long shows the sea.
+  vec2 ra = vec2(900.0, -1350.0), rb = vec2(1750.0, -3700.0), rp = wrapd(w - ra), rd = rb - ra; float rk = clamp(dot(rp, rd) / dot(rd, rd), 0.0, 1.0), side = length(rp - rd * rk) - 150.0 - 170.0 * sin(3.1416 * rk);
+  gap = max(gap, 1.0 - smoothstep(-90.0, 300.0, side + 300.0 * fb(q, 40, 61) - 150.0 * (domes(w / L, 44, 62) - 0.6)));
+  deck = mix(deck, -560.0, gap);
   o = vec4(deck, hT, max(best, -1500.0), rain);
 }`;
 // Height of the smooth cloud top, towers included. Must follow macro() in clouds.js.

@@ -30,7 +30,7 @@ export class Env {
   // Metres inside (+) or outside (-) the drawn cloud, without its finest detail or the wake. Follows macro() and field() in clouds.js.
   _field(x, y, z, noise = true) {
     const w = this.weather.sample(x, z, this.w), v = Math.min(Math.max(y / w[1], 0), 1.4), s = Math.min(v / 0.42, 1), a0 = w[0] - y;
-    const t = Math.min(w[2] - 0.62 * w[1] * Math.pow(v, 2.6) - 120 * (1 - s * s * (3 - 2 * s)), w[1] * 1.04 - y), tw = Math.min(Math.max(0.5 + (t - a0) / 180, 0), 1), k = Math.max(60 - Math.abs(t - a0), 0) / 60;
+    const t = Math.min(w[2] - 0.62 * w[1] * Math.pow(v, 2.6) - 120 * (1 - s * s * (3 - 2 * s)), w[1] * 1.04 - y), e = Math.min(Math.max((w[0] + 190) / 140, 0), 1), tw = Math.max(Math.min(Math.max(0.5 + (t - a0) / 180, 0), 1), 0.95 * (1 - e * e * (3 - 2 * e))), k = Math.max(60 - Math.abs(t - a0), 0) / 60;
     let d = Math.max(t, a0) + k * k * 15; const amp = DECK + (1 - DECK) * tw, q = y - this.ctx.time * BOIL, M = this.noise.mean;
     if (!noise) return d; if (d < -REACH * amp) return d + REACH * amp;
     const a = 0.37 * T2, ux = x * 0.8 + z * 0.6 + a, uy = q * 1.1 + a, uz = z * 0.8 - x * 0.6 + a;
