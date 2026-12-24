@@ -1,42 +1,61 @@
-// BASELINE creature: a plain skinned tube. It shows the contract; creature builders replace this folder.
+// The creature: puts together the pose, the baked hide, and everything that grows on it.
 import * as THREE from 'three';
-import { U, GLSL_SPINE, GLSL_NOISE } from '../core/shared.js';
-import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
+import { SPINE_N } from '../core/shared.js';
 import { Spine } from '../core/spine.js';
-import { Motion } from './motion.js';
-const radius = s => 58 * Math.pow(Math.min(1, s / 0.12), 0.55) * Math.pow(Math.max(0, 1 - Math.max(0, s - 0.15) / 0.85), 0.8) + 0.5;
+import { Motion, TAIL_N } from './motion.js';
+import { L, prof, basePoint } from './shape.js';
+import { bakeHide } from './bake.js';
+import { CU, hideMaterial } from './hide.js';
+const half = THREE.DataUtils.toHalfFloat, TAU = Math.PI * 2;
+
 export class Creature {
-  constructor(ctx) { this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine); }
+  constructor(ctx) {
+    this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx); this.height = () => 0; this.parts = [];
+    this.wet = new Float32Array(SPINE_N).fill(1); this.aux = new Uint16Array(SPINE_N * 4);
+    this.auxTex = new THREE.DataTexture(this.aux, SPINE_N, 1, THREE.RGBAFormat, THREE.HalfFloatType); this.auxTex.minFilter = this.auxTex.magFilter = THREE.LinearFilter; CU.uAux.value = this.auxTex;
+    this.tailTex = new THREE.DataTexture(this.motion.tail, TAIL_N + 1, 4, THREE.RGBAFormat, THREE.FloatType); this.tailTex.minFilter = this.tailTex.magFilter = THREE.NearestFilter; CU.uTail.value = this.tailTex;
+    this.f1 = Spine.makeFrame(); this.b1 = new Float64Array(6); this.b2 = new Float64Array(6);
+    this.emitters = [];
+  }
   async build(progress) {
-    const S = 600, T = 96, pos = new Float32Array((S + 1) * (T + 1) * 3), idx = [];
-    for (let i = 0; i <= S; i++) for (let j = 0; j <= T; j++) { const s = i / S, k = (i * (T + 1) + j) * 3; pos[k] = s; pos[k + 1] = (j / T) * Math.PI * 2 - Math.PI; pos[k + 2] = radius(s); }
-    for (let i = 0; i < S; i++) for (let j = 0; j < T; j++) { const a = i * (T + 1) + j, b = a + T + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
-    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, uSpineTex: U.uSpineTex },
-      vertexShader: GLSL_SPINE + `varying vec3 vW, vN; varying vec2 vST; void main(){ SpineFrame f = shSpine(position.x);
-        vec3 r = f.up * cos(position.y) + f.right * sin(position.y); vN = r; vW = f.pos + r * position.z * f.scale; vST = position.xy;
-        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
-      fragmentShader: GLSL_NOISE + GLSL_LIGHT + `varying vec3 vW, vN; varying vec2 vST; void main(){ vec3 n = normalize(vN);
-        float k = shFbm(vST * vec2(900.0, 30.0)); vec3 alb = mix(vec3(0.05, 0.08, 0.12), vec3(0.16, 0.20, 0.25), k); vec3 v = normalize(uCamPos - vW);
-        vec3 c = alb * (shSunColor() * max(dot(n, uSunDir), 0.0) * shCloudShadow(vW) + shAmbient(n));
-        c += shSky(reflect(-v, n)) * (0.04 + 0.6 * pow(1.0 - max(dot(n, v), 0.0), 5.0));
-        gl_FragColor = vec4(shAtmosphere(c, vW), 1.0); }` });
-    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.object.add(this.mesh);
+    const t0 = performance.now(), maps = bakeHide(this.ctx.renderer); this.height = maps.height;
+    CU.uMapA.value = maps.mapA; CU.uMapB.value = maps.mapB; CU.uWrinkle.value = maps.wrinkle; CU.uPore.value = maps.pore; CU.uWater.value = maps.water; progress?.(0.4);
+    this.object.add(this.body = this.buildBody()); progress?.(0.7);
+    this.buildMs = performance.now() - t0;
   }
-  reset() { this.motion.reset(); }
-  // Called once by the director. It must come up beside the player wherever they are flying.
+  // Rings close together at the head, wider toward the tail; every vertex carries the baked relief.
+  buildBody() {
+    const zs = []; for (let i = 0; i < 40; i++) zs.push(12 * (i / 40) ** 2); let z = 12; while (z < L) { zs.push(z); z += z < 200 ? 0.78 : z < 900 ? 1.5 : 2.7; } zs.push(L);
+    const S = zs.length, T = 224, n = S * (T + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), st = new Float32Array(n * 2), la = new Float32Array(n), idx = new Uint32Array((S - 1) * T * 6), o = this.b1;
+    for (let i = 0, k = 0; i < S; i++) for (let j = 0; j <= T; j++, k++) { const th = (j / T - 0.5) * TAU, h = this.height(zs[i], th); basePoint(zs[i], th, o);
+      pos[k * 3] = o[0] + o[3] * h; pos[k * 3 + 1] = o[1] + o[4] * h; pos[k * 3 + 2] = o[5] * h; nor[k * 3] = o[3]; nor[k * 3 + 1] = o[4]; nor[k * 3 + 2] = o[5]; st[k * 2] = zs[i] / L; st[k * 2 + 1] = th; la[k] = prof(zs[i], 3); }
+    for (let i = 0, q = 0; i < S - 1; i++) for (let j = 0; j < T; j++) { const a = i * (T + 1) + j, b = a + T + 1; idx[q++] = a; idx[q++] = b; idx[q++] = a + 1; idx[q++] = b; idx[q++] = b + 1; idx[q++] = a + 1; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aST', new THREE.BufferAttribute(st, 2)); g.setAttribute('aLa', new THREE.BufferAttribute(la, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const m = new THREE.Mesh(g, hideMaterial()); m.frustumCulled = false; return m;
+  }
+  reset() { this.motion.reset(); this.wet.fill(1); for (const p of this.parts) p.reset?.(); this.pose(); }
   breach(playerPos, playerYaw) { this.motion.breach(playerPos, playerYaw); this.ctx.events.dispatchEvent(new Event('breach')); }
-  step(dt) { this.motion.step(dt); }           // fixed-size simulation step: updates the spine
-  update(dt) {}                                // once per frame: visuals only
-  // Point on the resting skin. theta 0 = back, +PI/2 = its right side, PI = belly.
-  surface(s, theta) {
-    const f = this.spine.frame(s), n = f.up.clone().multiplyScalar(Math.cos(theta)).addScaledVector(f.right, Math.sin(theta));
-    return { point: f.pos.clone().addScaledVector(n, radius(s) * f.scale), normal: n, tangent: f.tan.clone(), velocity: f.vel.clone() };
+  step(dt) {
+    this.motion.step(dt); const d = this.spine.data;
+    for (let i = 0; i < SPINE_N; i++) { const y = d[i * 4 + 1]; if (y < -10) this.wet[i] += (1 - this.wet[i]) * dt * 1.5; else this.wet[i] += (0.5 - this.wet[i]) * dt / 11; }
+    for (const p of this.parts) p.step?.(dt);
   }
-  // Signed distance to the skin (negative inside), with where it is on the body.
+  pose() { const a = this.aux, m = this.motion; for (let i = 0; i < SPINE_N; i++) { a[i * 4] = half(m.kr[i]); a[i * 4 + 1] = half(m.ku[i]); a[i * 4 + 2] = half(this.wet[i]); a[i * 4 + 3] = 0; } this.auxTex.needsUpdate = this.tailTex.needsUpdate = true; }
+  update(dt) { const b = this.motion.t * 0.62; CU.uHeart.value = 0.10 + 0.5 * (Math.exp(-8 * (b % 1)) + 0.6 * Math.exp(-8 * ((b + 0.72) % 1))); this.pose(); for (const p of this.parts) p.update?.(dt); }
+
+  // A point on the hide as drawn, relief included. theta 0 = back, +PI/2 = its right side, PI = belly.
+  surface(s, theta) {
+    const f = this.spine.frame(s, this.f1), o = basePoint(s * L, theta, this.b1), h = this.height(s * L, theta), k = f.scale;
+    const place = v => v.clone(), point = place(f.pos).addScaledVector(f.right, (o[0] + o[3] * h) * k).addScaledVector(f.up, (o[1] + o[4] * h) * k).addScaledVector(f.tan, o[5] * h);
+    const normal = f.right.clone().multiplyScalar(o[3]).addScaledVector(f.up, o[4]).addScaledVector(f.tan, o[5]).normalize();
+    return { point, normal, tangent: f.tan.clone().addScaledVector(normal, -normal.dot(f.tan)).normalize(), velocity: f.vel.clone() };
+  }
+  // Signed distance to the hide (negative inside) and where on the body that is.
   project(p) {
-    const s = this.spine.nearest(p), f = this.spine.frame(s), d = p.clone().sub(f.pos), x = d.dot(f.right), y = d.dot(f.up);
-    const theta = Math.atan2(x, y), h = this.surface(s, theta);
-    return { distance: d.length() - radius(s) * f.scale, s, theta, normal: h.normal, velocity: h.velocity };
+    let s = this.spine.nearest(p), theta = 0, h;
+    for (let i = 0; i < 3; i++) { const f = this.spine.frame(s, this.f1), dx = p.x - f.pos.x, dy = p.y - f.pos.y, dz = p.z - f.pos.z, x = dx * f.right.x + dy * f.right.y + dz * f.right.z, y = dx * f.up.x + dy * f.up.y + dz * f.up.z;
+      theta = Math.atan2(x / Math.max(prof(s * L, 0), 0.5), y / Math.max(prof(s * L, y > 0 ? 1 : 2), 0.5)); h = this.surface(s, theta); const off = (p.x - h.point.x) * h.tangent.x + (p.y - h.point.y) * h.tangent.y + (p.z - h.point.z) * h.tangent.z; s = Math.min(Math.max(s - off / L * 0.8, 0), 1); }
+    h = this.surface(s, theta); const d = p.clone().sub(h.point), out = d.dot(h.normal);
+    return { distance: out >= 0 ? Math.max(out, d.length() * 0.999) : out, s, theta, normal: h.normal, velocity: h.velocity };
   }
 }
