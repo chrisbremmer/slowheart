@@ -2,7 +2,7 @@
 import { Action, TICK, ease } from './shape.js';
 const STEER = { KeyD: [0, 1], ArrowRight: [0, 1], KeyA: [0, -1], ArrowLeft: [0, -1], KeyW: [1, 1], ArrowUp: [1, 1], KeyS: [1, -1], ArrowDown: [1, -1] };
 const BOOST = new Set(['ShiftLeft', 'ShiftRight', 'Space']), TETHER = new Set(['KeyE']);
-const PRESS = ease(0.13), REVERSE = ease(0.07), LET_GO = ease(0.075);
+const PRESS = ease(0.1), REVERSE = ease(0.07), LET_GO = ease(0.075);
 const TEXT = /^(text|search|email|url|tel|password|number|date|time|month|week|datetime-local)$/;
 
 export class Keyboard {
@@ -18,12 +18,15 @@ export class Keyboard {
   }
   onDown(e) {
     const c = e.code, ours = c in STEER || BOOST.has(c) || TETHER.has(c);
+    // The Escape that took the pointer lock away has already paused the game. Where the browser also sends the key, it must not
+    // resume it, and neither may the repeats of a held one.
+    if (c === 'Escape' && (e.repeat || performance.now() < this.input.mouse.lostAt + 400)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     this.heal(e); if (!ours || this.typing(e)) return;
     if (e.ctrlKey || e.metaKey) return; // a browser shortcut
     const live = this.input.live; if (live || /Arrow|Space/.test(c)) e.preventDefault(); // no scrolling, no clicking a button that kept the focus
     if (c in STEER) { if (!this.steer.has(c)) this.steer.set(c, ++this.order); this.aim(); }
-    else (TETHER.has(c) ? this.tether : this.boost).set(c, true, live);
-    if (live) this.input.device = 'keys';
+    else (TETHER.has(c) ? this.tether : this.boost).set(c, true, live && !e.repeat); // a repeat we never saw begin is the key that pressed Start
+    if (live) this.input.use('keys');
   }
   onUp(e) {
     const c = e.code; this.heal(e);

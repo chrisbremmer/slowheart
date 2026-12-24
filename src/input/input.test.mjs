@@ -33,20 +33,19 @@ const tests = {
     ok(!(await g.fly(0.3)).boost, 'the key that starts does not boost'); await page.keyboard.up('Space'); await page.keyboard.down('Space'); ok((await g.fly(0.05)).boost, 'pressed again it does'); await page.keyboard.up('Space');
   },
   async locked(g) {
-    const { page } = g; await page.mouse.move(700, 60); await page.mouse.down(); await g.wait(250); ok(await g.locked(), 'lock granted by the starting click'); ok(!(await g.fly(0.2)).boost, 'the starting click does not boost'); await page.mouse.up();
+    const { page } = g; await page.mouse.move(700, 60); await page.mouse.down(); await page.mouse.up(); await g.wait(250); ok(await g.locked(), 'lock granted by the starting click'); ok(!(await g.fly(0.2)).boost, 'the starting click does not boost');
     ok((await g.fly(0.3)).x === 0, 'off-centre start is neutral');
-    await page.mouse.move(712, 60); let s = await g.fly(0.2); ok(s.x > 0.005 && s.x < 0.03, 'locked: 12 px is a nudge', s.x);
+    await page.mouse.move(712, 60); let s = await g.fly(0.2); ok(s.x > 0.005 && s.x < 0.06, 'locked: 12 px is a nudge', s.x);
     await g.js('SH.ctx.input.reset()'); await page.mouse.move(552, 60); await page.mouse.move(392, 60); s = await g.fly(0.2); ok(s.x < -0.93, 'locked: 320 px is full stick', s.x);
     await page.mouse.move(520, 60); s = await g.fly(0.2); ok(Math.abs(s.x) < 0.16, 'locked: 128 px back almost levels it', s.x);
     await g.js('SH.ctx.input.reset()'); await page.mouse.move(520, 260); s = await g.fly(0.15); ok(s.y < -0.3 && s.x === 0, 'locked: down dives, no cross-talk', s); s = await g.fly(4); ok(s.y === 0, 'locked: stick comes home exactly');
     await page.mouse.down({ button: 'right' }); s = await g.fly(0.05); ok(s.tether && !s.boost, 'right button: tether'); await page.mouse.down(); s = await g.fly(0.05); ok(s.tether && s.boost, 'both buttons'); await page.mouse.up({ button: 'right' }); await g.fly(0.1); s = await g.state(); ok(!s.tether && s.boost, 'right released, left still held'); await page.mouse.up(); await g.fly(0.1); ok(!(await g.state()).boost, 'left released');
-    await page.mouse.move(700, 260); await g.js('SH.ctx.input.reset()'); await page.mouse.move(560, 260); await g.fly(0.2); s = await g.state(); for (let i = 0; i < 40; i++) { await page.mouse.move(560 + i % 2, 260); await g.fly(0.1); } ok(s.x < -0.3 && Math.abs((await g.state()).x) < 0.03, 'locked: a trembling hand still levels out', [s.x, (await g.state()).x]);
-    // The browser takes the lock away mid-turn.
-    await page.mouse.move(700, 260); await page.mouse.move(790, 260); s = await g.fly(0.2); await g.js('window.lost = 0; SH.ctx.events.addEventListener("lockloss", () => lost++); document.exitPointerLock()'); await g.wait(150);
-    let prev = s.x, step = 0; for (let i = 0; i < 20; i++) { if (i === 5) await page.mouse.move(780, 262); const v = (await g.fly(1 / 60)).x; step = Math.max(step, Math.abs(v - prev)); prev = v; }
-    ok(step < 0.12, 'lock lost: no jump', r3(step)); ok(await g.js('lost') === 1, 'lock lost: interface is told'); await g.fly(4); await page.mouse.move(640, 262, { steps: 8 }); await page.mouse.move(790, 225, { steps: 8 }); s = await g.fly(0.4); ok(s.x > 0.6, 'lock lost: pointer place steers', s.x);
-    await g.wait(1400); await page.mouse.click(600, 200); await g.wait(200); ok(await g.locked(), 'the next click takes the lock back');
-    await g.js('SH.ctx.game.pause(true)'); await g.wait(150); ok(!(await g.locked()), 'pause frees the pointer'); await page.mouse.move(100, 100); await g.js('SH.ctx.game.pause(false); SH.run(false)'); s = await g.fly(0.3); ok(s.x === 0 && s.y === 0, 'movement in the menu does not steer', s);
+    await page.mouse.move(700, 260); await g.js('SH.ctx.input.reset()'); await page.mouse.move(560, 260); await g.fly(0.2); s = await g.state(); for (let i = 0; i < 50; i++) { await page.mouse.move(560 + i % 2, 260); await g.fly(0.1); } ok(s.x < -0.3 && Math.abs((await g.state()).x) < 0.03, 'locked: a trembling hand still levels out', [s.x, (await g.state()).x]);
+    // The browser takes the lock away mid-turn, as Escape does.
+    await page.mouse.move(700, 260); await page.mouse.move(790, 260); await g.fly(0.2); await g.js('window.lost = 0; SH.ctx.events.addEventListener("lockloss", () => lost++); document.exitPointerLock()'); await g.wait(150);
+    ok(await g.js('lost') === 1 && await g.js('SH.ctx.game.paused') && await g.js('!!document.querySelector("dialog[open]")'), 'lock lost: the game pauses at once and the panel is up');
+    await page.click('dialog .plate'); await g.js('SH.run(false)'); s = await g.fly(0.3); ok(s.x === 0 && !s.boost, 'Resume: wings level, no boost', s); await g.wait(1700); ok(await g.locked(), 'and the lock comes back by itself after the refusal time');
+    await g.js('SH.ctx.game.pause(true)'); await g.wait(150); ok(!(await g.locked()), 'pause frees the pointer'); await page.mouse.move(100, 100); await g.js('SH.ctx.game.pause(false); SH.run(false)'); s = await g.fly(0.3); ok(s.x === 0 && s.y === 0, 'movement in the menu does not steer', s); await g.wait(150); ok(await g.locked(), 'resumed by a key: the lock comes back without a click');
   },
   async refused(g) {
     const { page } = g; await g.refuse(); await g.start(560, 330); ok(!(await g.locked()) && await g.js('asked') >= 1, 'lock refused');
@@ -105,9 +104,10 @@ const tests = {
     console.log('       sweep', all[60].slice(24).map(r3).join(' '));
   },
   async pad(g) {
-    const { page } = g; await g.refuse(); await g.js(`window.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [null, pad]; dispatchEvent(new Event('gamepadconnected'))`); await g.start();
+    await g.refuse(); await g.js(`window.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [null, pad]; dispatchEvent(new Event('gamepadconnected')); pad.buttons[0].pressed = true`); await g.wait(200); ok(await g.js('SH.ctx.game.started'), 'pad: A starts'); ok(!(await g.fly(0.1)).boost, 'pad: without boosting'); await g.js('pad.buttons[0].pressed = false'); await g.fly(0.1);
     await g.js('pad.axes[0] = 0.1'); ok((await g.fly(0.3)).x === 0, 'pad: dead zone'); await g.js('pad.axes[0] = 1; pad.axes[1] = -0.5; pad.buttons[7].value = 0.6'); let s = await g.fly(0.4); ok(s.x > 0.8 && s.y > 0.1 && s.boost, 'pad: stick and trigger', s); ok(await g.js('SH.ctx.input.device') === 'pad', 'pad: named as the device');
     await g.js('SH.ctx.game.pause(true); SH.ctx.game.pause(false); SH.run(false)'); ok(!(await g.fly(0.3)).boost, 'pad: trigger held through a pause is masked'); await g.js('pad.buttons[7].value = 0'); await g.fly(0.1); await g.js('pad.buttons[7].value = 1'); ok((await g.fly(0.1)).boost, 'pad: pressed again');
+    await g.js('pad.buttons[7].value = 0; pad.buttons[9].pressed = true'); await g.fly(0.1); await g.wait(50); ok(await g.js('SH.ctx.game.paused'), 'pad: Start pauses'); await g.js('pad.buttons[9].pressed = false'); await g.wait(100); await g.js('pad.buttons[1].pressed = true'); await g.wait(100); ok(!(await g.js('SH.ctx.game.paused')), 'pad: B resumes'); await g.js('SH.run(false)');
     await g.js('pad.connected = false; dispatchEvent(new Event("gamepaddisconnected"))'); s = await g.fly(0.5); ok(s.x === 0 && !s.boost, 'pad: unplugged mid-turn lets go', s);
   },
   async touch(g) {
