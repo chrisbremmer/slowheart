@@ -29,7 +29,7 @@ function bake(got, failed) {
 // Levels of the great events, and how each breach differs: which performance, how fast, all from the number of the breach.
 const MASS_ORDER = [0, 3, 1, 2, 5, 4, 1, 3];      // big and small in turn
 const SPOTS = [0.25, 0.152, 0.335, 0.222, 0.425, 0.30]; // where the harpoons stand along the body, for a creature that does not show its chains
-const CALL = 1.9, ROAR = 1.9, BURST = 4.2, BOOM = 2.6, SEED = 9;
+const CALL = 1.0, ROAR = 0.95, BURST = 2.2, BOOM = 1.2, SEED = 9;
 const pick = (n, k, count) => { const x = (hash(n >> 2, 90 + k) + 1) * 0.5 * count | 0; return (n + (n >> 2 ? x : 0)) % count; }; // every one is heard before any repeats
 
 export class Audio {
@@ -123,12 +123,15 @@ export class Audio {
     // The creature. Each emitter is a place: delay by distance, air that swallows treble, left and right, echo.
     // Always two channels: if that changed while sound was still inside the delay line, it would click.
     const E = (name, { delay = true, echo = 0.3, ref = 130, veil = 0.2 } = {}) => { const o = { name, ref, idle: true, hot: 0, d: 500, echo, veil }; const two = n => { n.channelCount = 2; n.channelCountMode = 'explicit'; return n; }; let x = o.in = two(G(1)); if (delay) { const d = two(ac.createDelay(6)); d.delayTime.value = 1; o.delay = d.delayTime; x.connect(d); x = d; } const lp = two(B('lowpass', 8000, 0.5)), g = two(G(0)), p = P(this.beast), s = two(G(echo, this.send)); x.connect(lp); lp.connect(g); g.connect(p); g.connect(s); o.f = lp.frequency; o.g = g.gain; o.p = p.pan; o.s = s.gain; return o; };
-    this.em = { mouth: E('mouth', { echo: 0.36, ref: 190, veil: 0.55 }), exit: E('exit', { echo: 0.28, ref: 170 }), entry: E('entry', { echo: 0.4, ref: 200 }), rain: E('rain', { echo: 0.10, ref: 90 }), hide: E('hide', { delay: false, echo: 0.10, ref: 40 }), iron0: E('iron0', { delay: false, echo: 0.35, ref: 60 }), iron1: E('iron1', { delay: false, echo: 0.35, ref: 60 }) };
+    this.em = { mouth: E('mouth', { echo: 0.36, ref: 500, veil: 0.55 }), exit: E('exit', { echo: 0.28, ref: 400 }), entry: E('entry', { echo: 0.4, ref: 600 }), rain: E('rain', { echo: 0.10, ref: 90 }), hide: E('hide', { delay: false, echo: 0.10, ref: 40 }), iron0: E('iron0', { delay: false, echo: 0.35, ref: 60 }), iron1: E('iron1', { delay: false, echo: 0.35, ref: 60 }) };
     const e = this.em, pour = (name, src, f, type, em) => { const g = G(0, em.in), b = B(type, f, 0.5, g); src.connect(b); w[name] = { g: g.gain, f: b.frequency }; }, w1 = this.loop('water', 0), w2 = this.loop('water', 4.7), w3 = this.loop('water', 6.1), a2 = this.loop('air', 5.2);
     pour('exitLow', a2, 160, 'lowpass', e.exit); pour('exitWater', w1, 7000, 'lowpass', e.exit); pour('entryLow', a2, 130, 'lowpass', e.entry); pour('entryWater', w2, 4000, 'lowpass', e.entry); pour('rain', w3, 300, 'highpass', e.rain);
     pour('hideAir', a2, 420, 'bandpass', e.hide); pour('hideDrip', w2, 1400, 'highpass', e.hide);
   }
-  makeEcho(ac, apart = 0) { this.echoes = [true, false].map(on => { const c = ac.createConvolver(), i = ac.createGain(), o = ac.createGain(); c.normalize = false; const fill = () => { if (ac.sampleRate === SR) c.buffer = this.buf.canyon; }; if (apart) setTimeout(fill, on ? 0 : apart); else fill(); i.gain.value = on ? 1 : 0; o.gain.value = on ? ECHO : 0; i.connect(c); c.connect(o); return { on, in: i, out: o }; }); }
+  // The convolved echo is three quarters of the whole cost of sound (about a tenth of one core). Low quality gets four plain returns instead.
+  makeEcho(ac, apart = 0) { this.echoes = [true, false].map(on => {
+    if (this.ctx.quality === 'low') { const i = ac.createGain(), o = ac.createGain(); i.gain.value = on ? 1 : 0; o.gain.value = on ? ECHO : 0; for (const [at, g, f, pan] of [[0.46, 0.5, 2500, -0.7], [0.83, 0.42, 1700, 0.7], [1.38, 0.36, 1200, -0.3], [1.93, 0.26, 900, 0.5]]) { const d = ac.createDelay(2), l = ac.createBiquadFilter(), v = ac.createGain(), p = ac.createStereoPanner(); d.delayTime.value = at; l.frequency.value = f; v.gain.value = g; p.pan.value = pan; i.connect(d); d.connect(l); l.connect(v); v.connect(p); p.connect(o); } return { on, in: i, out: o }; }
+    const c = ac.createConvolver(), i = ac.createGain(), o = ac.createGain(); c.normalize = false; const fill = () => { if (ac.sampleRate === SR) c.buffer = this.buf.canyon; }; if (apart) setTimeout(fill, on ? 0 : apart); else fill(); i.gain.value = on ? 1 : 0; o.gain.value = on ? ECHO : 0; i.connect(c); c.connect(o); return { on, in: i, out: o }; }); }
   loop(name, at) { const s = this.ac.createBufferSource(), g = this.ac.createGain(); s.buffer = this.buf[name]; s.loop = true; s.connect(g); s.start(0, at); g.src = s; return g; }
 
   // ---- one-shots ----
@@ -147,7 +150,7 @@ export class Audio {
   drop(name, x, y, z, gain, rate, ref = 170) {
     const c = this.ctx.camera, q = c.quaternion; x -= c.position.x; y -= c.position.y; z -= c.position.z; const d = Math.max(Math.sqrt(x * x + y * y + z * z), 1), side = (x * (1 - 2 * (q.y * q.y + q.z * q.z)) + y * 2 * (q.x * q.y + q.w * q.z) + z * 2 * (q.x * q.z - q.w * q.y)) / d;
     const p = this.ac.createStereoPanner(), lp = this.ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = 19000 / (1 + d / 420); p.pan.value = clamp(side, -0.9, 0.9); lp.connect(p); p.connect(this.beast); const s = this.ac.createGain(); s.gain.value = 0.22; p.connect(s); s.connect(this.send);
-    const v = this.play(name, lp, Math.min(1.5, gain * ref / (ref + Math.max(0, d - ref * 0.4))), { rate, delay: Math.min(d / C, 5) }); if (v) v.extra = { disconnect() { p.disconnect(); s.disconnect(); lp.disconnect(); } }; else { p.disconnect(); s.disconnect(); } return v;
+    const v = this.play(name, lp, Math.min(0.85, gain * ref / (ref + Math.max(0, d - ref * 0.4))), { rate, delay: Math.min(d / C, 5) }); if (v) v.extra = { disconnect() { p.disconnect(); s.disconnect(); lp.disconnect(); } }; else { p.disconnect(); s.disconnect(); } return v;
   }
   // The performance of this breach. how: this.sing (from the start) or late (from the middle, after a jump).
   sing(at, em, i, name, gain, o) { this.at(em, i); this.shout(em, name, gain, o); }
@@ -230,7 +233,7 @@ export class Audio {
     if (this.sawBurst(T, ny, nvy)) this.sing(T, e.exit, nose, 'burst', BURST, { offset: BURST_T0 * 0.6 });
     // Up in the open, once the water has thinned out, it cries again.
     if (T > this.bellowAt) { this.bellowAt = Infinity; this.roaredAt = T; this.roar(this.sing); }
-    if (T > this.moanAt) { this.moanAt = T + 26 + 16 * this.r(); if ((director?.next ?? Infinity) - T > 22) this.sing(T, e.mouth, 1, 'moan', 0.75, { rate: 0.86 + 0.22 * this.r(), bend: 0.94 + 0.1 * this.r() }); }
+    if (T > this.moanAt) { this.moanAt = T + 26 + 16 * this.r(); if ((director?.next ?? Infinity) - T > 22) this.sing(T, e.mouth, 1, 'moan', 0.42, { rate: 0.86 + 0.22 * this.r(), bend: 0.94 + 0.1 * this.r() }); }
     // Falling water: each mass leaves the body at a place of its own, so they come from different sides and distances.
     if (T > this.massAt) {
       const n = this.massNext(), few = n >= 8, i = a0 < 0 ? -1 : Math.min(a0 + ((a1 - a0) * (n < 3 ? 0.5 : 0.85) * this.r() | 0), N - 1) * 4, q = this.r();
@@ -241,8 +244,8 @@ export class Audio {
     // Roar where the body tears up through the cloud, and the pressure building just before; the same going in; water off the arch.
     const build = nvy > 5 && nh <= 0 ? smooth(-240, -10, nh) * 0.7 : 0, xi = up >= 0 ? up : build ? nose : -1, ex = Math.max(upA, build), en = downA, ra = clamp(air / 34, 0, 1) * this.wet;
     if (xi >= 0) this.at(e.exit, xi); if (down >= 0) this.at(e.entry, down); if (ab >= 0) this.at(e.rain, ab, -45);
-    glide(w.exitLow.g, 0.55 * ex * (0.8 + 0.5 * gust(T * 3.7, 30)), t, 0.18); glide(w.exitWater.g, 0.26 * upA * (0.8 + 0.5 * gust(T * 1.9, 31)), t, 0.25);
-    glide(w.entryLow.g, 0.7 * en * (0.8 + 0.5 * gust(T * 3.3, 32)), t, 0.22); glide(w.entryWater.g, 0.3 * en, t, 0.3); glide(w.rain.g, 0.30 * ra * (0.7 + 0.6 * gust(T * 0.6, 33)), t, 0.35);
+    glide(w.exitLow.g, 0.30 * ex * (0.8 + 0.5 * gust(T * 3.7, 30)), t, 0.18); glide(w.exitWater.g, 0.14 * upA * (0.8 + 0.5 * gust(T * 1.9, 31)), t, 0.25);
+    glide(w.entryLow.g, 0.32 * en * (0.8 + 0.5 * gust(T * 3.3, 32)), t, 0.22); glide(w.entryWater.g, 0.14 * en, t, 0.3); glide(w.rain.g, 0.30 * ra * (0.7 + 0.6 * gust(T * 0.6, 33)), t, 0.35);
     const live = (em, on) => { if (on) em.hot = Math.max(em.hot, T + 6); if (T < em.hot && em.x !== undefined) this.place(em); else em.idle = true; }; live(e.exit, ex > 0.01); live(e.entry, en > 0.01); live(e.rain, ra > 0.01); if (T < e.mouth.hot) { this.at(e.mouth, 1); live(e.mouth, false); } else e.mouth.idle = true;
 
     // Close to the hide. The exact gap is asked for a few times a second and filled in between.
