@@ -113,8 +113,16 @@ export function buildBody(grid, maps, group) {
   // Along the rim of the eye windows three points in four lie on a straight line, so the rim is the same at every level of detail.
   for (const q of [EYE_WIN(1), EYE_WIN(-1)]) { const I = a => Math.round(warpU(a / L) * S), J = t => Math.round((t / (Math.PI * 2) + 0.5) * T), row = (S + 1) * 4, ease = (k, d) => { for (let n = 1; n < 4; n++) grid[k + n * d] = grid[k] + (grid[k + 4 * d] - grid[k]) * n / 4; };
     for (const i of [I(q[0]), I(q[2])]) for (let j = J(q[1]); j < J(q[3]); j += 4) ease(j * row + i * 4, row); for (const j of [J(q[1]), J(q[3])]) for (let i = I(q[0]); i < I(q[2]); i += 4) ease(j * row + i * 4, 4); }
-  const pos = new Float32Array((S + 1) * W * 3), rad = new Float32Array((S + 1) * W);
-  for (let i = 0; i <= S; i++) { const s = unwarpU(i / S); for (let j = 0; j <= T; j++) { const k = i * W + j, R = grid[((j === T ? 0 : j) * (S + 1) + i) * 4]; pos[k * 3] = s; pos[k * 3 + 1] = (j / T) * Math.PI * 2 - Math.PI; pos[k * 3 + 2] = rad[k] = R; } }
+  const base = new Float32Array((S + 1) * W * 3), rad = new Float32Array((S + 1) * W);
+  for (let i = 0; i <= S; i++) { const s = unwarpU(i / S); for (let j = 0; j <= T; j++) { const k = i * W + j, R = grid[((j === T ? 0 : j) * (S + 1) + i) * 4]; base[k * 3] = s; base[k * 3 + 1] = (j / T) * Math.PI * 2 - Math.PI; base[k * 3 + 2] = rad[k] = R; } }
+  // The rim of each window hangs a skirt inwards, as the eye's own patch does, so that no hairline between the two lets the sky through.
+  const under = [], rims = new Map(), low = k => { under.push(base[k * 3], base[k * 3 + 1], base[k * 3 + 2] - 1.5); return (S + 1) * W + under.length / 3 - 1; };
+  for (const q of [EYE_WIN(1), EYE_WIN(-1)]) {
+    const I = a => Math.round(warpU(a / L) * S), J = t => Math.round((t / (Math.PI * 2) + 0.5) * T), i0 = I(q[0]), i1 = I(q[2]), j0 = J(q[1]), j1 = J(q[3]);
+    const run = (n, at) => { let a = at(0), A = low(a); for (let k = 1; k <= n; k++) { const b = at(k), B = low(b), c = Math.floor(Math.min(Math.floor(a / W), S - 1) / CH) * CH; if (!rims.has(c)) rims.set(c, []); rims.get(c).push(a, b, A, b, B, A, a, A, b, b, A, B); a = b; A = B; } };
+    for (const i of [i0, i1]) run(j1 - j0, k => i * W + j0 + k); for (const j of [j0, j1]) run(i1 - i0, k => (i0 + k) * W + j);
+  }
+  const pos = new Float32Array(base.length + under.length); pos.set(base); pos.set(under, base.length);
   const attr = new THREE.BufferAttribute(pos, 3), mat = hideMaterial(maps), chunks = [], win = [EYE_WIN(1), EYE_WIN(-1)], hole = (i, j, k) => { const a = unwarpU((i + k / 2) / S) * L, t = ((j + k / 2) / T) * Math.PI * 2 - Math.PI; return win.some(q => a > q[0] && a < q[2] && t > q[1] && t < q[3]); };
   const all = [];
   for (let c = 0; c < S; c += CH) {
@@ -125,7 +133,7 @@ export function buildBody(grid, maps, group) {
         if (!top && !bot) { idx.push(a, b, a + k, b, b + k, a + k); continue; }
         if (top) { for (let q = 0; q < k; q++) idx.push(a + q, q < h ? b : b + k, a + q + 1); idx.push(a + h, b, b + k); } else { for (let q = 0; q < k; q++) idx.push(b + q, b + q + 1, q < h ? a : a + k); idx.push(b + h, a + k, a); }
       }
-      ranges.push([start, idx.length - start]);
+      idx.push(...(rims.get(c) || [])); ranges.push([start, idx.length - start]);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', attr); g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); g.userData = { s0: unwarpU(c / S), s1: unwarpU((c + CH) / S), ranges };
     const mesh = new THREE.Mesh(g, mat); mesh.onBeforeRender = (r, sc, cam) => { const b = g.boundingSphere, d = Math.max(0, b.center.distanceTo(cam.position) - b.radius), q = ranges[d < 110 ? 0 : d < 520 ? 1 : 2]; g.setDrawRange(q[0], q[1]); };
