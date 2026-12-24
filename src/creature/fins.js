@@ -23,10 +23,10 @@ float bump(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 *
 float pick(vec3 a) { return aFin.y < 0.5 ? a.x : aFin.y < 1.5 ? a.y : a.z; }
 void outline(float u, out float lead, out float chord, out float thick) {
   float z = aFin.z * 1.7 + aFin.y;
-  if (aFin.y < 0.5) { chord = 51.0 * pow(max(0.0, 1.0 - pow(u, 2.1)), 0.74) * (0.74 + 0.30 * smoothstep(0.0, 0.30, u)) * (0.95 + 0.10 * bump(u * 4.0 + z)) + 0.6;
-    lead = chord * 0.30 + 5.0 * sin(u * 3.0) + 3.0 * (bump(u * 15.0 + z) - 0.4) * smoothstep(0.16, 0.36, u) * (1.0 - u * 0.6) + 1.1 * bump(u * 41.0 + z) * smoothstep(0.2, 0.4, u) * (1.0 - u); thick = mix(13.0, 1.6, pow(u, 0.85)); }
-  else if (aFin.y < 1.5) { chord = 22.0 * pow(max(0.0, 1.0 - pow(u, 2.0)), 0.75) * (0.7 + 0.4 * smoothstep(0.0, 0.3, u)) + 0.3; lead = chord * 0.28 + 0.8 * bump(u * 14.0 + z); thick = mix(5.5, 0.5, pow(u, 0.7)); }
-  else { chord = 60.0 * pow(max(0.0, 1.0 - pow(u, 1.45)), 0.95) * (0.93 + 0.12 * smoothstep(0.05, 0.26, u)) + 0.5; lead = chord * 0.40 * smoothstep(-0.16, 0.30, u) + 5.0 * sin(u * 3.14159) + 0.9 * bump(u * 17.0 + z) * (1.0 - u); thick = mix(9.5, 0.6, pow(u, 0.6)); }
+  if (aFin.y < 0.5) { chord = 60.0 * pow(max(0.0, 1.0 - pow(u, 2.3)), 0.72) * (0.64 + 0.46 * smoothstep(0.0, 0.42, u)) * (0.95 + 0.10 * bump(u * 4.0 + z)) + 0.6;
+    lead = chord * 0.30 + 6.0 * sin(u * 3.0) + 5.2 * (bump(u * 13.0 + z) - 0.4) * smoothstep(0.16, 0.36, u) * (1.0 - u * 0.6) + 1.1 * bump(u * 41.0 + z) * smoothstep(0.2, 0.4, u) * (1.0 - u); thick = mix(13.0, 1.6, pow(u, 0.85)); }
+  else if (aFin.y < 1.5) { chord = 36.0 * pow(max(0.0, 1.0 - pow(u, 2.0)), 0.75) * (0.7 + 0.4 * smoothstep(0.0, 0.3, u)) + 0.3; lead = chord * 0.28 + 0.8 * bump(u * 14.0 + z); thick = mix(5.5, 0.5, pow(u, 0.7)); }
+  else { chord = 66.0 * pow(max(0.0, 1.0 - pow(u, 1.45)), 0.95) * (0.93 + 0.12 * smoothstep(0.05, 0.26, u)) + 0.5; lead = chord * 0.40 * smoothstep(-0.16, 0.30, u) + 5.0 * sin(u * 3.14159) + 0.9 * bump(u * 17.0 + z) * (1.0 - u); thick = mix(9.5, 0.6, pow(u, 0.6)); }
 }
 float flesh(float u, float v, float thick) { return thick * mix(5.0, 2.5, smoothstep(0.42, 0.08, u)) * sqrt(max(v, 0.0)) * pow(1.0 - v, mix(5.0, 2.7, smoothstep(0.42, 0.08, u))); }
 vec3 section(float u, float v, float side, out vec3 D, out vec3 N) {
@@ -67,7 +67,7 @@ void main() {
 const RIB_VERT = GLSL_ATTACH + /* glsl */`
 attribute vec2 aR; varying vec3 vW, vN, vC, vD; varying vec4 vF, vUv;
 vec3 rib(float s, float h, float R, float H, out vec3 D) { SpineFrame f = shSpine(s); vec3 a = normalize(exRow(s, 0, 128).xyz), b = normalize(exRow(s, 1, 128).xyz); float c0 = cos(position.z), s0 = sin(position.z); vec3 U1 = f.up * c0 + f.right * s0, R1 = f.right * c0 - f.up * s0; a = f.tan * dot(a, f.tan) + U1 * dot(a, f.up) + R1 * dot(a, f.right); b = f.tan * dot(b, f.tan) + U1 * dot(b, f.up) + R1 * dot(b, f.right); D = f.tan; return f.pos + U1 * R * f.scale + H * (a * h + (b - a) * h * h * 0.8); }
-void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, aR.x, aR.y, D); vec3 p1 = rib(s, h + 0.05, aR.x, aR.y, D2), p2 = rib(s + 0.002, h, aR.x, aR.y, D2); vC = normalize(p1 - vW); vD = normalize(p2 - vW); vN = normalize(cross(vD, vC)); vF = vec4(2.8 * pow(1.0 - h, 2.6) + 2.6 * smoothstep(0.4, 0.9, abs(sin(position.z))) * (1.0 - 0.75 * h), 0.0, h, shDry(s)); // the folds along the flanks are thick and dark
+void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, aR.x, aR.y, D); vec3 p1 = rib(s, h + 0.05, aR.x, aR.y, D2), p2 = rib(s + 0.002, h, aR.x, aR.y, D2); vC = normalize(p1 - vW); vD = normalize(p2 - vW); vN = normalize(cross(vD, vC)); vF = vec4(2.8 * pow(1.0 - h, 2.6) , 0.0, h, shDry(s));
   vUv = vec4(s * ${(L / RIB[0]).toFixed(5)} + position.z * 0.37, clamp(h, 0.004, 1.0), s * ${L.toFixed(1)}, h * aR.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
 
 const FRAG = /* glsl */`
@@ -90,16 +90,16 @@ void main() {
   float var = hb.z, var2 = texture(tHide, q / 640.0 + 0.3).z; vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (h1.z - 0.5)); alb = mix(alb, vec3(0.014, 0.012, 0.016) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.65, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
-  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + vF.x * (1.1 + 0.5 * vF.x) + 7.0 * vF.y; od = max(od, 0.12) / clamp(0.55 + 0.6 * abs(dot(N0, V)), 0.6, 1.0);
-  vec3 T = exp(-od * vec3(0.50, 1.08, 1.45)); float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
+  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + vF.x * (1.1 + 0.5 * vF.x) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
+  vec3 T = vec3(0.80, 0.47, 0.26) * exp(-od * vec3(0.52, 0.78, 0.92)); /* one amber that only gets darker with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
-  float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.02 + 0.10 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); film = mix(film, 0.45, 0.6 * meat); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
+  float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.045 + 0.16 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); film = mix(film, 0.45, 0.6 * meat); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
   col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px, film, (1.0 - 0.5 * T.r) * mix(0.40, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat), 1.0);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
-  float up = smoothstep(1.5, 13.0, vLift); col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), max(smoothstep(0.12, 0.60, vF.y), 1.0 - up));
+  float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), max(smoothstep(0.12, 0.60, vF.y), 1.0 - up));
 #endif
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;
@@ -187,12 +187,11 @@ export function buildFins(baker, noise, radius, shadow, group, quality, maps, pi
     shadow.add(geo(at, list.flatMap(p => p.lod[1])), vert, { ...BASE_UNIFORMS, uTimeV: time, tFin: { value: tex } }, 'varying vec4 vF, vUv; uniform sampler2D tFin; void main(){ if (texture(tFin, vUv.xy).w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; gl_FragColor = vec4(1.0); }');
   };
   mk(fa, blades, FIN_VERT, tFan); mk(fa, roots, FIN_VERT, tFan, true); // the shoulders wear the hide itself
-  // ribbon on the back, low folds along the flanks, a keel under the tail
+  // ribbon on the back, a keel under the tail
   const rp = [], rr = [], waves = [], strip = (s0, s1, n, dir, H, m = 12) => { const b = rp.length / 3; for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n, x = i / n, R = radius(s, dir); for (let j = 0; j <= m; j++) { rp.push(s, j / m, dir); rr.push(R - 1.2, H(x)); } }
     for (let i = 0; i < n; i += 60) { const q = Math.min(i + 60, n), p = { lod: [[], []], s0: s0 + (s1 - s0) * i / n, s1: s0 + (s1 - s0) * q / n, pad: 90 }; weave(p.lod[0], b, m + 1, i, q, m, 1); weave(p.lod[1], b, m + 1, i, q, m, low ? 1 : 2); waves.push(p); } };
   const up = (x, a) => { const t = Math.min(1, x / a); return t * t * (3 - 2 * t); }, sway = (x, a, b, c) => 1 + a * (0.5 * Math.sin(x * 11 + b) + 0.3 * Math.sin(x * 23.7 + c) + 0.2 * Math.sin(x * 41.3 + b * 2));
   strip(0.425, 0.975, 520, 0, x => (7 + 29 * Math.sin(Math.PI * Math.min(1, x * 0.92 + 0.02)) ** 0.8) * up(x, 0.14) * sway(x, 0.22, 1, 4) * up(1 - x, 0.16) + 0.3);
-  for (const d of [1.72, -1.72]) strip(0.44, 0.94, 360, d, x => 9 * Math.sin(Math.PI * Math.min(1, x * 0.96 + 0.03)) ** 0.8 * up(x, 0.12) * sway(x, 0.45, 2 + d, d) * up(1 - x, 0.2) + 0.3, 6);
   strip(0.66, 0.975, 300, Math.PI, x => 21 * Math.sin(Math.PI * Math.min(1, x * 0.9 + 0.04)) * up(x, 0.25) * sway(x, 0.22, 5, 2) * up(1 - x, 0.2) + 0.3);
   mk(attrs(['position', rp, 3], ['aR', rr, 2]), waves, RIB_VERT, tRib);
 }

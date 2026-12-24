@@ -20,6 +20,7 @@ const emitters = () => [
   ...[0.02, 0.14, 0.178, 0.35, 0.56, 0.80, 0.972].flatMap(s => [1.6, -1.6].map(theta => ({ s, theta, width: 70 * (1.1 - s * 0.8), kind: 'spray' }))),
   { s: 118 / L, theta: 0.11, width: 5, kind: 'blowhole' }, { s: 118 / L, theta: -0.11, width: 5, kind: 'blowhole' },
 ];
+const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 const tick = () => new Promise(r => setTimeout(r));
 export class Creature {
   constructor(ctx) { this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx); CU.uExtra.value = this.motion.tex; CU.quality = ctx.quality; this.radius = () => 50; this.emitters = []; this.parts = []; this._f = Spine.makeFrame(); }
@@ -58,11 +59,21 @@ export class Creature {
     const rad = f.up.clone().multiplyScalar(Math.cos(theta)).addScaledVector(f.right, Math.sin(theta)), aro = f.right.clone().multiplyScalar(Math.cos(theta)).addScaledVector(f.up, -Math.sin(theta));
     return { point: f.pos.clone().addScaledVector(rad, R * f.scale), normal: rad.clone().addScaledVector(f.tan, ga).addScaledVector(aro, -gt).normalize(), tangent: f.tan.clone(), velocity: f.vel.clone() };
   }
-  // Signed distance to the skin (negative inside), with where it is on the body.
+  // Signed distance to the skin (negative inside), with where it is on the body. Close in, the slope of the skin gives it; further
+  // off, a short search over the skin finds the true nearest point, which beside the face is far from where the middle line is nearest.
   project(p) {
-    const s = this.spine.nearest(p), f = this.spine.frame(s, this._f), dx = p.x - f.pos.x, dy = p.y - f.pos.y, dz = p.z - f.pos.z, x = dx * f.right.x + dy * f.right.y + dz * f.right.z, y = dx * f.up.x + dy * f.up.y + dz * f.up.z, theta = Math.atan2(x, y), h = this.surface(s, theta), rx = f.up.x * Math.cos(theta) + f.right.x * Math.sin(theta), ry = f.up.y * Math.cos(theta) + f.right.y * Math.sin(theta), rz = f.up.z * Math.cos(theta) + f.right.z * Math.sin(theta);
-    const side = Math.hypot(x, y) - this.radius(s, theta) * f.scale, z = dx * f.tan.x + dy * f.tan.y + dz * f.tan.z, c = Math.max(0.35, h.normal.x * rx + h.normal.y * ry + h.normal.z * rz);
-    const past = s < 0.002 ? Math.max(0, z) : s > 0.998 ? Math.max(0, -z) : 0, d = side * c; if (past > 0) h.normal.multiplyScalar(Math.max(side, 0)).addScaledVector(f.tan, z).normalize(); // ahead of the nose or behind the tail tip: count that length too
-    return { distance: past > 0 ? Math.hypot(Math.max(d, 0), past) : d, s, theta, normal: h.normal, velocity: h.velocity };
+    const f = this._f, B = this._b ||= { s: 0, t: 0, x: 0, y: 0, z: 0 }, s0 = this.spine.nearest(p); let s = s0; this.spine.frame(s, f);
+    let dx = p.x - f.pos.x, dy = p.y - f.pos.y, dz = p.z - f.pos.z; const x = dx * f.right.x + dy * f.right.y + dz * f.right.z, y = dx * f.up.x + dy * f.up.y + dz * f.up.z; let theta = Math.atan2(x, y); const R = this.radius(s, theta) * f.scale, side = Math.hypot(x, y) - R, end = s < 0.002 ? dx * f.tan.x + dy * f.tan.y + dz * f.tan.z : s > 0.998 ? -(dx * f.tan.x + dy * f.tan.y + dz * f.tan.z) : 0;
+    const at = (u, v) => { this.spine.frame(u, f); const r = this.radius(u, v) * f.scale, c = Math.cos(v) * r, q = Math.sin(v) * r; B.x = p.x - f.pos.x - f.up.x * c - f.right.x * q; B.y = p.y - f.pos.y - f.up.y * c - f.right.y * q; B.z = p.z - f.pos.z - f.up.z * c - f.right.z * q; return B.x * B.x + B.y * B.y + B.z * B.z; };
+    let d = side; if (side > 0 || end > 0) {
+      let best = at(s, theta), hs = clamp(0.35 * Math.max(side, end) / L, 0.002, 0.03), ht = 0.30; for (let k = 0; k < 60 && (hs > 4e-5 || ht > 6e-4); k++) {
+        let hit = false; for (let j = 0; j < 4; j++) { const u = j < 2 ? clamp(s + (j ? -hs : hs), 0, 1) : s, v = j < 2 ? theta : theta + (j === 2 ? ht : -ht), q = at(u, v); if (q < best - 1e-9) { best = q; s = u; theta = v; hit = true; break; } }
+        if (!hit) { hs *= 0.5; ht *= 0.5; }
+      }
+      d = Math.sqrt(best); if (theta > Math.PI) theta -= 2 * Math.PI; else if (theta < -Math.PI) theta += 2 * Math.PI;
+    }
+    const h = this.surface(s, theta); if (d > 0) { at(s, theta); const k = clamp((d - 1) / 6, 0, 1), l = 1 / Math.max(d, 1e-6); h.normal.multiplyScalar(1 - k); h.normal.x += B.x * l * k; h.normal.y += B.y * l * k; h.normal.z += B.z * l * k; h.normal.normalize(); }
+    else { this.spine.frame(s, f); const c = h.normal.x * (f.up.x * Math.cos(theta) + f.right.x * Math.sin(theta)) + h.normal.y * (f.up.y * Math.cos(theta) + f.right.y * Math.sin(theta)) + h.normal.z * (f.up.z * Math.cos(theta) + f.right.z * Math.sin(theta)); d *= Math.max(0.35, c); }
+    return { distance: d, s, theta, normal: h.normal, velocity: h.velocity };
   }
 }

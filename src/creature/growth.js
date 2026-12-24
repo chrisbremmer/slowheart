@@ -19,8 +19,8 @@ function noise(x, y, k) { const i = Math.floor(x), j = Math.floor(y); let u = x 
 function mossAt(a, x) { // 0 bare hide .. 1 deep moss. Torn at the edges, with bare gaps, and tongues running down the hollows.
   const along = smooth(170, 330, a) * (1 - smooth(820, 1080, a)), brow = 0.55 * smooth(70, 90, a) * (1 - smooth(130, 165, a)); if (along + brow <= 0) return 0;
   const big = noise(a / 46, x / 60, 1), mid = noise(a / 15 + 9, x / 13, 2), fine = noise(a / 4.7, x / 4.1 + 3, 3), run = noise(a / 6.5, x / 45, 4);
-  const w = (6 + 19 * big + 15 * (run - 0.35)) * Math.max(along, brow * 0.55), edge = (w - Math.abs(x)) / 11, body = edge + 0.95 * (mid - 0.5) + 0.55 * (fine - 0.5) + 0.35 * (big - 0.5);
-  return clamp(body * 0.75 + 0.18, 0, 1) * smooth(0, 0.25, along + brow);
+  const w = (15 + 17 * big + 15 * (run - 0.35)) * Math.max(along, brow * 0.55), edge = (w - Math.abs(x)) / 11, body = edge + 0.95 * (mid - 0.5) + 0.55 * (fine - 0.5) + 0.35 * (big - 0.5);
+  return clamp(body * 0.75 + 0.30, 0, 1) * smooth(0, 0.25, along + brow);
 }
 const clearOfIron = (a, x, r) => HARPOONS.every(h => { const d = a - h.s * L, R = profile(a)[0], y = x - h.theta * R; return Math.hypot(d, y) > 8 + r && !(d > 0 && d < h.chain * 0.9 && Math.abs(y) < 3 + r); });
 const shoulder = (a, t) => FINS.some((F, k) => Math.hypot((a - F.s * L - RING[k][1]) / (RING[k][0] + 3), (Math.abs(t) - F.theta) / (RING[k][2] + 0.06)) < 1);
@@ -46,8 +46,8 @@ function placeShells(radius) {
   return { shells: out, mats };
 }
 function placeTrees(radius) { // loose groves, open ground between them, single trees out on the shoulders
-  const r = rng(777), out = [], groves = []; for (let i = 0; i < 17; i++) groves.push([215 + 560 * Math.pow((i + r()) / 17, 1.05), (r() - 0.5) * 22, 8 + r() * 24, 0.35 + r()]);
-  for (let i = 0; i < 2600 && out.length < 150; i++) {
+  const r = rng(777), out = [], groves = []; for (let i = 0; i < 22; i++) groves.push([215 + 600 * Math.pow((i + r()) / 22, 1.05), (r() - 0.5) * 22, 8 + r() * 24, 0.35 + r()]);
+  for (let i = 0; i < 3600 && out.length < 210; i++) {
     const g = groves[Math.floor(r() * groves.length)], lone = r() < 0.12, a = lone ? 200 + r() * 720 : g[0] + (r() + r() - 1) * g[2], x = lone ? (r() - 0.5) * 44 : g[1] + (r() + r() - 1) * 13; if (r() > g[3]) continue;
     const m = mossAt(a, x); if (m < 0.42 || Math.abs(x) < 2.0) continue; const size = (3.2 + 8.5 * Math.pow(r(), 1.9)) * (lone ? 0.75 : 1) * (1 - 0.30 * smooth(600, 900, a)), t = x / profile(a)[0];
     if (!clearOfIron(a, x, 2.5) || out.some(q => Math.hypot(q.a - a, q.x - x) < 0.36 * (q.size + size))) continue;
@@ -69,8 +69,8 @@ void grown(float s, float th, float a, inout vec4 m, inout float ao) {
 vec3 grownSkin(vec3 alb, vec2 p, float dist, vec3 A, vec3 B, inout vec3 N) {
   if (gwn.y + gwn.w < 0.01) return alb; vec4 c = texture(tMoss, p / 17.0), c2 = texture(tMoss, p / 5.3 + 0.4), b = texture(tMoss, p / 41.0 + 0.3), f = texture(tHide, p / 23.0); float far = smoothstep(150.0, 600.0, dist);
   float halo = gwn.y * smoothstep(0.20, 0.60, 0.5 * b.w + 0.5 * f.z), e = gwn.w * (0.60 + 0.40 * b.z) + 0.30 * (c.z - 0.5) * (1.0 - 0.6 * far), crust = smoothstep(0.36, 0.44 + 0.12 * far, e), rim = crust * (1.0 - smoothstep(0.44, 0.62, e)), bead = c.w * (0.35 + 0.65 * c2.w), tip = smoothstep(0.25, 0.9, bead) * (0.35 + 0.65 * c.z);
-  N = normalize(N - crust * (1.0 - far) * (2.6 * ((c.x - 0.5) * A + (c.y - 0.5) * B) + 1.2 * ((c2.x - 0.5) * A + (c2.y - 0.5) * B))); alb = mix(alb, vec3(0.080, 0.100, 0.152) * (0.7 + 1.9 * f.z), halo * 0.78 * (1.0 - smoothstep(0.24, 0.36, e) * 0.7));
-  return mix(alb, mix(mix(vec3(0.030, 0.024, 0.019), vec3(0.275, 0.225, 0.165), tip), vec3(0.150, 0.122, 0.090), far) * (1.0 - 0.45 * rim), crust * 0.95);
+  N = normalize(N - crust * (1.0 - far) * (1.0 * ((c.x - 0.5) * A + (c.y - 0.5) * B) + 0.6 * ((c2.x - 0.5) * A + (c2.y - 0.5) * B))); alb = mix(alb, vec3(0.120, 0.138, 0.172) * (0.5 + 1.2 * f.z), halo * 0.78 * (1.0 - smoothstep(0.24, 0.36, e) * 0.7));
+  return mix(alb, mix(mix(vec3(0.105, 0.088, 0.072), vec3(0.40, 0.375, 0.335), tip), vec3(0.215, 0.195, 0.170), far) * (1.0 - 0.45 * rim), crust * 0.95);
 }`;
 function paint({ shells, mats }, trees, w, h) {
   const d = new Uint8Array(w * h * 4), put = (i, j, c, v) => { const o = (((j % h) + h) % h * w + i) * 4 + c; if (v * 255 > d[o]) d[o] = v * 255; };
@@ -117,16 +117,16 @@ void main() {
   float ring = sin(y * 34.0 + 5.0 * t1.z + 1.5 * rib * fan + seed), near = 1.0 - smoothstep(12.0, 60.0, d / vI.y);
   vec3 G = X * (-sin(ph) * fan * 0.62 * fine + sign(f) * edge * 0.5 * fine) + Y * ring * 0.13 * near * (1.0 - inside) + (X * (t2.x - 0.5) + Y * (t2.y - 0.5)) * 0.35 * near; if (dot(N, V) < 0.0) N = normalize(N - 1.02 * V * dot(N, V)); N = normalize(mix(N, vAx + 0.35 * normalize(vN), 0.92 * smoothstep(0.44, 0.34, r))); vec3 N0 = N; N = normalize(N - G * (1.0 - 0.6 * inside));
   // lime: cream on the ridges and the smooth panels, brown in the grooves, dirt and weed low down
-  float groove = fan * (0.5 - 0.5 * rib), grime = smoothstep(0.62, 0.05, y + 0.55 * (t1.z - 0.5) + 0.3 * (t2.z - 0.5)); vec3 alb = mix(vec3(0.36, 0.33, 0.275), vec3(0.47, 0.44, 0.385), smoothstep(0.2, 0.9, y)) * mix(0.55, 1.10, fract(vI.x * 5.7)) * (0.86 + 0.28 * t1.z);
-  alb = mix(alb, vec3(0.135, 0.090, 0.058), groove * 0.62 * mix(0.55, 1.0, fine)); alb = mix(alb, vec3(0.10, 0.066, 0.042), edge * 0.6 * fine); alb *= 1.0 - 0.10 * ring * near; alb = mix(alb, vec3(0.42, 0.33, 0.28), (1.0 - fan) * (1.0 - inside) * 0.35 * smoothstep(0.4, 1.0, y));
-  alb = mix(alb, mix(vec3(0.060, 0.050, 0.032), vec3(0.052, 0.062, 0.026), t2.z), grime * 0.80); float speck = smoothstep(0.80, 0.90, t2.z * 0.6 + t1.w * 0.5) * near; alb = mix(alb, vec3(0.030), speck * 0.7);
+  float groove = fan * (0.5 - 0.5 * rib), grime = smoothstep(0.62, 0.05, y + 0.55 * (t1.z - 0.5) + 0.3 * (t2.z - 0.5)); vec3 alb = mix(vec3(0.50, 0.485, 0.455), vec3(0.66, 0.645, 0.615), smoothstep(0.2, 0.9, y)) * mix(0.60, 1.05, fract(vI.x * 5.7)) * (0.86 + 0.28 * t1.z);
+  alb = mix(alb, vec3(0.200, 0.150, 0.108), groove * 0.62 * mix(0.55, 1.0, fine)); alb = mix(alb, vec3(0.10, 0.066, 0.042), edge * 0.6 * fine); alb *= 1.0 - 0.10 * ring * near; alb = mix(alb, vec3(0.42, 0.33, 0.28), (1.0 - fan) * (1.0 - inside) * 0.35 * smoothstep(0.4, 1.0, y));
+  alb = mix(alb, mix(vec3(0.060, 0.050, 0.032), vec3(0.052, 0.062, 0.026), t2.z), grime * 0.55); float speck = smoothstep(0.80, 0.90, t2.z * 0.6 + t1.w * 0.5) * near; alb = mix(alb, vec3(0.030), speck * 0.7);
   // mouth: orange membrane round a pale frilled beak with a slit
   float frill = length(b * vec2(1.0, 1.6)) + 0.012 * sin(a * 13.0 + seed), lip = smoothstep(0.225, 0.19, frill), slit = smoothstep(0.05, 0.02, abs(b.y)) * smoothstep(0.17, 0.13, abs(b.x));
-  vec3 flesh = mix(vec3(0.30, 0.125, 0.062), vec3(0.27, 0.195, 0.125), smoothstep(0.45, 0.30, r) * (0.55 + 0.6 * t1.z)); flesh *= mix(0.6, 1.05, fract(vI.x * 3.1)); flesh = mix(flesh, vec3(0.50, 0.42, 0.34), lip * (0.72 + 0.28 * sin(a * 26.0 + seed))); flesh = mix(flesh, vec3(0.20, 0.070, 0.034), slit); flesh = mix(flesh, vec3(0.33, 0.255, 0.180), smoothstep(30.0, 140.0, d / vI.y)); alb = mix(alb, flesh, inside);
+  vec3 flesh = mix(vec3(0.30, 0.125, 0.062), vec3(0.27, 0.195, 0.125), smoothstep(0.45, 0.30, r) * (0.55 + 0.6 * t1.z)); flesh *= mix(0.6, 1.05, fract(vI.x * 3.1)); flesh = mix(flesh, vec3(0.50, 0.42, 0.34), lip * (0.72 + 0.28 * sin(a * 26.0 + seed))); flesh = mix(flesh, vec3(0.20, 0.070, 0.034), slit); flesh = mix(flesh, vec3(0.20, 0.165, 0.135), smoothstep(20.0, 90.0, d / vI.y)); alb = mix(alb, flesh, inside);
   float away = smoothstep(25.0, 90.0, d / vI.y); alb *= mix(1.0, mix(1.08, 0.66, fan) * (0.72 + 0.6 * t1.z), away * (1.0 - inside));
   float ao = mix(0.30, 1.0, smoothstep(-0.05, 0.45 + 0.25 * away, y)) * mix(1.0, mix(0.50, 0.95, smoothstep(0.42, 0.18, r)), inside) * (1.0 - 0.35 * groove * fine) * (1.0 - 0.3 * edge * fine);
   float wet = mix(smoothstep(0.35, 0.65, t1.z * 0.6 + 0.4 * t2.w), 1.0, inside) * (1.0 - 0.85 * away), s = shCloudShadow(vW) * selfShadow(vW, N0) * mix(1.0, smoothstep(0.0, 0.5, dot(normalize(mix(vAx, N0, 0.3)), uSunDir) + 0.25), inside); vec3 S = shSunColor() * s;
-  alb *= vec3(0.78, 0.87, 1.0); vec3 col = alb * (S * max(dot(N, uSunDir), 0.0) * mix(0.55, 1.0, ao) + shAmbient(N) * ao); float nv = max(dot(N, V), 0.0); col += (S * 0.45 * sunSpec(N, V, uSunDir, mix(0.62, 0.34, wet), 0.03) + mix(shAmbient(N), shSky(reflect(-V, N)), 0.6) * fres(nv, 0.03, mix(0.7, 0.35, wet)) * smoothstep(-0.2, 0.3, dot(reflect(-V, N0), vAx))) * ao;
+  alb *= vec3(0.78, 0.87, 1.0); vec3 col = alb * (S * max(dot(N, uSunDir), 0.0) * mix(0.55, 1.0, ao) + shAmbient(N) * ao); float nv = max(dot(N, V), 0.0); col += (S * mix(0.05, 0.30, inside * near) * sunSpec(N, V, uSunDir, mix(0.72, 0.40, wet), 0.03) + mix(shAmbient(N), shSky(reflect(-V, N)), 0.6) * fres(nv, 0.03, mix(0.8, 0.45, wet)) * mix(0.25, 1.0, near) * smoothstep(-0.2, 0.3, dot(reflect(-V, N0), vAx))) * ao;
   gl_FragColor = vec4(shAtmosphere(col, vW), 1.0);
 }`;
 // rows: [radius, height]; four meshes of falling detail in one index, so a stretch of body picks one by draw range
@@ -162,7 +162,7 @@ const TREE_F = HEAD + /* glsl */`varying float vSh;
 void main() {
   vec3 N = normalize(vN), V = uCamPos - vW; float d = length(V); V /= d; vec3 alb; float leaf = 0.0, ao = 1.0;
   if (vU.x < 0.0) { if (vU.x > -0.5) discard; if (dot(N, V) < 0.0) N = -N; alb = vec3(0.046, 0.039, 0.032) * (0.5 + 0.9 * shNoise(vL * vec3(60.0, 9.0, 60.0))); ao = 0.50 + 0.50 * smoothstep(0.0, 0.35, vL.y); }
-  else { vec4 t = texture(tLeaf, vU); if (t.w < mix(0.5, 0.28, smoothstep(60.0, 400.0, d))) discard; float hue = fract(vI.x * 7.3); alb = mix(vec3(0.013, 0.021, 0.009), vec3(0.036, 0.044, 0.018), t.x * 0.7 + 0.3 * hue); alb = mix(alb, vec3(0.095, 0.060, 0.024), smoothstep(0.80, 0.98, hue) * 0.5); leaf = 1.0; ao = mix(0.30, 1.0, vSh); }
+  else { vec4 t = texture(tLeaf, vU); if (t.w < mix(0.5, 0.28, smoothstep(60.0, 400.0, d))) discard; float hue = fract(vI.x * 7.3); alb = mix(vec3(0.013, 0.021, 0.009), vec3(0.036, 0.044, 0.018), t.x * 0.7 + 0.3 * hue); alb = mix(alb, vec3(0.050, 0.038, 0.020), smoothstep(0.85, 0.98, hue) * 0.4); leaf = 1.0; ao = mix(0.30, 1.0, vSh); }
   float s = shCloudShadow(vW) * selfShadow(vW + uSunDir * 3.0, N * 0.5), nl = dot(N, uSunDir), to = max(dot(-V, uSunDir), 0.0); vec3 S = shSunColor() * s, col = alb * (S * mix(max(nl, 0.0), max(0.0, nl * 0.65 + 0.35), leaf) * mix(ao, 1.0, 0.35) + shAmbient(N) * ao);
   col += leaf * alb * vec3(1.25, 1.0, 0.35) * S * (0.45 * max(-nl, 0.0) + 2.6 * pow(to, 4.0)) * mix(ao, 1.0, 0.3); col += S * sunSpec(N, V, uSunDir, 0.45, 0.035) * mix(1.0, 0.6, leaf) * ao + shSky(reflect(-V, N)) * fres(abs(dot(N, V)), 0.03, 0.6) * ao * mix(0.7, 0.2, leaf);
   gl_FragColor = vec4(shAtmosphere(col, vW), 1.0);
