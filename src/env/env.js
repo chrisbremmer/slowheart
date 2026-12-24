@@ -27,19 +27,20 @@ export class Env {
   _shape(x, y, z, k, t) { // nearest texel of the noise the shader reads
     const N = this.noise.N, m = N - 1, i = Math.floor(x / t * N) & m, j = Math.floor(y / t * N) & m, l = Math.floor(z / t * N) & m; return this.noise.cpu[(l * N * N + j * N + i) * 4 + k] / 255;
   }
-  // Metres inside (+) or outside (-) the drawn cloud, without its finest detail or the wake.
-  _field(x, y, z) {
-    const w = this.weather.sample(x, z, this.w), amp = DECK + (1 - DECK) * w[2], q = y - this.ctx.time * BOIL, M = this.noise.mean; let d = (w[0] - y) * w[1];
-    if (d < -REACH * amp) return d + REACH * amp;
-    const a = 0.37 * T2, u = x * 0.8 + z * 0.6 + a, v = q * 1.1 + a, s = z * 0.8 - x * 0.6 + a;
-    d += amp * (AMP[0] * (this._shape(x, q, z, 0, T1) - M.x) + AMP[1] * (this._shape(x, q, z, 1, T1) - M.y) + AMP[3] * (this._shape(u, v, s, 1, T2) - M.y) + AMP[4] * (this._shape(u, v, s, 2, T2) - M.z));
+  // Metres inside (+) or outside (-) the drawn cloud, without its finest detail or the wake. Follows macro() and field() in clouds.js.
+  _field(x, y, z, noise = true) {
+    const w = this.weather.sample(x, z, this.w), v = Math.min(Math.max(y / w[1], 0), 1.4), s = Math.min(v / 0.42, 1), a0 = w[0] - y;
+    const t = Math.min(w[2] - 0.62 * w[1] * Math.pow(v, 2.6) - 120 * (1 - s * s * (3 - 2 * s)), w[1] * 1.04 - y), tw = Math.min(Math.max(0.5 + (t - a0) / 180, 0), 1), k = Math.max(60 - Math.abs(t - a0), 0) / 60;
+    let d = Math.max(t, a0) + k * k * 15; const amp = DECK + (1 - DECK) * tw, q = y - this.ctx.time * BOIL, M = this.noise.mean;
+    if (!noise) return d; if (d < -REACH * amp) return d + REACH * amp;
+    const a = 0.37 * T2, ux = x * 0.8 + z * 0.6 + a, uy = q * 1.1 + a, uz = z * 0.8 - x * 0.6 + a;
+    d += amp * (AMP[0] * (this._shape(x, q, z, 0, T1) - M.x) + AMP[1] * (this._shape(x, q, z, 1, T1) - M.y) + AMP[3] * (this._shape(ux, uy, uz, 1, T2) - M.y) + AMP[4] * (this._shape(ux, uy, uz, 2, T2) - M.z));
     return Math.min(d, (y - BASE - 55) * 0.6);
   }
   // Approximate cloud-top height, for play and particles. Falls to the base where the deck is open.
   cloudHeight(x, z) {
-    const w = this.weather.sample(x, z, this.w), g = w[1]; let y = w[0], f = 0;
-    for (let i = 0; i < 4; i++) { f = this._field(x, y, z); y += f / g * 0.7; }
-    return Math.max(y, BASE);
+    let hi = 1250, lo = BASE; for (let i = 0; i < 9; i++) { const y = (hi + lo) / 2; if (this._field(x, y, z, false) > 0) lo = y; else hi = y; }
+    let y = lo; for (let i = 0; i < 4; i++) y += Math.max(-60, Math.min(60, this._field(x, y, z) * 0.7)); return Math.max(y, BASE);
   }
   // Approximate 0..1, for wind, mist on the lens and skim charge.
   cloudDensity(p) { return Math.min(Math.max(this._field(p.x, p.y, p.z) / 30, 0), 1); }

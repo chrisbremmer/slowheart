@@ -12,7 +12,7 @@ export const WAKE_SIZE = 4096; const N = 512;
 export const WAKE_UNIFORMS = { tWakeA: val(null), tWakeB: val(null), tBodyShade: val(null), uWakeC: val(new THREE.Vector2()) };
 export const GLSL_WAKE = /* glsl */`
 uniform sampler2D tWakeA, tWakeB, tBodyShade; uniform vec2 uWakeC;
-float wakeEdge(vec2 xz){ vec2 d = abs(xz - uWakeC) / ${(WAKE_SIZE / 2).toFixed(1)}; return smoothstep(1.0, 0.92, max(d.x, d.y)); }
+float wakeEdge(vec2 xz){ vec2 d = abs(xz - uWakeC) / ${(WAKE_SIZE / 2).toFixed(1)}; return 1.0 - smoothstep(0.92, 1.0, max(d.x, d.y)); }
 `;
 // One quad per spine segment, stretched over everything that segment can touch.
 const VERT = HEAD + /* glsl */`
@@ -68,7 +68,7 @@ void main(){
   if (f.b > 0.01) { float q = min(f.b, 1.0); b.rg += (f.rg / f.b * q - b.rg) * (1.0 - exp(-dt * 0.9 * q)); b.a = max(b.a, q); }
   // The glider: a narrow groove, only when it skims the top.
   vec2 ab = uG1.xz - uG0.xz; float k = clamp(dot(p - uG0.xz, ab) / max(dot(ab, ab), 1e-3), 0.0, 1.0); vec3 g = mix(uG0, uG1, k);
-  float d = distance(p, g.xz), H = texture(tMap, p / ${CLOUD_TILE.toFixed(1)}).r, near = smoothstep(75.0, 15.0, g.y - H) * smoothstep(-90.0, -20.0, g.y - H);
+  float d = distance(p, g.xz), H = texture(tMap, p / ${CLOUD_TILE.toFixed(1)}).r, near = (1.0 - smoothstep(15.0, 75.0, g.y - H)) * smoothstep(-90.0, -20.0, g.y - H);
   b.b = max(b.b, near * exp(-d * d / 260.0) * 26.0); a.a = max(a.a, near * exp(-(d - 30.0) * (d - 30.0) / 160.0) * 7.0);
   oA = a; oB = b;
 }`;

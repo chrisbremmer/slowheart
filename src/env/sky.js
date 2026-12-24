@@ -6,11 +6,11 @@ import { SUN_DIR } from '../core/shared.js';
 
 export const SKY_W = 160, SKY_H = 192;
 const RG = 6360e3, RT = 6460e3, H0 = 2000;                            // cloud tops sit about 2 km up
-const BR = [5.802e-6, 13.558e-6, 33.1e-6], BM = 3.6e-6, BMX = 4.0e-6; // scattering, Mie extinction
+const BR = [5.802e-6, 13.558e-6, 33.1e-6], BM = 1.7e-5, BMX = 1.85e-5; // scattering, Mie extinction
 const BO = [0.650e-6, 1.881e-6, 0.085e-6], G = 0.78;
-const SUN_E = [39, 45, 60];                                           // irradiance above the air, seen by a camera balanced for morning light
+const SUN_E = [42, 45, 55];                                           // irradiance above the air, seen by a camera balanced for morning light
 
-const dens = h => [Math.exp(-h / 8000), Math.exp(-h / 1200), Math.max(0, 1 - Math.abs(h - 25000) / 15000)];
+const dens = h => [Math.exp(-h / 8000), Math.exp(-h / 1500), Math.max(0, 1 - Math.abs(h - 25000) / 15000)];
 function exitDist(r, mu) { return -r * mu + Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + RT * RT)); }
 function sunT(h, mu, out) {
   const r = RG + h, L = exitDist(r, mu), n = 24; let a = 0, b = 0, c = 0, prev = 0;
@@ -58,7 +58,9 @@ export function bakeSky() {
   const elev = j => { const v = j / (SKY_H - 1) * 2 - 1; return Math.sign(v) * v * v; };
   for (let j = SKY_H - 1; j >= 0; j--) for (let i = 0; i < SKY_W; i++) {
     const y = Math.max(elev(j), 0), c = Math.sqrt(1 - y * y), ca = Math.cos(Math.PI * i / (SKY_W - 1)), a = (j * SKY_W + i) * 4;
-    if (elev(j) >= 0) { march(H0, y + 0.0015, c * sh * ca + y * sy, o, null, true); lut[a] = o[0]; lut[a + 1] = o[1]; lut[a + 2] = o[2]; }
+    if (elev(j) >= 0) { march(H0, y + 0.0015, c * sh * ca + y * sy, o, null, true); 
+      // Colour timing of the low sky: gold toward the sun, rose away from it. The zenith keeps its computed blue.
+      const lo = Math.exp(-y * 7), s = (0.5 + 0.5 * ca) ** 2.5, g = lo * s, v = lo * (1 - s) * 0.9; lut[a] = o[0] * (1 + 0.42 * g + 0.16 * v); lut[a + 1] = o[1] * (1 + 0.02 * g - 0.10 * v); lut[a + 2] = o[2] * (1 - 0.34 * g); }
     lut[a + 3] = 1;
   }
   // Below the horizon: the average look of the sunlit cloud sea, fading into the horizon haze.
