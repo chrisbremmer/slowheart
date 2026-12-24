@@ -5,7 +5,7 @@
 //   next visit    if that was not enough, the next visit starts one level lower, for a few days
 //   lost card     the next visit starts one level lower, once even against the player's own choice
 export const LEVELS = ['low', 'medium', 'high'];
-const NOTE = 'slowheart.pace', DAYS = 3;
+const NOTE = 'slowheart.pace', SLOW_SCREEN = 'slowheart.30hz', DAYS = 3;
 // The probe's time on the reference card (M1 Pro), where 1920 x 1080 takes 15, 13 and 11 ms a frame in the breach on high, medium and low.
 const REFERENCE = 3.6;
 // How many times slower than that card, counted at the player's own number of pixels, each level may be. Generous: Pace corrects a guess that was too kind.
@@ -46,21 +46,26 @@ export function afterLoss(level) {
   try { const o = JSON.parse(localStorage.getItem(NOTE)); if (!o?.lost || !isChoice(o.level)) return level; remember(o.level); return Date.now() < o.until && LEVELS.indexOf(o.level) < LEVELS.indexOf(level) ? o.level : level; } catch { return level; }
 }
 
+// A screen or power saver that shows 30 pictures a second whatever is drawn. A card that is too slow for 60 looks just the same,
+// frame by frame: only the try with fewer pixels tells them apart. So it is made once, and what it showed is kept for the next visits.
+export const seen30 = () => { try { return Date.now() < +localStorage.getItem(SLOW_SCREEN); } catch { return false; } };
+export function remember30() { try { localStorage.setItem(SLOW_SCREEN, String(Date.now() + DAYS * 864e5)); } catch { /* tried again next time */ } }
+
 // Watches real frame times. frame() returns a new pixel scale when it is time to change, else 0.
-const STEPS = [1, 0.85, 0.72, 0.6], WINDOW = 120, SLOW = 21, SETTLE = 60; // SLOW: a mean above this many ms means that more than a quarter of the frames at 60 Hz came late
+const STEPS = [1, 0.85, 0.72, 0.6], WINDOW = 120, SLOW = 21, SETTLE = 60, HALF = 1000 / 30; // SLOW: a mean above this many ms means that more than a quarter of the frames at 60 Hz came late
 export class Pace {
-  constructor() { this.on = true; this.reset(); }
+  constructor(is30 = false) { this.on = true; this.is30 = is30; this.reset(); } // is30: fewer pixels have been tried on a steady 30 and bought nothing
   reset(step = 0) { this.at = step; this.first = Infinity; this.done = false; this.restart(); }
-  restart() { this.sum = this.n = this.bad = 0; this.skip = SETTLE; }           // after anything that upsets the timing
+  restart() { this.sum = this.n = this.bad = this.odd = 0; this.skip = SETTLE; }           // after anything that upsets the timing
   get scale() { return STEPS[this.at]; }
   // calm: false while a breach is on or near. Slow frames are still counted then, but nothing changes until it is over.
   frame(ms, calm) {
     if (!this.on || this.done) return 0; if (this.skip > 0) { this.skip--; return 0; }
-    this.sum += Math.min(ms, 100); if (++this.n >= WINDOW) { const mean = this.sum / this.n; this.sum = this.n = 0; if (mean > SLOW) { this.bad += mean > 2 * SLOW ? 2 : 1; this.last = mean; } else this.bad = 0; }
+    this.sum += Math.min(ms, 100); if (Math.abs(ms - HALF) > 3) this.odd++; if (++this.n >= WINDOW) { const mean = this.sum / this.n; this.even = Math.abs(mean - HALF) < 1.5 && this.odd < WINDOW * 0.1; this.sum = this.n = this.odd = 0; if (mean > SLOW && !(this.is30 && this.even)) { this.bad += mean > 2 * SLOW ? 2 : 1; this.last = mean; } else this.bad = 0; }
     if (this.bad < 2 || !calm) return 0;
     if (!this.at) this.first = this.last;
     // Fewest pixels already. If that bought nothing, pixels were never the trouble (a 30 Hz power saver, a busy processor): give them back.
-    if (this.at === STEPS.length - 1) { this.done = true; if (this.last > this.first * 0.93) { this.at = 0; return STEPS[0]; } return 0; }
+    if (this.at === STEPS.length - 1) { this.done = true; if (this.last > this.first * 0.93) { this.is30 = this.even; this.at = 0; return STEPS[0]; } return 0; }
     this.at++; this.restart(); return this.scale;
   }
   // One level lower next time when a good part of the pixels had to go and it helped.

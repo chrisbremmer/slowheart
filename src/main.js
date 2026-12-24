@@ -4,7 +4,7 @@ import { U, steps } from './core/shared.js';
 import { MOMENTS, moment } from './core/moments.js';
 import { Director } from './core/director.js';
 import { Autopilot } from './core/autopilot.js';
-import { afterLoss, firstGuess, isChoice, Pace, remember, rememberLoss } from './core/quality.js';
+import { afterLoss, firstGuess, isChoice, Pace, remember, remember30, rememberLoss, seen30 } from './core/quality.js';
 import { Env } from './env/env.js';
 import { Creature } from './creature/creature.js';
 import { Flight } from './flight/flight.js';
@@ -22,7 +22,7 @@ renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.Li
 renderer.info.autoReset = false;
 // The player's choices come first: every part may read ctx.settings and ctx.quality from its constructor on.
 // Quality: ?q= in the address, then the player's own choice, then a measured guess. Tests always get 'high' unless they ask.
-const settings = loadSettings(), pace = new Pace(), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), Math.sqrt(1920 * 1080 / Math.max(innerWidth * innerHeight, 1)), 1.5)); // about the pixels of a full HD screen at most, whatever the shape of the window
+const settings = loadSettings(), pace = new Pace(seen30()), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), Math.sqrt(1920 * 1080 / Math.max(innerWidth * innerHeight, 1)), 1.5)); // about the pixels of a full HD screen at most, whatever the shape of the window
 const auto = () => !TEST && !params.get('q') && !isChoice(settings.quality);
 const guess = auto() ? firstGuess(renderer.getContext(), innerWidth * innerHeight * pixelRatio() ** 2, matchMedia('(pointer: coarse)').matches) : null;
 const forced = TEST || !!params.get('q'), quality = guess?.level || params.get('q') || (TEST ? 'high' : afterLoss(settings.quality)); pace.on = auto(); if (guess) { pace.reset(guess.step); renderer.resetState(); }
@@ -70,7 +70,7 @@ function loop(now) {
   simulate(Math.min(raw / 1000, 1 / 20)); draw();
 }
 const run = on => { on = on && !lost; if (on === running) return; running = on; last = 0; cancelAnimationFrame(due); if (on) { pace.restart(); due = requestAnimationFrame(loop); } };
-function paced() { resize(); const next = pace.advice(quality); if (next || pace.done) remember(next); const e = new Event('quality'); e.scale = pace.scale; ctx.events.dispatchEvent(e); }
+function paced() { resize(); const next = pace.advice(quality); if (next || pace.done) remember(next); if (pace.done && pace.is30) remember30(); const e = new Event('quality'); e.scale = pace.scale; ctx.events.dispatchEvent(e); }
 document.addEventListener('visibilitychange', () => { last = 0; });
 // The player's own choice of quality ends the automatic one. The level itself starts with the next page load, the full number of pixels at once.
 ctx.events.addEventListener('settings', e => { if (e.key !== 'quality') return; const was = pace.scale; remember(null); pace.on = auto(); pace.reset(); if (pace.scale === was) return; if (running) sizeDue = 1; else { resize(); draw(); } });
