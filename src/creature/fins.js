@@ -72,7 +72,7 @@ void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, a
 
 const FRAG = /* glsl */`
 #ifndef LIMB
-varying vec3 vW; uniform sampler2D tHide, tSkin, tWater;
+varying vec3 vW; uniform sampler2D tSkin, tWater;
 #endif
 varying vec3 vN, vC, vD; varying vec4 vF, vUv; uniform sampler2D tFin;
 #ifdef LIMB

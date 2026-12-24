@@ -60,7 +60,7 @@ function placeTrees(radius) { // loose groves, open ground between them, single 
 // r contact darkness, g pale scarred skin, b moss, a crust. Same warp along the body as the hide's own maps.
 export const GROWN = { tGrown: { value: null } };
 export const GLSL_GROWN = /* glsl */`
-uniform sampler2D tGrown, tMoss, tHide; vec4 gwn = vec4(0.0);
+uniform sampler2D tGrown, tMoss; vec4 gwn = vec4(0.0);
 void grown(float s, float th, float a, inout vec4 m, inout float ao) {
   vec4 g = texture(tGrown, vec2(shWarpU(s), th / 6.28318531 + 0.5)); ao *= 1.0 - 0.82 * g.x;
   m.x = max(m.x * (1.0 - g.w), 0.5 * g.y); m.y *= smoothstep(0.02, 0.75, g.z) * 0.92; m.w = g.w; gwn = g;
