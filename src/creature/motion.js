@@ -34,7 +34,7 @@ const NF = FINS.length * 2, WIDE = FINS.filter((_, i) => i !== 1).map(F => ({ i:
 const LAUNCH = { r: -520, f: 930, y: -170 };
 const ARCH = [[-512, 1085, 0], [-460, 1210, 150], [-330, 1370, 262], [-120, 1555, 305], [110, 1740, 265], [310, 1890, 150], [440, 2005, 0], [545, 2120, -180], [650, 2280, -320], [800, 2520, -368], [960, 2800, -362]];
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
-const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 590, SLIP = 28; // swimming wave: a kilometre long at the head, 590 m at the tail, running back a little faster than the body runs forward
+const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wave: a kilometre long at the head, 760 m at the tail, running back a little faster than the body runs forward
 const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
 const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
 
@@ -52,7 +52,7 @@ export class Motion {
   }
 
   reset() {
-    this.t = 0; this.phase = 2.2; this.phase2 = 1.2; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.breath = 0; this.turn = 0; this.yaw0 = undefined; this.look = 0;
+    this.t = 0; this.phase = 4.3; this.phase2 = 1.2; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.breath = 0; this.turn = 0; this.yaw0 = undefined; this.look = 0;
     this.yawS = undefined; // taken from the player on the first step: the flight may reset after us
     // Start deep under the player's left, moving with them.
     this.stretch(LAUNCH.r + 160, -372, -(LAUNCH.f - 308), 0); this.settle();
@@ -264,7 +264,7 @@ export class Motion {
       // The arch sinks and slides forward the longer it hangs in the air: the tail crests lower than the head did.
       const g = q[9] * (1 - Math.exp(-(q[10] * q[10]) / 95)), sag = g * SAG, slide = g * SLIDE;
       // Swimming: mostly up and down like a whale, with a sideways eel part a little out of step.
-      const env = Math.pow(s, 1.7) * (0.85 + 0.70 * smooth((s - 0.36) / 0.3) - 0.50 * smooth((s - 0.68) / 0.4)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), still = 1 - 0.62 * q[9] * (1 - 0.72 * smooth((s - 0.55) / 0.30)), wu = 36 * still * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * still * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
+      const env = Math.pow(s, 1.7) * (0.85 + 0.70 * smooth((s - 0.36) / 0.3) - 0.50 * smooth((s - 0.68) / 0.4)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), still = 1 - 0.62 * q[9] * (1 - 1.0 * smooth((s - 0.55) / 0.30)), wu = 36 * still * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * still * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
       X[j] = q[0] + ux * wu + rx * wr + dx * slide; X[j + 1] = q[1] + uy * wu + ry * wr - sag + this.sink; X[j + 2] = q[2] + uz * wu + rz * wr + dz * slide;
       if (i) grow = clamp(Math.hypot(X[j] - X[j - 3], X[j + 1] - X[j - 2], X[j + 2] - X[j - 1]) / adv, 0.7, 1.4); // waves and sag change its length: give it back
       Up[j] = ux; Up[j + 1] = uy; Up[j + 2] = uz; T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; // for now, the path's own direction

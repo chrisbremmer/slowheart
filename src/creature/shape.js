@@ -7,7 +7,7 @@ export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79
 
 // metres from nose: half width, height above the spine, depth below it, squareness of the section
 const PROFILE = [
-  [0, 14, 7.5, 12, 2.2], [30, 24, 11.5, 25, 2.35], [62, 33, 15.5, 39, 2.5], [100, 42, 22.5, 50, 2.5], [140, 47.5, 30, 55, 2.45], [185, 52, 38, 58, 2.35], [230, 59, 45, 62, 2.25], [300, 71, 53, 69, 2.2], [380, 77, 58, 71, 2.15],
+  [0, 19, 13, 18, 2.3], [30, 29.5, 17.5, 32, 2.45], [62, 37, 20.5, 43.5, 2.5], [100, 43.5, 24.5, 52, 2.5], [140, 47.5, 30, 55, 2.45], [185, 52, 38, 58, 2.35], [230, 59, 45, 62, 2.25], [300, 71, 53, 69, 2.2], [380, 77, 58, 71, 2.15],
   [500, 72, 58, 64, 2.1], [680, 55, 50, 49, 2.05], [880, 37, 39, 35, 2], [1080, 26.5, 34.5, 29, 2], [1260, 20, 29, 23.5, 2], [1400, 14.5, 22, 17, 2], [1490, 12.2, 15, 11.5, 2], [1540, 12.5, 9.6, 7.8, 2], [1566, 11, 6.4, 5.6, 2], [1584, 4.2, 2.4, 2.2, 2], [1597, 1.6, 1.0, 1.0, 2], [1602, 0.05, 0.05, 0.05, 2], [1609, 0.02, 0.02, 0.02, 2],
 ];
 export const PROF_N = 1024, HEAD_END = 340;
@@ -17,7 +17,7 @@ function monotone(xs, ys) { // Fritsch-Carlson: smooth, never overshoots
   return x => { let i = 0; while (i < n - 2 && x > xs[i + 1]) i++; const h = xs[i + 1] - xs[i], t = (x - xs[i]) / h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (3 * t2 - 2 * t3) * ys[i + 1] + (t3 - t2) * h * m[i + 1]; };
 }
 // Lower jaw: metres from nose, height of the closed mouth, half width, depth below the spine
-const JAW = [[0, 0, 15, 12.5], [25, 1.8, 26.5, 24.5], [55, 3.8, 37.5, 37], [85, 4.4, 45, 47], [108, 2.4, 49.5, 54], [128, -3.6, 51.5, 56], [146, -12.5, 52.5, 57], [164, -22.5, 53, 57.5], [180, -29, 53, 57], [240, -40, 52, 55], [330, -44, 52, 53]];
+const JAW = [[0, 1.5, 21, 19.5], [25, 1.6, 32.5, 32.5], [55, 1.8, 41.5, 43.5], [85, 1.2, 47.5, 51], [108, -0.4, 50.5, 55.5], [128, -3.6, 51.5, 56], [146, -12.5, 52.5, 57], [164, -22.5, 53, 57.5], [180, -29, 53, 57], [240, -40, 52, 55], [330, -44, 52, 53]];
 const xs = PROFILE.map(p => p[0]), cols = [1, 2, 3, 4].map(k => monotone(xs, PROFILE.map(p => p[k])));
 const jaw = [1, 2, 3].map(k => monotone(JAW.map(p => p[0]), JAW.map(p => p[k])));
 export const profile = a => cols.map(f => f(Math.min(Math.max(a, 0), L)));
@@ -77,7 +77,7 @@ uniform sampler2D tProf, tScar, tCol;
 float gauss(float x) { return exp(-x * x); }
 vec4 prof(float a) { float f = clamp(a / LEN, 0.0, 1.0) * ${f(PROF_N - 1)}; int i = int(min(floor(f), ${f(PROF_N - 2)})); return mix(texelFetch(tProf, ivec2(i, 0), 0), texelFetch(tProf, ivec2(i + 1, 0), 0), f - float(i)); }
 float section(float a, float th) {
-  vec4 p = prof(a); float c = cos(th), h = mix(p.z, p.y, smoothstep(-0.35, 0.35, c)), nose = sqrt(max(0.0, 1.0 - pow(1.0 - min(a / 34.0, 1.0), 2.0)));
+  vec4 p = prof(a); float c = cos(th), h = mix(p.z, p.y, smoothstep(-0.35, 0.35, c)), nose = sqrt(max(0.0, 1.0 - pow(1.0 - min(a / 26.0, 1.0), 2.0)));
   return nose * pow(pow(abs(sin(th)) / p.x, p.w) + pow(abs(c) / h, p.w), -1.0 / p.w);
 }
 // ---- the skull: two jaws, brow, cheeks and lids as solid shapes, on the right side only. q = (sideways, up, metres from nose) ----
@@ -89,8 +89,8 @@ float ball(vec3 p, vec3 c, vec3 r) { vec3 q = (p - c) / r; float k = length(q); 
 float limb(vec3 p, vec3 a, vec3 b, float ra, float rb) { vec3 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0); return length(p - a - d * t) - mix(ra, rb, t); }
 float skull(vec3 q, float soft) {
   float a = q.z; vec4 A = prof(a); vec3 J = jawAt(a); float d = oval(q.xy, A.x, mix(A.z * 0.86, A.y, smoothstep(-1.0, 1.0, q.y)), A.w);
-  d = smin(d, limb(q, vec3(0.0, 6.5, 14.0), vec3(0.0, 20.0, 98.0), 2.0, 4.6), 9.0);                       // ridge down the rostrum
-  d = smin(d, limb(q, vec3(17.0, 6.0, 22.0), vec3(33.5, 15.0, 100.0), 2.6, 4.6), 8.0);                    // its hard outer edge, running up to the brow
+  d = smin(d, limb(q, vec3(0.0, 11.5, 14.0), vec3(0.0, 22.0, 98.0), 2.0, 4.6), 9.0);                       // ridge down the rostrum
+  d = smin(d, limb(q, vec3(21.0, 9.5, 20.0), vec3(34.5, 16.0, 100.0), 2.6, 4.6), 8.0);                    // its hard outer edge, running up to the brow
   d = smin(d, ball(q, vec3(5.0, 23.0, 112.0), vec3(9.0, 8.5, 26.0)), 11.0);                               // splash guard round the blow holes
   d = smin(d, ball(q, vec3(33.0, 18.0, 132.0), vec3(15.0, 10.5, 32.0)), 10.0);                            // brow: a shelf of bone over the eye
   d = smin(d, limb(q, vec3(41.0, 14.0, 122.0), vec3(44.5, 13.2, 158.0), 4.6, 3.8), 5.5);
@@ -103,7 +103,7 @@ float skull(vec3 q, float soft) {
 }
 float headRadius(float a, float th, float soft) {
   float R = section(a, th); if (a > 330.0) return R; float s = abs(sin(th)), c = cos(th), r = 80.0; for (int i = 0; i < 44; i++) { float d = skull(vec3(r * s, r * c, a), soft); r -= d * 0.7; if (abs(d) < 0.002) break; }
-  float nose = sqrt(max(0.0, 1.0 - pow(1.0 - min(a / 34.0, 1.0), 2.0))); return mix(r * nose, R, smoothstep(225.0, 330.0, a));
+  float nose = sqrt(max(0.0, 1.0 - pow(1.0 - min(a / 26.0, 1.0), 2.0))); return mix(r * nose, R, smoothstep(225.0, 330.0, a));
 }
 // Distance from the spine line to the front of a ball of radius b round the middle of the eye. Past its edge it runs on smoothly, as the flesh in the corners does.
 float eyeBall(float a, float th, float b) { vec2 d = vec2(abs(sin(th)), cos(th)); float dz = a - EYE_C.z, k = dot(d, EYE_C.xy), q = k * k - dot(EYE_C.xy, EYE_C.xy) + b * b - dz * dz; return k + sqrt(0.5 * (q + sqrt(q * q + 34.0))); }

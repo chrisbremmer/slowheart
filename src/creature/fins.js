@@ -90,7 +90,7 @@ void main() {
   float var = hb.z, var2 = texture(tHide, q / 640.0 + 0.3).z; vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (h1.z - 0.5)); alb = mix(alb, vec3(0.014, 0.012, 0.016) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.65, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
-  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + vF.x * (1.1 + 0.5 * vF.x) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
+  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * vF.x + 1.5 * pow(max(vF.x - 1.1, 0.0), 1.5) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
   vec3 T = vec3(0.80, 0.47, 0.26) * exp(-od * vec3(0.52, 0.78, 0.92)); /* one amber that only gets darker with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
@@ -150,7 +150,7 @@ vec4 web(vec2 uv) { // height, optical depth, metres to the edge
   float big = fb2(p, 0.05, sd), mid = fb2(p, 0.20, sd + 7.0), fin = fb2(p, 1.0, sd + 3.0), soft = smoothstep(0.0, 1.0, l.a);
   float calm = uRows > 1.5 && row > 1.5 ? 0.42 : 1.0, ed = m.y * (0.030 + 0.066 * (1.0 - soft) * calm) + calm * (6.0 * pow(wrapN(p.x, 0.05, sd), 2.0) + 2.2 * wrapN(p.x, 0.2, sd + 2.0) + 0.5 * wrapN(p.x, 0.8, sd + 4.0) + 0.14 * wrapN(p.x, 2.4, sd + 5.0));
   if (uRows > 1.5) ed *= mix(0.12, 1.0, smoothstep(0.02, 0.24, uv.x)); float e = (1.0 - v) * m.y - ed; if (uRows > 1.5) e = min(e, (1.0 - uv.x) * m.x - 1.0); if (l.b > 0.004) e = min(e, (0.5 - l.b) * 4.0 + 0.25 * (fin - 0.5));
-  float od = mix(1.10, 0.42, smoothstep(0.12, 0.92, v)) * (0.45 + 1.1 * big) + 0.80 * (mid - 0.45) + 0.62 * (fin - 0.45) + l.r * 1.9 * mix(1.0, 0.55, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
+  float od = mix(0.74, 0.46, smoothstep(0.12, 0.92, v)) * (0.65 + 0.7 * big) + 0.42 * (mid - 0.45) + 0.40 * (fin - 0.45) + l.r * 3.0 * mix(1.0, 0.45, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
   if (uRows < 1.5) od = od * 1.45 + 0.25;
   float speck = smoothstep(0.72, 0.80, fb2(p + 40.0, 1.4, sd + 11.0)); od = max(od - 0.45 * speck, 0.12);
   float h = 1.0 * l.r * mix(1.0, 0.5, v) + 0.16 * l.g + 1.3 * soft + 1.1 * mid + 0.22 * fin; return vec4(h, od, e, 0.0);
