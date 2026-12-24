@@ -9,12 +9,12 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth, wrap, ease, softPlus, Spring, noise } from './maths.js';
 
 const DEG = Math.PI / 180, SPAN = 10.5;
-const LENS = [58, 80], SIZE = [0.088, 0.084];       // field of view, and share of the frame width the span fills, at cruise and flat out
-const TILT = 0.29, LOW = 0.36;                      // the rig looks down on the glider by this much, and holds it this far below centre
+const LENS = [58, 80], SIZE = [0.090, 0.086];       // field of view, and share of the frame width the span fills, at cruise and flat out
+const TILT = 0.33, LOW = 0.36;                      // the rig looks down on the glider by this much, and holds it this far below centre
 const EYES = 28, HEAD = 0.035;                      // points along the body the operator watches, and which of it is the head
-const WALK = 38 * DEG, WING = 12 * DEG;             // furthest walk round the glider; least angle at which the wing may be seen from above
+const WALK = 38 * DEG, WING = 15 * DEG;             // furthest walk round the glider; least angle at which the wing may be seen from above
 const PUNCH = 72, PUNCH_TIME = 0.13;                // boost opens the lens: degrees a second given to its spring, over this long
-const CREST = [1.1, 2.0, 1.8], WIDER = 19;          // the one pull-back at the top of the leap: seconds out, held, back; degrees of lens
+const CREST = [1.1, 2.0, 1.8], WIDER = 21;          // the one pull-back at the top of the leap: seconds out, held, back; degrees of lens
 const soft = (x, m) => m * Math.tanh(x / m);
 
 export class ChaseCamera {
@@ -46,11 +46,11 @@ export class ChaseCamera {
     const fast = smooth(60, 165, v); if (b.lit) this.punch = PUNCH_TIME;
     if (this.punch > 0) { const u = Math.min(this.punch, dt); this.punch -= dt; this.fov.v += PUNCH * (1 - 0.6 * calm) * u / PUNCH_TIME; }
     const fov = clamp(this.fov.to(Math.min(lerp(LENS[0], LENS[1], fast) + 5 * see * (1 - fast) + 3 * b.surge + WIDER * wide, 88), 3.2, 0.9, dt), 54, 92);
-    const tanV = Math.tan(fov * DEG / 2), tanH = tanV * this.aspect(), dist = this.dist.to(this.reach(fov, lerp(lerp(SIZE[0], SIZE[1], fast), 0.075, wide)) * (1 + 0.05 * b.surge), 3.2, 1, dt);
+    const tanV = Math.tan(fov * DEG / 2), tanH = tanV * this.aspect(), dist = this.dist.to(this.reach(fov, lerp(lerp(SIZE[0], SIZE[1], fast), 0.080, wide)) * (1 + 0.05 * b.surge), 3.2, 1, dt);
 
     // Boom, and the walk round the glider. Busy hands get less of it: they need to see where they are going.
     const busy = Math.abs(b.sx.x), slope = Math.min(Math.asin(clamp(path.y, -1, 1)), 0.5 * (b.pitch + b.pathPitch)), bp = this.boomPitch.to(slope * (slope > 0 ? lerp(0.62, 0.35, see) : 0.95), 3.8, 1, dt);
-    const orbit = this.orbit.to(soft(off * 0.66, WALK) * see * (1 - 0.4 * smooth(0.5, 1, busy)), 1.45, 1, dt), tilt = this.tilt.to(lerp(TILT, 0.23, see) + 0.13 * smooth(-0.1, -0.6, path.y), 1.8, 1, dt);
+    const orbit = this.orbit.to(soft(off * 0.66, WALK) * see * (1 - 0.4 * smooth(0.5, 1, busy)), 1.45, 1, dt), tilt = this.tilt.to(lerp(TILT, 0.30, see) + 0.13 * smooth(-0.1, -0.6, path.y), 1.8, 1, dt);
     const yaw = by + orbit, pitch = clamp(bp - tilt, -1.3, 0.6), cp = Math.cos(pitch); d.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
 
     // Mass. Along the path it is heavy, across it lighter.
@@ -61,7 +61,7 @@ export class ChaseCamera {
 
     // Eye: from where the rig ended up, turn until the glider sits where the picture wants it, then share the frame with the creature.
     d.copy(G).sub(P); const gy = Math.atan2(-d.x, -d.z), gp = Math.atan2(d.y, Math.hypot(d.x, d.z)), side = Math.atan(0.45 * tanH), low = Math.atan(LOW * tanV), most = Math.atan(0.60 * tanV);
-    const rest = wrap(by + off - gy), tp = this.poiPitch.x - gp, up = low + softPlus(tp - Math.atan(0.50 * tanV) - low, 0.05) + 0.4 * Math.min(0, tp + 0.1);
+    const rest = wrap(by + off - gy), tp = this.poiPitch.x - gp, up = low + softPlus(tp - Math.atan(0.44 * tanV) - low, 0.05) + 0.4 * Math.min(0, tp + 0.1);
     const lead = this.lead.to(b.turn * 0.17, 3, 1, dt), ly = this.lookYaw.to(soft(0.75 * rest, side) * see, 1.8, 1, dt), lp = this.lookPitch.to(lerp(low, clamp(up, 0.09, most), see), 1.8, 1, dt), roll = this.roll.to(b.roll * lerp(0.3, 0.2, see), 3.4, 0.9, dt);
 
     // Hands: slow breathing always, a tremble with speed and closeness, and the shake others ask for. Players may ask for less.
@@ -90,7 +90,7 @@ export class ChaseCamera {
     this.wide.to(this.wideTo, this.wideTo ? 2.6 : 1.9, 1, dt);
 
     e.worth = 1 - Math.exp(-all * 1.2); if (all > 1e-3) { e.bearing = Math.atan2(-ax, -az); e.distance = al / all; }
-    const c = lerp(1, 0.8, smooth(0.02, 0.15, this.out)) * head * (1 - 0.35 * this.wide.x), m = sum > 1e-3 ? (1 - c) / Math.hypot(qx, qy, qz) : 0; qx = qx * m + hx / l * c; qy = qy * m + hy / l * c; qz = qz * m + hz / l * c;
+    const c = lerp(1, 0.8, smooth(0.02, 0.15, this.out)) * head * (1 - 0.6 * this.wide.x), m = sum > 1e-3 ? (1 - c) / Math.hypot(qx, qy, qz) : 0; qx = qx * m + hx / l * c; qy = qy * m + hy / l * c; qz = qz * m + hz / l * c;
     const worth = Math.max((1 - Math.exp(-sum * 1.6)) * (0.3 + 0.7 * smooth(0.02, 0.12, this.out)), head) * (1 - 0.2 * Math.min(1, Math.abs(b.sx.x)));
     if (m > 0 || head > 0.02) { const ty = wrap(Math.atan2(-qx, -qz) - by), tp = Math.atan2(qy, Math.hypot(qx, qz)); if (this.seen < 0.02) { this.poiYaw.set(ty); this.poiPitch.set(tp); } this.poiYaw.to(ty, 2.4, 1, dt); this.poiPitch.to(tp, 2.4, 1, dt); }
     this.seen = worth; this.watch.to(worth, worth > this.watch.x ? 1.8 : 0.95, 1, dt);
