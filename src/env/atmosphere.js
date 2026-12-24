@@ -57,9 +57,9 @@ function dawn(y, ca, o) {
   const e = Math.asin(Math.min(1, y)) * 57.3, l = 0.30 * o[0] + 0.56 * o[1] + 0.14 * o[2], put = (c, k) => { for (let q = 0; q < 3; q++) o[q] += (c[q] * l - o[q]) * k; };
   const sunny = ss(-0.1, 0.95, ca), side = ss(-0.75, 0.0, ca) * (1 - 0.75 * ss(0.35, 0.95, ca)), anti = ss(0.25, -0.85, ca);
   put([1.78, 0.80, 0.26], 0.84 * sunny * Math.exp(-((e / 7) ** 1.5)));
-  put([1.55, 0.86, 0.66], 0.66 * side * Math.exp(-(((e - 2.0) / 5.2) ** 2)));
-  put([1.36, 0.88, 0.96], 0.62 * anti * Math.exp(-(((e - 8.5) / 4.6) ** 2)));
-  put([0.66, 1.00, 1.62], 0.72 * anti * ss(6.2, 1.8, e)); const dim = 1 - 0.34 * anti * ss(6.5, 1.0, e); for (let q = 0; q < 3; q++) o[q] *= dim;
+  put([1.62, 0.83, 0.64], 0.72 * side * Math.exp(-(((e - 2.0) / 5.2) ** 2)));
+  put([1.62, 0.84, 0.74], 0.50 * anti * Math.exp(-(((e - 7.2) / 4.2) ** 2)));
+  put([0.66, 1.00, 1.62], 0.72 * anti * ss(4.6, 1.0, e)); const dim = 1 - 0.30 * anti * ss(4.8, 0.6, e); for (let q = 0; q < 3; q++) o[q] *= dim;
 }
 const tm = [0, 0, 0];
 function sky(dx, dy, dz, out) {
