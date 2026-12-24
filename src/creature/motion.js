@@ -114,6 +114,8 @@ export class Motion {
       marks.push(k);
     }
     this.kEnd = k;
+    // Leave the join with the bend it arrived with, and hand over to the new curve during the next 320 m.
+    for (const v of [this.px, this.py, this.pz]) { const g = j => v[(k0 + j) & PM], dk = (g(0) - 2 * g(-2) + g(-4)) / 4 - (g(5) - 2 * g(3) + g(1)) / 4; for (let n = 1; n < 80 && k0 + n <= k; n++) v[(k0 + n) & PM] += 0.5 * dk * n * n * (1 - n / 80) ** 3; }
     // Melt the join: diffusion that never touches points the body already uses.
     const { px, py, pz } = this;
     for (let it = 0; it < 50; it++) for (const v of [px, py, pz]) { let prev = v[k0 & PM]; for (let j = k0 + 1; j < Math.min(k, k0 + 150); j++) { const now = v[j & PM], w = 0.25 * smooth((k0 + 150 - j) / 60) * smooth((j - k0 - 1) / 24); v[j & PM] = now + w * (prev - 2 * now + v[(j + 1) & PM]); prev = now; } }
