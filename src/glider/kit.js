@@ -17,7 +17,7 @@ export const line = (a, b, n) => { const o = []; for (let i = 0; i <= n; i++) o.
 
 const FINE = 0.84; // one dial for how round the round things are
 export class Kit {
-  constructor() { this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.j = []; this.seed = 1; }
+  constructor() { this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.j = []; this.far = []; this.near = []; this.seed = 1; }
   // Small parts are drawn but do not go into the shadow map: they move from list i to list j.
   small(from) { for (const k of this.i.splice(from)) this.j.push(k); return this; }
   get count() { return this.p.length / 3; }
@@ -78,10 +78,11 @@ export class Kit {
     const from = this.i.length; return this.tube(path, { r: cord, sides: 3, mat, rig, up: T }).small(from);
   }
   // Join a mesh made elsewhere: {p, n, i, info(k) -> [mat, rig, ao, seed]}
-  add(m) { const o = this.count; for (let k = 0; k < m.p.length / 3; k++) { const f = m.info(k); this.vert(m.p[k * 3], m.p[k * 3 + 1], m.p[k * 3 + 2], m.n[k * 3], m.n[k * 3 + 1], m.n[k * 3 + 2], m.p[k * 3 + 2], m.p[k * 3], ...f); } for (const i of m.i) this.i.push(o + i); return this; }
+  add(m, list = this.i) { const o = this.count; for (let k = 0; k < m.p.length / 3; k++) { const f = m.info(k); this.vert(m.p[k * 3], m.p[k * 3 + 1], m.p[k * 3 + 2], m.n[k * 3], m.n[k * 3 + 1], m.n[k * 3 + 2], m.p[k * 3 + 2], m.p[k * 3], ...f); } for (const i of m.i) list.push(o + i); return this; }
   geometry() {
     const g = new THREE.BufferGeometry(), a = (n, d, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(d), s));
-    a('position', this.p, 3); a('normal', this.n, 3); a('uv', this.t, 2); a('aInfo', this.f, 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.i.concat(this.j)), 1));
-    g.userData.casters = this.i.length; return g; // the first indices are the parts big enough to throw a shadow
+    a('position', this.p, 3); a('normal', this.n, 3); a('uv', this.t, 2); a('aInfo', this.f, 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.far.concat(this.i, this.j, this.near)), 1));
+    // One index list, three uses, each an unbroken stretch: what throws a shadow, what is drawn from afar, what is drawn close up.
+    const f = this.far.length, c = f + this.i.length, s = c + this.j.length; g.userData = { casters: c, afar: [0, s], close: [f, s - f + this.near.length] }; return g;
   }
 }
