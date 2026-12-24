@@ -16,3 +16,6 @@ Scope: sky, clouds, the breach beside the player, glider flight. Nothing else is
 ## Decisions
 - three.js 0.187.0, shipped in `vendor/`. 0.188.0 was only days old.
 - Blender is not installed on the build machine, so every model is made in code.
+- Clouds: the sculpted version (`wip/clouds-b`) is chosen. Direction: more sunrise (lower, warmer sun, blue shadows) and taller towers. One owner continues it on `wip/env-final`.
+- Creature direction approved from the first comparison. Working mix: motion and body of `wip/creature-c`, head and eye of `-a`, fin of `-b`, wet hide of `-d`, subject to the judges.
+- Known when combined: barnacles too dark in the real light, throat grooves shimmer at distance.
