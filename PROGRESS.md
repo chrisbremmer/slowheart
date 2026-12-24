@@ -20,3 +20,4 @@ Scope: sky, clouds, the breach beside the player, glider flight. Nothing else is
 - Creature direction approved from the first comparison. Working mix: motion and body of `wip/creature-c`, head and eye of `-a`, fin of `-b`, wet hide of `-d`, subject to the judges.
 - Known when combined: barnacles too dark in the real light, throat grooves shimmer at distance.
 - Colour (user's choice after seeing sky pass 6): a little more orange and pink, deep blue shadows kept, checked against real photos. Measured: real cloud shifts from gold up close (hue 37) to orange-pink far away (hue 19); ours stayed at hue 32 at every distance. The colour goes into distance, low sky and high ice cloud, never a tint over the whole picture. Shade stays at hue 205 to 222.
+- The user approved the orange and pink of the view into the sun (`wip/env-final` at 57ea502). Do not change it. The view away from the sun is still being reworked.
