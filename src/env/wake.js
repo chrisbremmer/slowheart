@@ -39,7 +39,7 @@ float bodyShadow(vec3 p) {
 `;
 const UPDATE = /* glsl */`
 precision highp float; precision highp sampler3D; layout(location=0) out vec4 o;
-uniform sampler2D tOld; uniform highp sampler3D tLobe; uniform vec4 uSeg[${SEG}]; uniform highp sampler2D uSpineTex; uniform vec2 uOrg, uShift; uniform float uDt, uT, uFresh; uniform vec4 uWakeMin, uWakeMax;
+uniform sampler2D tOld; uniform highp sampler3D tLobe; uniform vec4 uSeg[${SEG}]; uniform highp sampler2D uSpineTex; uniform vec2 uOrg, uShift; uniform float uDt, uT, uFresh; uniform vec4 uWakeMin, uWakeMax, uCross[4]; uniform vec2 uEye;   // where the body pierces the deck: x, z, cloud top, radius; then strength, age, up or down, rush
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy), tile = c / ${G}, l = c - tile * ${G}; int k = tile.y * ${TX} + tile.x;
   vec3 p = vec3(uOrg.x + (float(l.x) + 0.5) * ${CELL.toFixed(1)}, ${YB.toFixed(1)} + (float(k) + 0.5) * ${YC.toFixed(1)}, uOrg.y + (float(l.y) + 0.5) * ${CELL.toFixed(1)});
@@ -66,13 +66,28 @@ void main() {
   vec3 curl = vec3(g.g - 0.5, (g2.g - 0.5) * 0.8 + 0.10, g.b - 0.5) + cross(normalize(vec3(g2.b - 0.5, 0.2, g2.r - 0.5)), dir) * 0.25;
   h.xyz = h.xyz * exp(-uDt / 6.5) + curl * open * uDt * 26.0; h.w = min(h.w + uDt * (2.5 + 5.0 * g.r), 400.0);
   float nn = dot(n, n), a = (1.0 - exp(-uDt * 14.0 * nn / (nn + dot(h.xyz, h.xyz) * 0.6 + 4.0))); if (uFresh > 0.5) a = 1.0;
-  o = vec4(mix(h.xyz, n, a), min(h.w, best - 5.0));
+  // Where the body goes through the deck the cloud is torn open. First a ragged collar is thrown up all round; then the middle is dragged down
+  // into a bowl, the lip leans in after the body, its near side slumps so that the hollow shows, and a low swell runs outward.
+  vec3 Y = vec3(0.0); float K = 0.0, hw = min(h.w, best - 5.0);
+  for (int i = 0; i < 2; i++) { vec4 A = uCross[i * 2], B = uCross[i * 2 + 1]; if (B.x < 0.01) continue;
+    vec2 away = p.xz - A.xy; float q = length(away), S = A.w * (B.z > 0.0 ? 2.1 : 2.5); if (q > S * 5.0) continue; away /= max(q, 1.0);
+    vec4 na = textureLod(tLobe, vec3(p.x, p.z, uT * 7.0 + float(i) * 170.0) / 620.0, 1.0), nb = textureLod(tLobe, vec3(p.z, uT * 6.0, p.x) / 360.0, 1.0);
+    float late = B.z > 0.0 ? 1.0 : smoothstep(2.5, 8.0, B.y), face = late * smoothstep(0.1, 0.95, dot(away, normalize(uEye - A.xy + 0.01)));
+    float e2 = q * (1.0 - 0.22 * face) * (1.0 + 0.8 * (na.g - 0.5) + 0.4 * (nb.g - 0.5)), low = smoothstep(A.z - 330.0, A.z - 60.0, p.y), high = smoothstep(A.z + 260.0, A.z + 90.0, p.y);
+    float bowl = smoothstep(S * mix(0.85, 1.20, late), S * 0.25, e2), rim = exp(-pow((e2 - S * mix(1.0, 1.28, late)) / (S * 0.42), 2.0)), ring = exp(-pow((q - S - B.y * 30.0) / 75.0, 2.0)) * exp(-B.y / 7.0);
+    vec3 y = vec3(0.0, -135.0 * bowl * mix(0.25, 1.0, late) + (74.0 + 40.0 * exp(-B.y / 3.0)) * (1.0 - 0.75 * face) * rim * clamp(0.35 + 2.0 * (nb.r - 0.40), 0.1, 1.35) + 26.0 * ring, 0.0); y.xz -= away * 34.0 * rim * smoothstep(-0.2, 0.4, na.b - 0.35);
+    float k = B.x * low * high * smoothstep(S * 5.0, S * 3.0, q) * max(max(bowl, min(rim * 1.6, 1.0)), min(ring * 1.5, 1.0)) * smoothstep(-2.0, 22.0, best);
+    if (k > K) { K = k; Y = y; }
+    hw = min(hw, mix(400.0, e2 - S * 0.42 + 60.0 * smoothstep(A.z - 40.0, A.z - 300.0, p.y), step(0.35, B.x * low * B.w * (B.z > 0.0 ? 1.0 : step(2.5, B.y)))));
+  }
+  h.xyz = mix(mix(h.xyz, n, a * (1.0 - 0.9 * K)), Y, K * (1.0 - exp(-uDt * 6.0)));
+  o = vec4(h.xyz, hw);
 }`;
 export class Wake {
-  constructor(ctx) { this.ctx = ctx; this.org = new THREE.Vector2(); this.shift = new THREE.Vector2(); this.seg = Array.from({ length: SEG }, () => new THREE.Vector4()); this.vel = Array.from({ length: SEG }, () => new THREE.Vector4()); this.rad = null; this.i = 0; this.fresh = true; this.gl = new THREE.Vector4(); this.last = new THREE.Vector3(); }
+  constructor(ctx) { this.ctx = ctx; this.org = new THREE.Vector2(); this.shift = new THREE.Vector2(); this.seg = Array.from({ length: SEG }, () => new THREE.Vector4()); this.vel = Array.from({ length: SEG }, () => new THREE.Vector4()); this.rad = null; this.i = 0; this.fresh = true; this.cross = [0, 1].map(() => ({ on: 0, age: 99, up: 1, live: false, p: new THREE.Vector4() })); this.crossU = Array.from({ length: 4 }, () => new THREE.Vector4()); this.gl = new THREE.Vector4(); this.last = new THREE.Vector3(); }
   build() {
     this.rt = [0, 1].map(() => target(G * TX, G * TY)); this.trail = [0, 1].map(() => target(FN, FN)); this.body = target(SN[0], SN[1]);
-    this.m = pass({ tOld: { value: null }, tLobe: FIELD_UNIFORMS.tLobe, uSeg: { value: this.seg }, uSpineTex: U.uSpineTex, uOrg: { value: this.org }, uShift: { value: this.shift }, uDt: { value: 0 }, uT: U.uTime, uFresh: { value: 1 }, uWakeMin: WAKE_UNIFORMS.uWakeMin, uWakeMax: WAKE_UNIFORMS.uWakeMax }, UPDATE);
+    this.m = pass({ tOld: { value: null }, tLobe: FIELD_UNIFORMS.tLobe, uSeg: { value: this.seg }, uSpineTex: U.uSpineTex, uOrg: { value: this.org }, uShift: { value: this.shift }, uDt: { value: 0 }, uT: U.uTime, uFresh: { value: 1 }, uCross: { value: this.crossU }, uEye: { value: new THREE.Vector2() }, uWakeMin: WAKE_UNIFORMS.uWakeMin, uWakeMax: WAKE_UNIFORMS.uWakeMax }, UPDATE);
     this.mt = pass({ tOld: { value: null }, uOrg: { value: new THREE.Vector2() }, uShift: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector4() }, uB: { value: new THREE.Vector4() }, uDt: { value: 0 }, uFresh: { value: 1 } }, `precision highp float; layout(location=0) out vec4 o; uniform sampler2D tOld; uniform vec2 uOrg, uShift; uniform vec4 uA, uB; uniform float uDt, uFresh;
       void main(){ ivec2 c = ivec2(gl_FragCoord.xy), s = c + ivec2(uShift); vec2 h = vec2(0., uB.y); if (uFresh < .5 && s.x >= 0 && s.y >= 0 && s.x < ${FN} && s.y < ${FN}) h = texelFetch(tOld, s, 0).rg;
       h.r *= exp(-uDt / 3.2); vec2 p = uOrg + gl_FragCoord.xy * ${FM.toFixed(1)}, a = uA.xz, b = uB.xz - a; float t = clamp(dot(p - a, b) / max(dot(b, b), 1e-4), 0., 1.), d = length(p - a - b * t), n = exp(-d * d / 90.) * uB.w;
@@ -106,14 +121,29 @@ export class Wake {
     }
     return best;
   }
+  // Follow the places where the body goes through the cloud top. Each opens in a second or two and lives on for a while after the tail is through.
+  crossings(dt) {
+    const S = this.seg, H = (x, z) => this.ctx.env.cloudHeight(x, z); if (this.fresh) for (const c of this.cross) { c.on = 0; c.age = 99; }
+    for (const c of this.cross) c.live = false;
+    for (let i = 0; i < SEG - 1; i++) {
+      const a = S[i], b = S[i + 1]; if (Math.max(a.y, b.y) < -160 || Math.min(a.y, b.y) > 200) continue;
+      const ha = a.y - H(a.x, a.z), hb = b.y - H(b.x, b.z); if (ha > 0 === hb > 0) continue;
+      const t = ha / (ha - hb), x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, r = Math.max(...S.slice(Math.max(0, i - 2), i + 6).map(q => q.w)), vy = this.vel[i].y;
+      let c = this.cross.find(c => c.on > 0.01 && Math.hypot(c.p.x - x, c.p.y - z) < 420); if (!c) { c = this.cross.reduce((m, q) => q.on < m.on ? q : m); if (c.live) continue; c.on = 0.011; c.age = 0; c.p.set(x, z, H(x, z), r); c.up = vy > 0 ? 1 : -1; }
+      const k = 1 - Math.exp(-dt / 1.2); c.live = true; c.p.x += (x - c.p.x) * k; c.p.y += (z - c.p.y) * k; c.p.w += (Math.max(r, c.p.w * 0.97) - c.p.w) * k;
+    }
+    this.cross.forEach((c, i) => { c.age += dt; c.on = c.live ? c.on + (1 - c.on) * (1 - Math.exp(-dt / 0.6)) : c.on * Math.exp(-dt / 7); this.m.uniforms.uEye.value.set(this.ctx.flight.pos.x, this.ctx.flight.pos.z); this.crossU[i * 2].copy(c.p); this.crossU[i * 2 + 1].set(c.on, c.age, c.up, c.live ? 1 : 0); });
+  }
   update(dt) {
     const c = this.ctx.creature, r = this.ctx.renderer, f = this.ctx.flight; if (!c?.spine) return; if (!this.rad) this.radii();
     const d = c.spine.data, row = SPINE_N * 4; let mx = 0, mz = 0, my = 0;
     for (let i = 0; i < SEG; i++) { const x = i / (SEG - 1) * (SPINE_N - 1), a = Math.min(SPINE_N - 2, x | 0), t = x - a, o = a * 4, L = q => d[o + q] * (1 - t) + d[o + 4 + q] * t; this.seg[i].set(L(0), L(1), L(2), this.rad[i] * L(3)); this.vel[i].set(L(3 * row), L(3 * row + 1), L(3 * row + 2), 0); mx += this.seg[i].x / SEG; my += this.seg[i].y / SEG; mz += this.seg[i].z / SEG; }
+    this.crossings(dt);
     // Bounds of everything touched lately: they open at once and close over the life of the wake.
     const lo = WAKE_UNIFORMS.uWakeMin.value, hi = WAKE_UNIFORMS.uWakeMax.value, z = this.fresh ? 1 : 1 - Math.exp(-dt / 14); let R = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const s of this.seg) { R = Math.max(R, s.w); x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); } R = (R * 1.1 + 7) * 6;
     lo.set(Math.min(x0 - R, lo.x + (x0 - R - lo.x) * z), y0 - R, Math.min(z0 - R, lo.z + (z0 - R - lo.z) * z), 0); hi.set(Math.max(x1 + R, hi.x + (x1 + R - hi.x) * z), Math.max(y1 + R, hi.y + (y1 + R - hi.y) * z), Math.max(z1 + R, hi.z + (z1 + R - hi.z) * z), 0);
+    for (const c of this.cross) if (c.on > 0.02) { const q = c.p.w * 8; lo.x = Math.min(lo.x, c.p.x - q); hi.x = Math.max(hi.x, c.p.x + q); lo.z = Math.min(lo.z, c.p.y - q); hi.z = Math.max(hi.z, c.p.y + q); hi.y = Math.max(hi.y, c.p.z + 260); }
     // The window trails a little behind the body so the closing wake stays inside it.
     const v = this.vel[8], hx = mx - v.x * 4 - G * CELL / 2, hz = mz - v.z * 4 - G * CELL / 2, ox = Math.round(hx / CELL) * CELL, oz = Math.round(hz / CELL) * CELL;
     this.shift.set((ox - this.org.x) / CELL, (oz - this.org.y) / CELL); this.org.set(ox, oz);
