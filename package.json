@@ -1,0 +1,10 @@
+{
+  "name": "slowheart",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A tiny glider, a mile-long creature under a sea of clouds. Three.js, no build step.",
+  "type": "module",
+  "scripts": { "start": "node tools/serve.mjs", "shot": "node tools/shot.mjs", "perf": "node tools/perf.mjs" },
+  "devDependencies": { "playwright-core": "1.66.1", "three": "0.187.0" },
+  "license": "MIT"
+}
