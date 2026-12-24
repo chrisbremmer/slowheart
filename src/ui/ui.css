@@ -71,7 +71,7 @@ input[type=range]::-moz-range-track{height:16px;color:#f8edd880;background:linea
 input[type=range]::-moz-range-thumb{width:14px;height:24px;border:0;border-radius:2px;background:var(--sail)}
 fieldset.row{display:block;padding:12px 0 14px;min-width:0}
 .row legend{float:left;width:100%;padding:0;margin-bottom:8px}
-.pick{clear:both;display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #f8edd866;border-radius:3px}
+.pick{clear:both;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #f8edd866;border-radius:3px}
 .pick label{position:relative;cursor:pointer}
 .pick label+label{border-left:1px solid #f8edd866}
 .pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
