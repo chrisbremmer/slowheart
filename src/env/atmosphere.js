@@ -79,7 +79,7 @@ export const SKY_W = 96, SKY_H = 128;
 // Returns { texture, sun, sh }. Table: u = sqrt(angle from the sun's azimuth / PI), v = sqrt(dir.y).
 export function bakeSky() {
   bakeTransmittance(); bakeMulti();
-  const T0 = T(CAM, SUN_DIR.y, [0, 0, 0]), sun = T0.map((x, q) => x * SOLAR[q] / Math.PI);   // radiance of a white card facing the sun
+  const T0 = T(CAM, SUN_DIR.y, [0, 0, 0]), sun = T0.map((x, q) => x * SOLAR[q] * [0.98, 1.05, 1.0][q] / Math.PI);   // radiance of a white card facing the sun
   const data = new Uint16Array(SKY_W * SKY_H * 4), hf = THREE.DataUtils.toHalfFloat, az0 = Math.atan2(SUN_DIR.z, SUN_DIR.x), o = [0, 0, 0];
   const sh = Array.from({ length: 4 }, () => new THREE.Vector3()); let up = [0, 0, 0];
   const lin = new Float32Array(SKY_W * SKY_H * 3);

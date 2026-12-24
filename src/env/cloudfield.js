@@ -54,7 +54,7 @@ function growTower(out, r, X, Z, R, H, o = {}) {
 }
 // Placement is directed near the start, where the opening plays, and elsewhere gathered in families with open sky between them.
 export function growTowers() {
-  const r = rng(9041), out = [], list = [
+  const r = rng(9043), out = [], list = [
     [-2300, -7250, 1250, 2620, { anvil: 1, wind: 0.25, shear: 0.10 }], [-3900, -5900, 780, 1350, {}], [-1350, -3050, 480, 1020, { lean: 0.5, shear: 0.26 }], [-2300, -4000, 600, 760, {}],
     [2900, -7900, 900, 1650, { shear: 0.22 }], [4100, -7300, 480, 900, {}], [650, -8900, 560, 1120, {}],
     [-4000, 900, 1150, 2600, { anvil: 1, wind: 2.2, lean: 2.6, shear: 0.08 }], [-2750, 1750, 560, 1150, {}], [-5200, 200, 560, 1300, {}], [-4300, 2300, 480, 820, {}], [-2600, -1300, 330, 520, {}],
@@ -65,7 +65,7 @@ export function growTowers() {
   // Keep the flight path clear, and most of the lane between it and the sun.
   const ok = (x, z, R, H) => {
     if (list.some(t => near(x, z, t[0], t[1]) < (R + t[2]) * 0.92)) return false;
-    for (let c = 600; c > -5400; c -= 300) { const dx = x + 90, dz = z - c; if (Math.hypot(dx, dz) < R * 1.5 + 700) return false; const along = dx * sx + dz * sz, side = Math.abs(dx * sz - dz * sx); if (along > 0 && side < R + 250 && H - along * slope > 40) return false; }
+    for (let c = 600; c > -5400; c -= 300) { const dx = x + 90, dz = z - c; if (Math.hypot(dx, dz) < R * 1.5 + 700) return false; const along = dx * sx + dz * sz, side = Math.abs(dx * sz - dz * sx); if (along > 0 && side < R + 250 && H - along * 0.05 > 30) return false; }
     return true;
   };
   for (let f = 0; f < 60 && list.length < 44; f++) {
@@ -104,9 +104,9 @@ export function bakeField(renderer) {
     h += mix(26., 150., rough) * (tBump2(w * 13., 13, 11) - .5) + mix(14., 104., rough) * (tBump2(w * 29., 29, 12) - .5); h *= calm;
     h += mix(8., 62., rough) * (tBump2(w * 61. + 1.5 * tNoise2(w * 23., 23, 15), 61, 13) - .5) + mix(5., 34., rough) * (tBump2(w * 127., 127, 14) - .5) - 42.;
     float c = tNoise2(w * 9., 9, 21) + 0.35 * tNoise2(w * 23., 23, 22), open = smoothstep(-0.02, 0.26, tNoise2(p * 5., 5, 23));
-    float gap = max(min((.075 - abs(c)) * 1300., (open - .5) * 420.), (-.50 - c) * 900.);
+    float gap = max(min((.075 - abs(c)) * 1300. + 95. * open, (open - .4) * 520.), (-.50 - c) * 900.);
     // Broken fields: the sheet falls apart into islands with dark sea between them.
-    float bk = smoothstep(.12, .34, tNoise2(p * 4., 4, 61)); vec2 bq = (p - .5) * 16384. + 900. * vec2(tNoise2(p * 9., 9, 64), tNoise2(p * 9., 9, 65)); bk = max(bk, smoothstep(1.25, .6, min(length((bq - vec2(-1950., 500.)) / vec2(1150., 900.)), length((bq - vec2(2700., -3000.)) / vec2(1300., 1500.))))); gap = max(gap, min((tNoise2(w * 21., 21, 62) + .5 * tNoise2(w * 47., 47, 63) + .03) * 520., (bk - .45) * 500.));
+    float bk = smoothstep(.12, .34, tNoise2(p * 4., 4, 61)); vec2 bq = (p - .5) * 16384. + 900. * vec2(tNoise2(p * 9., 9, 64), tNoise2(p * 9., 9, 65)); bk = max(bk, smoothstep(1.25, .6, min(length((bq - vec2(-1700., -1100.)) / vec2(800., 1000.)), length((bq - vec2(2500., -3300.)) / vec2(1300., 1500.))))); gap = max(gap, min((tNoise2(w * 21., 21, 62) + .5 * tNoise2(w * 47., 47, 63) + .8 * bk - .56) * 620., (bk - .3) * 700.));
     // Two openings beside the first minute's flight, for a look down at the sea.
     vec2 q = (w - .5) * 16384.; q += 420. * vec2(tNoise2(p * 26., 26, 51), tNoise2(p * 26., 26, 52)) + 230. * vec2(tNoise2(p * 61., 61, 53), tNoise2(p * 61., 61, 54)) + 110. * vec2(tNoise2(p * 137., 137, 55), tNoise2(p * 137., 137, 56));
     vec2 z1 = (q - vec2(-520., -1050.)) / vec2(270., 620.), z2 = (q - vec2(900., -2750.)) / vec2(400., 900.);

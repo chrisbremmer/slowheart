@@ -79,7 +79,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   tau += p.y + far.y > ${TOP} ? 0.0 : -10.0 * log(max(v.r, 0.004));
   tau += -log(max(bodyShadow(p), 0.02)) * 1.0;
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
-  vec3 s = phases.y * exp(-tau * vec3(0.33, 0.36, 0.42)) + phases.z * exp(-tau * vec3(0.12, 0.145, 0.19));   // light that has wandered further comes out redder
+  vec3 s = phases.y * exp(-tau * vec3(0.36, 0.39, 0.44)) + phases.z * exp(-tau * vec3(0.165, 0.18, 0.205)) * smoothstep(26.0, 12.0, tau);   // light that has wandered further comes out redder
   float facing = clamp((a - d0) / 11.0, -1.0, 1.4); s *= mix(mix(0.42, 0.74, phases2.x), 1.16, smoothstep(-0.50, 1.05, facing)) * mix(mix(0.30, 0.50, phases2.x), 1.18, smoothstep(-0.32, 0.92, (b - d0) / 42.0)); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
   float powder = 1.0 - 0.14 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
@@ -90,7 +90,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.016) * (1.15 * smoothstep(-52.0, -70.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
   amb += glow;
-  return uSunCol * s * powder * mix(mix(vec3(0.86, 0.72, 0.56), vec3(0.98, 0.88, 0.74), phases2.x), vec3(1.04), fold) + amb + bounce;
+  return uSunCol * s * powder * mix(mix(vec3(0.88, 0.77, 0.62), vec3(0.98, 0.91, 0.78), phases2.x), vec3(1.04), fold) + amb + bounce;
 }
 vec3 ocean(vec3 p, vec3 rd) {
   vec2 q = p.xz; float e = 14.0;

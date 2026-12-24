@@ -12,7 +12,7 @@ export const GLSL_WARP = `float volY(float v) { return ${Y0.toFixed(1)} + ${(Y1 
 float volV(float y) { float h = max(y - (${Y0.toFixed(1)}), 0.0) * ${(1 / (Y1 - Y0)).toFixed(9)}; return (sqrt(${(WARP * WARP).toFixed(4)} + ${(4 * (1 - WARP)).toFixed(3)} * h) - ${WARP.toFixed(2)}) * ${(0.5 / (1 - WARP)).toFixed(4)}; }
 `;
 // The light that shapes the clouds stands a little higher than the drawn sun, or every tower would black out the deck for 20 km.
-export const LIGHT_DIR = (() => { const e = 6.4 * Math.PI / 180, h = Math.hypot(SUN_DIR.x, SUN_DIR.z); return new THREE.Vector3(SUN_DIR.x / h * Math.cos(e), Math.sin(e), SUN_DIR.z / h * Math.cos(e)); })();
+export const LIGHT_DIR = (() => { const e = 8.2 * Math.PI / 180, h = Math.hypot(SUN_DIR.x, SUN_DIR.z); return new THREE.Vector3(SUN_DIR.x / h * Math.cos(e), Math.sin(e), SUN_DIR.z / h * Math.cos(e)); })();
 export const LIGHT_UNIFORMS = {
   uSunDir: U.uSunDir, uCamPos: U.uCamPos, uTime: U.uTime,
   uSunCol: { value: new THREE.Vector3(8.9, 6, 3.7) }, uSH: { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
