@@ -44,7 +44,8 @@ export class DepthEye {
     this.w = w; this.h = h; this.data = new Float32Array(w * h * 4);
     this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
     this.out = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
-    this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tC: { value: this.rt.texture }, tD: { value: this.rt.depthTexture }, uNF: { value: new THREE.Vector2() } },
+    gl.getExtension('EXT_float_blend');
+    this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { tC: { value: this.rt.texture }, tD: { value: this.rt.depthTexture }, uNF: { value: new THREE.Vector2() } },
       vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
       // Bit test, because isnan() may be optimised away.
       fragmentShader: `precision highp float; uniform highp sampler2D tC, tD; uniform vec2 uNF; bool bad(float x){ return (floatBitsToUint(x) & 0x7f800000u) == 0x7f800000u; }
@@ -53,14 +54,19 @@ export class DepthEye {
     this.scene = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.scene.add(q); this.cam = new THREE.Camera();
   }
   // Uses ctx.camera, so the creature picks its detail as it would for a player there. only: optional filter for meshes.
-  shoot(only, read = true) {
+  // fine: draws four times at the sample positions of 4x multisampling and keeps the farthest depth, so cracks thinner than a pixel show too.
+  shoot(only, read = true, fine = false) {
     const c = ctx.camera, aspect = c.aspect, hidden = []; c.aspect = this.w / this.h; c.updateProjectionMatrix(); c.updateMatrixWorld(); ctx.U.uCamPos.value.copy(c.position);
     const hide = o => { if (o.visible) { o.visible = false; hidden.push(o); } };
     for (const o of ctx.scene.children) if (o !== ctx.creature.object) hide(o);
     const layers = []; if (only) ctx.creature.object.traverse(o => { if (o.material && !only(o)) { layers.push([o, o.layers.mask]); o.layers.mask = 0; } });
-    R.setRenderTarget(this.rt); R.setClearColor(0, 0); R.clear(); R.render(ctx.scene, c);
-    for (const [o, m] of layers) o.layers.mask = m; for (const o of hidden) o.visible = true;
-    this.mat.uniforms.uNF.value.set(c.near, c.far); R.setRenderTarget(this.out); R.render(this.scene, this.cam); if (read) gl.readPixels(0, 0, this.w, this.h, gl.RGBA, gl.FLOAT, this.data); R.setRenderTarget(null);
+    this.mat.uniforms.uNF.value.set(c.near, c.far);
+    for (const [j, x, y] of fine ? [[0, -0.125, -0.375], [1, 0.375, -0.125], [2, -0.375, 0.125], [3, 0.125, 0.375]] : [[0, 0, 0]]) {
+      if (fine) c.setViewOffset(this.w, this.h, x, y, this.w, this.h); R.setRenderTarget(this.rt); R.setClearColor(0, 0); R.clear(); R.render(ctx.scene, c);
+      this.mat.blending = j ? THREE.CustomBlending : THREE.NoBlending; R.setRenderTarget(this.out); R.render(this.scene, this.cam);
+    }
+    if (fine) c.clearViewOffset(); for (const [o, m] of layers) o.layers.mask = m; for (const o of hidden) o.visible = true;
+    if (read) gl.readPixels(0, 0, this.w, this.h, gl.RGBA, gl.FLOAT, this.data); R.setRenderTarget(null);
     const e = c.matrixWorld.elements, ty = Math.tan(c.fov * Math.PI / 360), tx = ty * c.aspect; this.m = { e: Float64Array.from(e), tx, ty }; c.aspect = aspect; c.updateProjectionMatrix(); return this.data;
   }
   // World-space ray through a pixel centre, scaled so that view depth is its parameter.
@@ -69,14 +75,14 @@ export class DepthEye {
   // World point to pixel; returns [x, y, depth].
   pixel(p) { const { e, tx, ty } = this.m, x = p.x - e[12], y = p.y - e[13], z = p.z - e[14], d = -(x * e[8] + y * e[9] + z * e[10]); return [((x * e[0] + y * e[1] + z * e[2]) / d / tx + 1) / 2 * this.w, ((x * e[4] + y * e[5] + z * e[6]) / d / ty + 1) / 2 * this.h, d]; }
   // Marks thin spots on the graphics card: far spots or slits up to 4 pixels wide (opening of depth over 5 x 5) and lone bright pixels (over 3 x 3).
-  // Returns [depth, far spot, bright spot, not-a-number] per pixel for the picture shoot() took last.
+  // Returns [depth, depth round it if a far spot or else 0, bright spot, not-a-number] per pixel for the picture shoot() took last.
   spots() {
     const mk = () => new THREE.WebGLRenderTarget(this.w, this.h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
     if (!this.low) {
       this.low = mk(); this.mark = mk(); const pass = (main, tex) => { const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tA: { value: this.out.texture }, tB: { value: tex } }, vertexShader: this.mat.vertexShader, fragmentShader: `precision highp float; uniform highp sampler2D tA, tB; vec4 at(sampler2D t, ivec2 p){ return texelFetch(t, clamp(p, ivec2(0), ivec2(${this.w - 1}, ${this.h - 1})), 0); } void main(){ ivec2 p = ivec2(gl_FragCoord.xy); ${main} }` }), o = new THREE.Mesh(this.scene.children[0].geometry, m), sc = new THREE.Scene(); o.frustumCulled = false; sc.add(o); return sc; };
       const loop = body => `for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { ${body} }`;
       this.erode = pass(`vec2 v = vec2(1e9); ${loop('vec2 q = at(tA, p + ivec2(x, y)).rg; v.x = min(v.x, q.x); if (abs(x) < 2 && abs(y) < 2) v.y = min(v.y, q.y);')} gl_FragColor = vec4(v, 0.0, 1.0);`, null);
-      this.dilate = pass(`vec2 v = vec2(-1.0); ${loop('vec2 q = at(tB, p + ivec2(x, y)).rg; v.x = max(v.x, q.x); if (abs(x) < 2 && abs(y) < 2) v.y = max(v.y, q.y);')} vec4 a = at(tA, p); gl_FragColor = vec4(a.r, a.r - v.x > 2.0 + v.x * 0.01 ? 1.0 : 0.0, a.g > 12.0 && a.g > 10.0 * v.y ? 1.0 : 0.0, a.b);`, this.low.texture);
+      this.dilate = pass(`vec2 v = vec2(-1.0); ${loop('vec2 q = at(tB, p + ivec2(x, y)).rg; v.x = max(v.x, q.x); if (abs(x) < 2 && abs(y) < 2) v.y = max(v.y, q.y);')} vec4 a = at(tA, p); gl_FragColor = vec4(a.r, a.r - v.x > 2.0 + v.x * 0.01 ? v.x : 0.0, a.g > 12.0 && a.g > 10.0 * v.y ? 1.0 : 0.0, a.b);`, this.low.texture);
     }
     for (const [sc, t] of [[this.erode, this.low], [this.dilate, this.mark]]) { R.setRenderTarget(t); R.render(sc, this.cam); } gl.readPixels(0, 0, this.w, this.h, gl.RGBA, gl.FLOAT, this.data); R.setRenderTarget(null); return this.data;
   }

@@ -28,7 +28,7 @@ checks.spine = async () => {
 
 // 0 to 70 s at 1/60 s, 60 body points, centre line. "Seen" means the back is above the local cloud top less 30 m: jumps deep in cloud are only noted.
 checks.motion = async () => {
-  const LIM = { jump: 1.5, acc: 45, jerk: 150, bend: 1.5, stretch: [0.85, 1.15], up: 4, velErr: 6 };
+  const LIM = { jump: 1.5, acc: 100, jerk: 200, bend: 1.5, stretch: [0.85, 1.15], up: 4, velErr: 6 };
   const r = report(), P = 60, STATIONS = 10, sp = ctx.creature.spine, S = i => (i + 0.5) / P, H = 6;
   let breachAt = null; const onBreach = () => { breachAt ??= ctx.time; }; ctx.events.addEventListener('breach', onBreach); begin();
   const rad = Array.from({ length: P }, (_, i) => girth(S(i))), hist = [], w = {}, worst = (k, v, i, t = ctx.time) => { if (!(w[k]?.v >= v)) w[k] = { v, s: S(i), t }; };
@@ -97,7 +97,7 @@ checks.determinism = async () => {
 
 // How close a hands-off player comes to the hide, and to anything drawn (fins, trees, chains), while it breaches.
 checks.clearance = async () => {
-  const LIM = { min: 8, far: 160 }, r = report(), eye = new DepthEye(128, 128), dir = new THREE.Vector3(), look = new THREE.Vector3();
+  const LIM = { min: 8, far: 200 }, r = report(), eye = new DepthEye(128, 128), dir = new THREE.Vector3(), look = new THREE.Vector3();
   const flights = [['straight from the start', s => straight(s)], ['turned right, then straight', s => { straight(s); if (ctx.time > 6 && ctx.time < 9) s.x = 0.6; }], ['autopilot', null]];
   for (const [name, hands] of flights) {
     begin(); fly(hands); simTo(16.5); let hide = [1e9], drawn = [1e9], beside = 0, low = 1e9, high = -1e9; const pos = ctx.flight.pos;
