@@ -26,11 +26,10 @@ void main() {
   o = vec4(col * al * exp(-path * 0.05), al);
 }`;
 const COMPOSE = GLSL_LIGHT + /* glsl */`
-layout(location=0) out vec4 o; uniform sampler2D tObj, tDepth, tCloud, tNear, tMeta, tCirrus; uniform mat4 uInvVP; uniform vec2 uJit, uLow, uRes;
-float dist(float z) { vec4 p = uInvVP * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0); return length(p.xyz / p.w - uCamPos); }
+layout(location=0) out vec4 o; uniform sampler2D tObj, tDepth, tCloud, tNear, tCirrus; uniform mat4 uInvVP;
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy); vec4 obj = texelFetch(tObj, c, 0); float z = texelFetch(tDepth, c, 0).r, al = clamp(obj.a, 0.0, 1.0);
-  vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec4 cl = texelFetch(tCloud, c, 0);
+  vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec4 cl = textureLod(tCloud, vUv, 0.0);
   vec3 bg = cl.rgb;
   if (cl.a > 0.001) {
     vec3 sky = shSky(vec3(rd.x, max(rd.y, 0.0004), rd.z)); vec4 ci = textureLod(tCirrus, vec2(atan(rd.z, rd.x) / 6.2831853 + 1.0, sqrt(max(rd.y, 0.0))), 0.0); sky = sky * (1.0 - ci.a) + ci.rgb;
@@ -39,23 +38,7 @@ void main() {
   }
   vec3 col = bg;
   if (al > 0.0 || z < 1.0) {
-    if (z >= 1.0 && al < 1.0) for (int i = 0; i < 9; i++) z = min(z, texelFetch(tDepth, clamp(c + ivec2(i % 3, i / 3) - 1, ivec2(0), ivec2(uRes) - 1), 0).r);
-    vec4 nr = vec4(0.0, 0.0, 0.0, 1.0);
-    if (z < 1.0) {
-      float t = dist(z); vec2 q = vUv * uLow - uJit - 0.5, ip = floor(q), f = q - ip; vec4 s = vec4(0.0); float w = 0.0;
-      for (int i = 0; i < 4; i++) {
-        ivec2 k = ivec2(i & 1, i >> 1), n = clamp(ivec2(ip) + k, ivec2(0), ivec2(uLow) - 1); vec2 m = texelFetch(tMeta, n, 0).rg; vec2 b = mix(1.0 - f, f, vec2(k)); float g = b.x * b.y + 0.002;
-        vec4 v = texelFetch(tNear, n, 0); float same = exp(-abs(m.g - t) / (t * 0.03 + 6.0) * 1.5) + 1e-4; if (m.g > t * 1.3 + 30.0) v = m.r > t ? vec4(0.0, 0.0, 0.0, 1.0) : v; s += v * g * same; w += g * same;
-      }
-      // A silhouette pixel whose four samples all missed the object: look one ring further before giving up.
-      if (w < 0.05) for (int i = 0; i < 16; i++) {
-        ivec2 n = clamp(ivec2(ip) + ivec2(i & 3, i >> 2) - 1, ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).g;
-        if (abs(g - t) < t * 0.1 + 12.0) { s += texelFetch(tNear, n, 0) * 4.0; w += 4.0; }
-      }
-      if (w < 0.05) { s = vec4(0.0); w = 0.0; for (int i = 0; i < 4; i++) {   // thinner than the low-resolution grid: judge by the depth of the cloud itself
-        ivec2 n = clamp(ivec2(ip) + ivec2(i & 1, i >> 1), ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).r, in_ = smoothstep(t + 45.0, t + 5.0, g); vec4 v = texelFetch(tNear, n, 0); s += mix(vec4(0.0, 0.0, 0.0, 1.0), v, in_); w += 1.0; } }
-      nr = s / w;
-    }
+    vec4 nr = textureLod(tNear, vUv, 0.0);
     vec3 ob = obj.rgb * nr.a + nr.rgb * al;
     // Blend edge pixels as the eye will see them, so a bright sky does not eat the antialiasing.
     float wo = 1.0 / (1.0 + dot(ob, vec3(0.3)) / max(al, 0.02)), wb = 1.0 / (1.0 + dot(bg, vec3(0.3)));
@@ -87,22 +70,22 @@ void main(){
   float n = hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 71.3) - 1.; o = vec4(c + n * .75 / 255., 1.);
 }`;
 export class Post {
-  constructor(ctx) { this.ctx = ctx; this.res = new THREE.Vector2(4, 4); }
+  constructor(ctx, Q) { this.ctx = ctx; this.Q = Q; this.n = Q.bloom; this.res = new THREE.Vector2(4, 4); }
   build(rt, clouds) {
     const r = this.ctx.renderer;
-    this.cirrus = target(4096, 768, { wrapS: THREE.RepeatWrapping }); const m = pass({ ...LIGHT_UNIFORMS }, CIRRUS); draw(r, m, this.cirrus); m.dispose();
+    this.cirrus = target(...this.Q.sky, { wrapS: THREE.RepeatWrapping }); const m = pass({ ...LIGHT_UNIFORMS }, CIRRUS); draw(r, m, this.cirrus); m.dispose();
     this.hdr = target(4, 4);
-    this.mips = Array.from({ length: 7 }, () => target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat })); this.ups = this.mips.slice(0, 6).map(() => target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat }));
-    this.mc = pass({ ...LIGHT_UNIFORMS, tObj: { value: rt.texture }, tDepth: { value: rt.depthTexture }, tCloud: { value: null }, tNear: { value: clouds.lowRt.textures[2] }, tMeta: { value: clouds.lowRt.textures[1] }, tCirrus: { value: this.cirrus.texture }, uInvVP: { value: clouds.invVP }, uJit: { value: clouds.jit }, uLow: { value: clouds.low }, uRes: { value: this.res } }, COMPOSE);
+    this.mips = Array.from({ length: this.n }, () => target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat })); this.ups = this.mips.slice(0, this.n - 1).map(() => target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat }));
+    this.mc = pass({ ...LIGHT_UNIFORMS, tObj: { value: rt.texture }, tDepth: { value: rt.depthTexture }, tCloud: { value: null }, tNear: { value: null }, tCirrus: { value: this.cirrus.texture }, uInvVP: { value: clouds.invVP } }, COMPOSE);
     this.md = pass({ t: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, DOWN); this.mu = pass({ t: { value: null }, tBase: { value: null }, uPx: { value: new THREE.Vector2() }, uMix: { value: 0.6 } }, UP);
     this.mf = pass({ t: { value: this.hdr.texture }, tBloom: { value: this.ups[0].texture }, uRes: { value: this.res }, uExp: { value: 0.3 }, uSunVis: { value: 0 }, uSunUv: { value: new THREE.Vector2() } }, FINAL);
     this.f = new THREE.Vector3();
   }
-  resize(w, h) { this.res.set(w, h); this.hdr.setSize(w, h); for (let i = 0; i < 7; i++) { const a = Math.max(1, w >> (i + 1)), b = Math.max(1, h >> (i + 1)); this.mips[i].setSize(a, b); if (i < 6) this.ups[i].setSize(a, b); } }
+  resize(w, h) { this.res.set(w, h); this.hdr.setSize(w, h); for (let i = 0; i < this.n; i++) { const a = Math.max(1, w >> (i + 1)), b = Math.max(1, h >> (i + 1)); this.mips[i].setSize(a, b); if (i < this.n - 1) this.ups[i].setSize(a, b); } }
   render(cloud, camera) {
-    const r = this.ctx.renderer; this.mc.uniforms.tCloud.value = cloud; draw(r, this.mc, this.hdr);
-    let src = this.hdr; for (let i = 0; i < 7; i++) { this.md.uniforms.t.value = src.texture; this.md.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.md.uniforms.uFirst.value = i ? 0 : 1; draw(r, this.md, this.mips[i]); src = this.mips[i]; }
-    for (let i = 5; i >= 0; i--) { this.mu.uniforms.t.value = src.texture; this.mu.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.mu.uniforms.tBase.value = this.mips[i].texture; draw(r, this.mu, this.ups[i]); src = this.ups[i]; }
+    const r = this.ctx.renderer; this.mc.uniforms.tCloud.value = cloud[0]; this.mc.uniforms.tNear.value = cloud[1]; draw(r, this.mc, this.hdr);
+    let src = this.hdr; for (let i = 0; i < this.n; i++) { this.md.uniforms.t.value = src.texture; this.md.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.md.uniforms.uFirst.value = i ? 0 : 1; draw(r, this.md, this.mips[i]); src = this.mips[i]; }
+    for (let i = this.n - 2; i >= 0; i--) { this.mu.uniforms.t.value = src.texture; this.mu.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.mu.uniforms.tBase.value = this.mips[i].texture; draw(r, this.mu, this.ups[i]); src = this.ups[i]; }
     // The camera stops down a little when it looks into the sun.
     camera.getWorldDirection(this.f); const s = this.f.dot(U.uSunDir.value); this.mf.uniforms.uExp.value = 0.262 * (1 - (s > 0 ? 0.34 : 0.14) * s * s);
     draw(r, this.mf, null);

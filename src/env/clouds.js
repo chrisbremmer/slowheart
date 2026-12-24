@@ -7,7 +7,7 @@ import { U } from '../core/shared.js';
 import { GLSL_LIGHT, LIGHT_UNIFORMS, SHAFT, Y1 } from './lighting.js';
 import { GLSL_FIELD, FIELD_UNIFORMS, LOBE_MEAN } from './cloudfield.js';
 import { GLSL_WAKE, WAKE_UNIFORMS } from './wake.js';
-import { pass, draw, target } from './pass.js';
+import { pass, draw, target, floatType } from './pass.js';
 
 // A tiny first pass sends one fat cone per 8 x 8 rays through the empty space, so the real rays start close to the surface.
 const TOP = (Y1 - 25).toFixed(1);
@@ -28,7 +28,10 @@ void main() {
   }
   o = vec4(max(t - 4.0, 0.0), 0.0, 0.0, 1.0);
 }`;
-const MARCH = /* glsl */`
+const march = Q => /* glsl */`
+#define STEPS ${Q.steps}
+#define FINE ${Q.fine}
+#define RELIGHT ${Q.relight.toFixed(1)}
 precision highp float; precision highp int; precision highp sampler3D;
 layout(location=0) out vec4 oFar; layout(location=1) out vec4 oMeta; layout(location=2) out vec4 oNear;
 uniform sampler2D tDepth, tCone; uniform mat4 uInvVP; uniform vec2 uJit, uLow; uniform float uPix; uniform float uWakeOn;
@@ -50,13 +53,13 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   float v = mix(n.r - 0.64, (n.g - 0.5) * 1.1, soft * 0.8);
   float d = D - amp * v; crease = clamp(n.r * 1.25, 0.0, 1.0);
   float nearFade = 1.0 - smoothstep(1200.0, 5600.0, t);
-  if (nearFade > 0.0 && d < 20.0 && detail < 2) {
+  if (nearFade > 0.0 && d < 20.0 && (detail == 0 || (detail == 1 && FINE > 0 && t < 2600.0))) {
     float lod2 = max(0.0, log2(t * uPix / 0.45) - 0.6);
     vec4 f = textureLod(tLobe, (r.zxy + 24.0 * n.g) / 57.0, lod2 + float(detail));
     float fv = mix(f.r - 0.60, (f.g - 0.5) * 1.6, soft * 0.7);
     d -= nearFade * 17.0 * fv;
     float tiny = 1.0 - smoothstep(140.0, 620.0, t);
-    if (tiny > 0.0 && d < 6.0 && detail == 0) { vec4 g = textureLod(tLobe, (r.yzx + 6.0 * f.g) / 12.5, max(0.0, log2(t * uPix / 0.1) - 0.6)); d -= tiny * 7.0 * mix(g.r - ${LOBE_MEAN}, (g.g - 0.5) * 1.9, 0.45 + 0.45 * soft); }
+    if (FINE > 1 && tiny > 0.0 && d < 6.0 && detail == 0) { vec4 g = textureLod(tLobe, (r.yzx + 6.0 * f.g) / 12.5, max(0.0, log2(t * uPix / 0.1) - 0.6)); d -= tiny * 7.0 * mix(g.r - ${LOBE_MEAN}, (g.g - 0.5) * 1.9, 0.45 + 0.45 * soft); }
     crease *= mix(1.0, 0.80 + 0.33 * f.r, nearFade);
   }
   w = mix(4.0, 26.0, soft * soft) + t * uPix * 0.8;
@@ -143,8 +146,8 @@ void main() {
   t = max(t, t0);
   vec3 S = vec3(0.0), Sn = vec3(0.0); float T = 1.0, Tn = 1.0, tw = 0.0, tt = 0.0; bool front = tObj < 1e8;
   float c, w, rag, tp = t, dp = -1.0, slope = abs(rd.y); bool in_ = false;
-  int ni = 0;
-  for (int i = 0; i < 200; i++) { ni++;
+  int ni = 0; vec3 L = vec3(0.0); float tL = -1e9;
+  for (int i = 0; i < STEPS; i++) { ni++;
     if (t >= tEnd || T < 0.02) break;
     if (front && t >= tObj) { front = false; Sn = S; Tn = T; }
     vec3 p = ro + rd * t; float px = t * uPix;
@@ -154,16 +157,17 @@ void main() {
     float d = surface(p, t, 0, c, w, rag);
     if (d > 0.0) { tp = t; dp = d; in_ = false; t += max(d > 46.0 ? d - m : d * 0.70, 1.5 + px * (1.6 + 1.6 * smoothstep(2000.0, 7000.0, t))); continue; }
     float dt = mix(3.4, 10.0, rag) * mix(0.65, 1.0, smoothstep(80.0, 900.0, t)) + px * 2.2 + (1.0 - T) * 16.0;
-    if (!in_) { in_ = true; if (dp > 0.0) { t = mix(tp, t, dp / (dp - d)) + dt * 0.5; if (front) t = min(t, max(tp, tObj - 0.05)); continue; } }   // start exactly at the surface: no step rings
+    if (!in_) { in_ = true; tL = -1e9; if (dp > 0.0) { t = mix(tp, t, dp / (dp - d)) + dt * 0.5; if (front) t = min(t, max(tp, tObj - 0.05)); continue; } }   // start exactly at the surface: no step rings
     float dn = dens(d, w);
     dt = min(dt, tEnd - t + 0.5); if (front) dt = min(dt, max(tObj - t, 0.05));
     if (dn > 0.004) {
-      vec3 L = light(p, t, d, dn, c, w); float a = exp(-SV * mix(1.0, 0.50, rag) * (rag < 1.01 ? 1.0 + 1.4 * smoothstep(1000.0, 80.0, t) : 1.0) * dn * dt), k = T * (1.0 - a);
+      if (t - tL > RELIGHT * (0.35 + 0.65 * smoothstep(100.0, 1500.0, t)) + px * 3.0) { L = light(p, t, d, dn, c, w); tL = t; }   // light changes slowly along the ray: look again only every few metres
+      float a = exp(-SV * mix(1.0, 0.50, rag) * (rag < 1.01 ? 1.0 + 1.4 * smoothstep(1000.0, 80.0, t) : 1.0) * dn * dt), k = T * (1.0 - a);
       S += L * k; tt += t * k; tw += k; T *= a;
     }
     t += dt;
   }
-  if (ni >= 200 && t < tEnd && T > 0.0) { vec3 p = ro + rd * t; vec3 L = light(p, t, 0.0, 0.5, 0.7, 20.0); S += T * L; tt += t * T; tw += T; T = 0.0; }
+  if (ni >= STEPS && t < tEnd && T > 0.0) { vec3 p = ro + rd * t; L = light(p, t, 0.0, 0.5, 0.7, 20.0); S += T * L; tt += t * T; tw += T; T = 0.0; }
   if (front) { Sn = S; Tn = T; if (tObj > TMAX) { Sn = vec3(0.0); Tn = 1.0; } }
   if (T < 0.02) T = 0.0;
   float tm = tw > 1e-4 ? tt / tw : 60000.0;
@@ -185,7 +189,7 @@ void main() {
 const SHAFTS = /* glsl */`
 precision highp float; precision highp sampler3D; layout(location=0) out vec4 o; uniform mat4 uInvVP; ${GLSL_LIGHT}
 void main() {
-  ivec2 c = ivec2(gl_FragCoord.xy), t = c / ivec2(${SHAFT.X}, ${SHAFT.Y}); vec2 uv = (vec2(c - t * ivec2(${SHAFT.X}, ${SHAFT.Y}))) / vec2(${SHAFT.X - 1}.0, ${SHAFT.Y - 1}.0); int k = t.y * 4 + t.x;
+  ivec2 c = ivec2(gl_FragCoord.xy), t = c / ivec2(uShaft); vec2 uv = (vec2(c - t * ivec2(uShaft))) / (uShaft - 1.0); int k = t.y * 4 + t.x;
   vec4 h = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); float a = 0.0, w = 0.0, d0 = 0.0;
   for (int i = 0; i <= k * 2 + 1; i++) {
     float d1 = ${SHAFT.near.toFixed(1)} * exp2(float(i - 1) * 0.25), dt = d1 - d0, d = (d0 + d1) * 0.5; vec3 p = uCamPos + rd * d; d0 = d1; float n = dt * exp(-max(p.y, -200.0) / 620.0) * exp(-d / 26000.0);
@@ -195,9 +199,9 @@ void main() {
 }`;
 // Weights keep very bright samples from sparkling; the clamp keeps history from trailing.
 const RESOLVE = /* glsl */`
-precision highp float; precision highp sampler3D; layout(location=0) out vec4 o;
+precision highp float; precision highp sampler3D; layout(location=0) out vec4 o; layout(location=1) out vec4 oN;
 ${GLSL_LIGHT}
-uniform sampler2D tFar, tMeta, tHist; uniform vec2 uJit, uLow, uRes; uniform mat4 uInvVP, uPrevVP; uniform float uValid;
+uniform sampler2D tFar, tMeta, tHist, tHistN, tNear, tDepth; uniform vec2 uJit, uLow, uRes; uniform mat4 uInvVP, uPrevVP; uniform float uValid;
 // Colour and transparency are compressed together, counting the sky behind (K). Compressing colour alone darkens every cloud edge.
 float K = 1.0;
 vec4 enc(vec4 c) { return c / (1.0 + max(c.r, max(c.g, c.b)) + K * c.a); }
@@ -211,8 +215,28 @@ vec4 cubic(vec2 uv) {
   s += enc(texture(tHist, vec2(b.x, a.y))) * w12.x * w0.y; k += w12.x * w0.y; s += enc(texture(tHist, vec2(b.x, d.y))) * w12.x * w3.y; k += w12.x * w3.y;
   return s / k;
 }
+// The cloud between the eye and the object in this pixel, from the four nearest rays that met the same object, steadied over time.
+vec4 nearCloud() {
+  ivec2 c = ivec2(gl_FragCoord.xy), mx = ivec2(uRes) - 1; float z = texelFetch(tDepth, c, 0).r; if (z >= 1.0) for (int i = 0; i < 9; i++) z = min(z, texelFetch(tDepth, clamp(c + ivec2(i % 3, i / 3) - 1, ivec2(0), mx), 0).r);
+  if (z >= 1.0) return vec4(0.0, 0.0, 0.0, 1.0);
+  vec4 wp = uInvVP * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0); wp.xyz /= wp.w; float t = length(wp.xyz - uCamPos); vec2 q = vUv * uLow - uJit - 0.5, ip = floor(q), f = q - ip; vec4 s = vec4(0.0), lo = vec4(1e5), hi = vec4(-1e5); float w = 0.0;
+  for (int i = 0; i < 4; i++) {
+    ivec2 k = ivec2(i & 1, i >> 1), n = clamp(ivec2(ip) + k, ivec2(0), ivec2(uLow) - 1); vec2 m = texelFetch(tMeta, n, 0).rg, b = mix(1.0 - f, f, vec2(k)); float g = b.x * b.y + 0.002;
+    vec4 v = texelFetch(tNear, n, 0); float same = exp(-abs(m.g - t) / (t * 0.03 + 6.0) * 1.5) + 1e-4; if (m.g > t * 1.3 + 30.0) v = m.r > t ? vec4(0.0, 0.0, 0.0, 1.0) : v; s += v * g * same; w += g * same; if (same > 0.02) { lo = min(lo, v); hi = max(hi, v); }
+  }
+  // A silhouette pixel whose four rays all missed the object: look one ring further before giving up.
+  if (w < 0.05) for (int i = 0; i < 16; i++) {
+    ivec2 n = clamp(ivec2(ip) + ivec2(i & 3, i >> 2) - 1, ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).g;
+    if (abs(g - t) < t * 0.1 + 12.0) { vec4 v = texelFetch(tNear, n, 0); s += v * 4.0; w += 4.0; lo = min(lo, v); hi = max(hi, v); }
+  }
+  if (w < 0.05) { s = vec4(0.0); w = 0.0; for (int i = 0; i < 4; i++) {   // thinner than the grid of rays: judge by the depth of the cloud itself
+    ivec2 n = clamp(ivec2(ip) + ivec2(i & 1, i >> 1), ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).r, in_ = smoothstep(t + 45.0, t + 5.0, g); s += mix(vec4(0.0, 0.0, 0.0, 1.0), texelFetch(tNear, n, 0), in_); w += 1.0; } return s / w; }
+  s /= w; vec4 pc = uPrevVP * vec4(wp.xyz, 1.0); vec2 pv = pc.xy / pc.w * 0.5 + 0.5;
+  if (uValid > 0.5 && pc.w > 0.0 && all(greaterThan(pv, vec2(0.0))) && all(lessThan(pv, vec2(1.0)))) { vec4 pad = (hi - lo) * 0.35 + vec4(0.02, 0.02, 0.02, 0.012); s = mix(clamp(textureLod(tHistN, pv, 0.0), lo - pad, hi + pad), s, 0.13); }
+  return s;
+}
 void main() {
-  vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec3 sk = shSky(vec3(rd.x, max(rd.y, 0.001), rd.z)); K = max(sk.r, max(sk.g, sk.b));
+  vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); oN = nearCloud(); vec3 sk = shSky(vec3(rd.x, max(rd.y, 0.001), rd.z)); K = max(sk.r, max(sk.g, sk.b));
   vec2 q = vUv * uLow - uJit, ip = floor(q) , sc = uRes / uLow; vec4 sum = vec4(0.0), wide = vec4(0.0), m2 = vec4(0.0); float ws = 0.0, ww = 0.0, wm = 0.0, tm = 1e9, ta = 0.0, ka = 0.0;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 c = clamp(ivec2(ip) + ivec2(x, y), ivec2(0), ivec2(uLow) - 1); vec4 v = enc(texelFetch(tFar, c, 0)); vec2 d = (vec2(ip) + vec2(x, y) + 0.5 - q); float r2 = dot(d * sc, d * sc);
@@ -234,16 +258,17 @@ void main() {
 }`;
 
 export class Clouds {
-  constructor(ctx, scale) { this.ctx = ctx; this.scale = scale; this.frame = 0; this.valid = 0; this.low = new THREE.Vector2(4, 4); this.res = new THREE.Vector2(4, 4); this.jit = new THREE.Vector2(); this.invVP = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.prevVP = new THREE.Matrix4(); }
+  constructor(ctx, Q) { this.ctx = ctx; this.Q = Q; this.scale = Q.scale; this.frame = 0; this.valid = 0; this.low = new THREE.Vector2(4, 4); this.res = new THREE.Vector2(4, 4); this.jit = new THREE.Vector2(); this.invVP = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.prevVP = new THREE.Matrix4(); }
   build(depthTexture) {
-    this.lowRt = target(4, 4, { count: 3, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.lowRt.textures[1].minFilter = this.lowRt.textures[1].magFilter = THREE.NearestFilter; this.lowRt.textures[1].type = THREE.FloatType;
-    this.hist = [0, 1].map(() => target(4, 4));
-    this.coneRt = target(4, 4, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.coneSize = new THREE.Vector2(4, 4); const pix = { value: 0.001 };
+    const F = floatType(this.ctx.renderer), [SX, SY] = this.Q.shaft; LIGHT_UNIFORMS.uShaft.value.set(SX, SY);
+    this.lowRt = target(4, 4, { count: 3, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.lowRt.textures[1].minFilter = this.lowRt.textures[1].magFilter = THREE.NearestFilter; this.lowRt.textures[1].type = F;
+    this.hist = [0, 1].map(() => target(4, 4, { count: 2 }));
+    this.coneRt = target(4, 4, { format: THREE.RedFormat, type: F, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.coneSize = new THREE.Vector2(4, 4); const pix = { value: 0.001 };
     this.cone = pass({ ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, uInvVP: { value: this.invVP }, uSize: { value: this.coneSize }, uPix: pix, uWakeOn: { value: 1 } }, CONE);
-    this.shaftRt = target(SHAFT.X * 4, SHAFT.Y * 4, { type: THREE.UnsignedByteType, format: THREE.RedFormat }); const { tShaft, uShaftVP, ...rest } = LIGHT_UNIFORMS;
+    this.shaftRt = target(SX * 4, SY * 4, { type: THREE.UnsignedByteType, format: THREE.RedFormat }); const { tShaft, uShaftVP, ...rest } = LIGHT_UNIFORMS;
     this.shaft = pass({ ...rest, tShaft: { value: null }, uShaftVP: { value: new THREE.Matrix4() }, uInvVP: { value: this.invVP } }, SHAFTS); tShaft.value = this.shaftRt.texture; uShaftVP.value = this.vp;
-    this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 } }, MARCH);
-    this.resolve = pass({ ...LIGHT_UNIFORMS, tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uValid: { value: 0 } }, RESOLVE);
+    this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 } }, march(this.Q));
+    this.resolve = pass({ ...LIGHT_UNIFORMS, tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, tHistN: { value: null }, tNear: { value: this.lowRt.textures[2] }, tDepth: { value: depthTexture }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uValid: { value: 0 } }, RESOLVE);
   }
   resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.coneSize.set(Math.ceil(this.low.x / 8), Math.ceil(this.low.y / 8)); this.coneRt.setSize(this.coneSize.x, this.coneSize.y); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
   reset() { this.valid = 0; this.frame = 0; }
@@ -258,9 +283,9 @@ export class Clouds {
     let a = 0, b = 0, f = 0.5, k = i; while (k) { a += f * (k % 2); k >>= 1; f /= 2; } f = 1 / 3; k = i; while (k) { b += f * (k % 3); k = Math.floor(k / 3); f /= 3; }
     this.jit.set(a - 0.5, b - 0.5);
     u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
-    if (this.off) { if (!this.blank) { this.blank = target(4, 4, { count: 1 }); r.setRenderTarget(this.blank); r.setClearColor(0, 1); r.clear(); r.setClearColor(0, 0); } return this.blank.texture; }   // ?q=noclouds: for measuring what the clouds cost
+    if (this.off) { if (!this.blank) { this.blank = target(4, 4, { count: 2 }); r.setRenderTarget(this.blank); r.setClearColor(0, 1); r.clear(); r.setClearColor(0, 0); } return this.blank.textures; }   // ?q=noclouds: for measuring what the clouds cost
     draw(r, this.cone, this.coneRt); draw(r, this.march, this.lowRt);
-    const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.uValid.value = this.valid;
-    draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures[0];
+    const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.tHistN.value = old.textures[1]; q.uValid.value = this.valid;
+    draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures;
   }
 }

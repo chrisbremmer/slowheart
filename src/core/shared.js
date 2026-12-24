@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 export const SPINE_N = 128;          // samples along the body, nose (s=0) to tail tip (s=1)
 export const BODY_LENGTH = 1609;     // metres: one mile
-export const SUN_DIR = new THREE.Vector3(0.80, 0.0728, -0.585).normalize(); // points TO the sun
+export const SUN_DIR = new THREE.Vector3(0.667, 0.0730, -0.741).normalize(); // points TO the sun
 
 export const U = {
   uTime: { value: 0 },

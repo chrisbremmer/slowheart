@@ -17,16 +17,16 @@ export const LIGHT_UNIFORMS = {
   uSunDir: U.uSunDir, uCamPos: U.uCamPos, uTime: U.uTime,
   uSunCol: { value: new THREE.Vector3(8.9, 6, 3.7) }, uSH: { value: [new THREE.Vector3(1, 1, 1), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
   uDeckCol: { value: new THREE.Vector3(1.4, 1.2, 1.2) }, tSkyLut: { value: null }, tSunVol: { value: null },
-  tWake: { value: null }, uWakeBox: { value: new THREE.Vector4(0, 0, 0, 0) }, tShaft: { value: null }, uShaftVP: { value: new THREE.Matrix4() },
+  tWake: { value: null }, uWakeBox: { value: new THREE.Vector4(0, 0, 0, 0) }, tShaft: { value: null }, uShaft: { value: new THREE.Vector2(160, 90) }, uShaftVP: { value: new THREE.Matrix4() },
 };
 // Haze atlas: SX x SY screen tiles, one per distance slice, holding how much of the air up to there is sunlit.
-export const SHAFT = { X: 160, Y: 90, N: 16, near: 160 };
+export const SHAFT = { N: 16, near: 160 };
 export const GLSL_LIGHT = /* glsl */`
 #ifndef SH_LIGHT
 #define SH_LIGHT
 uniform vec3 uSunDir; uniform vec3 uCamPos; uniform float uTime;
 uniform vec3 uSunCol, uDeckCol; uniform vec3 uSH[4];
-uniform highp sampler2D tSkyLut, tShaft; uniform highp sampler3D tSunVol; uniform mat4 uShaftVP;
+uniform highp sampler2D tSkyLut, tShaft; uniform highp sampler3D tSunVol; uniform mat4 uShaftVP; uniform vec2 uShaft;
 // All values are linear HDR radiance. Materials output radiance: no tone mapping, no gamma.
 vec3 shSunColor() { return uSunCol; }
 // Sky radiance in a direction, smooth enough to use for reflections. No sun disc. Below the horizon: the sunlit cloud deck.
@@ -54,9 +54,9 @@ vec3 shAirDepth(vec3 wp) {
 // How much of the air between the camera and a point the sun reaches: 1 everywhere, less where clouds shade it.
 float shSunlitAir(vec3 wp) {
   vec4 c = uShaftVP * vec4(wp, 1.0); if (c.w <= 0.0) return 1.0;
-  vec2 u = clamp(c.xy / c.w * 0.5 + 0.5, 0.0, 1.0) * vec2(${(SHAFT.X - 1).toFixed(1)}, ${(SHAFT.Y - 1).toFixed(1)}) + 0.5;
+  vec2 u = clamp(c.xy / c.w * 0.5 + 0.5, 0.0, 1.0) * (uShaft - 1.0) + 0.5;
   float z = clamp(log2(max(length(wp - uCamPos), 1.0) / ${SHAFT.near.toFixed(1)}) * 2.0, 0.0, ${(SHAFT.N - 1.001).toFixed(3)}), k = floor(z);
-  vec2 s = vec2(${(SHAFT.X * 4).toFixed(1)}, ${(SHAFT.Y * 4).toFixed(1)}), a = vec2(mod(k, 4.0), floor(k / 4.0)), b = vec2(mod(k + 1.0, 4.0), floor((k + 1.0) / 4.0)), t = vec2(${SHAFT.X.toFixed(1)}, ${SHAFT.Y.toFixed(1)});
+  vec2 s = uShaft * 4.0, a = vec2(mod(k, 4.0), floor(k / 4.0)), b = vec2(mod(k + 1.0, 4.0), floor((k + 1.0) / 4.0)), t = uShaft;
   return mix(textureLod(tShaft, (a * t + u) / s, 0.0).r, textureLod(tShaft, (b * t + u) / s, 0.0).r, z - k);
 }
 // Light added by the air on the way to a point, and what the air lets through.

@@ -4,11 +4,10 @@
 // (optical depth toward the sun) and a sky-openness volume, so the renderer never needs long light marches.
 import * as THREE from 'three';
 import { TILE, Y0, Y1, LIGHT_DIR, GLSL_WARP, volY } from './lighting.js';
-import { pass, draw, target, volume, mipmap, rng, GLSL_TILE_NOISE } from './pass.js';
+import { pass, draw, target, volume, floatType, mipmap, rng, GLSL_TILE_NOISE } from './pass.js';
 
-const NX = 1024, NY = 128, K = 12, PAD = 112;                 // field: 16 m voxels, 14 m high at the deck and 40 m at the top
+const K = 12, PAD = 112;                                     // smoothing of the union, reach of a lump, metres
 const FX = 256, FY = 64, FLAT = 8;                           // far-distance volume: 64 m. g: heights count FLAT-fold, for level rays
-const LX = 512, LY = 88;                                     // light volume: 32 m
 export const D_LO = -72, D_HI = 120, LOBE_MEAN = 0.56;
 export const SIGMA = 0.10;                                  // extinction inside solid cloud, per metre
 
@@ -48,15 +47,15 @@ function growTower(out, r, X, Z, R, H, o = {}) {
   }
   const m = 14 + Math.round(R / 40);
   for (let i = 0; i < m; i++) { const a = r() * 6.28, f = 0.8 + 1.1 * r() * r(), q = (60 + 120 * r()) * (1.25 - 0.3 * f); if (inLane(X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q * 2.2)) continue; turret(out, r, X + Math.cos(a) * R * f, Z + Math.sin(a) * R * f, q, q * (0.35 + 0.75 * r()) + 20, lx, lz); }
-  // Scraps: torn, soft, hanging in front of the flanks and drifting off the crowns.
-  const k = Math.round(3 + R / 160);
-  for (let i = 0; i < k; i++) { const a = r() * 6.28, off = R * (0.62 + 0.3 * r()), y = 60 + r() * H * 0.42; let x = X + Math.cos(a) * off + lx * y, z = Z + Math.sin(a) * off + lz * y, yy = y; for (let j = 0; j < 8; j++) { out.push([x, yy, z, 30 + 60 * r(), 1.8 + 1.8 * r(), 1]); x += (r() - 0.3) * 120; z += (r() - 0.5) * 90; yy += (r() - 0.45) * 60; } }
+  // Scraps: torn and soft, low on the shaded flank, where they cannot throw round shadows on the sunlit face.
+  const k = 1 + Math.round(R / 300), away = Math.atan2(-LIGHT_DIR.z, -LIGHT_DIR.x);
+  for (let i = 0; i < k; i++) { const a = away + (r() - 0.5) * 2.2, off = R * (0.75 + 0.3 * r()), y = 60 + r() * H * 0.25; let x = X + Math.cos(a) * off + lx * y, z = Z + Math.sin(a) * off + lz * y, yy = y; for (let j = 0; j < 8; j++) { out.push([x, yy, z, 30 + 60 * r(), 1.8 + 1.8 * r(), 1]); x += (r() - 0.3) * 120; z += (r() - 0.5) * 90; yy += (r() - 0.45) * 60; } }
 }
 // Placement is directed near the start, where the opening plays, and elsewhere gathered in families with open sky between them.
 export function growTowers() {
   const r = rng(9043), out = [], list = [
-    [-2300, -7250, 1250, 2620, { anvil: 1, wind: 0.25, shear: 0.10 }], [-3900, -5900, 780, 1350, {}], [-1350, -3050, 480, 1020, { lean: 0.5, shear: 0.26 }], [-2300, -4000, 600, 760, {}],
-    [2900, -7900, 900, 1650, { shear: 0.22 }], [4100, -7300, 480, 900, {}], [650, -8900, 560, 1120, {}],
+    [-1750, -7450, 1250, 2620, { anvil: 1, wind: 0.25, shear: 0.10 }], [-3900, -5900, 780, 1350, {}], [-1350, -3050, 480, 1020, { lean: 0.5, shear: 0.26 }], [-2300, -4000, 600, 760, {}],
+    [2450, -8000, 850, 1700, { shear: 0.22 }], [2300, -6600, 420, 760, {}], [450, -9300, 560, 1250, {}],
     [-4000, 900, 1150, 2600, { anvil: 1, wind: 2.2, lean: 2.6, shear: 0.08 }], [-2750, 1750, 560, 1150, {}], [-5200, 200, 560, 1300, {}], [-4300, 2300, 480, 820, {}], [-2600, -1300, 330, 520, {}],
     [2300, 2500, 620, 1400, { shear: 0.24 }], [3300, 1700, 460, 850, {}],
   ];
@@ -90,7 +89,8 @@ const NOISE = GLSL_TILE_NOISE;
 const HEAD = 'precision highp float; precision highp sampler3D; layout(location=0) out vec4 o;\n';
 const uvw = `const float TILE = ${TILE.toFixed(1)};\n` + GLSL_WARP;
 
-export function bakeField(renderer) {
+export function bakeField(renderer, Q) {
+  const [NX, NY] = Q.field, [LX, LY] = Q.light, LN = Q.lobe, F = floatType(renderer), DEEP = F === THREE.FloatType ? 6.5 : 4.4;   // half floats overflow deeper down
   // Deck height, periodic. r height, g base height, b metres inside the edge of an opening (negative outside).
   const deck = target(1024, 1024, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const mDeck = pass({}, HEAD + NOISE + `void main(){ vec2 p = vUv;
@@ -127,9 +127,9 @@ export function bakeField(renderer) {
       gl_Position = h > 0.0 ? vec4((aS.xz + position.xy * h) / ${(TILE / 2).toFixed(1)}, 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }`,
     fragmentShader: `precision highp float; in vec3 q; flat in vec3 r; layout(location=0) out vec4 o; void main(){ float d = length(q) - r.x;
       if (r.y > 1.01) { vec3 a = q * vec3(1.0, 1.0, r.y) / r.x, b = a * vec3(1.0, 1.0, r.y) / r.x; float k = length(a); d = k * (k - 1.0) / max(length(b), 1e-5); }
-      float e = d > ${PAD.toFixed(1)} ? 0.0 : exp(-max(d, -${(6.5 * K).toFixed(1)}) / ${K.toFixed(1)}); o = vec4(e, e * r.z, 0.0, 1.0); }` });
+      float e = d > ${PAD.toFixed(1)} ? 0.0 : exp(-max(d, -${(DEEP * K).toFixed(1)}) / ${K.toFixed(1)}); o = vec4(e, e * r.z, 0.0, 1.0); }` });
   const sm = new THREE.Mesh(g, mSplat), ss = new THREE.Scene(), cam = new THREE.Camera(); sm.frustumCulled = false; ss.add(sm);
-  const layer = target(NX, NX, { type: THREE.FloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const layer = target(NX, NX, { type: F, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
   const mac = volume(NX, NX, NY, { format: THREE.RedFormat });
   const mRes = pass({ tE: { value: layer.texture }, tDeck: { value: deck.texture }, uY: { value: 0 } }, HEAD + NOISE + `uniform sampler2D tE, tDeck; uniform float uY;
     void main(){ vec2 e = vec2(1. / 1024., 0.); vec4 k = texture(tDeck, vUv); float h = k.r;
@@ -149,7 +149,7 @@ export function bakeField(renderer) {
 
   // Far distances: relax a coarse volume so empty space can be crossed in a few long steps.
   let a = volume(FX, FX, FY, { type: THREE.HalfFloatType }), b = volume(FX, FX, FY, { type: THREE.HalfFloatType });
-  const soft = target(FX, FX, { type: THREE.FloatType, format: THREE.RGFormat });
+  const soft = target(FX, FX, { type: F, format: THREE.RGFormat });
   const mF0 = pass({ t: { value: mac.texture }, tS: { value: soft.texture }, uZ: { value: 0 } }, HEAD + NOISE + uvw + `uniform sampler3D t; uniform sampler2D tS; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
     m = m * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; // b: how smooth and veiled the cloud is here. Towers are always crisp; the deck drifts between lumpy and silky over kilometres.
     vec2 p = vUv; float s = .5 + 1.5 * tNoise2(p * 11., 11, 61) + .7 * tNoise2(p * 27., 27, 62); s = smoothstep(.55, 1.05, s) * smoothstep(170., 60., volY(uZ)) * .8; vec2 e = texture(tS, vUv).rg; s = max(s, e.g / max(e.r, 1e-5) * smoothstep(.0005, .01, e.r));
@@ -174,13 +174,13 @@ export function bakeField(renderer) {
   const mPack = pass({ t: { value: p.texture }, tS: { value: sum.texture }, uZ: { value: 0 } }, HEAD + `uniform sampler3D t, tS; uniform float uZ; void main(){ vec3 c = vec3(vUv, uZ); float d = textureLod(t, c, 0.).r; o = vec4(exp(-.10 * d), textureLod(tS, c, 0.).r, 0., 1.); }`);
   each(mPack, sun);
   // Lobes: three octaves of packed round bumps (r), wisps (g), slow variation (b).
-  const lobe = volume(128, 128, 128, { minFilter: THREE.LinearMipmapLinearFilter }, THREE.RepeatWrapping);
+  const lobe = volume(LN, LN, LN, { minFilter: THREE.LinearMipmapLinearFilter }, THREE.RepeatWrapping);
   const mLobe = pass({ uZ: { value: 0 } }, HEAD + NOISE + `uniform float uZ; void main(){ vec3 p = vec3(vUv, uZ);
     vec3 w = p + .035 * vec3(tNoise(p * 5., 5, 1), tNoise(p * 5., 5, 2), tNoise(p * 5., 5, 3)) + .012 * vec3(tNoise(p * 13., 13, 4), tNoise(p * 13., 13, 5), tNoise(p * 13., 13, 6));
     float b = .56 * tBump(w * 4., 4, 7) + .29 * tBump(w * 9., 9, 8) + .15 * tBump(w * 19., 19, 9);
     float f = .5 + .55 * tNoise(w * 6., 6, 14) + .4 * tNoise(w * 13., 13, 15) + .25 * tNoise(w * 27., 27, 16);
     o = vec4(b, f, .5 + .9 * tNoise(p * 2., 2, 17) + .4 * tNoise(p * 5., 5, 18), 1.); }`);
-  for (let z = 0; z < 128; z++) { mLobe.uniforms.uZ.value = (z + 0.5) / 128; draw(renderer, mLobe, lobe, z); }
+  for (let z = 0; z < LN; z++) { mLobe.uniforms.uZ.value = (z + 0.5) / LN; draw(renderer, mLobe, lobe, z); }
   mipmap(renderer, lobe);
   // The high veil: anvils blown off the tallest crowns, seen as one thin sheet of ice far above. r: thickness, 0 to 1.
   const veil = target(1024, 1024, { type: THREE.UnsignedByteType, format: THREE.RedFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
