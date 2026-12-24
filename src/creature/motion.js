@@ -7,9 +7,9 @@ const DS = 4, CAP = 4096, SP = L / (SPINE_N - 1), TAU = Math.PI * 2;
 export const EXT_N = 20, EXT_D = 16;             // frames beyond the tail tip, for the trailing tail fin
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
 const DEEP = -330, NEAR = -92;
-const AHEAD = 480, LEFT = -400;                  // where it keeps its head, seen from the player, before a breach
-const START = { back: -330, side: -40, y: -235, speed: 116 };
-export const ARCH = { h: 432, left: -330, right: 440, lead: 510, reach: 830, v0: 128, g: 5.4 };
+const AHEAD = 585, LEFT = -400;                  // where it keeps its head, seen from the player, before a breach
+const START = { back: -180, side: -40, y: -235, speed: 116 };
+export const ARCH = { h: 400, left: -320, right: 430, lead: 620, reach: 760, v0: 126, g: 5.6 };
 
 export class Motion {
   constructor(spine, ctx) {
@@ -45,7 +45,8 @@ export class Motion {
       const rise = this.nextBreach() < 9 || this.breaches === 0, side = rise ? LEFT : -120, dx = x - P.x, dz = z - P.z;
       const right = dx * cy - dz * sy, want = Math.atan(clamp((side - right) / 430, -0.9, 0.9)); let e = this.pyaw - want - this.gyaw; e -= TAU * Math.round(e / TAU);
       const kw = clamp(e / 240, -1 / 430, 1 / 430), step = DS / (430 * 130); this.ky += clamp(kw - this.ky, -step, step); this.gyaw += this.ky * DS;
-      const yw = rise ? NEAR : DEEP, pw = clamp((yw - y) / 330, -0.42, 0.42), kpw = clamp((pw - this.gpitch) / 150, -1 / 480, 1 / 480); this.kp += clamp(kpw - this.kp, -step, step); this.gpitch += this.kp * DS;
+      const nb = this.nextBreach(), yw = rise ? (nb < 2.6 ? 80 : nb < 7 ? -160 : NEAR) : DEEP,        // gathers itself: sinks a little, then lifts its head
+         pw = clamp((yw - y) / 330, -0.42, 0.42), kpw = clamp((pw - this.gpitch) / 150, -1 / 480, 1 / 480); this.kp += clamp(kpw - this.kp, -step, step); this.gpitch += this.kp * DS;
       const c = Math.cos(this.gpitch); this.put(k + 1, x - Math.sin(this.gyaw) * c * DS, y + Math.sin(this.gpitch) * DS, z - Math.cos(this.gyaw) * c * DS, r + (this.ky * 95 - r) * 0.02); this.last++;
     }
   }
@@ -57,7 +58,7 @@ export class Motion {
     // the path from here: turn up, one tall arch from left to right across the player's way, and down to the deep
     const k0 = this.last, a = [this.get(k0, 0), this.get(k0, 1), this.get(k0, 2)], b = [this.get(k0 - 1, 0), this.get(k0 - 1, 1), this.get(k0 - 1, 2)], dir = [0, 1, 2].map(i => (a[i] - b[i]) / DS), H = ARCH.h;
     let T = 2.9, B, E; const D = Math.hypot(ARCH.right - ARCH.left, ARCH.reach);
-    for (let it = 0; it < 8; it++) { B = W(ARCH.left, vp * T + ARCH.lead, 0); const d = Math.hypot(B[0] - a[0], B[1] - a[1], B[2] - a[2]); T = clamp(d * 1.10 / 108 + 0.1 + Math.max(0, 300 - d) / vp, 2.4, 14); }
+    for (let it = 0; it < 8; it++) { B = W(ARCH.left, vp * T + ARCH.lead, 0); const d = Math.hypot(B[0] - a[0], B[1] - a[1], B[2] - a[2]); T = clamp(d * 1.10 / 108 + 0.1 + Math.max(0, 335 - d) / vp, 2.4, 14); }
     E = W(ARCH.right, vp * T + ARCH.lead + ARCH.reach, 0);
     const cx = (E[0] - B[0]) / D, cz = (E[2] - B[2]) / D, pts = [];
     // quintic joins: position, direction and curvature all match, so the body bends smoothly through them

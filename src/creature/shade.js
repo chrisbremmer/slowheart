@@ -29,7 +29,7 @@ vec3 hideLight(vec3 n, vec3 f, vec3 v, vec3 alb, float rough, float wet, float f
   vec3 wrap = sss * vec3(0.26, 0.10, 0.05); vec3 dif = clamp((nl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
   vec3 c = alb * (S * sun * dif + shAmbient(n) * ao * (1.0 + ao * alb));
   float a = max(rough * rough, 0.03), fr = 0.04 + 0.96 * pow(1.0 - max(dot(hv, v), 0.0), 5.0);
-  c += S * sun * (NL * 3.14159 * min(hGgx(max(dot(n, hv), 0.0), a) * hVis(NL, nv, a), 40.0) * fr * mix(1.0, 0.5, wet));
+  c += S * sun * (NL * 3.14159 * min(hGgx(max(dot(n, hv), 0.0), a) * hVis(NL, nv, a), 40.0) * fr * 0.6 * (1.0 - 0.92 * wet));
   // the film: a tight broken highlight and a mirror of the sky that grows at grazing angles
   float fl = max(dot(f, uSunDir), 0.0), fv = max(dot(f, v), 0.02), b = max(filmRough * filmRough, 0.004);
   vec3 r = reflect(-v, f); float up = smoothstep(-0.35, 0.25, dot(r, n)); r.y = mix(r.y, abs(r.y), 0.85); float occ = clamp(pow(fv + ao, 1.6) - 1.0 + ao, 0.0, 1.0) * up;

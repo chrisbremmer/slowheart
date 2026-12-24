@@ -48,14 +48,14 @@ float body(vec3 p){
   // neck: two thick straps from the skull into the back
   d = smin(d, ball(q, vec3(20, 38, 196), vec3(17, 15, 58)), 16.0);
   // lower jaw: wider than the upper, its lip standing proud, deep throat behind
-  float ly = B.x, jh = p.y > ly - 11.0 ? 11.0 : B.z - 11.0 + ly;
-  float jaw = loft(vec2(p.x, p.y - (ly - 11.0)), a, B.y, max(jh, 4.0), 2.35, 1.0, 44.0);
+  float ly = B.x, yc = max(ly - 11.0, -24.0), jh = p.y > yc ? max(ly - yc, 6.0) : B.z + yc;
+  float jaw = loft(vec2(p.x, p.y - yc), a, B.y, jh, 2.35, 1.0, 44.0);
   jaw = smin(jaw, ball(q, vec3(43.5, -30, 152), vec3(13.5, 18, 32)), 12.0);              // jaw muscle
-  float lip = p.y - ly; float along = ss(158.0, 92.0, a); jaw += 26.0 * ss(140.0, 250.0, a);
+  float lip = p.y - ly; float along = ss(140.0, 78.0, a); jaw += 24.0 * ss(120.0, 300.0, a);
   jaw -= along * (1.5 * gauss(lip + 3.8, 2.7) - 0.9 * gauss(lip + 9.0, 2.6));
   d -= along * (1.0 * gauss(lip - 3.4, 2.3) - 0.7 * gauss(lip - 8.0, 2.4)) * ss(6.0, 30.0, a);
-  d = smin(d, jaw, mix(1.8, 24.0, ss(92.0, 160.0, a)));
-  d += along * 2.5 * gauss(lip, 0.8) * ss(14.0, 24.0, length(vec2(x, 0.0))) ;                 // the closed mouth
+  d = smin(d, jaw, mix(1.8, 26.0, ss(62.0, 150.0, a)));
+  d += along * 2.0 * gauss(lip, 1.15) * ss(14.0, 24.0, length(vec2(x, 0.0))) ;                 // the closed mouth
   // shoulder of the long fin, and the shoulder blade behind it
   float cs = cos(${FINS[0].th}), sn = sin(${FINS[0].th});
   d = smin(d, ball(q, vec3(sn, cs, 0) * 47.0 + vec3(0, 0, ${FINS[0].a + 4}.0), vec3(17, 14, 36)), 15.0);
@@ -81,18 +81,20 @@ void main(){
   vec3 o, d; ray(vUv, o, d); float r = 128.0;
   if (o.z > 460.0) r = 75.0;
   for (int i = 0; i < 54; i++) { float k = body(o + d * r); r -= k * 0.62; if (abs(k) < 0.004 || r < 0.05) break; }
+  for (int i = 0; i < 3; i++) { float e = 0.25, k0 = body(o + d * (r - e)), k1 = body(o + d * (r + e)); r -= clamp((k0 + k1) * 0.5 / max((k1 - k0) / (2.0 * e), 0.15), -0.3, 0.3); }
   r = max(r, 0.05); vec3 p = o + d * r;
   // open space around the point: eye sockets, lips and creases under the brow go dark
   vec2 E = vec2(0.6, 0.0); vec3 n = normalize(vec3(body(p + E.xyy) - body(p - E.xyy), body(p + E.yxy) - body(p - E.yxy), body(p + E.yyx) - body(p - E.yyx)));
   float ao = 1.0; for (int i = 1; i <= 5; i++) { float h = float(i * i) * 0.9; ao -= clamp(h - body(p + n * h), 0.0, h) / h * 0.42 / float(i); }
   gl_FragColor = vec4(p, clamp(ao, 0.0, 1.0));
 }`;
-const F_NORMAL = /* glsl */`
-varying vec2 vUv; uniform sampler2D tP; const vec2 T = vec2(1.0 / ${REST_W}.0, 1.0 / ${REST_H}.0);
+const F_NORMAL = FORM + /* glsl */`
+uniform sampler2D tP; const vec2 T = vec2(1.0 / ${REST_W}.0, 1.0 / ${REST_H}.0);
 void main(){
   vec4 c = texture(tP, vUv);
   vec3 du = texture(tP, vUv + vec2(T.x, 0)).xyz - texture(tP, vUv - vec2(T.x, 0)).xyz, dv = texture(tP, vUv + vec2(0, T.y)).xyz - texture(tP, vUv - vec2(0, T.y)).xyz;
-  vec3 n = cross(du, dv); n = vUv.x < 1.5 * T.x ? vec3(0, 0, -1) : normalize(n);
+  vec3 g = normalize(cross(du, dv)), n; vec2 E = vec2(0.45, 0.0); vec3 p = c.xyz; n = normalize(vec3(body(p + E.xyy) - body(p - E.xyy), body(p + E.yxy) - body(p - E.yxy), body(p + E.yyx) - body(p - E.yyx)));   // the gradient is far smoother than differences of the marched points
+  n = vUv.x < 1.5 * T.x ? vec3(0, 0, -1) : dot(n, g) > 0.6 ? n : g;
   gl_FragColor = vec4(n, c.w);
 }`;
 // ---------------------------------------------------------------- 3: relief
@@ -123,7 +125,7 @@ void main(){
   float bendy = a + 0.42 * (p.y + 10.0) + 9.0 * gn(p * 0.022 + 2.0), nz = ss(150.0, 176.0, a) * ss(262.0, 226.0, a) * (1.0 - zone * 0.75) * ss(0.25, 0.8, at);
   float rl = fract(bendy / 13.5) - 0.5; h += nz * (sqrt(max(1.0 - 3.9 * rl * rl, 0.0)) - 0.75) * 2.1; cut += nz * gauss(0.5 - abs(rl), 0.05) * 0.8;
   float cr = gn(vec3(p.xy * 0.032, a * 0.115) + 1.4 * vec3(gn(p * 0.03), gn(p * 0.03 + 5.0), gn(p * 0.03 + 9.0))), ca = exp(-abs(cr) * 26.0) * ss(0.0, 0.35, gn(p * 0.017 + 11.0) + 0.12) * (1.0 - zone) * (1.0 - nearEye) * ss(1.0, 0.25, head * 0.9);
-  h -= ca * 0.75 * thin; cut += ca * 0.6;
+  h -= ca * 0.38 * thin; cut += ca * 0.22;
   // folds that ring the eye, thickest above, with crow's feet
   float fr = eo + 1.1 * gn(q * 0.16), rings = 0.5 + 0.5 * cos(6.2832 * pow(max(fr, 0.0), 0.86) / 2.15); float rw = ss(0.9, 2.4, eo) * ss(27.0, 5.0, eo);
   h += rw * (rings - 0.55) * (q.y > EYE_C.y ? 1.05 : 0.8); cut += rw * pow(1.0 - rings, 5.0) * 0.9;
@@ -134,11 +136,11 @@ void main(){
   // lips: a crumpled edge
   // hide texture at metre scale: elephant-like plates, stronger on the head and flanks, stretched round the body
   vec3 w = p + 1.6 * vec3(gn(p * 0.21), gn(p * 0.21 + 3.0), gn(p * 0.21 + 6.0)); vec3 c1 = cell(w * vec3(0.23, 0.23, 0.36)), c2 = cell(w * vec3(0.62, 0.62, 0.86) + 4.0);
-  float rough = 0.12 + 0.62 * ss(-0.15, 0.45, gn(p * 0.02 + 20.0)); rough = mix(rough, 0.85, head * 0.55);
-  h += rough * (0.30 * ss(0.0, 0.30, c1.y - c1.x) + 0.12 * ss(0.0, 0.32, c2.y - c2.x) - 0.3) * (1.0 - onLid * 0.75); cut += rough * (0.32 * ss(0.13, 0.0, c1.y - c1.x) + 0.2 * ss(0.12, 0.0, c2.y - c2.x)) * (1.0 - onLid * 0.6);
-  h += 0.10 * fbm(p * 0.55, 3) + 0.05 * gn(p * 2.3);
+  float rough = 0.05 + 0.42 * ss(0.0, 0.5, gn(p * 0.02 + 20.0)) + 0.35 * nz; rough = mix(rough, 0.75, nearEye * (1.0 - onLid));
+  h -= rough * (0.16 * ss(0.16, 0.0, c1.y - c1.x) + 0.05 * rough * ss(0.16, 0.0, c2.y - c2.x)) * (1.0 - onLid * 0.75); cut += rough * 0.22 * ss(0.10, 0.0, c1.y - c1.x) * (1.0 - onLid * 0.6);
+  h += 0.10 * fbm(p * 0.4, 2);
   // scars
-  vec4 sc = texture(tScar, vUv); h += sc.b * 0.55 - sc.r * 0.85; pale += sc.g; cut += sc.r * 0.25;
+  vec4 sc = texture(tScar, vUv); h += sc.b * 0.22 - sc.r * 0.42; pale += sc.g; cut += sc.r * 0.08;
   // barnacle crust: cones packed into colonies
   float col = 0.0; for (int i = 0; i < 28; i++) { vec4 k = uCol[i]; if (k.w <= 0.0) break; col = max(col, 1.0 - length(p - k.xyz) / k.w); }
   col = ss(0.12, 0.62, col + 0.42 * fbm(p * 0.11 + 2.0, 3));
@@ -151,12 +153,12 @@ void main(){
   // old wounds: torn lips, dark flesh, the pale curve of ribs behind
   for (int i = 0; i < 3; i++) { vec4 W = uWound[i * 2], W2 = uWound[i * 2 + 1]; float dt = th - W.y; if (dt > PI) dt -= 2.0 * PI; if (dt < -PI) dt += 2.0 * PI;
     vec2 l = vec2(a - W.x, dt * R); if (abs(l.x) > W.z * 2.2) continue; float c = cos(W2.x), s = sin(W2.x); l = vec2(c * l.x + s * l.y, -s * l.x + c * l.y);
-    float tear = fbm(p * 0.13 + float(i) * 5.0, 4); vec2 e = l / vec2(W.z, W.w * (1.0 + 0.25 * sin(l.x * 0.21))); float r = length(e) + tear * 0.75 + 0.06 * gn(p * 0.8);
+    float tear = 0.62 * fbm(p * 0.09 + float(i) * 5.0, 3); vec2 e = l / vec2(W.z, W.w * (1.0 + 0.25 * sin(l.x * 0.21))); float r = length(e) + tear * 0.75 + 0.06 * gn(p * 0.8);
     float in1 = ss(1.02, 0.80, r) * W2.y, rim = gauss(r - 1.12, 0.17), heal = ss(1.9, 1.15, r);
-    float rib = fract((a + 0.25 * l.y) / 7.4) - 0.5; float bone = ss(0.30, 0.17, abs(rib)) * ss(0.62, 0.40, r);
-    h = mix(h, h * 0.25 - 4.6 + 2.9 * bone * sqrt(max(1.0 - rib * rib * 9.0, 0.0)) + 0.7 * ridge(vec3(l.x * 0.12, l.y * 0.5, 1.0), 3), in1); h += rim * 1.3 * W2.y; pale = max(pale * (1.0 - in1), max(heal * 0.40 * (1.0 - in1) * ss(-0.2, 0.3, gn(p * 0.3)), 0.0)); 
+    float rib = fract((a + 0.25 * l.y) / 7.4) - 0.5; float bone = ss(0.21, 0.10, abs(rib + 0.06 * gn(p * 0.2))) * ss(0.86, 0.55, r + 0.45 * gn(p * 0.16)) * ss(-0.45, 0.0, gn(p * 0.5 + 3.0));
+    h = mix(h, h * 0.25 - 4.6 + 2.9 * bone * sqrt(max(1.0 - rib * rib * 20.0, 0.0)) + 0.7 * ridge(vec3(l.x * 0.12, l.y * 0.5, 1.0), 3), in1); h += rim * 1.0 * W2.y; pale = max(pale * (1.0 - in1), max(heal * 0.10 * (1.0 - in1) * ss(-0.2, 0.3, gn(p * 0.3)), 0.0)); 
     raw = max(raw, in1 * (0.5 + 0.5 * bone)); md *= 1.0 - in1; grow *= 1.0 - heal; crust *= 1.0 - heal; cut = max(cut, gauss(r - 0.86, 0.10) * W2.y); }
-  h *= mix(1.0, 0.35, ss(0.0, -1.2, eo) * onLid);
+  h = mix(h, min(h, 0.0) - 0.7, ss(0.25, -0.5, eo) * onLid);
   // channels: height, pale (scar) or crust as 2+, plants as sign-free 0..1, flesh and cut
   gl_FragColor = vec4(h, clamp(pale, 0.0, 1.0) + 2.0 * floor(crust * 15.0), grow, raw + 2.0 * floor(clamp(cut, 0.0, 1.0) * 31.0));
 }`;
@@ -178,18 +180,18 @@ const F_COLOUR = HEAD4 + /* glsl */`
 void main(){
   vec4 P = texture(tP, vUv), r = texture(tH, vUv); vec3 p = P.xyz, n = normalize(texture(tN, vUv).xyz); float a = p.z, th = atan(p.x, p.y), at = abs(th), pale, crust, grow, raw, cut; unpackH(r, pale, crust, grow, raw, cut);
   float belly = ss(1.35, 2.5, at + 0.35 * gn(p * 0.02)), back = ss(1.1, 0.3, at);
-  vec3 c = mix(vec3(0.030, 0.045, 0.064), vec3(0.016, 0.025, 0.038), back); c = mix(c, vec3(0.078, 0.092, 0.104), belly * 0.85);
+  vec3 c = mix(vec3(0.019, 0.027, 0.037), vec3(0.009, 0.0135, 0.020), back); float pb = ss(-0.12, 0.10, fbm(p * vec3(0.045, 0.045, 0.02) + 31.0, 5) + 0.55 * (belly - 0.45)); c = mix(c, vec3(0.118, 0.130, 0.140), belly * pb * 0.9);
   // mottling: clouds of pigment, then hard-edged paint flecks along the flank
   float m1 = fbm(p * vec3(0.05, 0.05, 0.028), 5), m2 = fbm(p * 0.30 + 4.0, 4); c *= 1.0 + 0.75 * m1 + 0.45 * m2;
-  vec3 k1 = cell(p * vec3(0.12, 0.12, 0.09) + 0.5 * gn(p * 0.2)); float fl = ss(0.34, 0.20, k1.x + 0.18 * m2) * step(0.55, k1.z) * ss(0.5, 1.2, at) * ss(2.6, 1.7, at) * ss(0.02, 0.22, m1 + 0.12); c = mix(c, vec3(0.105, 0.115, 0.118), fl * 0.55);
+  vec3 k1 = cell(p * vec3(0.12, 0.12, 0.09) + 0.5 * gn(p * 0.2)); float fl = ss(0.34, 0.20, k1.x + 0.18 * m2) * step(0.55, k1.z) * ss(0.5, 1.2, at) * ss(2.6, 1.7, at) * ss(0.02, 0.22, m1 + 0.12); c = mix(c, vec3(0.085, 0.094, 0.10), fl * 0.5);
   float al = ss(0.05, 0.4, fbm(p * vec3(0.03, 0.03, 0.016) + 15.0, 5)) * ss(0.9, 1.7, at); c = mix(c, vec3(0.062, 0.052, 0.028), al * 0.32);       // film of algae
-  c = mix(c, c * vec3(1.45, 1.05, 0.95), ss(0.4, 0.0, abs(eyeOpen(vec3(abs(p.x), p.yz) - EYE_C)) * 0.12) * 0.6);                              // blood close under the lids
-  c = mix(c, vec3(0.185, 0.182, 0.178) * (0.8 + 0.5 * m2), clamp(pale, 0.0, 1.0) * 0.8);
+  c = mix(c, c * vec3(1.45, 1.05, 0.95), ss(3.0, 0.0, abs(eyeOpen(vec3(abs(p.x), p.yz) - EYE_C))) * 0.7); c *= mix(1.0, 0.55, ss(30.0, 16.0, length(vec3(abs(p.x), p.yz) - EYE_C)));                              // blood close under the lids
+  c = mix(c, vec3(0.235, 0.238, 0.240) * (0.8 + 0.6 * m2), clamp(pale, 0.0, 1.0) * 0.82);
   c *= 1.0 - 0.72 * cut;
   float rough = 0.50 + 0.12 * m2 + 0.10 * cut;
-  c = mix(c, vec3(0.200, 0.180, 0.148) * (0.65 + 0.55 * fbm(p * 1.3, 3) + 0.3), crust); rough = mix(rough, 0.86, crust);
+  c = mix(c, mix(vec3(0.105, 0.072, 0.040), vec3(0.19, 0.165, 0.125), ss(-0.1, 0.3, fbm(p * 0.9, 3))) * (0.9 + 0.7 * fbm(p * 1.9, 3)), crust); rough = mix(rough, 0.86, crust);
   vec3 mo = mix(vec3(0.040, 0.050, 0.013), vec3(0.090, 0.078, 0.026), ss(-0.25, 0.35, fbm(p * 0.12 + 2.0, 4))); mo = mix(mo, vec3(0.018, 0.022, 0.009), ss(0.0, 0.5, fbm(p * 0.7, 3))); c = mix(c, mo, grow * 0.96); rough = mix(rough, 0.97, grow);
-  float bone = ss(0.72, 0.95, raw), flesh = ss(0.02, 0.35, raw); c = mix(c, vec3(0.085, 0.020, 0.016) * (0.7 + 0.8 * m2 + 0.3), flesh); c = mix(c, vec3(0.38, 0.33, 0.25) * (0.75 + 0.5 * m2), bone); rough = mix(rough, 0.34, flesh);
+  float bone = ss(0.72, 0.95, raw), flesh = ss(0.02, 0.35, raw); c = mix(c, vec3(0.040, 0.011, 0.010) * (1.0 + 1.0 * m2), flesh); c = mix(c, vec3(0.24, 0.20, 0.145) * (0.8 + 0.8 * m2), bone); rough = mix(rough, 0.34, flesh);
   gl_FragColor = vec4(sqrt(clamp(c, 0.0, 0.5) * 2.0), clamp(rough, 0.05, 1.0));
 }`;
 const F_MASK = HEAD4 + /* glsl */`
@@ -222,7 +224,7 @@ export function bakePass(renderer) {
 // ---------------------------------------------------------------- 2: scars, painted as ribbons in texture space
 function scarScene(rest) {
   const rand = rng(77), pos = [], att = [], idx = [];
-  const metric = (u, v) => { const e = 0.004, p = rest(u - e, v), q = rest(u + e, v), r = rest(u, v - e), s = rest(u, v + e); return [Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) / (2 * e), Math.hypot(s[0] - r[0], s[1] - r[1], s[2] - r[2]) / (2 * e)]; };
+  const metric = (u, v) => { const e = 0.004, p = rest(u - e, v).slice(), q = rest(u + e, v).slice(), r = rest(u, v - e).slice(), s = rest(u, v + e); return [Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) / (2 * e), Math.hypot(s[0] - r[0], s[1] - r[1], s[2] - r[2]) / (2 * e)]; };
   const stroke = (u, v, dir, len, wid, bend, deep, pale) => {
     const n = Math.max(6, Math.ceil(len / 4)), pts = []; let x = u, y = v, d = dir; const jit = rand() * 9;
     for (let i = 0; i <= n; i++) { const [mu, mv] = metric(x, y).map(m => Math.max(m || 0, 20)); pts.push([x, y, d, mu, mv]); x += Math.cos(d) * len / n / mu; y += Math.sin(d) * len / n / mv; d += bend / n + Math.sin(i * 1.3 + jit) * 0.03; if (x < 0.012 || x > 0.985) break; }
@@ -238,13 +240,13 @@ function scarScene(rest) {
   for (let i = 0; i < 26; i++) { const side = rand() < 0.5 ? -1 : 1, g = 26 + rand() * 120, th = side * (0.1 + rand() * 1.0), d = rand() * 6.28, k = 2 + (rand() * 4 | 0), len = 14 + rand() * 42; for (let j = 0; j < k; j++) stroke(gToU(g + j * 3.2 * Math.sin(d) + rand()), v0(th + j * 0.055 * Math.cos(d)), d + (rand() - 0.5) * 0.12, len * (0.7 + rand() * 0.5), 0.9 + rand() * 0.9, (rand() - 0.5) * 0.6, 0.5 + rand() * 0.5, 0.5 + rand() * 0.5); }
   // flanks and jaw: long single slashes and rakes
   for (let i = 0; i < 64; i++) { const side = rand() < 0.5 ? -1 : 1, g = 60 + Math.pow(rand(), 1.3) * 1300, th = side * (0.5 + rand() * 1.5), d = (rand() - 0.5) * 2.2 + (rand() < 0.5 ? 0 : Math.PI), k = rand() < 0.45 ? 2 + (rand() * 3 | 0) : 1, len = 16 + rand() * rand() * 130; for (let j = 0; j < k; j++) stroke(gToU(g + j * 1.2), v0(th + j * 0.075), d + (rand() - 0.5) * 0.08, len * (0.7 + rand() * 0.45), 0.7 + rand() * 1.5, (rand() - 0.5) * 0.9, 0.4 + rand() * 0.6, 0.4 + rand() * 0.6); }
-  for (let i = 0; i < 90; i++) { const side = rand() < 0.5 ? -1 : 1, g = 18 + rand() * rand() * 900, th = side * (0.3 + rand() * 1.7); for (let j = 0, k = 1 + (rand() * 4 | 0); j < k; j++) ring(gToU(g + (rand() - 0.5) * 16), v0(th + (rand() - 0.5) * 0.3), 1.2 + rand() * 2.4, 0.4 + rand() * 0.5); }
+  for (let i = 0; i < 46; i++) { const side = rand() < 0.5 ? -1 : 1, g = 24 + rand() * rand() * 700, th = side * (0.35 + rand() * 2.2), sp = 6 + rand() * 16; for (let j = 0, k = 4 + (rand() * rand() * 34 | 0); j < k; j++) { const a = rand() * 6.28, r = Math.sqrt(rand()) * sp; ring(gToU(Math.max(g + Math.cos(a) * r, 16)), v0(th + Math.sin(a) * r / 50), 0.9 + rand() * rand() * 2.9, 0.5 + rand() * 0.55); } }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('aK', new THREE.Float32BufferAttribute(att, 4)); geo.setIndex(idx);
   const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     vertexShader: 'attribute vec4 aK; varying vec4 vK; varying vec2 vQ; void main(){ vK = aK; vQ = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: GLSL_BAKE + /* glsl */`varying vec4 vK; varying vec2 vQ; void main(){ float wob = gn(vec3(vQ * vec2(900.0, 260.0), 1.0)), w2 = gn(vec3(vQ * vec2(2600.0, 800.0), 4.0));
-      if (vK.z < 0.0) { float r = length(vK.xy) + 0.10 * wob; float k = gauss(r - 0.72, 0.12); gl_FragColor = vec4(k * 0.35, k * vK.w * (0.6 + 0.6 * wob) + 0.18 * ss(0.7, 0.4, r) * vK.w, gauss(r - 0.92, 0.10) * 0.4, 1.0); return; }
-      float taper = ss(0.0, 0.10, vK.y) * ss(1.0, 0.72, vK.y), c = abs(vK.x + 0.35 * wob) / max(taper, 0.02), brk = ss(-0.55, 0.05, wob + 0.4);
+    fragmentShader: GLSL_BAKE + /* glsl */`varying vec4 vK; varying vec2 vQ; void main(){ float wob = gn(vec3(vQ * vec2(260.0, 80.0), 1.0)), w2 = gn(vec3(vQ * vec2(1500.0, 460.0), 4.0));
+      if (vK.z < 0.0) { float r = length(vK.xy) + 0.10 * wob; float k = gauss(r - 0.72, 0.12); gl_FragColor = vec4(k * 0.16, k * vK.w * (0.6 + 0.6 * wob) + 0.18 * ss(0.7, 0.4, r) * vK.w, gauss(r - 0.92, 0.10) * 0.25, 1.0); return; }
+      float taper = ss(0.0, 0.10, vK.y) * ss(1.0, 0.72, vK.y), c = abs(vK.x + 0.30 * wob + 0.06 * w2) / max(taper, 0.02), brk = ss(-0.55, 0.05, wob + 0.4);
       float trough = ss(0.42, 0.05, c), rim = gauss(c - 0.55, 0.20);
       gl_FragColor = vec4(trough * vK.z * brk, clamp((trough * 0.75 + rim * 0.65) * vK.w * brk * (0.8 + 0.7 * w2), 0.0, 1.0), rim * brk * vK.z, 1.0) * taper; }` });
   const s = new THREE.Scene(), mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; s.add(mesh); return s;
@@ -264,7 +266,7 @@ export async function sculpt(renderer, quality = 'high', tick = () => {}) {
   const gl = renderer.getContext(); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_float_blend');
   const pause = () => new Promise(r => setTimeout(r));
   const tProfile = profileTexture(), form = b.target(REST_W, REST_H, { type: F }), nrm = b.target(REST_W, REST_H, { type: H, mip: true });
-  b.draw(form, F_FORM, { tProfile }); b.draw(nrm, F_NORMAL, { tP: form.texture }); tick(0.25); await pause();
+  b.draw(form, F_FORM, { tProfile }); b.draw(nrm, F_NORMAL, { tP: form.texture, tProfile }); tick(0.25); await pause();
   // small copy for placing things
   const read = tex => { const t = b.target(CPU_W, CPU_H, { type: F, filter: THREE.NearestFilter }); b.draw(t, 'varying vec2 vUv; uniform sampler2D t; void main(){ gl_FragColor = textureLod(t, vUv, 0.0); }', { t: tex }); const a = new Float32Array(CPU_W * CPU_H * 4); renderer.readRenderTargetPixels(t, 0, 0, CPU_W, CPU_H, a); t.dispose(); return a; };
   const sampler = data => { const out = [0, 0, 0, 0]; return (u, v, o = out) => {

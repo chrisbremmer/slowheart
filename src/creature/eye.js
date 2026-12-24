@@ -20,13 +20,13 @@ void main(){
   vec3 P = toL(vW - vC) / EYE_R, cn = normalize(P - g * 0.44), n = normalize(mix(cn, d, smoothstep(0.46, 0.68, k)));
   float ao = smoothstep(0.25, -2.6, bag), under = smoothstep(0.2, -1.1, bag); 
   // white of the eye: brown, veined, darker into the corners
-  float vn = abs(shNoise(d * 13.0 + 2.0 * shNoise(d * 7.0)) - 0.5) * 2.0, v2 = abs(shNoise(d * 34.0 + 3.0 * shNoise(d * 12.0)) - 0.5) * 2.0; vec3 sc = mix(vec3(0.16, 0.115, 0.085), vec3(0.055, 0.036, 0.028), smoothstep(0.62, 1.05, k));
-  sc = mix(sc, vec3(0.17, 0.018, 0.010), (smoothstep(0.10, 0.0, vn) * 0.75 + smoothstep(0.08, 0.0, v2) * 0.4) * smoothstep(0.6, 0.85, k)); sc *= 0.75 + 0.5 * shNoise(d * 5.0);
+  float vn = abs(shNoise(d * 13.0 + 2.0 * shNoise(d * 7.0)) - 0.5) * 2.0, v2 = abs(shNoise(d * 34.0 + 3.0 * shNoise(d * 12.0)) - 0.5) * 2.0; vec3 sc = mix(vec3(0.055, 0.040, 0.032), vec3(0.022, 0.015, 0.013), smoothstep(0.62, 1.05, k));
+  sc = mix(sc, vec3(0.075, 0.012, 0.008), (smoothstep(0.10, 0.0, vn) * 0.75 + smoothstep(0.08, 0.0, v2) * 0.4) * smoothstep(0.6, 0.85, k)); sc *= 0.16 + 0.20 * shNoise(d * 5.0);
   // look through the cornea to the iris plane
   vec3 rf = refract(-v, cn, 1.0 / 1.34); float t = (0.80 - dot(P, g)) / min(dot(rf, g), -0.12); vec3 ip = P + rf * t; vec2 q = vec2(dot(ip, fw), dot(ip, up)) / 0.60; float r = length(q), an = atan(q.y, q.x);
   float fib = shNoise(vec2(an * 26.0, r * 2.2 + 5.0)) * 0.6 + shNoise(vec2(an * 71.0, r * 4.0)) * 0.4, crypt = shNoise(q * 6.0 + 3.0), coll = smoothstep(0.10, 0.0, abs(r - 0.60 - 0.07 * (shNoise(vec2(an * 9.0, 1.0)) - 0.5)));
-  vec3 ir = mix(vec3(0.62, 0.30, 0.055), vec3(0.20, 0.115, 0.035), smoothstep(0.42, 0.92, r)); ir = mix(ir, vec3(0.055, 0.075, 0.052), smoothstep(0.62, 0.95, r) * 0.75); ir *= 0.30 + 1.15 * pow(fib, 1.5) + 0.35 * coll; ir *= 0.55 + 0.75 * crypt; ir *= 1.0 - 0.9 * smoothstep(0.84, 1.0, r);
-  vec2 pq = q / vec2(0.50, 0.215 + 0.03 * sin(q.x * 9.0)); float pup = smoothstep(1.07, 0.95, pow(pow(abs(pq.x), 2.4) + pow(abs(pq.y), 2.4), 1.0 / 2.4)); ir = mix(ir * (1.0 - 0.35 * smoothstep(1.35, 1.0, length(pq))), vec3(0.0012, 0.0014, 0.0018), pup);
+  vec3 ir = mix(vec3(0.30, 0.135, 0.030), vec3(0.085, 0.050, 0.020), smoothstep(0.42, 0.92, r)); ir = mix(ir, vec3(0.022, 0.030, 0.026), smoothstep(0.62, 0.95, r) * 0.75); ir *= 0.30 + 1.15 * pow(fib, 1.5) + 0.35 * coll; ir *= 0.55 + 0.75 * crypt; ir *= 1.0 - 0.9 * smoothstep(0.84, 1.0, r);
+  vec2 pq = q / vec2(0.54, 0.25 - 0.05 * q.x * q.x); float pup = smoothstep(1.07, 0.95, pow(pow(abs(pq.x), 2.4) + pow(abs(pq.y), 2.4), 1.0 / 2.4)); ir = mix(ir * (1.0 - 0.35 * smoothstep(1.35, 1.0, length(pq))), vec3(0.0012, 0.0014, 0.0018), pup);
   // sunlight is bent by the cornea and pools on the far side of the iris
   vec2 sq = vec2(dot(s, fw), dot(s, up)); float pool = pow(clamp(0.55 - dot(q, sq) * 0.75, 0.0, 1.3), 2.0) * 1.8, face = max(dot(s, g) + 0.25, 0.0); vec3 S = shSunColor() * vSun; vec3 N = normalize(toW(n));
   vec3 iris = ir * (S * face * pool * under * 0.8 + shAmbient(toW(g)) * ao * 0.9);
@@ -35,7 +35,7 @@ void main(){
   float mem = smoothstep(-0.05, 0.05, dot(d, normalize(vec3(EYE_A.z * uSide, 0.0, -EYE_A.x))) - 1.0 + uBlink * 2.0); vec3 mc = vec3(0.16, 0.12, 0.11) * (0.7 + 0.5 * shNoise(d * vec3(20.0, 6.0, 20.0))); c = mix(c, mc * (S * max(dot(n, s) + 0.3, 0.0) * 0.7 * under + shAmbient(N) * ao), mem * 0.88);
   // tears: a bright line where water gathers along the lids, then the mirror
   float men = smoothstep(-0.55, -0.12, bag); vec3 rim = normalize(vR * EYE_A.x * uSide + vU * EYE_A.y + vB * EYE_A.z); N = normalize(N + men * (rim * 0.9 + vU * 0.8 * sign(d.y - EYE_A.y)));
-  N = normalize(N + 0.012 * (vec3(shNoise(d * 40.0), shNoise(d * 40.0 + 7.0), shNoise(d * 40.0 + 13.0)) - 0.5));
+  N = normalize(N + 0.005 * (vec3(shNoise(d * 40.0), shNoise(d * 40.0 + 7.0), shNoise(d * 40.0 + 13.0)) - 0.5));
   float nv = max(dot(N, V), 0.02), F = 0.026 + 0.974 * pow(1.0 - nv, 5.0); vec3 R = reflect(-V, N); R.y = mix(R.y, abs(R.y), 0.6);
   c += shSky(normalize(R)) * F * mix(ao, 0.7, men) * (0.35 + 0.65 * smoothstep(0.75, 0.1, dot(R, vU)));
   vec3 H = normalize(V + uSunDir); float nh = max(dot(N, H), 0.0); c += S * under * (min(hGgx(nh, 0.0035), 900.0) * 0.20 + min(hGgx(nh, 0.05), 12.0) * 0.02) * (0.026 + 0.974 * pow(1.0 - max(dot(H, V), 0.0), 5.0)) * step(0.0, dot(N, uSunDir)) * 3.0;

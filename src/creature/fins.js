@@ -9,11 +9,11 @@ import { SELF, GLSL_LIGHT, LIGHT_UNIFORMS, GLSL_SELF_SHADOW, GLSL_HIDE_LIGHT } f
 const NODES = 14, W = SPINE_N, H = 12;           // state texture rows: 0-7 side fins (position, chord), 8 ribbon tip lag, 9-10 frames past the tail
 // x repeats along the fin edge, y runs from root to edge. r rays, g veins, b distance to the torn edge, a thickness variation
 const T_FIN = GLSL_BAKE + /* glsl */`varying vec2 vUv;
-void main(){ vec2 p = vUv; float n = 10.0; float x = p.x + 0.010 * pfbm(vec2(p.x * 6.0, p.y * 3.0), ivec2(6, 1000003), 3, 1); float ray = 0.0, tip = 9.0;
+void main(){ vec2 p = vUv; float n = 10.0; float x = p.x + 0.055 * pfbm(vec2(p.x * 5.0, 0.5), ivec2(5, 3), 2, 2) + 0.012 * pfbm(vec2(p.x * 6.0, p.y * 3.0), ivec2(6, 1000003), 3, 1); float ray = 0.0, tip = 9.0;
   for (int k = 0; k < 3; k++) { float m = n * exp2(float(k)), on = k == 0 ? 1.0 : ss(0.28 + 0.27 * float(k - 1), 0.42 + 0.27 * float(k - 1), p.y); float f = fract(x * m) - 0.5, off = k == 0 ? 0.0 : 0.25 * (1.0 - on); f = abs(abs(f) - off); float w = (k == 0 ? 0.13 : 0.10) * (1.0 - 0.45 * p.y); ray = max(ray, on * ss(w, w * 0.25, f / 1.0) * (1.0 - 0.18 * float(k))); }
   vec2 q = p + 0.03 * vec2(pfbm(p * vec2(9, 5), ivec2(9, 1000003), 4, 5), pfbm(p * vec2(9, 5), ivec2(9, 1000003), 4, 15)); vec3 c1 = pcell(q * vec2(22, 9), ivec2(22, 1000003), 21), c2 = pcell(q * vec2(58, 26), ivec2(58, 1000003), 25); float ve = max(ss(0.10, 0.01, c1.y - c1.x), 0.55 * ss(0.10, 0.01, c2.y - c2.x));
   float seg = fract(x * n) - 0.5; float web = 0.10 * pow(abs(seg) * 2.0, 2.0); float id = floor(x * n); vec3 h = h3(ivec3(wrap(int(id), 10), 3, 9)); float tear = ss(0.10, 0.0, abs(seg - (h.x - 0.5) * 0.6)) * step(0.55, h.y) * 0.38 * h.z;
-  float edge = 0.985 - 0.09 + web * 0.9 - tear + 0.045 * pfbm(vec2(p.x * 30.0, 0.5), ivec2(30, 7), 4, 33);
+  float edge = 0.86 + web * 0.9 - tear * 0.8 + 0.16 * pfbm(vec2(p.x * 5.0, 0.5), ivec2(5, 7), 2, 37) + 0.05 * pfbm(vec2(p.x * 30.0, 0.5), ivec2(30, 7), 4, 33);
   float hole = 9.0; vec3 hc = pcell(p * vec2(13, 6), ivec2(13, 1000003), 40); if (hc.z > 0.90 && p.y > 0.35) hole = hc.x - 0.10 - 0.05 * pgn(p * vec2(60, 30), ivec2(60, 1000003), 44);
   gl_FragColor = vec4(ray, ve, clamp(min((edge - p.y) * 4.0, hole * 1.2) + 0.5, 0.0, 1.0), clamp(0.5 + 0.8 * pfbm(p * vec2(5, 3), ivec2(5, 1000003), 5, 50), 0.0, 1.0)); }`;
 
@@ -30,7 +30,7 @@ vec3 at(float p, float an, int k){ vec4 F = uFin[k]; vec3 c = cubic(p * ${(NODES
   float th = F.y * 0.17 * pow(1.0 - p, 0.8) * (3.3 * sqrt(q) * pow(1.0 - q, 1.9)) + 0.10; float ripple = sin(p * 21.0 - uTime * 1.35) * q * q * F.y * 0.055 * smoothstep(0.1, 0.4, p) + sin(p * 9.0 - uTime * 0.8 + 2.0) * q * q * F.y * 0.05;
   return c + ch * ((0.36 - q) * w * (q < 0.36 ? lead : 1.0)) + n * (sd * th + ripple); }
 void main(){ int k = int(position.z); float p = position.x, an = position.y; vec3 a = at(p, an, k), dp = at(p + 0.006, an, k) - at(p - 0.006, an, k), da = at(p, an + 0.05, k) - at(p, an - 0.05, k); vN = normalize(cross(da, dp)) ; vW = a;
-  float q = 0.5 - 0.5 * cos(an); vF = vec4(p * uFin[k].x / 82.0 + q * 0.18, q, uFin[k].y * 0.34 * pow(1.0 - p, 0.8) * 3.3 * sqrt(q) * pow(1.0 - q, 1.9), smoothstep(0.30, 0.02, p)); vQ = vec3(p * uFin[k].x, (q - 0.36) * uFin[k].y, sin(an) >= 0.0 ? 0.0 : 20.0);
+  float q = 0.5 - 0.5 * cos(an); vF = vec4(p * uFin[k].x / 120.0 + q * 0.18, q, uFin[k].y * 0.34 * pow(1.0 - p, 0.8) * 3.3 * sqrt(q) * pow(1.0 - q, 1.9), smoothstep(0.30, 0.02, p)); vQ = vec3(p * uFin[k].x, (q - 0.36) * uFin[k].y, sin(an) >= 0.0 ? 0.0 : 20.0);
   vSun = selfShadow(a, -9.0) * shCloudShadow(a); gl_Position = projectionMatrix * viewMatrix * vec4(a, 1.0); }`;
 // Ribbon and tail: position = (metres from the nose, 0..1 base to edge, +1 back / -1 belly), aEdge = (base, edge) distance from the axis
 const V_RIB = COMMON + /* glsl */`
@@ -40,22 +40,22 @@ vec3 at(float a0, float y, float side){ float h = aEdge.y - aEdge.x, a = a0 + h 
   vec3 lag = cubic(min(a / 1609.0, 1.0) * ${(SPINE_N - 1).toFixed(1)}, 8, ${SPINE_N}); float amp = h * 0.075; vec3 d = u * side * mix(aEdge.x, aEdge.y, y) + lag * y * y * min(h / 26.0, 2.2);
   return c + d + rt * (y * y * amp * (sin(a0 * 0.055 - uTime * 1.5) + 0.5 * sin(a0 * 0.121 - uTime * 2.3 + 1.0))); }
 void main(){ float a = position.x, y = position.y, s = position.z; vec3 p = at(a, y, s), da = at(a + 2.0, y, s) - at(a - 2.0, y, s), dy = at(a, y + 0.04, s) - at(a, y - 0.04, s); vN = normalize(cross(da, dy)); vW = p; float h = aEdge.y - aEdge.x;
-  vF = vec4(a / 82.0 + (s < 0.0 ? 0.37 : 0.0), y, 1.6 * pow(1.0 - y, 2.0) + 0.05, smoothstep(0.32, 0.0, y)); vQ = vec3(a, y * h, 0.0); vSun = selfShadow(p + normalize(dy) * 6.0 * (1.0 - y), -9.0) * shCloudShadow(p); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`;
+  vF = vec4(a / 120.0 + (s < 0.0 ? 0.37 : 0.0), y, 1.6 * pow(1.0 - y, 2.0) + 0.05, smoothstep(0.32, 0.0, y)); vQ = vec3(a, y * h, 0.0); vSun = selfShadow(p + normalize(dy) * 6.0 * (1.0 - y), -9.0) * shCloudShadow(p); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`;
 const FRAG = GLSL_LIGHT + GLSL_HIDE_LIGHT + /* glsl */`
 uniform sampler2D tRay, tHide, tWater; uniform float uSolid; varying vec3 vW, vN, vQ; varying vec4 vF; varying float vSun;
 void main(){
   vec4 r = texture(tRay, vF.xy); float mem = smoothstep(0.30, 0.55, vF.y); float e = (r.b - 0.5) / max(fwidth(r.b), 1e-4) + 0.5; if (vF.y > 0.28 && e < 0.02) discard;
   vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; vec3 g = n;
   // raised rays and leathery grain from screen-space slopes of the maps
-  vec4 h1 = texture(tHide, vQ.xy / 15.0), h2 = texture(tHide, vQ.yx / 4.1); float hgt = r.r * 1.1 * (0.35 + 0.65 * mem) + r.g * 0.22 + h1.b * 0.32 + h2.b * 0.08;
-  vec3 px = dFdx(vW), py = dFdy(vW); float dx = dFdx(hgt), dy = dFdy(hgt); vec3 r1 = cross(py, n), r2 = cross(n, px); float det = dot(px, r1); vec3 gr = sign(det) * (dx * r1 + dy * r2); n = normalize(abs(det) * n - gr * smoothstep(1400.0, 200.0, dist));
-  float root = vF.w, tau = vF.z * 0.55 + 0.30 + r.r * mix(0.5, 1.7, mem) + r.g * 0.55 + (r.a - 0.5) * 0.7 + root * 2.6; tau = max(tau, 0.12);
+  vec4 h1 = texture(tHide, vQ.xy / 15.0), h2 = texture(tHide, vQ.yx / 4.1); float hgt = r.r * 0.65 * (0.35 + 0.65 * mem) + r.g * 0.22 + h1.b * 0.32 + h2.b * 0.08;
+  vec3 px = dFdx(vW), py = dFdy(vW); float dx = dFdx(hgt), dy = dFdy(hgt); vec3 r1 = cross(py, n), r2 = cross(n, px); float det = dot(px, r1); vec3 gr = sign(det) * (dx * r1 + dy * r2); n = normalize(abs(det) * n - gr * smoothstep(650.0, 90.0, dist));
+  float root = vF.w, tau = vF.z * 0.70 + 0.62 + r.r * mix(0.4, 1.8, mem) + r.g * 0.38 + (r.a - 0.5) * 0.5 + root * 2.6; tau = max(tau, 0.12);
   vec3 alb = mix(vec3(0.030, 0.042, 0.056), vec3(0.060, 0.050, 0.052), mem * (1.0 - r.r * 0.5)) * (0.55 + 0.8 * h1.b) * (0.7 + 0.6 * r.a); alb *= 0.6 + 0.4 * h1.a;
   float wr = texture(tWater, vQ.xy / 47.0).g, wet = clamp(0.35 + smoothstep(0.38, 0.6, wr), 0.0, 1.0), ao = 1.0 - 0.55 * root * root;
   vec3 c = hideLight(n, normalize(mix(g, n, 0.6)), V, alb, 0.5, wet * 0.9, 0.24 + 0.2 * (1.0 - wet), ao, vSun, 1.0);
   // light coming through: blood and membrane pass red, thin places orange
-  float back = max(-dot(g, uSunDir), 0.0), side = dot(g, V) * dot(g, uSunDir) < 0.0 ? 1.0 : 0.0; vec3 T = exp(-tau * vec3(0.42, 1.75, 4.2)); float fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
-  c += shSunColor() * vSun * T * (0.20 * back + 0.10 * fwd + 0.10 * back * fwd * 4.0) * side * vec3(1.0, 0.62, 0.42) + shAmbient(-g) * T * 0.05;
+  float back = max(-dot(g, uSunDir), 0.0), side = dot(g, V) * dot(g, uSunDir) < 0.0 ? 1.0 : 0.0; vec3 T = exp(-tau * vec3(0.20, 1.45, 3.1)); float fwd = pow(max(dot(-V, uSunDir), 0.0), 5.0);
+  c += shSunColor() * vSun * T * (0.34 * back + 0.07 * fwd + 0.30 * back * fwd) * side * vec3(1.0, 0.58, 0.36) + shAmbient(-g) * T * 0.22;
   gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), clamp(vF.y > 0.28 ? e : 1.0, 0.0, 1.0));
 }`;
 
