@@ -10,12 +10,12 @@ import { makeRustMaps, GLSL_IRON } from './rust.js';
 
 // s, theta: place on the body. lean: back toward the tail, side: round the body. d: bar thickness of the chain (a link is 6 d long).
 const HARPOONS = [
-  { s: 0.262, theta: 0.62, lean: 0.52, side: 0.10, top: 27, r: 0.86, bend: [-3.4, 1.0, 0.5], chain: 300, d: 1.12, turns: 9, ends: [9, 5.5], spin: 0.5 },
-  { s: 0.152, theta: 0.42, lean: 0.62, side: -0.16, top: 22, r: 0.72, bend: [-1.2, -2.2, -0.4], chain: 150, d: 0.92, turns: 6, ends: [7, 4], spin: 1.4 },
-  { s: 0.352, theta: 0.98, lean: 0.38, side: 0.22, top: 25, r: 0.80, bend: [1.6, 2.8, 0.2], chain: 240, d: 1.05, turns: 11, ends: [11, 6], spin: 2.2 },
-  { s: 0.212, theta: -0.62, lean: 0.70, side: -0.12, top: 24, r: 0.76, bend: [-4.6, 0.4, 1.4], chain: 180, d: 0.98, turns: 7, ends: [6, 8], spin: 0.1 },
-  { s: 0.455, theta: 0.28, lean: 0.46, side: 0.05, top: 21, r: 0.68, bend: [-0.6, 1.4, -0.3], chain: 210, d: 0.88, turns: 8, ends: [8, 3.5], spin: 2.8 },
-  { s: 0.318, theta: -0.18, lean: 0.80, side: 0.18, top: 23, r: 0.74, bend: [-2.4, -3.0, 0.6], chain: 130, d: 0.95, turns: 5, ends: [5, 9], spin: 1.0 },
+  { s: 0.262, theta: 0.62, lean: 0.52, side: 0.10, top: 36, r: 0.86, bend: [-3.4, 1.0, 0.5], chain: 300, d: 1.12, turns: 9, ends: [9, 5.5], spin: 0.5 },
+  { s: 0.152, theta: 0.42, lean: 0.62, side: -0.16, top: 30, r: 0.72, bend: [-1.2, -2.2, -0.4], chain: 150, d: 0.92, turns: 6, ends: [7, 4], spin: 1.4 },
+  { s: 0.352, theta: 0.98, lean: 0.38, side: 0.22, top: 34, r: 0.80, bend: [1.6, 2.8, 0.2], chain: 240, d: 1.05, turns: 11, ends: [11, 6], spin: 2.2 },
+  { s: 0.212, theta: -0.62, lean: 0.70, side: -0.12, top: 33, r: 0.76, bend: [-4.6, 0.4, 1.4], chain: 180, d: 0.98, turns: 7, ends: [6, 8], spin: 0.1 },
+  { s: 0.455, theta: 0.28, lean: 0.46, side: 0.05, top: 29, r: 0.68, bend: [-0.6, 1.4, -0.3], chain: 210, d: 0.88, turns: 8, ends: [8, 3.5], spin: 2.8 },
+  { s: 0.318, theta: -0.18, lean: 0.80, side: 0.18, top: 31, r: 0.74, bend: [-2.4, -3.0, 0.6], chain: 130, d: 0.95, turns: 5, ends: [5, 9], spin: 1.0 },
 ];
 const ROWS = 5, DRIPS = 640, X = THREE.Vector3, clamp = (x, a, b) => x < a ? a : x > b ? b : x, smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
@@ -80,7 +80,7 @@ export function buildIron(ctx, creature) {
           float l = aHang.x, sd = aHang.z * 6.28; vec3 D = uHang, e1 = normalize(cross(D, vec3(0.21, 0.35, 0.91))), e2 = cross(D, e1);
           vec3 a = vec3(0.0); a += D * l * (1.0 - 0.06 * sin(l * 0.4 + sd)); float k = 0.16 * l * smoothstep(0.0, 5.0, l);
           a += e1 * k * (0.6 * sin(uTime * 3.1 - l * 0.75 + sd) + 0.5 * sin(l * 0.6 + sd * 3.0)) + e2 * k * (0.5 * sin(uTime * 2.3 - l * 0.62 + sd * 2.0) + 0.4 * cos(l * 0.8 + sd));
-          float f = max(l - aHang.w, 0.0) * aHang.y; a += (e1 * cos(sd * 7.0) + e2 * sin(sd * 7.0)) * f * (0.7 + 0.3 * sin(uTime * 7.0 + sd * 9.0)) * step(0.01, aHang.w);
+          float f = max(l - aHang.w, 0.0) * aHang.y; a += (e1 * cos(aTan.x) + e2 * sin(aTan.x)) * f * (0.7 + 0.3 * sin(uTime * 7.0 + aTan.x * 9.0)) * step(0.01, aHang.w);
           vN = e1 * normal.x + e2 * normal.y; vT = D; vW = (modelMatrix * vec4(position, 1.0)).xyz + a + vN * normal.z;
         } else { vN = M * normal; vT = M * aTan; vW = (modelMatrix * vec4(position, 1.0)).xyz; }
         vHide = vec4(uHideN.xyz, position.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
@@ -125,8 +125,8 @@ export function buildIron(ctx, creature) {
       void main(){ float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.13;
         vec3 n = normalize(normalize(vN) - vT * g.x - vB * g.y), v = normalize(uCamPos - vW);
         float scar = smoothstep(0.35, 0.95, vMat.x * 0.9 + 0.5 * (h - 0.45)) , r = length(vUv);
-        vec3 alb = mix(vec3(0.021, 0.024, 0.030), vec3(0.055, 0.058, 0.066), h); alb = mix(alb, vec3(0.20, 0.165, 0.155), scar * 0.62 * smoothstep(9.0, 2.5, r)); alb = mix(alb, vec3(0.085, 0.022, 0.018) * (0.5 + h), raw);
-        float rustRun = smoothstep(0.45, 0.8, shNoise(vec2(atan(vUv.y, vUv.x) * 7.0, r * 0.25)) + 0.25 * h) * smoothstep(7.5, 1.0, r); alb = mix(alb, vec3(0.12, 0.045, 0.018), rustRun * 0.55 * (1.0 - raw));
+        vec3 alb = mix(vec3(0.016, 0.018, 0.023), vec3(0.046, 0.049, 0.057), h); alb = mix(alb, vec3(0.135, 0.115, 0.112), scar * 0.5 * smoothstep(9.0, 2.5, r)); alb = mix(alb, vec3(0.050, 0.014, 0.012) * (0.5 + h), raw);
+        float rustRun = smoothstep(0.45, 0.8, shNoise(vec2(atan(vUv.y, vUv.x) * 7.0, r * 0.25)) + 0.25 * h) * smoothstep(7.5, 1.0, r); alb = mix(alb, vec3(0.075, 0.032, 0.018), rustRun * 0.45 * (1.0 - raw));
         float ao = vMat.w, nl = max(dot(n, uSunDir), 0.0), nv = max(dot(n, v), 0.02); vec3 sun = shSunColor() * shCloudShadow(vW) * smoothstep(0.1, 0.6, ao);
         vec3 c = alb * (sun * nl + shAmbient(n) * ao), hh = normalize(uSunDir + v); float ro = mix(0.34, 0.2, raw), a2 = ro * ro * ro * ro, nh = max(dot(n, hh), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
         c += sun * nl * (0.03 + 0.97 * pow(1.0 - max(dot(v, hh), 0.0), 5.0)) * a2 / (d * d) * 0.25; c += shSky(reflect(-v, n)) * (0.03 + 0.7 * pow(1.0 - nv, 5.0)) * ao;

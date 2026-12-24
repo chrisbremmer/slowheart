@@ -32,6 +32,13 @@ export class Forge {
     const reps = closed ? Math.max(1, Math.round(len / uLen)) / len : 1 / uLen;
     return this.grid(na, nb, (a, b0, b) => { const f = b0 / nb * TAU, r = radius(a / na, f, L[a]), p = c[a].clone().addScaledVector(S[a], Math.cos(f) * r).addScaledVector(U[a], Math.sin(f) * r); return { p, u: L[a] * reps, m: mat ? mat(a / na, f, L[a], p) : [0, 0, 0, 1] }; }, { closed });
   }
+  // Straight-sided forging: each side of the outline is its own grid, so edges stay crisp. outline(t) -> corner points, in order round the direction of travel.
+  prism(na, outline, len, uLen, mat, nb = 2) {
+    const rows = []; for (let a = 0; a <= na; a++) rows.push(outline(a / na)); const N = rows[0].length;
+    for (let k = 0; k < N; k++) { const base = this.count, d1 = V(), d2 = V(), n = V(), P = (a, b) => rows[Math.min(Math.max(a, 0), na)][k].clone().lerp(rows[Math.min(Math.max(a, 0), na)][(k + 1) % N], b / nb), w = nb + 1;
+      for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const p = P(a, b); d1.subVectors(P(a + 1, b), P(a - 1, b)); d2.subVectors(P(a, nb), P(a, 0)); if (d2.lengthSq() < 1e-10) d2.subVectors(P(Math.max(a - 2, 0), nb), P(Math.max(a - 2, 0), 0)); n.crossVectors(d2, d1).normalize(); d1.normalize(); this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.t.push(d1.x, d1.y, d1.z); this.uv.push(a / na * len / uLen, k * 0.37 + b / nb * 0.3); this.m.push(...mat(a / na, b / nb, k, p)); this.h?.push(0, 0, 0, 0); }
+      for (let a = 0; a < na; a++) for (let b = 0; b < nb; b++) { const q = base + a * w + b, l = q + w; this.i.push(q, q + 1, l, l, q + 1, l + 1); } this.count += (na + 1) * w; }
+  }
   dome(c, n, r, h) { // rivet head
     const s = V(Math.abs(n.y) < 0.9 ? 0 : 1, Math.abs(n.y) < 0.9 ? 1 : 0, 0).cross(n).normalize(), t = V().crossVectors(n, s);
     this.grid(5, 9, (a, b) => { const e = a / 5 * 1.5, f = b / 9 * TAU, q = Math.cos(e) * r, z = Math.sin(e) * h; return { p: c.clone().addScaledVector(s, Math.cos(f) * q).addScaledVector(t, Math.sin(f) * q).addScaledVector(n, z - 0.02), u: a * 0.04, m: [a > 3 ? 0.45 : 0, a < 2 ? 0.9 : 0.1, 0, a === 0 ? 0.45 : 0.9] }; });
@@ -73,54 +80,60 @@ export function linkGeometry(na, nb, { ring = 0, broken = false, ao = true, seed
 
 // ---- One harpoon in metres. Y points out of the hide, the origin is where it enters, X is the plane of the barbs.
 export function harpoonGeometry(o) {
-  const g = new Forge(true), rnd = mulberry(o.seed), { top, bend, r } = o, k = o.seed;
-  // Centre line: straight through the hide, then bent by loads it has carried.
-  const line = y => { const q = Math.max(y - o.kink, 0) / (top - o.kink), a = bend[0] * q * q + bend[2] * sm(0, 0.25, q) * q, b = bend[1] * q * q * (1.6 - 0.6 * q); return V(a, y - (a * a + b * b) / (2.4 * top), b); };
+  const g = new Forge(true), rnd = mulberry(o.seed), { top, bend, r } = o, k = o.seed, uL = TAU * r * 2;
+  // Centre line: straight through the hide, then bent by loads it has carried, with one sharper kink.
+  const line = y => { const q = Math.max(y - o.kink, 0) / (top - o.kink), j = Math.max(q - 0.52, 0), a = bend[0] * q * q + bend[2] * j * 2, b = bend[1] * q * q * (1.6 - 0.6 * q); return V(a, y - (a * a + b * b) / (2.4 * top), b); };
   const T = y => line(y + 0.05).sub(line(y - 0.05)).normalize(), S = (y, f) => { const t = T(y), s = V(0, 0, 1).addScaledVector(t, -t.z).normalize(), u = V().crossVectors(t, s); return s.multiplyScalar(Math.cos(f)).addScaledVector(u, Math.sin(f)); };
-  const bands = [[o.socket + 0.5, 0.75, 0.17], [o.socket + 3.4, 0.55, 0.13], [top - 5.2, 0.8, 0.15], [top - 1.9, 0.6, 0.12]];
-  const shank = y => { let q = r * (0.60 + 0.40 * sm(o.socket - 2.6, o.socket + 0.4, y)) * (1 - 0.10 * sm(o.socket + 4, top, y)); q *= 1 + 0.16 * Math.exp(-(((y - o.socket + 3.1) / 0.5) ** 2)); return q; };
-  const band = y => bands.reduce((a, [c, w, h]) => a + h * sm(w * 0.5 + 0.06, w * 0.5 - 0.05, Math.abs(y - c)), 0);
-  const y0 = -5, na = Math.round((top - y0) * 4.2), edges = [];
-  for (let a = 0; a <= na; a++) edges.push(y0 + (top - y0) * a / na); // pull rows onto band edges so they stay crisp
-  for (const [c, w] of bands) for (const e of [-0.11, -0.02, 0.02, 0.11]) for (const s of [-1, 1]) { const y = c + s * (w * 0.5 - e); let b = 0; edges.forEach((q, i) => { if (Math.abs(q - y) < Math.abs(edges[b] - y)) b = i; }); edges[b] = y; }
-  edges.sort((a, b) => a - b);
-  const flat = f => { const q = ((f / TAU * 8) % 1 + 1) % 1 - 0.5; return 0.35 + 0.65 * Math.cos(Math.PI / 8) / Math.cos(q * TAU / 8); }; // forged eight-sided, corners worn
-  g.tube(na, 32, t => { const y = edges[Math.round(t * na)]; return { c: line(y), T: T(y) }; }, (t, f) => { const y = edges[Math.round(t * na)], b = band(y);
-    return (shank(y) * flat(f + 0.2) + b) * (1 + 0.030 * noise3(Math.cos(f) * 1.6, y * 0.9, Math.sin(f) * 1.6, k) + 0.022 * noise3(Math.cos(f) * 3, y * 2.3, Math.sin(f) * 3, k + 3)) - 0.05 * Math.max(0, noise3(Math.cos(f) * 2, y * 0.55, Math.sin(f) * 2, k + 9) - 0.35); },
-  t => { const y = edges[Math.round(t * na)]; let joint = 0, run = 0.25 * sm(4, 0, y); for (const [c, w] of bands) { const d = Math.abs(y - c) - w * 0.5; joint = Math.max(joint, sm(0.4, 0.02, d) * sm(-0.08, 0.02, d)); if (y < c) run = Math.max(run, sm(5.5, 0.2, c - y)); }
-    return [0.30 * band(y) / 0.15 * 0.5, joint, run, (1 - 0.45 * joint) * (0.45 + 0.55 * sm(0.2, 5, y))]; }, { uLen: TAU * r * 2 });
-  for (const [c, w, h] of bands) { const n = w > 0.7 ? 10 : 8; for (let q = 0; q < n; q++) { const f = (q + 0.5) / n * TAU, d = S(c, f); if (rnd() < 0.07) continue; g.dome(line(c).addScaledVector(d, shank(c) * flat(f + 0.2) + h - 0.03), d, r * 0.17, r * 0.13); } }
-  // Barbs: blades that leave the head deep in the flesh and sweep back out through the hide.
+  const sock = o.socket, bands = [[sock + 0.6, 1.0, 0.13], [sock + 5.6, 0.62, 0.11], [top - 6.4, 0.7, 0.12], [top - 1.7, 0.85, 0.14]];
+  // Slim square-ish shank below, a cone where it is welded into the socket, then the heavy eight-sided shaft.
+  const shank = y => r * (0.52 + 0.48 * sm(sock - 2.4, sock + 0.1, y)) * (1 - 0.13 * sm(sock + 6, top, y));
+  const flat = f => { const q = ((f / TAU * 8) % 1 + 1) % 1 - 0.5; return 0.12 + 0.88 * Math.cos(Math.PI / 8) / Math.cos(q * TAU / 8); };
+  const forged = (y, f) => 1 + 0.016 * noise3(Math.cos(f) * 1.6, y * 0.8, Math.sin(f) * 1.6, k) - 0.05 * Math.max(0, noise3(Math.cos(f) * 2.2, y * 0.7, Math.sin(f) * 2.2, k + 9) - 0.45);
+  const below = y => { let j = 0, run = 0.3 * sm(5, 0, y); for (const [c, w] of bands) { const d = Math.abs(y - c) - w * 0.5; j = Math.max(j, sm(0.28, 0.0, d)); if (y < c) run = Math.max(run, sm(6.5, 0.2, c - y)); } return [j, run]; };
+  const y0 = -5, na = Math.round((top - y0) * 2.6);
+  g.tube(na, 40, t => { const y = y0 + (top - y0) * t; return { c: line(y), T: T(y) }; }, (t, f) => { const y = y0 + (top - y0) * t; return shank(y) * flat(f + 0.2) * forged(y, f); },
+    (t, f) => { const y = y0 + (top - y0) * t, [j, run] = below(y), q = Math.abs(((f + 0.2) / TAU * 8 % 1 + 1) % 1 - 0.5) * 2; return [0.42 * sm(0.72, 0.98, q), j * 0.8, run, (1 - 0.45 * j) * (0.45 + 0.55 * sm(0.2, 5, y))]; }, { uLen: uL });
+  // Shrunk-on bands: a bevelled hoop each, every face its own strip.
+  for (const [c, w, h] of bands) { const R = Math.max(shank(c - w / 2), shank(c + w / 2)), e = 0.05, prof = [[-w / 2, R * 0.9], [-w / 2, R + h - e], [-w / 2 + e, R + h], [w / 2 - e, R + h], [w / 2, R + h - e], [w / 2, R * 0.9]];
+    for (let q = 0; q < 5; q++) { const A = prof[q], B = prof[q + 1], m = q === 2 ? 3 : 1; g.grid(m, 40, (a, b0, b) => { const t = a / m, y = c + A[0] + (B[0] - A[0]) * t, f = b0 / 40 * TAU, rr = (A[1] + (B[1] - A[1]) * t) * (1 + 0.010 * noise3(Math.cos(f) * 2, c, Math.sin(f) * 2, k + 5)); return { p: line(y).addScaledVector(S(y, f), rr), u: y / uL + 0.31, m: [q === 1 || q === 3 ? 0.8 : 0.12, q === 0 || q === 4 ? 0.7 : 0, 0.45, q === 0 || q === 4 ? 0.6 : 1] }; }); }
+    const n = 10; for (let q = 0; q < n; q++) { const f = (q + 0.5) / n * TAU, d = S(c, f); if (rnd() < 0.06) continue; g.dome(line(c).addScaledVector(d, R + h - 0.01), d, r * 0.13, r * 0.085); } }
+  // Two long straps riveted up from the socket.
+  for (const f0 of [Math.PI / 2, -Math.PI / 2]) { const ya = sock + 0.9, yb = sock + 5.6, W = r * 0.36, H = 0.10;
+    g.prism(18, t => { const y = ya + (yb - ya) * t, d = S(y, f0), s = S(y, f0 + Math.PI / 2), R = shank(y) * 0.985, c = line(y), w = W; const P = (a, b) => c.clone().addScaledVector(s, a).addScaledVector(d, b); return [P(-w, R * 0.80), P(w, R * 0.80), P(w, R + H - 0.03), P(w - 0.04, R + H), P(-w + 0.04, R + H), P(-w, R + H - 0.03)].reverse(); }, yb - ya, uL, (t, b, q) => [q === 0 || q === 2 ? 0.75 : 0.1, q === 1 ? 0.05 : 0.45, 0.5, q === 1 ? 1 : 0.75]);
+    for (let q = 0; q < 6; q++) { const y = ya + 0.65 + q * 0.72, d = S(y, f0); g.dome(line(y).addScaledVector(d, shank(y) + H - 0.02), d, r * 0.12, r * 0.08); } }
+  // Barbs: flat hammered blades with a ridge and ground edges, leaving the head deep in the flesh and sweeping back out through the hide.
   for (const [ang, len, sp] of o.barbs) {
-    const dx = V(Math.cos(ang), 0, Math.sin(ang)), sd = V(-Math.sin(ang), 0, Math.cos(ang)), c = t => V(0, -4.6 + (len + 4.6) * t, 0).addScaledVector(dx, 0.25 + sp * (0.95 * t + 0.35 * t * t * t - 0.18 * Math.sin(t * Math.PI)));
-    g.grid(26, 12, (a, b0, b) => { const t = a / 26, e = t < 0.999 ? Math.pow(1 - t, 0.62) : 0, C = c(t), Tn = c(t + 0.01).sub(c(t - 0.01)).normalize(), O = V().crossVectors(sd, Tn).normalize(), f = b0 / 12 * TAU, cs = Math.cos(f), sn = Math.sin(f);
-      const wide = (0.42 + 1.15 * e) * r * 0.95, thick = (0.10 + 0.52 * e) * r * 0.9, q = Math.pow(Math.abs(cs), 0.8) + Math.pow(Math.abs(sn), 0.8), edge = Math.abs(cs), nick = 1 - 0.16 * edge * Math.max(0, noise3(t * 14, cs * 2, len, k + 21));
-      return { p: C.addScaledVector(O, cs / q * 1.12 * wide * nick * (t > 0.97 ? 0.4 : 1)).addScaledVector(sd, sn / q * 1.12 * thick), u: t * len / (TAU * r), m: [sm(0.72, 1, edge) * 0.8 * sm(0.45, 0.9, t) + 0.5 * sm(0.93, 1, t), sm(0.45, 0.2, t) * 0.5, 0.35, 0.4 + 0.6 * sm(-0.5, 3, C.y)] }; });
+    const dx = V(Math.cos(ang), 0, Math.sin(ang)), sd = V(-Math.sin(ang), 0, Math.cos(ang)), c = t => V(0, -4.6 + (len + 4.6) * t, 0).addScaledVector(dx, 0.2 + sp * (1.02 * t - 0.10 * Math.sin(t * Math.PI) + 0.12 * Math.max(0, t - 0.7) / 0.3)), L = Math.hypot(len + 4.6, sp);
+    g.prism(30, t => { const C = c(t), Tn = c(t + 0.01).sub(c(t - 0.01)).normalize(), O = V().crossVectors(sd, Tn).normalize(), e = Math.max(1 - t, 0.004), wide = r * (1.75 * Math.pow(e, 0.8) + 0.10) , th = r * (0.10 + 0.34 * Math.pow(e, 0.7)) * sm(1.0, 0.985, t) + 0.01, n1 = 1 - 0.14 * Math.max(0, noise3(t * 13, 1, len, k + 21)), n2 = 1 - 0.2 * Math.max(0, noise3(t * 11, 5, len, k + 23));
+      const P = (a, b) => C.clone().addScaledVector(O, a).addScaledVector(sd, b); return [P(wide * 0.62 * n1, 0), P(wide * 0.36, th * 0.72), P(-wide * 0.10, th), P(-wide * 0.55 * n2, th * 0.35), P(-wide * 0.55 * n2, -th * 0.35), P(-wide * 0.10, -th), P(wide * 0.36, -th * 0.72)]; },
+    L, uL, (t, b, q, p) => [Math.max(q === 0 ? 0.85 * (1 - b) : q === 6 ? 0.85 * b : q === 3 ? 0.3 : 0.1, 0.8 * sm(0.93, 1, t)), 0.4 * sm(0.5, 0.2, t), 0.45, 0.4 + 0.6 * sm(-0.5, 3, p.y)], 3);
   }
   // The eye: the shaft splits and closes again round a hole.
   const eyeR = o.eye, C = line(top).addScaledVector(T(top), eyeR + 0.10), ax = T(top), ex = S(top, Math.PI / 2), ez = V().crossVectors(ex, ax);
-  g.tube(44, 16, t => { const f = t * TAU - Math.PI / 2; return { c: C.clone().addScaledVector(ex, Math.cos(f) * eyeR).addScaledVector(ax, Math.sin(f) * eyeR), T: ex.clone().multiplyScalar(-Math.sin(f)).addScaledVector(ax, Math.cos(f)), side: ez }; }, (t, f) => { const low = Math.abs(((t + 0.5) % 1) - 0.5) * 2; return r * (0.52 + 0.24 * sm(0.45, 0, low)) * (1 + 0.05 * noise3(Math.cos(t * TAU) * 2, Math.sin(t * TAU) * 2, f, k + 31)); },
+  g.tube(44, 16, t => { const f = t * TAU - Math.PI / 2; return { c: C.clone().addScaledVector(ex, Math.cos(f) * eyeR).addScaledVector(ax, Math.sin(f) * eyeR), T: ex.clone().multiplyScalar(-Math.sin(f)).addScaledVector(ax, Math.cos(f)), side: ez }; }, (t, f) => { const low = Math.abs(((t + 0.5) % 1) - 0.5) * 2; return r * (0.46 + 0.26 * sm(0.45, 0, low)) * (1 + 0.05 * noise3(Math.cos(t * TAU) * 2, Math.sin(t * TAU) * 2, f, k + 31)); },
     (t, f, l, p) => { const q = p.clone().sub(C), up = q.dot(ax), rad = Math.hypot(up, q.dot(ex)); return [sm(eyeR, eyeR - r * 0.5, rad) * sm(-0.1, 0.9, up / eyeR), sm(-0.55, -1.0, up / eyeR) * 0.9, 0.5, 0.7 + 0.3 * sm(eyeR - 0.3, eyeR + 0.3, rad)]; }, { closed: true, uLen: TAU * r });
   // Rope: turns wound under a band, then torn ends that hang and stream (placed in the vertex shader from aHang).
   const rr = 0.155, turns = o.turns, ry = o.ropeAt, wob = f => ry + f / TAU * rr * 2.02 + 0.09 * noise3(f * 0.35, k, 0, 5);
   const rp = f => { const y = wob(f), s = S(y, f); return line(y).addScaledVector(s, shank(y) * 0.98 + rr * 0.72 + 0.03 * noise3(f, 1, k, 6)); };
   g.tube(turns * 26, 7, t => { const f = t * turns * TAU; return { c: rp(f), T: rp(f + 0.03).sub(rp(f - 0.03)).normalize(), side: S(wob(f), f) }; }, () => rr, (t, f) => [-1, 0, 0, 0.35 + 0.65 * sm(-0.2, 0.9, Math.cos(f))], { uLen: TAU * rr });
-  const strand = (root, len, rad, l0, spread, seg, seed) => {
-    const base = g.count, nb = 6; for (let a = 0; a <= seg; a++) for (let b = 0; b <= nb; b++) { const l = l0 + (len - l0) * a / seg, f = b / nb * TAU, taper = a === seg ? 0.15 : 1; g.p.push(root.x, root.y, root.z); g.n.push(Math.cos(f), Math.sin(f), rad * taper); g.t.push(0, 1, 0); g.uv.push(l / (TAU * rr), b / nb); g.m.push(-1, 0, 0, 0.9); g.h.push(l, spread, seed, l0); }
+  const strand = (root, len, rad, l0, spread, seg, seed, fibre) => {
+    const base = g.count, nb = 6; for (let a = 0; a <= seg; a++) for (let b = 0; b <= nb; b++) { const l = l0 + (len - l0) * a / seg, f = b / nb * TAU, taper = a === seg ? 0.15 : 1; g.p.push(root.x, root.y, root.z); g.n.push(Math.cos(f), Math.sin(f), rad * taper); g.t.push(fibre, 1, 0); g.uv.push(l / (TAU * rr), b / nb); g.m.push(-1, 0, 0, 0.9); g.h.push(l, spread, seed, l0); }
     for (let a = 0; a < seg; a++) for (let b = 0; b < nb; b++) { const q = base + a * (nb + 1) + b, w = q + nb + 1; g.i.push(q, q + 1, w, w, q + 1, w + 1); } g.count += (seg + 1) * (nb + 1); };
-  for (let q = 0; q < o.ends.length; q++) { const len = o.ends[q], root = rp(q ? turns * TAU - 0.3 - q : 0.2), sd = rnd(); strand(root, len, rr, 0, 0, 22, sd); for (let j = 0; j < 7; j++) strand(root, len + 0.5 + rnd() * 1.6, rr * (0.22 + 0.2 * rnd()), len - 0.12, 0.25 + rnd() * 0.75, 6, sd + 0.13 + j * 0.9); }
+  for (let q = 0; q < o.ends.length; q++) { const len = o.ends[q], root = rp(q ? turns * TAU - 0.3 - q : 0.2), sd = rnd(); strand(root, len, rr, 0, 0, 26, sd, 0); for (let j = 0; j < 11; j++) strand(root, len + 0.4 + rnd() * 1.5, rr * (0.16 + 0.22 * rnd()), len - 0.35, 0.08 + rnd() * 0.5, 7, sd, j * 2.4 + rnd()); }
   const geo = g.geometry(); geo.boundingSphere.radius += 14; geo.userData = { eye: C.addScaledVector(ax, 0), axis: ax.clone(), line }; return geo;
 }
 
 // ---- Puckered hide round an entry: a collar in resting (s, theta) space, so it bends with the body.
 // Attributes: aRest (s, theta, radius, height), normal (along, out, round), aMat (ridge, raw flesh, cover, ambient), uv in metres.
 export function woundGeometry(o, hide, bodyLen) {
-  const na = 132, nr = 34, seed = o.seed, P = [], r0 = o.r * 0.55, big = o.size; hide.at(o.s, o.theta); const R0 = hide.R;
+  const na = 200, nr = 34, seed = o.seed, P = [], r0 = o.r * 0.55, big = o.size; hide.at(o.s, o.theta); const R0 = hide.R;
   const H = (x, z) => { // height over the hide at x along the body, z round it
-    const a = Math.atan2(z, x * 0.72), d = Math.hypot(x * 0.72, z), n = noise3(Math.cos(a) * 2.2, Math.sin(a) * 2.2, 1.5, seed), folds = 11, w = a * folds + 2.6 * noise3(Math.cos(a) * 1.4, Math.sin(a) * 1.4, d * 0.10, seed + 2);
-    const lip = r0 + 0.8 + 0.45 * n, up = (1.35 + 0.75 * n) * o.lift, fold = Math.pow(0.5 + 0.5 * Math.cos(w), 0.7), torn = 0.55 * Math.max(0, noise3(Math.cos(a) * 5, Math.sin(a) * 5, 4, seed + 4));
-    let h = d < lip ? up - (up + 2.0) * Math.pow(1 - Math.max(0, d - r0 * 0.4) / (lip - r0 * 0.4), 1.7) : up * Math.exp(-(d - lip) / (1.7 + 0.5 * n)); h -= torn * sm(1.6, 0, Math.abs(d - lip));
-    const reach = sm(lip * 0.75, lip + 0.6, d) * Math.exp(-Math.max(0, d - lip) / (big * 0.30)); h += (fold - 0.62) * (0.95 + 0.5 * n) * reach; h += 0.10 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach + 0.05 * noise3(x * 4.5, z * 4.5, 2, seed + 7) * sm(big, 1, d);
+    const a = Math.atan2(z, x * 0.72), d = Math.hypot(x * 0.72, z), ca = Math.cos(a), sa = Math.sin(a), n = noise3(ca * 2.2, sa * 2.2, 1.5, seed);
+    // Fine drawn-in wrinkles that merge outward, over one low swollen mound.
+    const wr = (f, w, kk) => { const q = 0.5 + 0.5 * Math.sin(a * f + w * noise3(ca * 1.6, sa * 1.6, d * 0.16, seed + kk)); return 1 - Math.pow(q, 2.2); }, f1 = wr(17, 3.2, 2), f2 = wr(41, 4.5, 3), far = sm(2.0, 5.5, d);
+    const lip = r0 + 0.55 + 0.5 * n, up = (0.85 + 0.6 * n) * o.lift, torn = 0.7 * Math.max(0, noise3(ca * 4, sa * 4, 4, seed + 4) - 0.1);
+    let h = d < lip ? up - (up + 2.2) * Math.pow(1 - Math.max(0, d - r0 * 0.3) / (lip - r0 * 0.3), 1.5) : up * (0.45 * Math.exp(-(d - lip) / 0.7) + 0.55 * Math.exp(-(d - lip) / 3.4)); h -= torn * sm(1.3, 0, Math.abs(d - lip));
+    const reach = sm(lip * 0.8, lip + 0.35, d) * Math.exp(-Math.max(0, d - lip) / (big * 0.24)), fold = f1 * 0.7 + f2 * 0.3; h += (f1 - 0.6) * (0.42 + 0.25 * n) * reach + (f2 - 0.6) * 0.16 * reach * (0.4 + 0.6 * far); h += 0.05 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach;
     return { h, d, fold, lip, reach, torn }; };
   const g = new THREE.BufferGeometry(), rest = [], nrm = [], mat = [], uv = [], idx = [];
   for (let i = 0; i <= nr; i++) for (let j = 0; j <= na; j++) {
