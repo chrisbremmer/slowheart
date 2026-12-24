@@ -36,7 +36,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   float px = max(length(dFdx(vQ)), length(dFdy(vQ))); // metres of skin under one pixel, at its longest
   vec4 nm = texture(tNrm, uv), soft4 = texture(tNrm, uv, 4.0), m = texture(tMask, uv), e = texture(tMore, uv); float gao = 1.0; grown(s, th, a, dist, m, gao); if (limb > 0.0) { nm.xy *= onBody; soft4.xy *= onBody; nm.w = mix(1.0, nm.w, onBody); soft4.w = mix(1.0, soft4.w, onBody); m *= onBody; e *= onBody; gwn *= onBody; } float squeeze = clamp(vS.w * 4.0, -0.7, 1.0), flat0 = length(nm.xy);
   float fA = 1.0 - smoothstep(350.0, 1300.0, dist), moss = m.y, enc = m.w, scar = smoothstep(0.22, 0.85, m.x);
-  vec4 d0 = texture(tHide, vec2(a, vQ.y + vQ.z * 0.7) / 211.0); float var = d0.z, var2 = texture(tHide, vec2(a, vQ.y - vQ.z) / 640.0 + 0.3).z;
+  vec4 d0 = texture(tHide, vec2(a, vQ.y + vQ.z * 0.7) / 211.0); float var = d0.z, var2 = texture(tHide, vec2(a + 22.0 * (d0.x - 0.5), vQ.y - vQ.z + 22.0 * (d0.y - 0.5)) / 640.0 + 0.3, 4.0).z; // enlarged this far its cells show straight edges: blurred and pushed about
   // Wrinkles come and go in patches: left everywhere they turn whale into tree bark.
   float special = clamp(max(max(scar, m.z), max(max(e.x, e.z), max(e.w, enc))) * 1.6 + uWin * 0.6 + smoothstep(230.0, 150.0, a) * 0.35 + 0.95 * smoothstep(1.80, 2.25, abs(th)) * smoothstep(640.0, 470.0, a), 0.0, 1.0), keep = mix(0.12 + 0.28 * smoothstep(0.46, 0.66, 0.6 * var + 0.4 * var2 + 0.10 * squeeze), 1.0, special);
   vec2 lost = nm.xy - soft4.xy; nm.xy = soft4.xy + lost * keep; float vN = dot(lost, lost) * keep * keep * smoothstep(0.15, 1.2, px) * 0.8;
@@ -56,7 +56,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   // ---- colour of the skin itself: close to black, a little slate where it has bleached ----
   vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (d1.z - 0.5)); vec3 white = vec3(0.130, 0.160, 0.225);
   // broad tone: dark back, paler flank, bleached clouds; which parts still run with water and which have drained
-  float flank = smoothstep(0.55, 1.75, at + 1.2 * (var2 - 0.5) + 0.4 * (var - 0.5)), zone = smoothstep(0.40, 0.60, 0.75 * var2 + 0.25 * var), bleach = smoothstep(0.53, 0.64, 0.55 * var + 0.45 * (1.0 - var2)) * (1.0 - moss);
+  float flank = smoothstep(0.55, 1.75, at + 1.2 * (var2 - 0.5) + 0.4 * (var - 0.5)), byEye = 1.0 - smoothstep(35.0, 90.0, eyeD), zone = max(smoothstep(0.40, 0.60, 0.75 * var2 + 0.25 * var), byEye), bleach = smoothstep(0.53, 0.64, 0.55 * var + 0.45 * (1.0 - var2)) * (1.0 - moss) * (1.0 - byEye);
   alb *= mix(0.60, 1.55, flank); alb = mix(alb, vec3(0.058, 0.072, 0.100) * (0.55 + 0.9 * d1.z), 0.60 * bleach * (0.35 + 0.65 * flank));
   float torn = 0.46 * var + 0.22 * d0.w + 0.32 * var2 + 0.14 * (d1.z - 0.5) + 0.12 * (d2.z - 0.5), under = smoothstep(1.55, 2.0, at) * smoothstep(1500.0, 1000.0, a), throat = smoothstep(1.75, 2.35, at) * smoothstep(620.0, 380.0, a);
   float pale = under * smoothstep(0.40 - 0.10 * throat, 0.74 - 0.02 * throat, torn + 0.10 * throat + 0.10 * exp(-pow((at - 1.95) / 0.28, 2.0)) - 0.10 * smoothstep(2.2, 2.9, at)) * (1.0 - 0.9 * e.w); // mottled edge of the belly
