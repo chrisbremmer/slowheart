@@ -1,0 +1,170 @@
+// Draws the cloud field: rays leap through empty space to the sculpted surface, march a short dense shell there, and the
+// low-resolution result is accumulated into a full-resolution history with reprojection and clamping.
+// Every ray keeps two answers: the view to infinity (which ignores objects, so nothing smears behind the glider) and the cloud
+// in front of whatever object the pixel shows.
+import * as THREE from 'three';
+import { U } from '../core/shared.js';
+import { GLSL_LIGHT, LIGHT_UNIFORMS } from './lighting.js';
+import { GLSL_FIELD, FIELD_UNIFORMS, LOBE_MEAN } from './cloudfield.js';
+import { GLSL_WAKE, WAKE_UNIFORMS } from './wake.js';
+import { pass, draw, target } from './pass.js';
+
+const MARCH = /* glsl */`
+precision highp float; precision highp int; precision highp sampler3D;
+layout(location=0) out vec4 oFar; layout(location=1) out vec4 oMeta; layout(location=2) out vec4 oNear;
+uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec2 uJit, uLow; uniform float uPix; uniform float uWakeOn;
+${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}
+const float TMAX = 46000.0;
+// Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
+float surface(vec3 p, float t, int detail, out float crease, out float w, out float rag) {
+  vec4 k = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
+  vec3 q = p - k.xyz; float D = macro(q); crease = 0.6; w = 20.0; rag = 0.0;
+  if (D > 46.0) return D;
+  float churn = clamp(length(k.xyz) * 0.022, 0.0, 1.0);
+  float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
+  vec3 r = LR * (q + vec3(0.0, -1.1, 0.4) * uTime);
+  vec4 n = textureLod(tLobe, r / 384.0, lod + float(detail) * 0.8);
+  float soft = clamp(smoothstep(30.0, -150.0, p.y) * 0.75 + (0.62 - n.b) * 0.9, 0.0, 1.0); soft = max(soft, churn * 0.75);
+  float amp = mix(62.0, 40.0, soft) * (0.55 + 0.75 * n.b);
+  float v = mix(n.r - ${LOBE_MEAN}, (n.g - 0.5) * 1.1, soft * 0.8);
+  float d = D - amp * v; crease = clamp(n.r * 1.25, 0.0, 1.0);
+  float nearFade = 1.0 - smoothstep(500.0, 2600.0, t);
+  if (nearFade > 0.0 && d < 16.0 && detail < 2) {
+    float lod2 = max(0.0, log2(t * uPix / 0.45) - 0.4);
+    vec4 f = textureLod(tLobe, (r.zxy + 24.0 * n.g) / 57.0, lod2 + float(detail));
+    float fv = mix(f.r - ${LOBE_MEAN}, (f.g - 0.5) * 1.6, soft * 0.7);
+    d -= nearFade * mix(9.5, 13.0, soft) * fv; crease *= mix(1.0, 0.62 + 0.62 * f.r, nearFade);
+  }
+  w = mix(11.0, 46.0, soft * soft) + t * uPix * 0.8;
+  if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); }   // the hole the body leaves
+  rag = soft; return d;
+}
+float dens(float d, float w) { float x = clamp(-d / w, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
+float hg(float m, float g) { float k = 1.0 + g * g - 2.0 * g * m; return (1.0 - g * g) / (12.5663706 * k * sqrt(k)); }
+vec3 phases; vec3 phases2;
+vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
+  float c1, w1, r1, tau = dn * SIGMA * 5.0;
+  float a = surface(p + uSunDir * 12.0, t, 1, c1, w1, r1); tau += dens(a, w1) * SIGMA * 15.0;
+  float b = surface(p + uSunDir * 38.0, t, 2, c1, w1, r1); tau += dens(b, w1) * SIGMA * 34.0;
+  vec3 far = uSunDir * 78.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
+  float sv = mix(v.r, 1.0, step(${'1000.0'}, p.y + far.y)); tau += -4.0 * log(max(sv, 0.004));
+  tau += -log(max(bodyShadow(p), 0.02)) * 1.0;
+  // Three scattering orders: each travels further through the cloud and forgets more of its direction.
+  float s = phases.x * exp(-tau) + phases.y * exp(-0.36 * tau) + phases.z * exp(-0.11 * tau);
+  float powder = 1.0 - 0.45 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
+  vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
+  float open = mix(v0.g, 1.0, smoothstep(900.0, 1000.0, p.y));
+  float fold = mix(0.42, 1.0, smoothstep(0.15, 0.95, crease));
+  vec3 amb = (uSH[0] + 0.95 * uSH[2]) * (0.10 + 1.0 * open * open) * fold;
+  vec3 bounce = uSunCol * 0.030 * smoothstep(0.05, 0.7, v0.r) * (1.0 - 0.6 * open) * fold;
+  return uSunCol * s * powder * mix(0.72, 1.0, fold) + amb + bounce;
+}
+vec3 ocean(vec3 p, vec3 rd) {
+  vec2 q = p.xz; float e = 14.0;
+  vec3 n = vec3(0.0, 1.0, 0.0); vec4 a = textureLod(tLobe, vec3(q / 610.0, uTime * 0.012), 0.0), b = textureLod(tLobe, vec3(q.yx / 173.0, uTime * 0.021), 0.0);
+  n.xz = (a.gb - 0.5) * 0.10 + (b.gr - 0.5) * 0.13; n = normalize(n);
+  vec3 r = reflect(rd, n); r.y = abs(r.y); float f = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+  float lit = textureLod(tSunVol, shVolUv(p + uSunDir * (${'-430.0'} - p.y) / uSunDir.y), 0.0).r; lit = smoothstep(0.05, 0.8, lit);
+  float gl = pow(max(dot(r, uSunDir), 0.0), 220.0);
+  return vec3(0.004, 0.016, 0.030) * 2.0 + shSky(r) * f * 0.55 + uSunCol * lit * (gl * 9.0 * f + vec3(0.001, 0.003, 0.004));
+}
+void main() {
+  vec2 uv = (gl_FragCoord.xy + uJit) / uLow;
+  vec4 h = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos), ro = uCamPos;
+  float z = texelFetch(tDepth, ivec2(uv * vec2(textureSize(tDepth, 0))), 0).r, tObj = 1e9;
+  if (z < 1.0) { vec4 o = uInvVP * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0); tObj = length(o.xyz / o.w - ro); }
+  float mu = dot(rd, uSunDir);
+  phases = 3.14159265 * vec3(0.72 * hg(mu, 0.86) + 0.28 * hg(mu, -0.25), 2.5 * hg(mu, 0.40), 0.75 * hg(mu, 0.10));
+  phases2 = vec3(smoothstep(0.9, 0.0, mu));
+  float t = 0.0, tEnd = TMAX;
+  if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${'985.0'} - ro.y) / rd.y));
+  if (ro.y > 985.0 && rd.y < 0.0) t = (985.0 - ro.y) / rd.y;
+  if (rd.y < 0.0) tEnd = min(tEnd, (${'-425.0'} - ro.y) / rd.y);
+  vec3 S = vec3(0.0), Sn = vec3(0.0); float T = 1.0, Tn = 1.0, tw = 0.0, tt = 0.0; bool front = tObj < 1e8;
+  float c, w, rag;
+  for (int i = 0; i < 110; i++) {
+    if (t >= tEnd || T < 0.012) break;
+    if (front && t >= tObj) { front = false; Sn = S; Tn = T; }
+    vec3 p = ro + rd * t; float px = t * uPix;
+    if (uWakeOn < 0.5 || !nearWake(p)) { float f = textureLod(tFar, shVolUv(p), 0.0).r; if (f > 190.0) { t += f - 95.0; continue; } }
+    float d = surface(p, t, 0, c, w, rag);
+    if (d > 0.0) { t += max(d > 46.0 ? d - 40.0 : d * 0.62, 2.5 + px * 1.6); continue; }
+    float dn = dens(d, w), dt = mix(6.0, 13.0, rag) + px * 2.2 + (1.0 - T) * 5.0;
+    dt = min(dt, tEnd - t + 0.5); if (front) dt = min(dt, max(tObj - t, 0.05));
+    if (dn > 0.004) {
+      vec3 L = light(p, t, d, dn, c, w); float a = exp(-SIGMA * mix(1.0, 0.62, rag) * dn * dt), k = T * (1.0 - a);
+      S += L * k; tt += t * k; tw += k; T *= a;
+    }
+    t += dt;
+  }
+  if (front) { Sn = S; Tn = T; if (tObj > TMAX) { Sn = vec3(0.0); Tn = 1.0; } }
+  if (T < 0.012) T = 0.0;
+  float tm = tw > 1e-4 ? tt / tw : 60000.0;
+  if (tw > 1e-4) {
+    vec3 air = exp(-shAirDepth(ro + rd * tm)), sky = shSky(vec3(rd.x, max(abs(rd.y) * 0.15, 0.012), rd.z)); float edge = 1.0 - smoothstep(26000.0, 44000.0, tm);
+    S = mix(sky * (1.0 - T), S * air + sky * (1.0 - air) * (1.0 - T), edge);
+    float tn = min(tm, tObj); air = exp(-shAirDepth(ro + rd * tn)); Sn = Sn * air + sky * (1.0 - air) * (1.0 - Tn);
+  }
+  if (rd.y < 0.0 && T > 0.0) {
+    float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 sea = shAtmosphere(ocean(p, rd), p);
+    S += T * sea; if (T > 0.5) tm = to; T = 0.0;
+  }
+  oFar = vec4(min(S, vec3(400.0)), T); oMeta = vec4(min(tm, 60000.0), min(tObj, 60000.0), 0.0, 1.0); oNear = vec4(min(Sn, vec3(400.0)), Tn);
+}`;
+
+// Weights keep very bright samples from sparkling; the clamp keeps history from trailing.
+const RESOLVE = /* glsl */`
+precision highp float; layout(location=0) out vec4 o; layout(location=1) out vec4 oD;
+uniform sampler2D tFar, tMeta, tHist, tHistD; uniform vec2 uJit, uLow, uRes; uniform mat4 uInvVP, uPrevVP; uniform vec3 uCamPos; uniform float uValid;
+vec4 enc(vec4 c) { return vec4(c.rgb / (1.0 + max(c.r, max(c.g, c.b))), c.a); }
+vec4 dec(vec4 c) { return vec4(c.rgb / max(1.0 - max(c.r, max(c.g, c.b)), 1e-3), c.a); }
+vec4 cubic(vec2 uv) {
+  vec2 p = uv * uRes, c = floor(p - 0.5) + 0.5, f = p - c;
+  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w12 = w1 + w2;
+  vec2 a = (c - 1.0) / uRes, b = (c + w2 / w12) / uRes, d = (c + 2.0) / uRes;
+  vec4 s = enc(texture(tHist, b)) * w12.x * w12.y; float k = w12.x * w12.y;
+  s += enc(texture(tHist, vec2(a.x, b.y))) * w0.x * w12.y; k += w0.x * w12.y; s += enc(texture(tHist, vec2(d.x, b.y))) * w3.x * w12.y; k += w3.x * w12.y;
+  s += enc(texture(tHist, vec2(b.x, a.y))) * w12.x * w0.y; k += w12.x * w0.y; s += enc(texture(tHist, vec2(b.x, d.y))) * w12.x * w3.y; k += w12.x * w3.y;
+  return s / k;
+}
+void main() {
+  vec2 q = vUv * uLow - uJit, ip = floor(q) , sc = uRes / uLow; vec4 sum = vec4(0.0), wide = vec4(0.0), m1 = vec4(0.0), m2 = vec4(0.0), lo = vec4(9.0), hi = vec4(-9.0); float ws = 0.0, ww = 0.0, wm = 0.0, tm = 1e9;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 c = clamp(ivec2(ip) + ivec2(x, y), ivec2(0), ivec2(uLow) - 1); vec4 v = enc(texelFetch(tFar, c, 0)); vec2 d = (vec2(ip) + vec2(x, y) + 0.5 - q); float r2 = dot(d * sc, d * sc);
+    float w = exp(-r2 * 1.9), b = exp(-dot(d, d) * 2.3); sum += v * w; ws += w; wide += v * b; ww += b; wm = max(wm, w); m1 += v; m2 += v * v; lo = min(lo, v); hi = max(hi, v); tm = min(tm, texelFetch(tMeta, c, 0).r);
+  }
+  wide /= ww; m1 /= 9.0; vec4 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
+  vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec4 pc = uPrevVP * vec4(uCamPos + rd * tm, 1.0); vec2 pv = pc.xy / pc.w * 0.5 + 0.5;
+  bool ok = uValid > 0.5 && pc.w > 0.0 && all(greaterThan(pv, vec2(0.0))) && all(lessThan(pv, vec2(1.0)));
+  vec4 r = wide;
+  if (ok) {
+    vec4 hist = cubic(pv); float move = clamp(length((pv - vUv) * uRes) / 24.0, 0.0, 1.0), g = mix(2.4, 1.3, move);
+    vec4 a = max(lo - 0.015 * (1.0 - move), m1 - g * sd), b = min(hi + 0.015 * (1.0 - move), m1 + g * sd); vec4 cl = clamp(hist, min(a, b), max(a, b));
+    float gone = clamp(length(hist - cl) * 3.0, 0.0, 1.0);
+    float al = clamp(wm, 0.0, 1.0) * 0.16 + 0.010; al = mix(al, max(al, 0.35), gone * 0.5);
+    vec4 cur = mix(wide, sum / max(ws, 1e-5), smoothstep(0.02, 0.3, wm)); r = mix(cl, cur, al);
+  }
+  o = dec(vec4(clamp(r.rgb, 0.0, 0.998), clamp(r.a, 0.0, 1.0))); oD = vec4(tm, 0.0, 0.0, 1.0);
+}`;
+
+export class Clouds {
+  constructor(ctx, scale) { this.ctx = ctx; this.scale = scale; this.frame = 0; this.valid = 0; this.low = new THREE.Vector2(4, 4); this.res = new THREE.Vector2(4, 4); this.jit = new THREE.Vector2(); this.invVP = new THREE.Matrix4(); this.vp = new THREE.Matrix4(); this.prevVP = new THREE.Matrix4(); }
+  build(depthTexture) {
+    this.lowRt = target(4, 4, { count: 3, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.lowRt.textures[1].minFilter = this.lowRt.textures[1].magFilter = THREE.NearestFilter; this.lowRt.textures[1].type = THREE.FloatType;
+    this.hist = [0, 1].map(() => { const t = target(4, 4, { count: 2 }); t.textures[1].type = THREE.HalfFloatType; t.textures[1].format = THREE.RedFormat; t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter; return t; });
+    this.march = pass({ ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: { value: 0.001 }, uWakeOn: { value: 1 } }, MARCH);
+    this.resolve = pass({ tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, tHistD: { value: null }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uCamPos: U.uCamPos, uValid: { value: 0 } }, RESOLVE);
+  }
+  resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
+  reset() { this.valid = 0; this.frame = 0; }
+  // Returns the full-resolution cloud image: radiance and what is left of the view behind it.
+  render(camera) {
+    const r = this.ctx.renderer, i = this.frame++ % 16 + 1, u = this.march.uniforms;
+    let a = 0, b = 0, f = 0.5, k = i; while (k) { a += f * (k % 2); k >>= 1; f /= 2; } f = 1 / 3; k = i; while (k) { b += f * (k % 3); k = Math.floor(k / 3); f /= 3; }
+    this.jit.set(a - 0.5, b - 0.5); this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.invVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
+    draw(r, this.march, this.lowRt);
+    const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.tHistD.value = old.textures[1]; q.uValid.value = this.valid;
+    draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures[0];
+  }
+}

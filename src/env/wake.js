@@ -1,0 +1,109 @@
+// How the clouds feel the creature and the glider. A small volume follows the creature and remembers, for every cell, how far
+// the cloud has been pushed (xyz) and how far away the hole is (w). Cloud flows round the body like water round a cylinder:
+// it bulges above, parts at the sides, and relaxes back over 10 to 20 seconds with curls left behind.
+import * as THREE from 'three';
+import { SPINE_N, U } from '../core/shared.js';
+import { LIGHT_UNIFORMS } from './lighting.js';
+import { FIELD_UNIFORMS } from './cloudfield.js';
+import { pass, draw, target } from './pass.js';
+
+const G = 160, GY = 40, CELL = 20, YC = 24, YB = -450, TX = 8, TY = 5, SEG = 40;
+const SN = [512, 256], SM = 4.2, FN = 256, FM = 5;           // body shadow map and glider trail map, metres per texel
+export const WAKE_UNIFORMS = {
+  tWake: LIGHT_UNIFORMS.tWake, uWakeBox: LIGHT_UNIFORMS.uWakeBox, tBody: { value: null }, uBody: { value: new THREE.Vector4() }, uSunX: { value: new THREE.Vector3() }, uSunY: { value: new THREE.Vector3() },
+  tTrail: { value: null }, uTrail: { value: new THREE.Vector4() },
+};
+export const GLSL_WAKE = /* glsl */`
+uniform highp sampler2D tWake, tBody, tTrail; uniform vec4 uWakeBox, uBody, uTrail; uniform vec3 uSunX, uSunY;
+bool nearWake(vec3 p) { vec2 q = p.xz - uWakeBox.xy; return q.x > 0.0 && q.y > 0.0 && q.x < ${(G * CELL).toFixed(1)} && q.y < ${(G * CELL).toFixed(1)} && p.y < ${(YB + GY * YC).toFixed(1)}; }
+vec4 wakeAt(vec3 p) {
+  vec3 q = vec3((p.xz - uWakeBox.xy) / ${CELL.toFixed(1)}, (p.y - ${YB.toFixed(1)}) / ${YC.toFixed(1)});
+  vec4 r = vec4(0.0, 0.0, 0.0, 400.0); vec2 e2 = min(q.xy, ${G.toFixed(1)} - q.xy); float e = min(e2.x, e2.y);
+  if (e > 0.0 && q.z > 0.0 && q.z < ${GY.toFixed(1)}) {
+    float z = clamp(q.z - 0.5, 0.0, ${(GY - 1.001).toFixed(3)}), k = floor(z); vec2 l = clamp(q.xy, 0.5, ${(G - 0.5).toFixed(1)}), s = vec2(${(G * TX).toFixed(1)}, ${(G * TY).toFixed(1)});
+    vec2 a = vec2(mod(k, ${TX.toFixed(1)}), floor(k / ${TX.toFixed(1)})) * ${G.toFixed(1)}, b = vec2(mod(k + 1.0, ${TX.toFixed(1)}), floor((k + 1.0) / ${TX.toFixed(1)})) * ${G.toFixed(1)};
+    r = mix(textureLod(tWake, (a + l) / s, 0.0), textureLod(tWake, (b + l) / s, 0.0), z - k); float f = smoothstep(0.0, 14.0, e); r.xyz *= f; r.w = mix(400.0, r.w, f);
+  }
+  vec2 g = (p.xz - uTrail.xy) / ${(FN * FM).toFixed(1)};
+  if (all(greaterThan(g, vec2(0.0))) && all(lessThan(g, vec2(1.0)))) { vec2 t = textureLod(tTrail, g, 0.0).rg; float h = p.y - t.g; r.y -= t.r * 13.0 * smoothstep(60.0, 10.0, abs(h)); }
+  return r;
+}
+// Sunlight left after the creature has blocked some of it.
+float bodyShadow(vec3 p) {
+  vec2 q = (vec2(dot(p, uSunX), dot(p, uSunY)) - uBody.xy) / vec2(${(SN[0] * SM).toFixed(1)}, ${(SN[1] * SM).toFixed(1)}) + 0.5;
+  if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) return 1.0;
+  vec2 b = textureLod(tBody, q, 0.0).rg; float behind = b.r + uBody.z - dot(p, uSunDir);
+  return 1.0 - 0.96 * b.g * smoothstep(20.0, 90.0, behind) * (1.0 - 0.75 * smoothstep(400.0, 4200.0, behind));
+}
+`;
+const UPDATE = /* glsl */`
+precision highp float; precision highp sampler3D; layout(location=0) out vec4 o;
+uniform sampler2D tOld; uniform highp sampler3D tLobe; uniform vec4 uSeg[${SEG}], uVel[${SEG}]; uniform vec2 uOrg, uShift; uniform float uDt, uT, uFresh;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy), tile = c / ${G}, l = c - tile * ${G}; int k = tile.y * ${TX} + tile.x;
+  vec3 p = vec3(uOrg.x + (float(l.x) + 0.5) * ${CELL.toFixed(1)}, ${YB.toFixed(1)} + (float(k) + 0.5) * ${YC.toFixed(1)}, uOrg.y + (float(l.y) + 0.5) * ${CELL.toFixed(1)});
+  vec4 h = vec4(0.0, 0.0, 0.0, 400.0); ivec2 s = l + ivec2(uShift);
+  if (uFresh < 0.5 && s.x >= 0 && s.y >= 0 && s.x < ${G} && s.y < ${G}) h = texelFetch(tOld, tile * ${G} + s, 0);
+  float best = 1e9, rad = 1.0; vec3 e = vec3(0.0, 1.0, 0.0), v = vec3(0.0);
+  for (int i = 0; i < ${SEG - 1}; i++) {
+    vec3 a = uSeg[i].xyz, b = uSeg[i + 1].xyz - a, q = p - a; float t = clamp(dot(q, b) / max(dot(b, b), 1e-3), 0.0, 1.0); vec3 w = q - b * t; float r = mix(uSeg[i].w, uSeg[i + 1].w, t), d = length(w) - r;
+    if (d < best) { best = d; e = w; rad = r; v = mix(uVel[i].xyz, uVel[i + 1].xyz, t); }
+  }
+  float r = length(e), R = rad * 1.10 + 7.0, m = r > R ? r - sqrt(max(r * r - R * R, 0.0)) : R;
+  vec3 dir = e / max(r, 0.5); m *= (1.0 + 0.7 * max(dir.y, 0.0) * smoothstep(R * 1.02, R * 1.7, r)) * (1.0 - smoothstep(R * 3.2, R * 7.0, r));
+  vec3 n = dir * m;
+  // What is left from before relaxes, while curls grow in the open wake.
+  vec4 g = textureLod(tLobe, (p + vec3(0.0, uT * 6.0, 0.0)) / 520.0, 1.0), g2 = textureLod(tLobe, (p.zxy - vec3(uT * 5.0, 0.0, 0.0)) / 470.0, 1.0);
+  float open = smoothstep(120.0, 10.0, h.w);
+  vec3 curl = vec3(g.g - 0.5, (g2.g - 0.5) * 0.8 + 0.10, g.b - 0.5) + cross(normalize(vec3(g2.b - 0.5, 0.2, g2.r - 0.5)), dir) * 0.25;
+  h.xyz = h.xyz * exp(-uDt / 6.5) + curl * open * uDt * 26.0; h.w = min(h.w + uDt * (2.5 + 5.0 * g.r), 400.0);
+  float nn = dot(n, n), a = (1.0 - exp(-uDt * 14.0 * nn / (nn + dot(h.xyz, h.xyz) * 0.6 + 4.0))); if (uFresh > 0.5) a = 1.0;
+  o = vec4(mix(h.xyz, n, a), min(h.w, best - 5.0));
+}`;
+export class Wake {
+  constructor(ctx) { this.ctx = ctx; this.org = new THREE.Vector2(); this.shift = new THREE.Vector2(); this.seg = Array.from({ length: SEG }, () => new THREE.Vector4()); this.vel = Array.from({ length: SEG }, () => new THREE.Vector4()); this.rad = null; this.i = 0; this.fresh = true; this.gl = new THREE.Vector4(); this.last = new THREE.Vector3(); }
+  build() {
+    this.rt = [0, 1].map(() => target(G * TX, G * TY)); this.trail = [0, 1].map(() => target(FN, FN)); this.body = target(SN[0], SN[1]);
+    this.m = pass({ tOld: { value: null }, tLobe: FIELD_UNIFORMS.tLobe, uSeg: { value: this.seg }, uVel: { value: this.vel }, uOrg: { value: this.org }, uShift: { value: this.shift }, uDt: { value: 0 }, uT: U.uTime, uFresh: { value: 1 } }, UPDATE);
+    this.mt = pass({ tOld: { value: null }, uOrg: { value: new THREE.Vector2() }, uShift: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector4() }, uB: { value: new THREE.Vector4() }, uDt: { value: 0 }, uFresh: { value: 1 } }, `precision highp float; layout(location=0) out vec4 o; uniform sampler2D tOld; uniform vec2 uOrg, uShift; uniform vec4 uA, uB; uniform float uDt, uFresh;
+      void main(){ ivec2 c = ivec2(gl_FragCoord.xy), s = c + ivec2(uShift); vec2 h = vec2(0., uB.y); if (uFresh < .5 && s.x >= 0 && s.y >= 0 && s.x < ${FN} && s.y < ${FN}) h = texelFetch(tOld, s, 0).rg;
+      h.r *= exp(-uDt / 3.2); vec2 p = uOrg + gl_FragCoord.xy * ${FM.toFixed(1)}, a = uA.xz, b = uB.xz - a; float t = clamp(dot(p - a, b) / max(dot(b, b), 1e-4), 0., 1.), d = length(p - a - b * t), n = exp(-d * d / 90.) * uB.w;
+      h.g = mix(h.g, uB.y, n > h.r ? 1. : 0.); o = vec4(max(h.r, n), h.g, 0., 1.); }`);
+    // Body shadow: a ribbon along the spine, seen from the sun.
+    const pos = [], idx = []; for (let i = 0; i < SEG; i++) for (let j = 0; j < 2; j++) pos.push(i, j * 2 - 1, 0); for (let i = 0; i < SEG - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const W = WAKE_UNIFORMS;
+    const mb = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      uniforms: { uSeg: { value: this.seg }, uBody: W.uBody, uSunX: W.uSunX, uSunY: W.uSunY, uSunDir: U.uSunDir },
+      vertexShader: `uniform vec4 uSeg[${SEG}], uBody; uniform vec3 uSunX, uSunY, uSunDir; out float e; out float rr; out float dep; vec2 P(int i){ return vec2(dot(uSeg[i].xyz, uSunX), dot(uSeg[i].xyz, uSunY)); }
+        void main(){ int i = int(position.x); vec2 a = P(max(i - 1, 0)), b = P(min(i + 1, ${SEG - 1})), t = normalize(b - a + 1e-4), n = vec2(-t.y, t.x); rr = uSeg[i].w; e = position.y * (rr + 14.0); dep = dot(uSeg[i].xyz, uSunDir) - uBody.z;
+        gl_Position = vec4((P(i) + n * e - uBody.xy) / vec2(${(SN[0] * SM / 2).toFixed(1)}, ${(SN[1] * SM / 2).toFixed(1)}), 0.0, 1.0); }`,
+      fragmentShader: 'precision highp float; in float e; in float rr; in float dep; layout(location=0) out vec4 o; void main(){ o = vec4(dep, smoothstep(rr + 12.0, rr - 12.0, abs(e)), 0.0, 1.0); }' });
+    this.bs = new THREE.Scene(); const mesh = new THREE.Mesh(g, mb); mesh.frustumCulled = false; this.bs.add(mesh); this.cam = new THREE.Camera();
+    W.uSunX.value.crossVectors(new THREE.Vector3(0, 1, 0), U.uSunDir.value).normalize(); W.uSunY.value.crossVectors(U.uSunDir.value, W.uSunX.value); W.tBody.value = this.body.texture;
+    this.publish();
+  }
+  publish() { WAKE_UNIFORMS.tWake.value = this.rt[this.i].texture; WAKE_UNIFORMS.tTrail.value = this.trail[this.i].texture; }
+  reset() { this.fresh = true; }
+  // The real body radius, whatever creature is loaded: measured once from its resting surface.
+  radii() {
+    const c = this.ctx.creature; this.rad = [];
+    for (let i = 0; i < SEG; i++) { const s = i / (SEG - 1), f = c.spine.frame(s); let r = 0; for (let k = 0; k < 8; k++) r += c.surface(s, k / 8 * 6.2832).point.distanceTo(f.pos) / 8; this.rad.push(r / Math.max(f.scale, 0.01)); }
+  }
+  update(dt) {
+    const c = this.ctx.creature, r = this.ctx.renderer, f = this.ctx.flight; if (!c?.spine) return; if (!this.rad) this.radii();
+    const d = c.spine.data, row = SPINE_N * 4; let mx = 0, mz = 0, my = 0;
+    for (let i = 0; i < SEG; i++) { const x = i / (SEG - 1) * (SPINE_N - 1), a = Math.min(SPINE_N - 2, x | 0), t = x - a, o = a * 4, L = q => d[o + q] * (1 - t) + d[o + 4 + q] * t; this.seg[i].set(L(0), L(1), L(2), this.rad[i] * L(3)); this.vel[i].set(L(3 * row), L(3 * row + 1), L(3 * row + 2), 0); mx += this.seg[i].x / SEG; my += this.seg[i].y / SEG; mz += this.seg[i].z / SEG; }
+    // The window trails a little behind the body so the closing wake stays inside it.
+    const v = this.vel[8], hx = mx - v.x * 4 - G * CELL / 2, hz = mz - v.z * 4 - G * CELL / 2, ox = Math.round(hx / CELL) * CELL, oz = Math.round(hz / CELL) * CELL;
+    this.shift.set((ox - this.org.x) / CELL, (oz - this.org.y) / CELL); this.org.set(ox, oz);
+    const u = this.m.uniforms, t = this.mt.uniforms, old = this.i; this.i ^= 1; u.tOld.value = this.rt[old].texture; u.uDt.value = dt; u.uFresh.value = this.fresh ? 1 : 0; draw(r, this.m, this.rt[this.i]);
+    WAKE_UNIFORMS.uWakeBox.value.set(ox, oz, 0, 0);
+    if (this.fresh) this.last.copy(f.pos); const tx = Math.round((f.pos.x - FN * FM / 2) / FM) * FM, tz = Math.round((f.pos.z - FN * FM / 2) / FM) * FM, T = WAKE_UNIFORMS.uTrail.value;
+    t.uShift.value.set((tx - T.x) / FM, (tz - T.y) / FM); t.uOrg.value.set(tx, tz); T.set(tx, tz, 0, 0); const over = f.pos.y - this.ctx.env.cloudHeight(f.pos.x, f.pos.z);
+    t.uA.value.set(this.last.x, this.last.y, this.last.z, 0); t.uB.value.set(f.pos.x, f.pos.y, f.pos.z, Math.min(1, Math.max(0, 1 - (over - 14) / 30))); this.last.copy(f.pos);
+    t.tOld.value = this.trail[old].texture; t.uDt.value = dt; t.uFresh.value = this.fresh ? 1 : 0; draw(r, this.mt, this.trail[this.i]);
+    const B = WAKE_UNIFORMS, C = { x: mx, y: my, z: mz }; B.uBody.value.set(B.uSunX.value.dot(C), B.uSunY.value.dot(C), U.uSunDir.value.dot(C), 0);
+    r.setRenderTarget(this.body); r.clear(); r.render(this.bs, this.cam); r.setRenderTarget(null);
+    this.fresh = false; this.publish();
+  }
+}
