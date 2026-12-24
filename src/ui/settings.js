@@ -1,9 +1,10 @@
 // The player's choices. ctx.settings is one plain object that every part may read at any time:
-//   sound (bool), sensitivity (0.5..1.5, 1 is normal), invertY (bool), reducedShake (bool), quality ('low' | 'medium' | 'high')
+//   sound (bool), sensitivity (0.5..1.5, 1 is normal), invertY (bool), reducedShake (bool), quality ('auto' | 'low' | 'medium' | 'high')
+// 'auto' leaves the choice to core/quality.js. What the world was really built with is ctx.quality.
 // ctx.events fires 'settings' after each change, with event.key naming what changed.
-const KEY = 'slowheart.settings', LEVELS = ['low', 'medium', 'high'];
+const KEY = 'slowheart.settings', LEVELS = ['auto', 'low', 'medium', 'high'];
 const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
-export const DEFAULTS = () => ({ sound: true, sensitivity: 1, invertY: false, reducedShake: calm(), quality: 'high' });
+export const DEFAULTS = () => ({ sound: true, sensitivity: 1, invertY: false, reducedShake: calm(), quality: 'auto' });
 
 const VALID = {
   sound: v => typeof v === 'boolean', invertY: v => typeof v === 'boolean', reducedShake: v => typeof v === 'boolean',

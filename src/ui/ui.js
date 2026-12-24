@@ -23,9 +23,7 @@ const PHASE = { glide: 'Quiet flight', shape: 'Something below', breach: 'Breach
 export class Ui {
   constructor(ctx) {
     this.ctx = ctx; ctx.settings ||= loadSettings();
-    const asked = new URLSearchParams(location.search).get('q');
-    if (!asked) ctx.quality = ctx.settings.quality;
-    this.builtQuality = ctx.quality;
+    this.builtQuality = ctx.settings.quality;   // ctx.quality is settled in main.js, before any part is made
     this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = false; this.hintLeft = 14; this.noteLeft = 0;
     this.frames = new Float32Array(90); this.frameAt = 0; this.lastNow = 0;
     this.touch = matchMedia('(pointer: coarse)').matches; this.phone = this.touch && Math.min(screen.width, screen.height) < 600; this.hasPad = false; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -192,7 +190,7 @@ export class Ui {
     const pct = el('output'), range = el('input', { type: 'range', min: 50, max: 150, step: 10, id: 'set' + ++id }); range.value = s.sensitivity * 100;
     const show = () => { pct.textContent = range.value + '%'; range.style.setProperty('--at', (range.value - 50) / 100); }; show();
     range.addEventListener('input', () => { show(); change('sensitivity', range.value / 100); });
-    const levels = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([v, t]) => {
+    const levels = [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([v, t]) => {
       const r = el('input', { type: 'radio', name: 'quality', value: v, checked: v === s.quality }); r.addEventListener('change', () => change('quality', v)); return el('label', {}, r, el('span', { textContent: t }));
     });
     const reload = el('button', { type: 'button', className: 'quiet', textContent: 'Reload now' }); reload.addEventListener('click', () => location.reload());
