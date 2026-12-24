@@ -25,3 +25,5 @@ F shows frame rate and flight numbers, 1 to 6 jump ahead to a moment, O hands ov
 
 Picture quality is chosen for you at first. A quality picked in the pause menu wins; it starts with the next page load.
 Only after the graphics card let go of the game does one visit start a level lower.
+
+The lettering is [Brygada 1918](https://github.com/kosmynkab/Brygada-1918), shipped under the SIL Open Font License (`assets/fonts/OFL.txt`). `tools/woff2.mjs` packed it.
