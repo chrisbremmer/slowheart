@@ -38,7 +38,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   float fA = 1.0 - smoothstep(350.0, 1300.0, dist), moss = m.y, enc = m.w, scar = smoothstep(0.22, 0.85, m.x);
   vec4 d0 = texture(tHide, vec2(a, vQ.y + vQ.z * 0.7) / 211.0); float var = d0.z, var2 = texture(tHide, vec2(a, vQ.y - vQ.z) / 640.0 + 0.3).z;
   // Wrinkles come and go in patches: left everywhere they turn whale into tree bark.
-  float special = clamp(max(max(scar, m.z), max(max(e.x, e.z), max(e.w, enc))) * 1.6 + uWin * 0.6 + smoothstep(230.0, 150.0, a) * 0.35, 0.0, 1.0), keep = mix(0.16 + 0.44 * smoothstep(0.46, 0.66, 0.6 * var + 0.4 * var2 + 0.10 * squeeze), 1.0, special);
+  float special = clamp(max(max(scar, m.z), max(max(e.x, e.z), max(e.w, enc))) * 1.6 + uWin * 0.6 + smoothstep(230.0, 150.0, a) * 0.35, 0.0, 1.0), keep = mix(0.12 + 0.28 * smoothstep(0.46, 0.66, 0.6 * var + 0.4 * var2 + 0.10 * squeeze), 1.0, special);
   vec2 lost = nm.xy - soft4.xy; nm.xy = soft4.xy + lost * keep; float vN = dot(lost, lost) * keep * keep * smoothstep(0.15, 1.2, px) * 0.8;
   nm.xy *= 1.0 + 0.35 * squeeze; vec3 N = normalize(-SA * nm.x + aro * nm.y + rad * sqrt(max(0.03, 1.0 - min(dot(nm.xy, nm.xy), 0.97)))), N0 = N; float ao = mix(mix(nm.w, soft4.w, 0.6), nm.w, keep) * gao;
   vec3 w = abs(vec3(dot(N, X), dot(N, Y), dot(N, T))); w = pow(w, vec3(7.0)); w /= w.x + w.y + w.z; w = max(w - 0.06, 0.0); w /= w.x + w.y + w.z; // rarely more than two projections at once
@@ -61,7 +61,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   // rings where barnacles sat: crowded in some places, absent in others
   float crowd = smoothstep(0.600, 0.670, 0.55 * var2 + 0.45 * var + 0.10 * smoothstep(320.0, 120.0, a) + 0.05 * smoothstep(0.7, 1.4, at) + 0.12 * halo - 0.14 * smoothstep(0.9, 0.4, at)) * (1.0 - moss) * (1.0 - max(m.z, e.z)) * (1.0 - smoothstep(900.0, 1300.0, a)), ring = 0.0;
   if (crowd > 0.01) { vec3 q = vQ / 24.0, qx = dFdx(q), qy = dFdy(q), k = pow(w, vec3(4.0)); k /= k.x + k.y + k.z; if (k.x > 0.05) ring += k.x * textureGrad(tWater, q.xy, qx.xy, qy.xy).w; if (k.y > 0.05) ring += k.y * textureGrad(tWater, q.xz + 0.4, qx.xz, qy.xz).w; if (k.z > 0.05) ring += k.z * textureGrad(tWater, q.zy + 0.7, qx.zy, qy.zy).w; ring *= crowd; }
-  alb *= mix(1.0, 0.65, crease); alb = mix(alb, alb * 0.5, smoothstep(0.75, 0.35, ao) * (1.0 - wound)); alb = mix(alb, vec3(0.022, 0.014, 0.014), 0.45 * e.w);
+  alb *= mix(1.0, 0.78, crease); alb = mix(alb, alb * 0.5, smoothstep(0.75, 0.35, ao) * (1.0 - wound)); alb = mix(alb, vec3(0.022, 0.014, 0.014), 0.45 * e.w);
   alb = mix(alb, white * (0.65 + 0.7 * d1.z), clamp(scar * (0.70 + 0.5 * d1.z) * 0.48, 0.0, 0.9)); alb = mix(alb, white * 2.8, clamp(ring * (0.55 + 0.9 * d1.z), 0.0, 0.95));
   { float lum = smoothstep(0.42, 0.75, d1.z * 0.55 + ao * 0.45) * smoothstep(0.55, 0.95, enc); alb = mix(alb, mix(vec3(0.018, 0.018, 0.018), vec3(0.105, 0.112, 0.124), lum) * (0.6 + 0.7 * d2.z), enc * 0.75); }
   vec3 mc = mix(vec3(0.010, 0.018, 0.005), vec3(0.030, 0.038, 0.010), ms.z); mc = mix(mc, vec3(0.050, 0.034, 0.016), smoothstep(0.52, 0.78, var2 * 0.45 + d0.z * 0.55) * 0.8); mc *= mix(1.0, 0.42, ms.w); alb = mix(alb, mc, smoothstep(0.08, 0.55, moss + 0.35 * (ms.z - 0.5)));
@@ -88,7 +88,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   if (moss > 0.02) col += moss * mc * S * (0.9 * pow(max(dot(-V, uSunDir), 0.0), 4.0) + 0.5 * pow(1.0 - nv, 3.0) * wrap); // lit fuzz
   // Slope lost to distance, and slope that changes from pixel to pixel, both widen the highlight instead of sparkling.
   vec3 nx = dFdx(N), ny = dFdy(N), fx = dFdx(Nf), fy = dFdy(Nf); float vS1 = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25), vS2 = min(0.5 * (dot(fx, fx) + dot(fy, fy)), 0.08);
-  float rough = widen(clamp(0.44 + 0.16 * (d1.z - 0.5) - 0.08 * scar + 0.40 * moss + 0.28 * enc + 0.35 * bone, 0.30, 1.0), vN + vD + vS1), fr = widen(0.12 + 0.08 * d2.z, min(vN, 0.03) + 0.16 * vD + vS2), hz = smoothstep(0.2, 0.9, ao) * (1.0 - 0.80 * crease);
+  float rough = widen(clamp(0.44 + 0.16 * (d1.z - 0.5) - 0.08 * scar + 0.40 * moss + 0.28 * enc + 0.35 * bone, 0.30, 1.0), vN + vD + vS1), fr = widen(0.12 + 0.08 * d2.z, min(vN, 0.03) + 0.16 * vD + vS2), hz = smoothstep(0.2, 0.9, ao) * (1.0 - 0.42 * crease) * mix(1.0, 0.45, (1.0 - onBody) * smoothstep(-0.1, -0.8, rad.y));
   float open = 0.25 + 0.75 * smoothstep(-0.6, 0.1, dot(reflect(-V, Nf), rad)), dull = (1.0 - 0.85 * moss) * (1.0 - 0.6 * enc) * (1.0 - 0.8 * bone);
   if (film < 0.99) col += skinDull(vW, N, V, S, rough, hz) * dull * (1.0 - film);
   if (film > 0.01) col += film * skinWet(vW, Nf, V, S * (1.0 - 0.8 * crease), fr, hz * open, px);

@@ -3,8 +3,9 @@
 // Where things grow is also painted into one map over the body (GROWN), which the hide reads: dark contact
 // lines, pale scarred skin round the shells, crust between them, and how thick the moss lies.
 import * as THREE from 'three';
-import { L, COLONIES, EYE, WOUNDS, rng, profile, unwarpU, warpU } from './shape.js';
+import { L, RING, COLONIES, EYE, WOUNDS, rng, profile, unwarpU, warpU } from './shape.js';
 import { BASE_UNIFORMS, LIT_UNIFORMS, GLSL_ATTACH, GLSL_LIT, CU } from './common.js';
+import { FINS } from './motion.js';
 import { HARPOONS } from './iron/iron.js';
 import { GLSL_NOISE } from '../core/shared.js';
 import { Spine } from '../core/spine.js';
@@ -22,7 +23,8 @@ function mossAt(a, x) { // 0 bare hide .. 1 deep moss. Torn at the edges, with b
   return clamp(body * 0.75 + 0.18, 0, 1) * smooth(0, 0.25, along + brow);
 }
 const clearOfIron = (a, x, r) => HARPOONS.every(h => { const d = a - h.s * L, R = profile(a)[0], y = x - h.theta * R; return Math.hypot(d, y) > 8 + r && !(d > 0 && d < h.chain * 0.9 && Math.abs(y) < 3 + r); });
-const wounded = (a, t) => WOUNDS.some(w => Math.abs(a - w[0]) < w[2] * 1.4 && Math.abs(t - w[1]) * 45 < w[3] * 1.7) || (Math.abs(a - EYE.a) < 24 && Math.abs(Math.abs(t) - EYE.theta) < 0.46);
+const shoulder = (a, t) => FINS.some((F, k) => Math.hypot((a - F.s * L - RING[k][1]) / (RING[k][0] + 3), (Math.abs(t) - F.theta) / (RING[k][2] + 0.06)) < 1);
+const wounded = (a, t) => shoulder(a, t) || WOUNDS.some(w => Math.abs(a - w[0]) < w[2] * 1.4 && Math.abs(t - w[1]) * 45 < w[3] * 1.7) || (Math.abs(a - EYE.a) < 24 && Math.abs(Math.abs(t) - EYE.theta) < 0.46);
 
 // Shells: each colony is two to five overlapping, stretched blots with ragged edges. The large settle first, the small fill in between, a few strays lie outside.
 function placeShells(radius) {

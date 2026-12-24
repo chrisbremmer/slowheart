@@ -1,14 +1,14 @@
 // Fins, tail flukes and the ribbon down the back. A fleshy arm grows out of the hide and thins into a wet sheet held by
 // soft fingers; sun from behind goes through it, deep red where it is thick and amber at the thin edge.
 import * as THREE from 'three';
-import { L, rng } from './shape.js';
+import { L, RING, rng } from './shape.js';
 import { FINS, FIN_NODES } from './motion.js';
 import { BASE_UNIFORMS, LIT_UNIFORMS, GLSL_ATTACH, GLSL_LIT, GLSL_SKIN, CU } from './common.js';
 import { HIDE_SHADE, hideUniforms, hideDefines } from './hide.js';
 
 // By kind (0 pectoral, 1 pelvic, 2 fluke). UB: how much of the length is shoulder. The shoulder starts on the hide as an
-// oval ring: half length along the body (m), shift toward the tail (m), half width round the body (rad), depth under the skin (m).
-const UB = [0.15, 0.17, 0.11], RING = [[37, 13, 0.46, 0.9], [15, 6, 0.44, 0.6], [30, 9, 1.35, 0.25]];
+// oval RING.
+const UB = [0.15, 0.17, 0.11];
 const phi = v => Math.PI * Math.pow(v, 0.55), vec = (a, k) => `vec3(${a.map(x => (k === undefined ? x : x[k]).toFixed(5)).join(', ')})`;
 const REF = [54, 54, 60, 60], LEN = [232, 232, 128, 128];  // metres that one row of the membrane map stands for
 const RIB = [180, 40];
@@ -92,9 +92,9 @@ void main() {
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
-  float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.02 + 0.10 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
+  float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.02 + 0.10 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); film = mix(film, 0.45, 0.6 * meat); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
   vec3 dull = skinDull(vW, N, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), 1.0), gloss = skinWet(vW, Nf, V, S, widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px);
-  col += mix(dull, gloss, film) * (1.0 - 0.5 * T.r) * mix(0.75, 1.0, meat);
+  col += mix(dull, gloss, film) * (1.0 - 0.5 * T.r) * mix(0.75, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
   col = mix(col, hideShade(N0, 1.0 - vF.y), smoothstep(0.12, 0.60, vF.y));

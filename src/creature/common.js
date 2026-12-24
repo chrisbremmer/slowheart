@@ -52,7 +52,7 @@ vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
 }
 // px: metres of skin under a pixel. Far off, the glints of a broken film add up to very little.
 vec3 skinWet(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz, float px) {
-  vec3 r = reflect(-V, N); return S * wetSpec(N, V, uSunDir, rough) * mix(1.0, 0.16, smoothstep(0.05, 0.50, px))
+  vec3 r = reflect(-V, N); return S * wetSpec(N, V, uSunDir, rough) * mix(vec3(1.0), vec3(0.055, 0.070, 0.095), smoothstep(0.04, 0.45, px))
     + mirror(p, r, rough) * mix(vec3(0.38, 0.60, 1.18), vec3(0.96, 0.96, 1.00), smoothstep(-0.25, 0.1, r.y)) * (0.140 + 0.78 * pow(1.0 - max(dot(N, V), 0.0), 2.9)) * hz;
 }
 `;
