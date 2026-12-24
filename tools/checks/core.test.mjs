@@ -4,9 +4,9 @@ let failed = 0; const ok = (c, what, got = '') => { if (!c) failed++; console.lo
 
 // The real spine and motion with a plain stand-in for the flight. hands(t, flight) steers.
 function fly(seconds, hands = () => {}, { autoplay = false, own = false, deck = () => 0 } = {}) {
-  const ctx = { time: 0, autoplay, events: new EventTarget(), env: { cloudHeight: deck } }, spine = new Spine(), motion = new Motion(spine, ctx), log = [], phases = [];
+  const ctx = { time: 0, autoplay, events: new EventTarget(), env: { cloudHeight: deck } }, spine = new Spine(), log = [], phases = [];
   const V = (x, y, z) => ({ x, y, z, clone() { return V(this.x, this.y, this.z); } }), f = ctx.flight = { pos: V(0, 95, 0), vel: V(0, 0, -62), yaw: 0, speed: 62 };
-  ctx.creature = { spine, breach(p, yaw) { log.push(['breach', ctx.time]); motion.breach(p, yaw); } }; const d = ctx.director = new Director(ctx);
+  ctx.creature = { spine, breach(p, yaw) { log.push(['breach', ctx.time]); motion.breach(p, yaw); } }; const d = ctx.director = new Director(ctx), motion = new Motion(spine, d.pilot.view);
   ctx.events.addEventListener('splash', e => { if (!e.detail.fake) log.push([e.detail.part, ctx.time, e.detail]); });
   d.reset(); motion.reset(); let nexts = new Set();
   for (let i = 0; i < seconds * 120; i++) {

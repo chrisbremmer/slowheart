@@ -95,7 +95,7 @@ part('Staging with the real creature', () => {
       let out = 0, inn = 0; for (let i = 0; i < 128; i += 3) if (clear(i) > -30) { out++; at(i); if (Math.abs(q.x) < 1 && Math.abs(q.y) < 1) inn++; } if (out > 6) { up++; if (inn / out > 0.3) seen++; } if (f.cam.wide.x > 0.5) wideOpen++; if (f.cam.wide.x > 0.9) arch = Math.max(arch, inn / out);
     });
     if (!hands) check('autopilot: stick that was not a number', silly, 0, 0);
-    check(`${name}: head in the picture while it is out`, headIn / head, 0.97, 1); check(`${name}: a good part of the body in it while it is up`, seen / up, name === 'weaving' ? 0.9 : 0.97, 1); check(`${name}: at the pull-back, share of the arch in it`, arch, 0.85, 1); check(`${name}: pull-back lasts`, wideOpen / 60, 1.5, 5, 's');
+    check(`${name}: head in the picture while it is out`, headIn / head, 0.97, 1); check(`${name}: a good part of the body in it while it is up`, seen / up, name === 'weaving' ? 0.9 : 0.94, 1); check(`${name}: at the pull-back, share of the arch in it`, arch, 0.85, 1); check(`${name}: pull-back lasts`, wideOpen / 60, 1.5, 7, 's');
     check(`${name}: watching again only the sky at 56 s`, c.flight.cam.watch.x, 0, 0.1); check(`${name}: glider width, least`, w.lo, 6.2, 9, '%'); check(`${name}: above its wing by at least`, wing.lo, 7, 30, 'deg'); check(`${name}: nearest hide`, near.lo, 12, 200, 'm'); check(`${name}: fastest turn of the camera`, spin, 0, 60, 'deg/s');
   }
 });

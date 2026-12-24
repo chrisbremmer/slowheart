@@ -1,7 +1,7 @@
 // When things happen. The opening: glide, a shape below, the breach, quiet flight, and round again for as long as the player flies.
 // next: ctx.time of the coming breach. The creature gathers itself by it and its call sounds 9.5 s ahead, so it only ever moves before that.
 import * as THREE from 'three';
-import { Pilot, GATHER } from './pilot.js';
+import { Pilot } from './pilot.js';
 export const BREACH_AT = 17, BREACH_AGAIN = 75;   // seconds to the first breach, and from one to the next
 const SHAPE = 8;                    // the shape shows this long before each breach
 const WAIT_AT = 12, WAIT_MOST = 15; // last moment to hold the countdown for a player who could not see it, and the longest hold
@@ -17,7 +17,7 @@ export class Director {
   }
   reset() { this.pilot.reset(); this.next = BREACH_AT; this.since = -1; this.held = 0; this.course = null; this.phase = 'glide'; this.up.fill(false); this.wet.fill(true); }
   step(dt) {
-    const { time, creature, flight } = this.ctx, left = this.next - time; this.pilot.step(dt, left < GATHER || this.since >= 0);
+    const { time, creature, flight } = this.ctx, left = this.next - time; this.pilot.step(dt, left, this.since < 0 ? -1 : this.up[0] ? 0 : time - this.since);
     if (left <= WAIT_AT && left > WAIT_AT - 0.5 && this.held < WAIT_MOST && !this.ready()) { this.next += dt; this.held += dt; }
     this.course = this.course === null ? flight.yaw : this.course + wrap(flight.yaw - this.course) * Math.min(1, dt / 3);
     if (time >= this.next) {

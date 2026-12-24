@@ -14,7 +14,7 @@ const TILT = 0.33, LOW = 0.36;                      // the rig looks down on the
 const EYES = 28, HEAD = 0.035;                      // points along the body the operator watches, and which of it is the head
 const WALK = 38 * DEG, WING = 15 * DEG;             // furthest walk round the glider; least angle at which the wing may be seen from above
 const PUNCH = 72, PUNCH_TIME = 0.13;                // boost opens the lens: degrees a second given to its spring, over this long
-const CREST = 3.1, WIDER = 21;                      // the one pull-back at the top of the leap: seconds until it closes again, degrees of lens
+const CREST = 5.0, WIDER = 21;                      // the one pull-back at the top of the leap: seconds until it closes again, degrees of lens
 const soft = (x, m) => m * Math.tanh(x / m);
 
 export class ChaseCamera {
@@ -90,7 +90,7 @@ export class ChaseCamera {
     this.wide.to(this.wideTo, this.wideTo ? 2.6 : 1.9, 1, dt);
 
     e.worth = 1 - Math.exp(-all * 1.2); if (all > 1e-3) { e.bearing = Math.atan2(-ax, -az); e.distance = al / all; }
-    const c = lerp(1, 0.8, smooth(0.02, 0.15, this.out)) * head * (1 - 0.6 * this.wide.x), m = sum > 1e-3 ? (1 - c) / Math.hypot(qx, qy, qz) : 0; qx = qx * m + hx / l * c; qy = qy * m + hy / l * c; qz = qz * m + hz / l * c;
+    const c = lerp(1, 0.8, smooth(0.02, 0.15, this.out)) * head * (1 - 0.3 * this.wide.x), m = sum > 1e-3 ? (1 - c) / Math.hypot(qx, qy, qz) : 0; qx = qx * m + hx / l * c; qy = qy * m + hy / l * c; qz = qz * m + hz / l * c;
     const worth = Math.max((1 - Math.exp(-sum * 1.6)) * (0.3 + 0.7 * smooth(0.02, 0.12, this.out)), head) * (1 - 0.2 * Math.min(1, Math.abs(b.sx.x)));
     if (m > 0 || head > 0.02) { const ty = wrap(Math.atan2(-qx, -qz) - by), tp = Math.atan2(qy, Math.hypot(qx, qz)); if (this.seen < 0.02) { this.poiYaw.set(ty); this.poiPitch.set(tp); } this.poiYaw.to(ty, 2.4, 1, dt); this.poiPitch.to(tp, 2.4, 1, dt); }
     this.seen = worth; this.watch.to(worth, worth > this.watch.x ? 1.8 : 0.95, 1, dt);
