@@ -51,7 +51,7 @@ export async function buildGlider(ctx) {
   add(body, new THREE.ShaderMaterial({ uniforms: base, vertexShader: BODY_VERT, fragmentShader: BODY_FRAG }));
   add(cloth, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...base, uPatch: { value: pa }, uPatchB: { value: pb } }, vertexShader: CLOTH_VERT, fragmentShader: CLOTH_FRAG }));
   add(wireGeometry(wires), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, uniforms: { ...LIGHT_UNIFORMS, ...rig, uRes: U.uRes }, vertexShader: WIRE_VERT, fragmentShader: WIRE_FRAG }), 5);
-  const scarf = new Scarf({ ...rig, ...shade.uniforms }); scarf.mesh.geometry.boundingSphere = new THREE.Sphere(V(0, 0.3, 0.4), 6.6); object.add(scarf.mesh);
+  const scarf = new Scarf({ ...rig, ...shade.uniforms }); scarf.mesh.geometry.boundingSphere = new THREE.Sphere(V(0, 0.3, 0.4), 6.6); object.add(scarf.mesh); shade.scene.add(scarf.caster);
   const vapour = new Vapour(ctx); ctx.scene.add(vapour.mesh);
 
   // State that lags the flight: springs for wings, surfaces, body and head.
@@ -69,16 +69,15 @@ export async function buildGlider(ctx) {
       if (sp) { d.set(sp[96] - f.pos.x, sp[97] - f.pos.y, sp[98] - f.pos.z); const far = d.length(), w = smooth(-60, 60, sp[97]) * smooth(1500, 500, far); d.applyQuaternion(inv).normalize(); const front = smooth(-0.75, 0.0, -d.z); look = Math.atan2(-d.x, -d.z) * w * front; up = Math.asin(clamp(d.y, -1, 1)) * w * front; }
       for (let i = 0; i < n; i++) {
         t += h; phase += h * (13 + 14 * k); const gust = Math.sin(t * 2.3) * 0.5 + Math.sin(t * 5.9 + 1) * 0.3 + Math.sin(t * 11.3 + 2) * 0.2, gu2 = Math.sin(t * 2.7 + 4) * 0.5 + Math.sin(t * 6.7 + 2) * 0.3 + Math.sin(t * 12.1) * 0.2, b = 0.012 * k + 0.05 * (f.buffet || 0);
-        S.load.to(load, h); const p = S.rate.to(om.z, h), hx = S.hx.to(clamp(inp.x, -1, 1), h), hy = S.hy.to(clamp(inp.y, -1, 1), h), lift = 0.135 * S.load.x * (0.85 + 0.15 * k);
+        S.load.to(load, h); const p = S.rate.to(om.z, h), hx = S.hx.to(clamp(inp.x, -1, 1), h), hy = S.hy.to(clamp(inp.y, -1, 1), h), lift = 0.52 * Math.tanh(S.load.x * 0.26);
         S.l.to(lift - p * 0.030 + gust * b, h); S.r.to(lift + p * 0.030 + gu2 * b, h);
         S.lean.to(clamp(hx * 0.8 - p * 0.18, -1, 1), h); S.pull.to(clamp(hy + om.x * 0.25, -1, 1), h);
         S.turn.to(clamp(mix(-hx * 0.55, look, Math.min(1, Math.abs(look) * 1.5)) + 0.10 * Math.sin(t * 0.37) * Math.sin(t * 0.91), -1.15, 1.15), h); S.nod.to(clamp(-0.05 + hy * 0.12 + up * 0.7, -0.35, 0.5), h);
       }
       const u = rig, shake = Math.sin(phase * 1.31) * 0.006 * k; u.uWing.value.set(clamp(S.l.x, -0.4, 1.0), clamp(S.r.x, -0.4, 1.0), -S.hx.x * 0.15 + S.hy.x * -0.02 + shake, S.hx.x * 0.15 - S.hy.x * 0.02 - shake);
       u.uTail.value.set(-0.25 * S.hy.x + om.x * 0.03 + 0.04 + shake, -0.24 * S.hx.x + om.z * 0.02, 0, 0); u.uBody.value.set(S.lean.x, S.pull.x, S.turn.x, S.nod.x); u.uAir.value.set(clamp(0.55 + 0.45 * S.load.x, -0.6, 2.4), clamp(0.20 + 0.42 * k * k + (f.buffet || 0) * 0.9, 0, 2.2), phase, Math.sin(t * 1.9));
-      wet.uWet.value.x = 0.38; rot.uRot.value.setFromMatrix4(M.makeRotationFromQuaternion(f.quat)); shade.render(sun.copy(SUN_DIR).applyQuaternion(inv), 0.14 * S.load.x);
-      scarf.update(dt, f.quat, f.vel, speed);
-      const pull = Math.max(S.load.x, 0), hard = smooth(2.0, 3.6, pull) * smooth(38, 60, speed); amount[0] = hard * (0.75 + 0.25 * smooth(-1, 1, -om.z)); amount[1] = hard * (0.75 + 0.25 * smooth(-1, 1, om.z));
+      wet.uWet.value.x = 0.38; rot.uRot.value.setFromMatrix4(M.makeRotationFromQuaternion(f.quat)); scarf.update(dt, f.quat, f.vel, speed); shade.render(sun.copy(SUN_DIR).applyQuaternion(inv), Math.max(S.l.x, S.r.x));
+      const pull = Math.max(S.load.x, 0), hard = smooth(2.4, 4.6, pull) * smooth(38, 60, speed); amount[0] = hard * (0.75 + 0.25 * smooth(-1, 1, -om.z)); amount[1] = hard * (0.75 + 0.25 * smooth(-1, 1, om.z));
       for (let i = 0; i < 2; i++) { const s = i ? S.r.x : S.l.x; tips[i].copy(tipAt[i]); tips[i].y += s; tips[i].applyQuaternion(f.quat).add(f.pos); } vapour.update(dt, tips, amount);
     },
   };

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const clamp = (x, a, b) => Math.min(Math.max(x, a), b), mix = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-export const MAT = { WOOD: 0, BRASS: 1, JACKET: 2, TAN: 3, FLEECE: 4, WOOL: 5, CORD: 6, SKIN: 7, GLASS: 8, IRON: 9, BLANKET: 10 };
+export const MAT = { WOOD: 0, BRASS: 1, JACKET: 2, TAN: 3, FLEECE: 4, WOOL: 5, CORD: 6, SKIN: 7, GLASS: 8, IRON: 9, BLANKET: 10, SCARF: 11 };
 export const RIG = { FIXED: 0, WING: 1, TAIL: 2, PILOT: 3, BAR: 4 };
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // Catmull-Rom through values at integer steps; ends extrapolate.
@@ -15,6 +15,7 @@ export function crAt(a, u) {
 export const curve = (pts, n) => { const x = pts.map(p => p.x), y = pts.map(p => p.y), z = pts.map(p => p.z), o = []; for (let i = 0; i <= n; i++) { const u = i / n * (pts.length - 1); o.push(V(crAt(x, u), crAt(y, u), crAt(z, u))); } return o; };
 export const line = (a, b, n) => { const o = []; for (let i = 0; i <= n; i++) o.push(a.clone().lerp(b, i / n)); return o; };
 
+const FINE = 0.84; // one dial for how round the round things are
 export class Kit {
   constructor() { this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.seed = 1; }
   get count() { return this.p.length / 3; }
@@ -24,7 +25,7 @@ export class Kit {
 
   // A bar swept along a path. r(t) gives half sizes [across, along up]; e < 1 squares the section off with soft corners.
   tube(path, { r, sides = 8, e = 1, mat = MAT.WOOD, rig = RIG.FIXED, up = V(0, 1, 0), ao = 1, round = 0.7, u0 = 0 }) {
-    this.next(); const N = path.length - 1, size = typeof r === 'function' ? r : () => Array.isArray(r) ? r : [r, r], rings = [];
+    this.next(); if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const N = path.length - 1, size = typeof r === 'function' ? r : () => Array.isArray(r) ? r : [r, r], rings = [];
     let len = u0; const T = V(), S = V(), Uv = V(), Q = V();
     for (let i = 0; i <= N; i++) { if (i) len += path[i].distanceTo(path[i - 1]); T.copy(path[Math.min(i + 1, N)]).sub(path[Math.max(i - 1, 0)]).normalize(); rings.push({ p: path[i], t: T.clone(), r: size(i / N), l: len, k: 1, d: 0 }); }
     const a = rings[0], b = rings[N], ra = Math.min(...a.r) * round, rb = Math.min(...b.r) * round, cap = (q, s, h) => [0.01, 0.62, 0.9].map((k, j) => ({ ...q, k, d: s * h * (1 - [0, 0.22, 0.6][j]), nz: s * [1, 0.8, 0.4][j] }));
@@ -40,11 +41,11 @@ export class Kit {
         this.vert(Q.x, Q.y, Q.z, S.x * a + Uv.x * b + q.t.x * nz, S.y * a + Uv.y * b + q.t.y * nz, S.z * a + Uv.z * b + q.t.z * nz, q.l + q.d, j / sides * 4 * (q.r[0] + q.r[1]), mat, rig, ao);
       }
     }
-    this.grid(o, all.length - 1, sides, false); return this;
+    this.grid(o, all.length - 1, sides, true); return this;
   }
   // A turned part. profile = [[radius, height], ...]; corners sharper than 35 degrees stay crisp.
   turn(at, axis, profile, { sides = 12, mat = MAT.BRASS, rig = RIG.FIXED, ao = 1 } = {}) {
-    this.next(); const A = axis.clone().normalize(), S = V(Math.abs(A.y) < 0.9 ? 0 : 1, Math.abs(A.y) < 0.9 ? 1 : 0, 0).cross(A).normalize(), B = V().crossVectors(A, S), n = profile.length;
+    this.next(); if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const A = axis.clone().normalize(), S = V(Math.abs(A.y) < 0.9 ? 0 : 1, Math.abs(A.y) < 0.9 ? 1 : 0, 0).cross(A).normalize(), B = V().crossVectors(A, S), n = profile.length;
     const seg = []; for (let i = 0; i < n - 1; i++) { const dr = profile[i + 1][0] - profile[i][0], dh = profile[i + 1][1] - profile[i][1], l = Math.hypot(dr, dh) || 1; seg.push([dh / l, -dr / l]); }
     const rows = []; for (let i = 0; i < n; i++) { const a = seg[Math.max(i - 1, 0)], b = seg[Math.min(i, n - 2)], soft = a[0] * b[0] + a[1] * b[1] > 0.82; if (soft) { const x = a[0] + b[0], y = a[1] + b[1], l = Math.hypot(x, y); rows.push([i, x / l, y / l, 1]); } else { rows.push([i, a[0], a[1], 1]); rows.push([i, b[0], b[1], 0]); } }
     const o = this.count;
@@ -55,7 +56,7 @@ export class Kit {
     for (let k = 0; k < rows.length - 1; k++) { if (rows[k][0] === rows[k + 1][0]) continue; for (let j = 0; j < sides; j++) { const a = o + k * (sides + 1) + j, b = a + sides + 1; this.i.push(a, a + 1, b, b, a + 1, b + 1); } }
     return this;
   }
-  rivet(at, n, r = 0.007, rig = 0, mat = MAT.BRASS) { return this.turn(at, n, [[r * 1.05, -r * 0.3], [r, r * 0.18], [r * 0.72, r * 0.52], [0.0002, r * 0.68]], { sides: 6, rig, mat }); }
+  rivet(at, n, r = 0.007, rig = 0, mat = MAT.BRASS) { return this.turn(at, n, [[r * 1.05, -r * 0.3], [r, r * 0.18], [r * 0.72, r * 0.52], [0.0002, r * 0.68]], { sides: 5, rig, mat }); }
   // A flat cut plate with a bevelled rim: outline in the plane of (ax, ay), thickness along their cross product.
   plate(at, ax, ay, outline, th, { mat = MAT.BRASS, rig = 0, bevel = 0.003, rivets = [], rr = 0.007 } = {}) {
     this.next(); const X = ax.clone().normalize(), Z = V().crossVectors(X, ay).normalize(), Y = V().crossVectors(Z, X), n = outline.length, P = V(), N = V();
@@ -70,9 +71,9 @@ export class Kit {
   }
   // Cord wound round a bar: a tight coil.
   whip(a, b, r, { turns = 9, cord = 0.0035, rig = 0, mat = MAT.CORD } = {}) {
-    const T = b.clone().sub(a), L = T.length(); T.normalize(); const S = V(Math.abs(T.y) < 0.9 ? 0 : 1, Math.abs(T.y) < 0.9 ? 1 : 0, 0).cross(T).normalize(), B = V().crossVectors(T, S), n = turns * 9, path = [];
-    for (let i = 0; i <= n; i++) { const th = i / 9 * Math.PI * 2; path.push(a.clone().addScaledVector(T, L * i / n).addScaledVector(S, Math.cos(th) * r).addScaledVector(B, Math.sin(th) * r)); }
-    return this.tube(path, { r: cord, sides: 4, mat, rig, up: T });
+    const T = b.clone().sub(a), L = T.length(); T.normalize(); const S = V(Math.abs(T.y) < 0.9 ? 0 : 1, Math.abs(T.y) < 0.9 ? 1 : 0, 0).cross(T).normalize(), B = V().crossVectors(T, S), n = turns * 7, path = [];
+    for (let i = 0; i <= n; i++) { const th = i / 7 * Math.PI * 2; path.push(a.clone().addScaledVector(T, L * i / n).addScaledVector(S, Math.cos(th) * r).addScaledVector(B, Math.sin(th) * r)); }
+    return this.tube(path, { r: cord, sides: 3, mat, rig, up: T });
   }
   // Join a mesh made elsewhere: {p, n, i, info(k) -> [mat, rig, ao, seed]}
   add(m) { const o = this.count; for (let k = 0; k < m.p.length / 3; k++) { const f = m.info(k); this.vert(m.p[k * 3], m.p[k * 3 + 1], m.p[k * 3 + 2], m.n[k * 3], m.n[k * 3 + 1], m.n[k * 3 + 2], m.p[k * 3 + 2], m.p[k * 3], ...f); } for (const i of m.i) this.i.push(o + i); return this; }

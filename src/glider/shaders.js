@@ -85,12 +85,12 @@ attribute vec4 aInfo; uniform mat4 uShadeM; varying vec3 vW, vN, vP, vSC, vCol; 
 void main() {
   vec3 p = position, n = normal; gRig(p, n, aInfo.y); int m = int(aInfo.x + 0.5); vMat = m;
   // albedo, then roughness, metal, coat
-  vec3 c = vec3(0.30, 0.150, 0.052); vec4 q = vec4(0.55, 0.0, 1.0, 0.0);
-  if (m == 1) { c = vec3(0.83, 0.56, 0.23); q = vec4(0.30, 1.0, 0.0, 0.0); } else if (m == 2) { c = vec3(0.060, 0.030, 0.017); q = vec4(0.46, 0.0, 0.0, 0.0); }
-  else if (m == 3) { c = vec3(0.185, 0.078, 0.029); q = vec4(0.42, 0.0, 0.0, 0.0); } else if (m == 4) { c = vec3(0.56, 0.44, 0.30); q = vec4(0.95, 0.0, 0.0, 1.0); }
-  else if (m == 5) { c = vec3(0.105, 0.098, 0.082); q = vec4(0.92, 0.0, 0.0, 0.6); } else if (m == 6) { c = vec3(0.34, 0.25, 0.145); q = vec4(0.88, 0.0, 0.0, 0.3); }
+  vec3 c = vec3(0.335, 0.195, 0.082); vec4 q = vec4(0.55, 0.0, 1.0, 0.0);
+  if (m == 1) { c = vec3(0.80, 0.56, 0.23); q = vec4(0.30, 1.0, 0.0, 0.0); } else if (m == 2) { c = vec3(0.100, 0.055, 0.032); q = vec4(0.58, 0.0, 0.0, 0.0); }
+  else if (m == 3) { c = vec3(0.150, 0.072, 0.033); q = vec4(0.60, 0.0, 0.0, 0.0); } else if (m == 4) { c = vec3(0.56, 0.44, 0.30); q = vec4(0.95, 0.0, 0.0, 1.0); }
+  else if (m == 5) { c = vec3(0.185, 0.160, 0.118); q = vec4(0.92, 0.0, 0.0, 0.6); } else if (m == 6) { c = vec3(0.34, 0.25, 0.145); q = vec4(0.88, 0.0, 0.0, 0.3); }
   else if (m == 7) { c = vec3(0.42, 0.22, 0.145); q = vec4(0.5, 0.0, 0.0, 0.0); } else if (m == 8) { c = vec3(0.015, 0.02, 0.022); q = vec4(0.06, 0.0, 1.0, 0.0); }
-  else if (m == 9) { c = vec3(0.35, 0.34, 0.33); q = vec4(0.42, 1.0, 0.0, 0.0); } else if (m == 10) { c = vec3(0.080, 0.115, 0.125); q = vec4(0.96, 0.0, 0.0, 0.8); }
+  else if (m == 9) { c = vec3(0.35, 0.34, 0.33); q = vec4(0.42, 1.0, 0.0, 0.0); } else if (m == 10) { c = vec3(0.095, 0.145, 0.150); q = vec4(0.96, 0.0, 0.0, 0.8); } else if (m == 11) { c = vec3(0.150, 0.021, 0.014); q = vec4(0.95, 0.0, 0.0, 0.8); }
   vCol = c; vProp = q; vI = aInfo; vT = uv; vP = position; vSC = (uShadeM * vec4(p, 1.0)).xyz;
   vW = (modelMatrix * vec4(p, 1.0)).xyz; vN = mat3(modelMatrix) * n; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
@@ -100,31 +100,31 @@ void main() {
   vec3 n = normalize(vN), v = normalize(uCamPos - vW), alb = vCol, bump = vec3(0.0); float px = length(fwidth(vP)), rough = vProp.x, metal = vProp.y, coat = vProp.z, fuzz = vProp.w, ao = vI.z, sd = vI.w, wet = uWet.x;
   float fine = 1.0 - smoothstep(0.002, 0.012, px), mid = 1.0 - smoothstep(0.010, 0.05, px);
   if (vMat == 0) { // varnished ash: long grain, darker pores, varnish worn through on the edges and gone grey
-    vec2 g = vec2(vT.x * 1.7 + sd * 31.0, vT.y * 60.0 + sd * 17.0); float w = shNoise(vec2(g.x * 2.0, g.y * 0.35)), ring = 0.5 + 0.5 * sin(g.y * 1.5 + w * 9.0 + sd * 60.0), pore = smoothstep(0.62, 0.9, shNoise(vec2(vT.x * 14.0, vT.y * 520.0)));
-    alb *= mix(vec3(0.78, 0.70, 0.60), vec3(1.30, 1.26, 1.18), ring * 0.75 + 0.25 * w) * (0.80 + 0.45 * fract(sd * 7.31)); alb *= 1.0 - 0.38 * pore * fine;
-    float worn = smoothstep(0.60, 0.80, shFbm(vec2(vT.x * 3.1 + sd * 90.0, vT.y * 22.0)) + 0.10 * shNoise(vec2(vT.x * 90.0, vT.y * 300.0)) * fine);
-    alb = mix(alb, vec3(0.30, 0.225, 0.150) * (0.7 + 0.5 * w), worn * 0.75); coat *= 1.0 - 0.85 * worn; rough = mix(0.5, 0.8, worn);
+    vec2 g = vec2(vT.x * 1.7 + sd * 31.0, vT.y * 60.0 + sd * 17.0); float w = shNoise(vec2(g.x * 2.0, g.y * 0.35)), figure = shNoise(vec2(vT.x * 5.0 + sd * 70.0, vT.y * 26.0)), ring = 0.5 + 0.5 * sin(g.y * 1.5 + w * 9.0 + sd * 60.0), pore = smoothstep(0.62, 0.9, shNoise(vec2(vT.x * 14.0, vT.y * 520.0)));
+    alb *= mix(vec3(0.78, 0.70, 0.60), vec3(1.30, 1.26, 1.18), ring * 0.75 + 0.25 * w) * (0.80 + 0.45 * fract(sd * 7.31)); alb *= 0.62 + 0.72 * figure; alb *= 1.0 - 0.38 * pore * fine;
+    float worn = smoothstep(0.48, 0.72, shFbm(vec2(vT.x * 3.1 + sd * 90.0, vT.y * 22.0)) + 0.10 * shNoise(vec2(vT.x * 90.0, vT.y * 300.0)) * fine);
+    alb = mix(alb, vec3(0.30, 0.240, 0.170) * (0.6 + 0.6 * figure), worn * 0.75); coat *= 1.0 - 0.85 * worn; rough = mix(0.5, 0.8, worn);
     bump += vec3(0.0, 1.0, 0.0) * (pore * 0.10 + (ring - 0.5) * 0.06) * fine;
   } else if (vMat == 1 || vMat == 9) { // brass: rubbed bright on edges, brown skin in between, green in the corners
     float t = shFbm(vP * 26.0 + sd * 40.0), f = shNoise(vP * 210.0); float tar = smoothstep(0.36, 0.62, t + 0.16 * f), ver = smoothstep(0.64, 0.74, shFbm(vP * 44.0 + 9.0)) * 0.7;
     alb = mix(alb, vec3(0.34, 0.185, 0.075), tar * 0.72); rough = mix(0.24, 0.50, tar); metal = mix(1.0, 0.72, tar); alb = mix(alb, vec3(0.10, 0.22, 0.17), ver * 0.8); metal *= 1.0 - ver; rough = mix(rough, 0.9, ver);
     float sc = shNoise(vec2(dot(vP, vec3(40.0, 13.0, 8.0)), dot(vP, vec3(300.0, 700.0, 500.0)))); rough += (sc - 0.5) * 0.12 * fine;
   } else if (vMat == 2 || vMat == 3) { // leather: creases gone pale, grain, rubbed shine
-    float g = shFbm(vP * 17.0 + sd * 9.0), p = shNoise(vP * 340.0), c = shNoise(vP * vec3(70.0, 70.0, 95.0)); alb *= 0.62 + 0.85 * g; float rub = smoothstep(0.54, 0.80, g + 0.10 * c); alb = mix(alb, alb * 2.3 + 0.012, rub * 0.7); rough += 0.14 * (c - 0.5) - 0.06 * rub; alb *= 1.0 - 0.25 * p * fine; bump += (vec3(p, shNoise(vP.yzx * 340.0), 0.5) - 0.5) * 0.25 * fine + (vec3(c, shNoise(vP.zxy * 80.0), 0.5) - 0.5) * 0.22 * mid;
+    float g = shFbm(vP * 17.0 + sd * 9.0), p = shNoise(vP * 340.0), c = shNoise(vP * vec3(70.0, 70.0, 95.0)); alb *= 0.70 + 0.65 * g; float rub = smoothstep(0.50, 0.85, g + 0.10 * c); alb = mix(alb, alb * 1.7 + 0.014, rub * 0.7); wet *= 0.35; rough += 0.14 * (c - 0.5) - 0.06 * rub; alb *= 1.0 - 0.25 * p * fine; bump += (vec3(p, shNoise(vP.yzx * 340.0), 0.5) - 0.5) * 0.25 * fine + (vec3(c, shNoise(vP.zxy * 80.0), 0.5) - 0.5) * 0.22 * mid;
   } else if (vMat == 4) { float a = shNoise(vP * 120.0), b = shNoise(vP * 260.0); alb *= 0.62 + 0.55 * a + 0.2 * b; bump += (vec3(a, b, shNoise(vP.yzx * 150.0)) - 0.5) * 0.9 * mid; ao *= 0.75 + 0.35 * a; }
-  else if (vMat == 5 || vMat == 10) { // wool cloth
+  else if (vMat == 5 || vMat >= 10) { // wool cloth
     float tw = sin((vP.x + vP.z) * 900.0) * fine; alb *= 0.88 + 0.12 * tw + 0.30 * (shFbm(vP * 9.0) - 0.5); if (vMat == 10) { float st = smoothstep(0.012, 0.008, abs(abs(vP.x) - 0.165)) + smoothstep(0.006, 0.003, abs(abs(vP.x) - 0.148)); alb = mix(alb, vec3(0.42, 0.34, 0.24), st * 0.85); } bump += (vec3(shNoise(vP * 60.0), shNoise(vP.yzx * 60.0), shNoise(vP.zxy * 60.0)) - 0.5) * 0.25 * mid;
   } else if (vMat == 6) { alb *= 0.75 + 0.5 * shNoise(vT * vec2(300.0, 100.0)); }
   n = normalize(n + uRot * bump); float nv = max(dot(n, v), 0.0); if (nv < 0.02) { n = normalize(n + v * (0.02 - nv)); nv = 0.02; }
-  float nl = dot(n, uSunDir), sh = gShade(vSC, 0.004 + 0.006 * (1.0 - max(nl, 0.0)), 1.6) * shCloudShadow(vW);
-  vec3 sun = shSunColor() * sh; wet *= 0.6 + 0.4 * n.y;
+  float nl = dot(n, uSunDir), sh = gShade(vSC, 0.004 + 0.006 * (1.0 - max(nl, 0.0)), 1.6);
+  vec3 sun = shSunColor() * shCloudShadow(vW) * sh; wet *= 0.6 + 0.4 * n.y;
   alb *= mix(1.0, 0.72, wet * (1.0 - metal)); rough = mix(rough, rough * 0.6, wet); rough = gRough(n, clamp(rough, 0.05, 1.0));
   vec3 f0 = mix(vec3(0.04), alb, metal), dif = alb * (1.0 - metal), L = vec3(0.0);
-  float wrap = fuzz * 0.25; L += dif * sun * max((nl + wrap) / (1.0 + wrap), 0.0); L += dif * shAmbient(n) * ao; L += dif * alb * sun * 0.10 * ao;
+  float wrap = fuzz * 0.25; L += dif * sun * max((nl + wrap) / (1.0 + wrap), 0.0); L += dif * shAmbient(n) * ao; L += dif * alb * sun * 0.10 * ao; L += dif * shSunColor() * shCloudShadow(vW) * (1.0 - sh) * vec3(0.105, 0.070, 0.034) * ao; // what filters down through the canvas
   vec2 ab = gEnvAB(nv, rough); float so = clamp(pow(nv + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
   L += gSky(n, v, rough) * (f0 * ab.x + ab.y * (1.0 - 0.6 * fuzz)) * so; L += sun * f0 * gGGX(n, v, uSunDir, max(rough, 0.09)) * (1.0 - fuzz * 0.7);
   L += fuzz * dif * (sun * max(nl * 0.5 + 0.5, 0.0) * 0.8 + shAmbient(n) * ao) * pow(1.0 - nv, 3.0) * 1.6;
-  if (coat > 0.01) { float cr = gRough(n, mix(0.16, 0.10, wet)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0); L = L * (1.0 - coat * F) + coat * (gSky(n, v, cr) * F * so + sun * 0.045 * gGGX(n, v, uSunDir, max(cr, 0.12)) * (1.0 + 8.0 * F)); }
+  if (coat > 0.01) { float cr = gRough(n, mix(0.30, 0.22, wet)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0); L = L * (1.0 - coat * F) + coat * (gSky(n, v, cr) * F * so + sun * 0.045 * gGGX(n, v, uSunDir, max(cr, 0.12)) * (1.0 + 8.0 * F)); }
   gl_FragColor = vec4(shAtmosphere(max(L, 0.0), vW), 1.0);
 }`;
 
@@ -137,16 +137,17 @@ void main() {
 }`;
 export const CLOTH_FRAG = HEAD + /* glsl */`
 varying vec3 vW, vN, vP, vSC, vAl; varying vec4 vF, vB; uniform vec4 uPatch[8]; uniform vec4 uPatchB[8]; // x, z, half w, half h; turn, tone, -, -
+float soft_(vec2 p) { return shNoise(p) * 0.56 + shNoise(mat2(1.63, 1.21, -1.21, 1.63) * p + 5.2) * 0.29 + shNoise(mat2(0.9, 4.0, -4.0, 0.9) * p + 1.7) * 0.15; }
 float line(float d, float w, float px) { return clamp((w - abs(d)) / max(px, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * w / max(px, 1e-4)); }
-float dashes(float s, float pitch, float px) { float f = abs(fract(s / pitch) - 0.5) * 2.0; return mix(smoothstep(0.30, 0.45, f), 0.62, smoothstep(0.25, 0.7, px / pitch)); }
+float dashes(float s, float pitch, float px) { float f = abs(fract(s / pitch) - 0.5) * 2.0; return mix(smoothstep(0.30, 0.45, f), 0.62, smoothstep(0.12, 0.35, px / pitch)); }
 void main() {
   bool under = !gl_FrontFacing; vec3 n = normalize(vN), v = normalize(uCamPos - vW), al = normalize(vAl); if (under) n = -n; vec3 ac = normalize(cross(al, n));
   float px = length(fwidth(vP)) * 0.7, rib = vF.z, edge = vF.w, along = vF.y * (edge / max(1.0 - min(vF.y, 0.999), 1e-3)), sd = vB.x; vec2 q = bay_(vP, vB.w);
   float fine = 1.0 - smoothstep(0.002, 0.010, px), mid = 1.0 - smoothstep(0.010, 0.05, px);
   // Cloths: every bay is pieced from two or three lengths, each its own batch of dye and wax.
   float cut = 0.34 + 0.30 * fract(sd * 9.7), cut2 = cut + 0.30, pc = step(cut, vF.y) + step(cut2, vF.y), tone = fract(sd * 13.7 + pc * 0.381), chord = edge + along;
-  vec3 linen = mix(vec3(0.50, 0.375, 0.225), vec3(0.62, 0.50, 0.335), tone), tan_ = mix(vec3(0.285, 0.070, 0.028), vec3(0.36, 0.100, 0.040), tone), alb = mix(linen, tan_, vB.y);
-  vec3 tr = mix(vec3(0.60, 0.36, 0.145), vec3(0.50, 0.085, 0.022), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
+  vec3 linen = mix(vec3(0.50, 0.375, 0.225), vec3(0.62, 0.50, 0.335), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
+  vec3 tr = mix(vec3(0.60, 0.36, 0.145), vec3(0.40, 0.075, 0.024), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
   float s1 = (vF.y - cut) * chord, s2 = (vF.y - cut2) * chord, seam = min(abs(s1), abs(s2)), sg = abs(s1) < abs(s2) ? s1 : s2;
   float felled = line(sg, 0.011, px); layers += felled; thread = max(thread, line(abs(sg) - 0.007, 0.0011, px) * dashes(vF.x * vB.z, 0.011, px));
   // Pinked tape over every rib, sewn down each side, and laced through to the wood.
@@ -158,28 +159,28 @@ void main() {
   for (int i = 0; i < 8; i++) { vec4 a = uPatch[i], b = uPatchB[i]; vec2 d = vP.xz - a.xy; if (dot(d, d) > 0.2 || vB.w != 1.0) continue; float c = cos(b.x), s = sin(b.x); d = mat2(c, -s, s, c) * d + (vec2(shNoise(d * 40.0 + b.x), shNoise(d * 40.0 + 7.0)) - 0.5) * 0.006; vec2 e = a.zw - abs(d); float m = min(e.x, e.y), in_ = clamp(m / px + 0.5, 0.0, 1.0); if (in_ <= 0.0) continue;
     alb = mix(alb, mix(vec3(0.44, 0.34, 0.215), vec3(0.23, 0.215, 0.185), b.y) * (0.9 + 0.2 * b.y), in_ * 0.92); layers += in_; float along2 = e.x < e.y ? d.y : d.x; thread = max(thread, clamp((0.013 - m) / px + 0.5, 0.0, 1.0) * in_ * dashes(along2, 0.017, px)); }
   // Life: wax rubbed thin, water marks with a hard rim, soot and hand marks, streaks blown back from the front edge.
-  float a1 = shFbm(q * 2.3 + sd * 3.0), a2 = shFbm(q * 9.0 + 4.0), str = shFbm(vec2(q.x * 11.0, q.y * 1.1)); float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.40, 0.6, a2);
-  alb *= 0.74 + 0.40 * a1 + 0.22 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.18 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 14.0) * 0.18 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.80, 0.86, 0.95) + 0.03, smoothstep(0.55, 0.75, a2) * 0.35);
+  float a1 = soft_(q * 2.3 + sd * 3.0), a2 = soft_(q * 8.0 + 4.0), str = soft_(vec2(q.x * 11.0, q.y * 1.1)); float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
+  alb *= 0.74 + 0.40 * a1 + 0.22 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.18 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 14.0) * 0.18 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
   tr *= 0.80 + 0.35 * a1 + 0.10 * a2; float weave = (sin(vF.x * vB.z * 2600.0) * sin(along * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); alb *= 1.0 + 0.10 * weave;
-  vec3 yarn = mix(vec3(0.66, 0.55, 0.38), vec3(0.50, 0.30, 0.17), vB.y); alb = mix(alb, yarn, thread * 0.55); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
+  vec3 yarn = mix(vec3(0.66, 0.55, 0.38), vec3(0.50, 0.30, 0.17), vB.y); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
   // Tension: creases run from the lacing and fan out of the corners, plus slack puckers beside every seam.
   float across = vF.x * vB.z, w = max(vB.z, 0.05); vec2 hd = vec2(0.0);
-  { float ph = along * 46.0 + shNoise(vec2(along * 9.0, sd * 50.0)) * 5.0, fade = exp(-rib / 0.055), am = 0.20 * fade * (0.5 + a2); hd.y += cos(ph + rib * 26.0) * am; hd.x += cos(ph + rib * 26.0) * am * 0.5 * (vF.x < 0.5 ? 1.0 : -1.0);
+  { float ph = along * 40.0 + shNoise(vec2(along * 7.0, sd * 50.0)) * 11.0, fade = exp(-rib / 0.075), am = 0.15 * fade * smoothstep(0.25, 0.75, shNoise(vec2(along * 5.0 + 3.0, sd * 70.0))); hd.y += cos(ph + rib * 26.0) * am; hd.x += cos(ph + rib * 26.0) * am * 0.5 * (vF.x < 0.5 ? 1.0 : -1.0);
     float dg = (vF.x < 0.5 ? across : w - across) * 0.8 + (vF.y > 0.5 ? edge : along) * 0.6, k = shNoise(vec2(((vF.x < 0.5 ? across : w - across) - (vF.y > 0.5 ? edge : along) * 0.55) * 16.0 + sd * 90.0, dg * 1.3)); hd += vec2(0.8, -0.44) * (k - 0.5) * 0.26 * smoothstep(0.0, 0.08, rib) * exp(-dg * 1.6);
-    hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.12 * mid; hd.x += (shNoise(q * 150.0) - 0.5) * 0.18 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.18 * fine;
-    float tb = smoothstep(0.004, 0.0, abs(rib - 0.0215)) * 0.55 + smoothstep(0.010, 0.0, abs(rib - 0.006)) * 0.25; hd.x += tb * (vF.x < 0.5 ? -1.0 : 1.0) * mid; hd.y += smoothstep(0.004, 0.0, abs(edge - 0.034)) * 0.5 * mid; }
-  float wet = uWet.x, bead = smoothstep(0.66, 0.74, shNoise(q * 190.0)) * fine * wet; n = normalize(n - (ac * hd.x + al * hd.y) * (under ? -1.0 : 1.0) + ac * bead * 0.15);
+    hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.12 * mid; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
+    float tb = smoothstep(0.004, 0.0, abs(rib - 0.0215)) * 0.55 + smoothstep(0.010, 0.0, abs(rib - 0.006)) * 0.25; hd.x += tb * 0.45 * (vF.x < 0.5 ? -1.0 : 1.0) * mid; hd.y += smoothstep(0.004, 0.0, abs(edge - 0.034)) * 0.5 * mid; }
+  float wet = uWet.x; n = normalize(n - (ac * hd.x + al * hd.y) * (under ? -1.0 : 1.0));
   float nv = dot(n, v); if (nv < 0.03) { n = normalize(n + v * (0.03 - nv)); nv = 0.03; }
   // Light. The far side's light comes through the weave, less through every extra layer, and the ribs beneath draw their shadows on it.
   float nl = dot(n, uSunDir), nlg = dot(normalize(vN), uSunDir), cs = shCloudShadow(vW), blur = 2.2;
-  float lit = gShade(vSC, 0.020, blur); vec3 sun = shSunColor() * cs * lit; float ndl2 = max(-nl, 0.0), front = max(nl, 0.0);
+  float lit = gShade(vSC, 0.006 + 0.013 / max(abs(nlg), 0.09), blur); vec3 sun = shSunColor() * cs * lit; float ndl2 = max(-nl, 0.0), front = max(nl, 0.0);
   float slide = dot(uSunDir, ac) / max(abs(nlg), 0.16) * 0.016, dr = (vF.x < 0.5 ? rib : -rib) + slide * (under ? -1.0 : 1.0), soft = 0.004 + 0.010 * abs(slide) * 30.0 + px, wood = 1.0 - smoothstep(0.009, 0.009 + soft, abs(dr)) * 1.0;
   float bat = 1.0 - smoothstep(0.005, 0.005 + soft, abs((vF.x - 0.5) * vB.z + slide * 0.5)); if (vB.w == 1.0 && vP.x * vP.x < 7.29) wood = max(wood, bat * 0.75);
   float rs = 0.0; if (vB.w == 1.0) { float vv = 0.60, ds = (vF.y - vv) * chord + dot(uSunDir, al) / max(abs(nlg), 0.16) * 0.03; if (vP.x * vP.x < 14.0) rs = 1.0 - smoothstep(0.016, 0.030 + px + 0.012, abs(ds)); }
-  float block = 1.0 - max(wood, rs) * 0.90, thin = pow(0.50, layers); vec3 T = tr * thin * 0.62; bool top = !under; // wood is always on the lower side
-  float fw = 0.65 + 1.5 * pow(max(dot(-v, uSunDir), 0.0), 3.0); vec3 L = alb * (sun * front * (top ? 1.0 : mix(1.0, block, 0.0)) + shAmbient(n) * vec3(top ? 1.0 : 0.80));
+  float block = 1.0 - max(wood, rs) * 0.90, thin = pow(0.50, layers); vec3 T = tr * thin * 1.05; bool top = !under; // wood is always on the lower side
+  float fw = 0.75 + 2.2 * pow(max(dot(-v, uSunDir), 0.0), 3.0); vec3 L = alb * (sun * front * (top ? 1.0 : mix(1.0, block, 0.0)) + shAmbient(n) * vec3(top ? 1.0 : 0.80));
   L += T * (sun * ndl2 * fw * block + shAmbient(-n) * 0.55 * (0.35 + 0.65 * block)); L += alb * T * sun * 0.06;
-  float rg = gRough(n, clamp(0.50 + 0.18 * (a2 - 0.5) - 0.17 * wet - 0.10 * smoothstep(0.5, 0.7, a1) - 0.25 * bead, 0.12, 1.0)); vec2 ab = gEnvAB(nv, rg);
+  float rg = gRough(n, clamp(0.50 + 0.18 * (a2 - 0.5) - 0.17 * wet - 0.14 * smoothstep(0.3, 0.8, a1), 0.12, 1.0)); vec2 ab = gEnvAB(nv, rg);
   L += gSky(n, v, rg) * (0.04 * ab.x + ab.y) * (0.65 + 0.35 * wet) * (1.0 - 0.4 * knot); L += sun * 0.04 * gGGX(n, v, uSunDir, rg) * (1.0 + 6.0 * pow(1.0 - nv, 5.0));
   gl_FragColor = vec4(shAtmosphere(max(L, 0.0), vW), 1.0);
 }`.replace('void main() {', 'vec2 bay_(vec3 p, float rig) { return rig < 0.5 ? p.zy + 20.0 : p.xz + rig * 7.0; }\nvoid main() {');
