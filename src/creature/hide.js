@@ -40,18 +40,18 @@ void main() {
   G += Gm * smoothstep(0.1, 0.6, moss); N = normalize(N - (G - N * dot(G, N)));
   float nv = max(dot(N, V), 0.0), belly = smoothstep(1.75, 2.45, abs(th)) * smoothstep(1300.0, 700.0, a), crease = d1.w * fA, var = d0.z, var2 = texture(tHide, vec2(a, vQ.y - vQ.z) / 640.0 + 0.3).z;
   // ---- colour of the skin itself ----
-  vec3 alb = mix(vec3(0.011, 0.021, 0.036), vec3(0.034, 0.060, 0.092), clamp(0.10 + 0.95 * var * var2 * 1.7 + 0.25 * (d1.z - 0.5), 0.0, 1.0));
-  alb = mix(alb, vec3(0.054, 0.070, 0.088) * (0.7 + 0.6 * var), belly * 0.75); alb *= 1.0 + 0.7 * smoothstep(0.62, 0.8, var2 * 0.5 + d1.z * 0.5) ; alb = mix(alb, alb * vec3(1.1, 0.86, 0.70), 0.35 * smoothstep(0.35, 0.7, var2) * (1.0 - belly));
-  alb *= mix(1.0, 0.45, crease); alb = mix(alb, vec3(0.020, 0.022, 0.014), 0.55 * smoothstep(0.75, 0.35, ao) * (1.0 - wound)); alb = mix(alb, vec3(0.055, 0.032, 0.028), 0.45 * e.w);
+  vec3 alb = mix(vec3(0.008, 0.012, 0.019), vec3(0.030, 0.042, 0.058), clamp(0.10 + 0.95 * var * var2 * 1.7 + 0.25 * (d1.z - 0.5), 0.0, 1.0));
+  { float pale = belly * smoothstep(0.30, 0.55, 0.5 * var2 + 0.35 * d0.w + 0.45 * var) * (1.0 - 0.9 * e.w); alb = mix(alb, vec3(0.118, 0.122, 0.128) * (0.65 + 0.6 * d1.z), pale * 0.85); } alb *= 1.0 + 0.7 * smoothstep(0.62, 0.8, var2 * 0.5 + d1.z * 0.5) ; alb = mix(alb, alb * vec3(1.1, 0.86, 0.70), 0.35 * smoothstep(0.35, 0.7, var2) * (1.0 - belly));
+  alb *= mix(1.0, 0.58, crease); alb = mix(alb, vec3(0.020, 0.022, 0.014), 0.55 * smoothstep(0.75, 0.35, ao) * (1.0 - wound)); alb = mix(alb, vec3(0.055, 0.032, 0.028), 0.45 * e.w);
   alb = mix(alb, vec3(0.135, 0.140, 0.150) * (0.75 + 0.5 * d1.z), clamp(scar * (0.85 + 0.3 * d1.z) , 0.0, 1.0) * 0.72);
-  alb = mix(alb, mix(vec3(0.050, 0.048, 0.040), vec3(0.17, 0.155, 0.13), clamp(nm.z * 0.13 + 0.25, 0.0, 1.0)) * (0.6 + 0.7 * d1.z), enc * 0.85);
+  alb = mix(alb, mix(vec3(0.050, 0.048, 0.040), vec3(0.27, 0.25, 0.215), clamp(nm.z * 0.13 + 0.25, 0.0, 1.0)) * (0.6 + 0.7 * d1.z), enc * 0.85);
   vec3 mc = mix(vec3(0.010, 0.018, 0.005), vec3(0.030, 0.038, 0.010), ms.z); mc = mix(mc, vec3(0.050, 0.034, 0.016), smoothstep(0.52, 0.78, var2 * 0.45 + d0.z * 0.55) * 0.8); mc *= mix(1.0, 0.42, ms.w); alb = mix(alb, mc, smoothstep(0.08, 0.55, moss + 0.35 * (ms.z - 0.5)));
-  alb = mix(alb, vec3(0.020, 0.010, 0.010), e.x * 0.85); alb = mix(alb, vec3(0.13, 0.030, 0.022), 0.65 * e.z); alb = mix(alb, vec3(0.055, 0.008, 0.006), wound * 0.92); alb = mix(alb, vec3(0.17, 0.135, 0.095) * (0.4 + 0.8 * d1.z) * mix(1.0, 0.5, crease), e.y * 0.9);
+  alb = mix(alb, vec3(0.020, 0.010, 0.010), e.x * 0.85); alb = mix(alb, vec3(0.075, 0.032, 0.028), 0.55 * e.z); alb = mix(alb, vec3(0.028, 0.008, 0.007) * (0.4 + 1.2 * d1.z), wound * 0.95); alb = mix(alb, vec3(0.115, 0.095, 0.070) * (0.4 + 0.8 * d1.z) * mix(1.0, 0.5, crease), e.y * 0.9);
   // ---- water: a broken film everywhere, running sheets for some seconds after it leaves the clouds ----
   float age = dryAt(s), fresh = exp(-age / 7.0) * step(age, 90.0), up0 = clamp(1.0 - moss * 1.2, 0.0, 1.0) * (1.0 - 0.6 * enc), slope = clamp(1.0 - abs(rad.y), 0.0, 1.0); vec3 g = -vec3(dot(vec3(0, 1, 0), A), dot(vec3(0, 1, 0), Y), dot(vec3(0, 1, 0), X));
   float run = 0.0, lace = 0.0; { float hang = sign(g.y) * max(abs(g.y), 0.30), k = clamp(g.x / hang, -1.6, 1.6); vec2 f1 = vec2(a - vQ.y * k, vQ.y * -sign(g.y) * 0.55) / 24.0; float t = uTime * 0.36; vec4 q1 = texture(tWater, f1 + vec2(0.0, -t)), q2 = texture(tWater, f1 * 2.7 + vec2(0.4, -t * 1.9)), q3 = texture(tWater, vec2(f1.x * 0.31 + 0.11, f1.y * 0.23 - t * 0.31)); 
     run = max(q1.x, q2.x * 0.8) * (0.35 + 0.65 * smoothstep(0.2, 0.6, q3.z)); lace = (q1.y * 0.6 + q2.y * 0.5) * smoothstep(0.30, 0.62, q3.x * 0.5 + q3.z * 0.5) ; }
-  float film = up0 * smoothstep(0.30, 0.62, 0.40 * d0.z + 0.35 * var2 + 0.30 * d1.z + 0.25 * fresh + 0.30 * run * (0.3 + fresh)) * (1.0 - 0.7 * wound), white = clamp(up0 * lace * fresh * 0.75 * smoothstep(0.12, 0.6, slope) * smoothstep(0.35, 0.8, run), 0.0, 0.5);
+  float film = up0 * smoothstep(0.50, 0.56, 0.40 * d0.z + 0.35 * var2 + 0.25 * d1.z + 0.22 * fresh + 0.26 * run * (0.3 + fresh)) * (1.0 - 0.7 * wound), white = clamp(up0 * lace * fresh * 0.42 * smoothstep(0.12, 0.6, slope) * smoothstep(0.35, 0.8, run), 0.0, 0.3);
   alb *= mix(1.0, 0.72, film * (1.0 - moss)); alb = mix(alb, vec3(0.62, 0.66, 0.70), white);
   vec3 Nf = normalize(mix(N0, N, 0.42) + (aro * (run - 0.3) * 0.10 + A * (d2.x - 0.5) * 0.06));
   // ---- light ----
@@ -62,12 +62,12 @@ void main() {
   vec3 col = alb * (S * dif + amb);
   col += alb * vec3(1.9, 0.62, 0.30) * S * pow(max(dot(-V, uSunDir), 0.0), 3.0) * pow(1.0 - nv, 2.5) * 0.8; // thin edges against the sun
   if (moss > 0.02) col += moss * mc * S * (0.9 * pow(max(dot(-V, uSunDir), 0.0), 4.0) + 0.5 * pow(1.0 - nv, 3.0) * wrap); // lit fuzz
-  float rough = clamp(0.50 + 0.18 * (d1.z - 0.5) - 0.10 * scar + 0.40 * moss + 0.28 * enc + 0.12 * smoothstep(0.02, 0.3, flat0 * (1.0 - fA)), 0.25, 1.0), hz = smoothstep(0.2, 0.9, ao);
+  float rough = clamp(0.40 + 0.18 * (d1.z - 0.5) - 0.10 * scar + 0.40 * moss + 0.28 * enc + 0.12 * smoothstep(0.02, 0.3, flat0 * (1.0 - fA)), 0.25, 1.0), hz = smoothstep(0.2, 0.9, ao);
   vec3 Rr = reflect(-V, N), Rf = reflect(-V, Nf); float nvf = max(dot(Nf, V), 0.0), open = smoothstep(-0.35, 0.15, dot(Rf, rad));
-  col += S * sunSpec(N, V, uSunDir, rough, 0.035) * (1.0 - film) + shAmbient(Rr) * fres(nv, 0.03, rough) * hz * (1.0 - 0.8 * moss);
+  col += S * sunSpec(N, V, uSunDir, rough, 0.035) * (1.0 - film) + mix(shSky(normalize(Rr + N * 0.35)), shAmbient(Rr), 0.35) * fres(nv, 0.045, rough * 0.55) * hz * (1.0 - 0.85 * moss) * (1.0 - 0.6 * enc) * (1.0 - film);
   if (film > 0.01) { float fr = 0.13 + 0.10 * d2.z + 0.16 * (1.0 - fA); col += film * (S * sunSpec(Nf, V, uSunDir, fr, 0.02) + shSky(Rf) * fres(nvf, 0.02, 0.12) * hz * open); }
   // a slow heart, seen only through the old wounds
-  col += vec3(1.0, 0.13, 0.03) * uHeart * wound * (1.0 - e.y) * smoothstep(-2.0, -8.0, nm.z) * (0.4 + 0.6 * d1.z) * 0.16; col += vec3(1.0, 0.16, 0.05) * uHeart * e.z * wound * 0.02;
+  col += vec3(1.0, 0.13, 0.03) * uHeart * wound * (1.0 - e.y) * smoothstep(-2.0, -8.0, nm.z) * (0.4 + 0.6 * d1.z) * 0.10; col += vec3(1.0, 0.16, 0.05) * uHeart * e.z * wound * 0.02;
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;
 export const hideMaterial = (maps, rect = null) => new THREE.ShaderMaterial({ uniforms: { ...LIT_UNIFORMS, tNrm: { value: maps.nrm }, tMask: { value: maps.mask }, tMore: { value: maps.extra }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater, tMoss: CU.tMoss, uHeart: CU.uHeart, uRect: { value: new THREE.Vector4(...(rect || [0, 0, 1, 1])) }, uWin: { value: rect ? 1 : 0 } }, vertexShader: HIDE_VERT, fragmentShader: FRAG });

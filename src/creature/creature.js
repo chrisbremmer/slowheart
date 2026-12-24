@@ -9,8 +9,16 @@ import { L } from './shape.js';
 import { buildFins } from './fins.js';
 import { Eyes } from './eye.js';
 import { buildGrowth } from './growth.js';
+import { buildDrips } from './drips.js';
 import { S, T, buildBody, eyePatch, EYE_WIN, HIDE_VERT, radiusFrom } from './hide.js';
 
+// Places where water leaves the body, for the effects builder. width is in metres along the body.
+const emitters = () => [
+  ...[[0.045, 1.72, 60], [0.085, 1.80, 60], [0.045, -1.72, 60], [0.085, -1.80, 60], [0.075, 0.95, 40], [0.075, -0.95, 40]].map(([s, theta, width]) => ({ s, theta, width, kind: 'waterfall' })), // jaw line and brow
+  ...[0.20, 0.30, 0.42, 0.55, 0.70].flatMap(s => [2.1, -2.1].map(theta => ({ s, theta, width: 90 * (1.1 - s), kind: 'waterfall' }))),
+  ...[0.02, 0.14, 0.178, 0.35, 0.56, 0.80, 0.972].flatMap(s => [1.6, -1.6].map(theta => ({ s, theta, width: 70 * (1.1 - s * 0.8), kind: 'spray' }))),
+  { s: 118 / L, theta: 0.11, width: 5, kind: 'blowhole' }, { s: 118 / L, theta: -0.11, width: 5, kind: 'blowhole' },
+];
 const tick = () => new Promise(r => setTimeout(r));
 export class Creature {
   constructor(ctx) { this.ctx = ctx; this.object = new THREE.Group(); this.spine = new Spine(); this.motion = new Motion(this.spine, ctx); CU.uExtra.value = this.motion.tex; this.radius = () => 50; this.emitters = []; this.parts = []; this._f = Spine.makeFrame(); }
@@ -22,6 +30,7 @@ export class Creature {
     this.patches = [1, -1].map(side => { const w = EYE_WIN(side), m = eyePatch(b.grid(200, 170, w), 200, 170, w, b.hide(1024, 896, w)); m.userData.s = (w[0] + w[2]) / 2 / L; this.object.add(m); return m; }); log('eye skin'); progress(0.6); await tick();
     buildFins(b, GLSL_NOISE, this.radius, this.shadow, this.object); log('fins'); progress(0.75); await tick();
     this.eyes = new Eyes(this, this.object); this.parts.push(this.eyes); log('eyes', JSON.stringify(buildGrowth(this.radius, this.shadow, this.object))); progress(0.9); await tick();
+    this.drips = buildDrips(this.radius, this.object); this.emitters = emitters();
     b.dispose(); progress(1); this.reset(); log('done');
   }
   reset() { this.motion.reset(); this.heart = 0; for (const p of this.parts) p.reset?.(); this.place(); }
