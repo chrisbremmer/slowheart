@@ -284,7 +284,7 @@ export class Motion {
         for (let n = 0; n < FIN_NODES; n++) {
           const o = (id * FIN_NODES + n) * 3; let dx, dy, dz, cx, cy, cz;
           if (!n) { // the shoulder: spar out and back, blade edge along the body, tipped to the wind
-            dx = right.x * so + up.x * su - tan.x * ca; dy = right.y * so + up.y * su - tan.y * ca; dz = right.z * so + up.z * su - tan.z * ca; const tip = fi === 2 ? 0 : -0.10 - 0.12 * beat; cx = -tan.x + up.x * tip; cy = -tan.y + up.y * tip; cz = -tan.z + up.z * tip;
+            dx = right.x * so + up.x * su - tan.x * ca; dy = right.y * so + up.y * su - tan.y * ca; dz = right.z * so + up.z * su - tan.z * ca; const tip = fi === 2 ? 0 : -0.10 - 0.12 * beat - (fi ? 0.35 : 0.85) * level * open; /* held against the air in the dive, as a brake */ cx = -tan.x + up.x * tip; cy = -tan.y + up.y * tip; cz = -tan.z + up.z * tip;
           } else { // each joint aims where the one before it points now, bent a little further back and down
             const p = o - 3, ax = fd[p], ay = fd[p + 1], az = fd[p + 2], ex = fc[p], ey = fc[p + 1], ez = fc[p + 2], nx = (ay * ez - az * ey) * sg, ny = (az * ex - ax * ez) * sg, nz = (ax * ey - ay * ex) * sg;
             dx = ax + ex * bb + nx * bd; dy = ay + ey * bb + ny * bd; dz = az + ez * bb + nz * bd; cx = ex - ax * bb; cy = ey - ay * bb; cz = ez - az * bb;
