@@ -9,10 +9,28 @@ import { GLSL_FIELD, FIELD_UNIFORMS, LOBE_MEAN } from './cloudfield.js';
 import { GLSL_WAKE, WAKE_UNIFORMS } from './wake.js';
 import { pass, draw, target } from './pass.js';
 
+// A tiny first pass sends one fat cone per 8 x 8 rays through the empty space, so the real rays start close to the surface.
+const CONE = /* glsl */`
+precision highp float; precision highp int; precision highp sampler3D; layout(location=0) out vec4 o;
+uniform mat4 uInvVP; uniform vec2 uSize; uniform float uPix, uWakeOn;
+${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}
+void main() {
+  vec2 uv = gl_FragCoord.xy / uSize; vec4 h = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos), ro = uCamPos;
+  float k = uPix * 6.6, t = 0.0, tEnd = 46000.0, s = abs(rd.y) + k;
+  if (rd.y > k) tEnd = min(tEnd, max(0.0, (985.0 - ro.y) / (rd.y - k))); if (ro.y > 985.0 && rd.y < 0.0) t = (985.0 - ro.y) / (rd.y - k);
+  for (int i = 0; i < 140; i++) {
+    if (t >= tEnd) { t = 60000.0; break; }
+    vec3 p = ro + rd * t; float r = t * k, m = mix(36.0, 12.0, smoothstep(700.0, 3500.0, t)); bool near = uWakeOn > 0.5 && nearWake(p);
+    vec2 f = textureLod(tFar, shVolUv(p), 0.0).rg; float gap = 56.0 + m + (near ? 130.0 : 0.0), a = f.x - gap; if (s < 0.125) a = max(a, f.y - 8.0 * (gap - 32.0) - 7.0 * r);
+    if (a < 45.0) { vec3 q = near ? p - wakeAt(p).xyz : p; a = max(a, macro(q) - m - (near ? 24.0 : 0.0)); }
+    a -= r; if (a < 3.0 + t * 0.0015) break; t += a;
+  }
+  o = vec4(max(t - 4.0, 0.0), 0.0, 0.0, 1.0);
+}`;
 const MARCH = /* glsl */`
 precision highp float; precision highp int; precision highp sampler3D;
 layout(location=0) out vec4 oFar; layout(location=1) out vec4 oMeta; layout(location=2) out vec4 oNear;
-uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec2 uJit, uLow; uniform float uPix; uniform float uWakeOn, uDbg;
+uniform sampler2D tDepth, tCone; uniform mat4 uInvVP; uniform vec2 uJit, uLow; uniform float uPix; uniform float uWakeOn, uDbg;
 ${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}
 const float TMAX = 46000.0, SV = 0.21;   // extinction seen by the eye; the baked light volumes use the softer SIGMA
 // Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
@@ -55,14 +73,14 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float sv = mix(v.r, 1.0, step(${'1000.0'}, p.y + far.y)); tau += -4.0 * log(max(sv, 0.004));
   tau += -log(max(bodyShadow(p), 0.02)) * 1.0;
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
-  float s = phases.x * exp(-tau) + phases.y * exp(-0.36 * tau) + phases.z * exp(-0.14 * tau);
-  float facing = clamp((a - d0) / 8.0, -1.0, 1.4); s *= mix(0.30, 1.22, smoothstep(-0.45, 1.05, facing));      // the field's own slope toward the sun: relief shading for free
+  float s = phases.y * exp(-0.36 * tau) + phases.z * exp(-0.14 * tau);
+  float facing = clamp((a - d0) / 8.0, -1.0, 1.4); s *= mix(0.30, 1.22, smoothstep(-0.45, 1.05, facing)); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
   float powder = 1.0 - 0.45 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
   float open = mix(v0.g, 1.0, smoothstep(900.0, 1000.0, p.y));
   float fold = mix(0.34, 1.0, smoothstep(0.15, 0.95, crease));
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * (0.06 + 0.86 * open * open) * fold;
-  vec3 bounce = uSunCol * 0.030 * smoothstep(0.05, 0.7, v0.r) * (1.0 - 0.6 * open) * fold;
+  vec3 bounce = uSunCol * 0.022 * smoothstep(0.05, 0.7, v0.r) * (1.0 - 0.6 * open) * fold;
   return uSunCol * s * powder * mix(0.72, 1.0, fold) + amb + bounce;
 }
 vec3 ocean(vec3 p, vec3 rd) {
@@ -86,6 +104,10 @@ void main() {
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${'985.0'} - ro.y) / rd.y));
   if (ro.y > 985.0 && rd.y < 0.0) t = (985.0 - ro.y) / rd.y;
   if (rd.y < 0.0) tEnd = min(tEnd, (${'-425.0'} - ro.y) / rd.y);
+  // Safe start: the nearest of the surrounding cones.
+  vec2 cs = vec2(textureSize(tCone, 0)), cq = uv * cs - 0.5; ivec2 ci = ivec2(floor(cq)), cm = ivec2(cs) - 1; float t0 = 1e9;
+  for (int i = 0; i < 4; i++) t0 = min(t0, texelFetch(tCone, clamp(ci + ivec2(i & 1, i >> 1), ivec2(0), cm), 0).r);
+  t = max(t, t0);
   vec3 S = vec3(0.0), Sn = vec3(0.0); float T = 1.0, Tn = 1.0, tw = 0.0, tt = 0.0; bool front = tObj < 1e8;
   float c, w, rag, tp = t, dp = -1.0, slope = abs(rd.y); bool in_ = false;
   int nl = 0, ni = 0;
@@ -98,7 +120,7 @@ void main() {
     if (leap > 45.0) { t += leap; in_ = false; dp = -1.0; continue; }
     float d = surface(p, t, 0, c, w, rag);
     if (d > 0.0) { tp = t; dp = d; in_ = false; t += max(d > 46.0 ? d - m : d * 0.70, 1.5 + px * (1.6 + 1.6 * smoothstep(2000.0, 7000.0, t))); continue; }
-    float dt = mix(2.8, 9.0, rag) + px * 2.0 + (1.0 - T) * 5.0;
+    float dt = mix(2.8, 9.0, rag) + px * 2.0 + (1.0 - T) * 7.0;
     if (!in_) { in_ = true; if (dp > 0.0) { t = mix(tp, t, dp / (dp - d)) + dt * 0.5; if (front) t = min(t, max(tp, tObj - 0.05)); continue; } }   // start exactly at the surface: no step rings
     float dn = dens(d, w);
     dt = min(dt, tEnd - t + 0.5); if (front) dt = min(dt, max(tObj - t, 0.05));
@@ -165,10 +187,12 @@ export class Clouds {
   build(depthTexture) {
     this.lowRt = target(4, 4, { count: 3, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); this.lowRt.textures[1].minFilter = this.lowRt.textures[1].magFilter = THREE.NearestFilter; this.lowRt.textures[1].type = THREE.FloatType;
     this.hist = [0, 1].map(() => { const t = target(4, 4, { count: 2 }); t.textures[1].type = THREE.HalfFloatType; t.textures[1].format = THREE.RedFormat; t.textures[1].minFilter = t.textures[1].magFilter = THREE.NearestFilter; return t; });
-    this.march = pass({ ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: { value: 0.001 }, uWakeOn: { value: 1 }, uDbg: { value: 0 } }, MARCH);
+    this.coneRt = target(4, 4, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.coneSize = new THREE.Vector2(4, 4); const pix = { value: 0.001 };
+    this.cone = pass({ ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, uInvVP: { value: this.invVP }, uSize: { value: this.coneSize }, uPix: pix, uWakeOn: { value: 1 } }, CONE);
+    this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 }, uDbg: { value: 0 } }, MARCH);
     this.resolve = pass({ tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, tHistD: { value: null }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uCamPos: U.uCamPos, uValid: { value: 0 } }, RESOLVE);
   }
-  resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
+  resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.coneSize.set(Math.ceil(this.low.x / 8), Math.ceil(this.low.y / 8)); this.coneRt.setSize(this.coneSize.x, this.coneSize.y); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
   reset() { this.valid = 0; this.frame = 0; }
   // Returns the full-resolution cloud image: radiance and what is left of the view behind it.
   render(camera) {
@@ -176,7 +200,7 @@ export class Clouds {
     let a = 0, b = 0, f = 0.5, k = i; while (k) { a += f * (k % 2); k >>= 1; f /= 2; } f = 1 / 3; k = i; while (k) { b += f * (k % 3); k = Math.floor(k / 3); f /= 3; }
     this.jit.set(a - 0.5, b - 0.5); this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.invVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
-    draw(r, this.march, this.lowRt);
+    draw(r, this.cone, this.coneRt); draw(r, this.march, this.lowRt);
     const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.tHistD.value = old.textures[1]; q.uValid.value = this.valid;
     draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures[0];
   }

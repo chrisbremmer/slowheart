@@ -40,8 +40,8 @@ function bud(out, r, s, gen) {
 // Placement is directed near the start, where the opening plays, and random but spaced everywhere else.
 export function growTowers() {
   const r = rng(9041), out = [], list = [
-    [-3300, -4300, 1050, 900], [-1500, -8000, 900, 700], [1350, -7300, 620, 520], [3300, -3700, 560, 400], [6300, -5200, 950, 820],
-    [-4300, 1900, 1150, 880], [-2300, -1500, 430, 330], [-1900, 5200, 800, 640], [2500, 2700, 520, 360], [5900, 700, 700, 560], [-6200, -900, 800, 700], [7600, -2500, 500, 470],
+    [-3300, -4300, 1000, 780], [-1500, -8000, 900, 660], [1350, -7300, 620, 520], [3300, -3700, 560, 400], [6300, -5200, 950, 740],
+    [-4300, 1900, 1100, 770], [-2300, -1500, 430, 330], [-1900, 5200, 800, 640], [2500, 2700, 520, 360], [5900, 700, 700, 560], [-6200, -900, 800, 700], [7600, -2500, 500, 470],
   ];
   const near = (x, z, a, b) => { let dx = Math.abs(x - a), dz = Math.abs(z - b); dx = Math.min(dx, TILE - dx); dz = Math.min(dz, TILE - dz); return Math.hypot(dx, dz); };
   const slope = SUN_DIR.y / Math.hypot(SUN_DIR.x, SUN_DIR.z), sx = SUN_DIR.x / Math.hypot(SUN_DIR.x, SUN_DIR.z), sz = SUN_DIR.z / Math.hypot(SUN_DIR.x, SUN_DIR.z);
@@ -50,7 +50,7 @@ export function growTowers() {
     for (let c = 600; c > -5200; c -= 300) { const dx = x + 90, dz = z - c; if (Math.hypot(dx, dz) < R + 650) return false; const along = dx * sx + dz * sz, side = Math.abs(dx * sz - dz * sx); if (along > 0 && side < R + 300 && H - along * slope > 60) return false; }
     return true;
   };
-  for (let i = 0; i < 900 && list.length < 46; i++) { const big = r() < 0.4, x = (r() - 0.5) * TILE, z = (r() - 0.5) * TILE, R = big ? 550 + 500 * r() : 260 + 260 * r(), H = big ? 420 + 460 * r() : 160 + 260 * r(); if (ok(x, z, R, H)) list.push([x, z, R, H]); }
+  for (let i = 0; i < 900 && list.length < 46; i++) { const big = r() < 0.4, x = (r() - 0.5) * TILE, z = (r() - 0.5) * TILE, R = big ? 550 + 500 * r() : 260 + 260 * r(), H = big ? 400 + 380 * r() : 160 + 260 * r(); if (ok(x, z, R, H)) list.push([x, z, R, H]); }
   for (let i = 0, n = 0; i < 1500 && n < 130; i++) { const x = (r() - 0.5) * TILE, z = (r() - 0.5) * TILE, R = 130 + 170 * r(), H = 60 + 150 * r(); if (Math.abs(x + 90) < 420 && z < 700 && z > -5000) continue; list.push([x, z, R, H]); n++; }
   for (const [x, z, R, H] of list) growTower(out, r, x, z, R, H, 0.12 + 0.2 * r());
   return out;

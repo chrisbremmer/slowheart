@@ -7,7 +7,7 @@ import { LIGHT_UNIFORMS } from './lighting.js';
 import { FIELD_UNIFORMS } from './cloudfield.js';
 import { pass, draw, target } from './pass.js';
 
-const G = 160, GY = 40, CELL = 20, YC = 24, YB = -450, TX = 8, TY = 5, SEG = 40;
+const G = 144, GY = 32, CELL = 22, YC = 28, YB = -430, TX = 8, TY = 4, SEG = 40;
 const SN = [512, 256], SM = 4.2, FN = 256, FM = 5;           // body shadow map and glider trail map, metres per texel
 export const WAKE_UNIFORMS = {
   tWake: LIGHT_UNIFORMS.tWake, uWakeBox: LIGHT_UNIFORMS.uWakeBox, tBody: { value: null }, uBody: { value: new THREE.Vector4() }, uSunX: { value: new THREE.Vector3() }, uSunY: { value: new THREE.Vector3() },
@@ -39,10 +39,11 @@ float bodyShadow(vec3 p) {
 `;
 const UPDATE = /* glsl */`
 precision highp float; precision highp sampler3D; layout(location=0) out vec4 o;
-uniform sampler2D tOld; uniform highp sampler3D tLobe; uniform vec4 uSeg[${SEG}], uVel[${SEG}]; uniform vec2 uOrg, uShift; uniform float uDt, uT, uFresh;
+uniform sampler2D tOld; uniform highp sampler3D tLobe; uniform vec4 uSeg[${SEG}], uVel[${SEG}]; uniform vec2 uOrg, uShift; uniform float uDt, uT, uFresh; uniform vec4 uWakeMin, uWakeMax;
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy), tile = c / ${G}, l = c - tile * ${G}; int k = tile.y * ${TX} + tile.x;
   vec3 p = vec3(uOrg.x + (float(l.x) + 0.5) * ${CELL.toFixed(1)}, ${YB.toFixed(1)} + (float(k) + 0.5) * ${YC.toFixed(1)}, uOrg.y + (float(l.y) + 0.5) * ${CELL.toFixed(1)});
+  if (any(lessThan(p, uWakeMin.xyz - 40.0)) || any(greaterThan(p, uWakeMax.xyz + 40.0))) { o = vec4(0.0, 0.0, 0.0, 400.0); return; }   // nothing has been here
   vec4 h = vec4(0.0, 0.0, 0.0, 400.0); ivec2 s = l + ivec2(uShift);
   if (uFresh < 0.5 && s.x >= 0 && s.y >= 0 && s.x < ${G} && s.y < ${G}) h = texelFetch(tOld, tile * ${G} + s, 0);
   float best = 1e9, rad = 1.0; vec3 e = vec3(0.0, 1.0, 0.0), v = vec3(0.0);
@@ -53,6 +54,8 @@ void main() {
   float r = length(e), R = rad * 1.10 + 7.0, m = r > R ? r - sqrt(max(r * r - R * R, 0.0)) : R;
   vec3 dir = e / max(r, 0.5); m *= (1.0 + 0.7 * max(dir.y, 0.0) * smoothstep(R * 1.02, R * 1.7, r)) * (1.0 - smoothstep(R * 3.0, R * 6.0, r));
   vec3 n = dir * m;
+  // Moving skin drags cloud along: it is pulled up in a skirt where the body rises and sucked down where it dives.
+  float near = exp(-max(best, 0.0) / (R * 0.9)); n += v * vec3(0.35, 0.95, 0.35) * near * smoothstep(-R, 0.0, best);
   // What is left from before relaxes, while curls grow in the open wake.
   vec4 g = textureLod(tLobe, (p + vec3(0.0, uT * 6.0, 0.0)) / 520.0, 1.0), g2 = textureLod(tLobe, (p.zxy - vec3(uT * 5.0, 0.0, 0.0)) / 470.0, 1.0);
   float open = smoothstep(120.0, 10.0, h.w);
@@ -65,7 +68,7 @@ export class Wake {
   constructor(ctx) { this.ctx = ctx; this.org = new THREE.Vector2(); this.shift = new THREE.Vector2(); this.seg = Array.from({ length: SEG }, () => new THREE.Vector4()); this.vel = Array.from({ length: SEG }, () => new THREE.Vector4()); this.rad = null; this.i = 0; this.fresh = true; this.gl = new THREE.Vector4(); this.last = new THREE.Vector3(); }
   build() {
     this.rt = [0, 1].map(() => target(G * TX, G * TY)); this.trail = [0, 1].map(() => target(FN, FN)); this.body = target(SN[0], SN[1]);
-    this.m = pass({ tOld: { value: null }, tLobe: FIELD_UNIFORMS.tLobe, uSeg: { value: this.seg }, uVel: { value: this.vel }, uOrg: { value: this.org }, uShift: { value: this.shift }, uDt: { value: 0 }, uT: U.uTime, uFresh: { value: 1 } }, UPDATE);
+    this.m = pass({ tOld: { value: null }, tLobe: FIELD_UNIFORMS.tLobe, uSeg: { value: this.seg }, uVel: { value: this.vel }, uOrg: { value: this.org }, uShift: { value: this.shift }, uDt: { value: 0 }, uT: U.uTime, uFresh: { value: 1 }, uWakeMin: WAKE_UNIFORMS.uWakeMin, uWakeMax: WAKE_UNIFORMS.uWakeMax }, UPDATE);
     this.mt = pass({ tOld: { value: null }, uOrg: { value: new THREE.Vector2() }, uShift: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector4() }, uB: { value: new THREE.Vector4() }, uDt: { value: 0 }, uFresh: { value: 1 } }, `precision highp float; layout(location=0) out vec4 o; uniform sampler2D tOld; uniform vec2 uOrg, uShift; uniform vec4 uA, uB; uniform float uDt, uFresh;
       void main(){ ivec2 c = ivec2(gl_FragCoord.xy), s = c + ivec2(uShift); vec2 h = vec2(0., uB.y); if (uFresh < .5 && s.x >= 0 && s.y >= 0 && s.x < ${FN} && s.y < ${FN}) h = texelFetch(tOld, s, 0).rg;
       h.r *= exp(-uDt / 3.2); vec2 p = uOrg + gl_FragCoord.xy * ${FM.toFixed(1)}, a = uA.xz, b = uB.xz - a; float t = clamp(dot(p - a, b) / max(dot(b, b), 1e-4), 0., 1.), d = length(p - a - b * t), n = exp(-d * d / 90.) * uB.w;
