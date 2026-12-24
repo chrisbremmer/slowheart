@@ -40,6 +40,7 @@ const tests = {
     await page.mouse.move(520, 60); s = await g.fly(0.2); ok(Math.abs(s.x) < 0.16, 'locked: 128 px back almost levels it', s.x);
     await g.js('SH.ctx.input.reset()'); await page.mouse.move(520, 260); s = await g.fly(0.15); ok(s.y < -0.3 && s.x === 0, 'locked: down dives, no cross-talk', s); s = await g.fly(4); ok(s.y === 0, 'locked: stick comes home exactly');
     await page.mouse.down({ button: 'right' }); s = await g.fly(0.05); ok(s.tether && !s.boost, 'right button: tether'); await page.mouse.down(); s = await g.fly(0.05); ok(s.tether && s.boost, 'both buttons'); await page.mouse.up({ button: 'right' }); await g.fly(0.1); s = await g.state(); ok(!s.tether && s.boost, 'right released, left still held'); await page.mouse.up(); await g.fly(0.1); ok(!(await g.state()).boost, 'left released');
+    await page.mouse.move(700, 260); await g.js('SH.ctx.input.reset()'); await page.mouse.move(560, 260); await g.fly(0.2); s = await g.state(); for (let i = 0; i < 40; i++) { await page.mouse.move(560 + i % 2, 260); await g.fly(0.1); } ok(s.x < -0.3 && Math.abs((await g.state()).x) < 0.03, 'locked: a trembling hand still levels out', [s.x, (await g.state()).x]);
     // The browser takes the lock away mid-turn.
     await page.mouse.move(700, 260); await page.mouse.move(790, 260); s = await g.fly(0.2); await g.js('window.lost = 0; SH.ctx.events.addEventListener("lockloss", () => lost++); document.exitPointerLock()'); await g.wait(150);
     let prev = s.x, step = 0; for (let i = 0; i < 20; i++) { if (i === 5) await page.mouse.move(780, 262); const v = (await g.fly(1 / 60)).x; step = Math.max(step, Math.abs(v - prev)); prev = v; }
@@ -58,6 +59,7 @@ const tests = {
     await page.keyboard.down('ArrowLeft'); s = await g.fly(0.6); ok(s.x < -0.9 && Math.abs(s.y) < 0.02, 'keys take over from a resting pointer', s); await page.keyboard.up('ArrowLeft'); s = await g.fly(0.6); ok(s.x === 0 && s.y === 0, 'and it stays level after', s);
     for (let i = 0; i < 6; i++) { await page.mouse.click(400, 225); await g.wait(120); } ok(await g.js('asked') <= 3, 'refused: does not keep asking', await g.js('asked'));
     await page.mouse.move(700, 225, { steps: 6 }); await g.fly(0.3); await g.js('document.documentElement.dispatchEvent(new PointerEvent("pointerleave"))'); const a = (await g.fly(0.8)).x, b = (await g.fly(1.2)).x; ok(a > 0.8 && b === 0, 'pointer left the window: holds, then levels', [a, b]);
+    await g.js('document.documentElement.dispatchEvent(new PointerEvent("pointerenter", { clientX: 30, clientY: 200 }))'); await page.mouse.move(34, 200); s = await g.fly(0.3); ok(Math.abs(s.x) < 0.05, 'and coming back on the other side does not jerk', s.x);
   },
   async sandbox(g) { // no lock allowed by the page around the game
     const { page } = g; await g.start(); ok(!(await g.locked()), 'sandboxed: no lock'); await page.mouse.move(600, 100, { steps: 8 }); const s = await g.fly(0.4); ok(s.x > 0.6 && s.y > 0.3, 'sandboxed: still steers', s);
