@@ -7,7 +7,7 @@ export class Flight {
   constructor(ctx) {
     this.ctx = ctx; this.object = new THREE.Group(); this.body = new Body(ctx); this.cam = new ChaseCamera(ctx, this.body);
     this.pos = this.body.pos; this.vel = this.body.vel; this.quat = this.body.quat;
-    ctx.events?.addEventListener('splash', () => this.kick(0.35));
+    ctx.events?.addEventListener('breach', () => this.cam.breach()); ctx.events?.addEventListener('splash', () => this.kick(0.35));
     this.body.reset(false); this.cam.reset(); this.publish();
   }
   async build() {}

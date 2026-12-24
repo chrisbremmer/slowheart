@@ -61,7 +61,7 @@ export class Body {
 
     // Nose up and down. Slow wings lose the right to climb; the cloud deck and the ceiling lean on the target, not on the hands.
     let want = ay > 0 ? ay * T.climb * smooth(34, 54, this.speed) * (1 - 0.25 * Math.abs(lean)) : ay * T.dive;
-    const here = this.top(pos.x, pos.z), then = this.topAhead(lerp(1, 1.5, fast) * T.deckLook), look = lerp(1, 1.5, fast) * T.deckLook;
+    const here = this.top(pos.x, pos.z), look = lerp(1, 1.75, fast) * T.deckLook, then = this.topAhead(look);
     this.deck.to(here, 9, 1, h); this.depth = this.deck.x - pos.y; const alt = -this.depth;
     if (want > 0) want *= 1 - smooth(T.ceiling, T.ceilingTop, alt); want -= 0.12 * smooth(T.ceilingTop, T.ceilingTop + 200, alt);
     const floor = Math.max(here, then) + T.deckGap - T.deckDip * Math.max(0, -ay), rise = (floor - pos.y) / (this.speed * look), tower = this.tower = 1 - smooth(70, 190, then - pos.y); // too tall to hop: 0, fly through it instead
@@ -127,10 +127,11 @@ export class Body {
   // Turns toward the part of the creature that is up come a little easier than turns away from it. Nobody notices; everybody
   // sees it more. sight is filled in by the camera, which looks for the creature anyway.
   favour(lean) { const e = this.sight; return e.worth * smooth(60, 200, e.distance) * clamp(lean * 2, -1, 1) * Math.sin(e.bearing - this.yaw); }
-  // Hands off for a while and the creature is up: lean onto a course beside it. Any touch of the stick ends it.
+  // Hands off for a while: lean back toward the creature once it slips away to the side, and lean off its flank when that comes
+  // close. Any touch of the stick ends both.
   guide() {
-    const e = this.sight, w = smooth(1.2, 3, this.idle) * e.worth; if (w <= 0) return 0;
-    const off = wrap(e.bearing - this.yaw); return w * 0.3 * clamp(off * 1.2, -1, 1) * smooth(240, 480, Math.min(e.distance, this.gap + 60)) * smooth(0.12, 0.5, Math.abs(off));
+    const calm = smooth(1.2, 3, this.idle); if (calm <= 0) return 0; const e = this.sight, off = wrap(e.bearing - this.yaw), n = this.hide.normal;
+    return calm * (0.3 * e.worth * clamp(off * 1.2, -1, 1) * smooth(240, 480, Math.min(e.distance, this.gap + 60)) * smooth(0.55, 1.1, Math.abs(off)) - 0.3 * this.sideOf(n) * smooth(110, 45, this.gap));
   }
   // Hands off with a tower ahead: lean early and go round it.
   sideStep() {
@@ -145,9 +146,11 @@ export class Body {
   wallHide(h, n, hv) {
     const d = this.gap, m = this.main, p = this.push; if (d > 140) { this.contact = 0; return; }
     const out = (m.x + p.x - hv.x) * n.x + (m.y + p.y - hv.y) * n.y + (m.z + p.z - hv.z) * n.z;
-    const allowed = d > 0 ? -T.wallRate * d - 1.5 * smooth(0, 3, d) : Math.min(-6 * d, 45), over = softPlus(allowed - out, 1.5);
+    const allowed = d > 0 ? -T.wallRate * d - 1.5 * smooth(0, 3, d) : Math.min(-9 * d, 45), over = softPlus(allowed - out, 1.5);
     if (over > 1e-3) {
       const k = ease(12, h), before = m.length(), c = over * k, share = clamp(-(m.x * n.x + m.y * n.y + m.z * n.z) / over, 0, 1); // what we fly into it turns the nose, what it does to us pushes
+      // Flown straight in, there is no way along the skin to be bent into: take the way the skin itself is going.
+      const hn = hv.x * n.x + hv.y * n.y + hv.z * n.z, tx = hv.x - n.x * hn, ty = hv.y - n.y * hn, tz = hv.z - n.z * hn, tl = Math.hypot(tx, ty, tz) || 1, g = 0.8 * c * share * smooth(0, 20, tl) / tl; m.x += tx * g; m.y += ty * g; m.z += tz * g;
       m.addScaledVector(n, c * share); p.addScaledVector(n, c * (1 - share)); const l = p.length(); if (l > 150) p.multiplyScalar(150 / l);
       const after = m.length(); if (after > 5) {
         if (after < before) m.multiplyScalar(lerp(before, after, 0.35) / after);
