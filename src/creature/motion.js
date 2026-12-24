@@ -16,17 +16,18 @@ export const FIN_NODES = 10;                               // joints in each fin
 // Pectorals, pelvics, tail flukes. theta: root on the right side. fold, open, wide: angle between spar and straight back when
 // shut, hanging in the air and spread for the dive. droop: how far it hangs in each. bow: bend along the whole length, back and down. tau: delay per joint.
 export const FINS = [
-  { s: 0.178, theta: 1.98, len: 232, fold: 0.34, open: 0.74, wide: 1.12, droop: [0.55, 0.62, 0.10], bow: [0.46, 0.38], beat: 0.13, tau: 0.17 },
+  { s: 0.178, theta: 1.98, len: 232, fold: 0.34, open: 0.58, wide: 1.12, droop: [0.55, 0.62, 0.10], bow: [0.46, 0.38], beat: 0.13, tau: 0.17 },
   { s: 0.560, theta: 2.02, len: 78, fold: 0.30, open: 0.66, wide: 0.90, droop: [0.40, 0.45, 0.15], bow: [0.42, 0.25], beat: 0.13, tau: 0.12 },
-  { s: 0.972, theta: 1.571, len: 205, fold: 0.40, open: 0.92, wide: 0.92, droop: [0.00, -0.04, -0.04], bow: [0.52, 0.10], beat: 0.26, tau: 0.13 },
+  { s: 0.972, theta: 1.571, len: 178, fold: 0.40, open: 0.86, wide: 0.86, droop: [0.00, -0.04, -0.04], bow: [0.34, 0.10], beat: 0.26, tau: 0.13 },
 ];
 const NF = FINS.length * 2;
 
 // The staging in the player's frame at the moment of the call: r right, f forward, y up.
-const LAUNCH = { r: -330, f: 600, y: -170 };
-const ARCH = [[-318, 760, 0], [-268, 886, 170], [-162, 1048, 298], [-12, 1262, 343], [136, 1515, 298], [255, 1760, 155], [312, 1905, 0], [360, 2060, -190], [428, 2270, -325], [540, 2550, -368], [690, 2850, -362]];
+const LAUNCH = { r: -330, f: 570, y: -170 };
+const ARCH = [[-318, 725, 0], [-268, 848, 164], [-165, 1012, 286], [-20, 1235, 334], [105, 1520, 300], [183, 1820, 175], [222, 2035, 0], [255, 2210, -190], [305, 2425, -325], [395, 2705, -368], [530, 3005, -362]];
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
-const KW = Math.PI * 2 * 1.9 / L, SLIP = 60;               // swimming wave: half the body long, running back faster than the body runs forward
+const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 590, SLIP = 28; // swimming wave: a kilometre long at the head, 590 m at the tail, running back a little faster than the body runs forward
+const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
 
 export class Motion {
   constructor(spine, ctx) {
@@ -45,11 +46,7 @@ export class Motion {
     this.t = 0; this.phase = 0.6; this.phase2 = 2.1; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.breath = 0;
     this.yawS = undefined; // taken from the player on the first step: the flight may reset after us
     // Start deep under the player's left, moving with them.
-    const x = -170, y = -372, z = -262, n = 640;
-    for (let k = 0; k < PN; k++) this.put(k, x, y, z, 0, 1, 0, 0, -1e4);
-    for (let k = 0; k <= n; k++) this.put(k, x, y - 0.35 * (n - k) * (n - k) / (n - k + 60), z + (n - k) * DS, 0, 1, 0, 0, -1e4);
-    this.kEnd = n; this.h = n - 3; this.cur = { x, y, z, yaw: 0, pitch: 0, ky: 0, kp: 0 }; this.dry.fill(99); this.opens.fill(0);
-    this.pose(0); this.Xp.set(this.X); this.pose(0); this.trail(0); this.write(0);
+    this.stretch(-170, -372, -262, 0); this.settle();
   }
   put(k, x, y, z, ux, uy, uz, air, time) { k &= PM; this.px[k] = x; this.py[k] = y; this.pz[k] = z; this.ux[k] = ux; this.uy[k] = uy; this.uz[k] = uz; this.pw[k] = air; this.pt[k] = time; }
 
@@ -67,7 +64,7 @@ export class Motion {
   cruise(tb) {
     const c = this.cur, st = this.station(tb, this._st ||= {}), dx = st.x - c.x, dz = st.z - c.z, lat = dx * Math.cos(st.yaw) - dz * Math.sin(st.yaw);
     const yawT = st.yaw - clamp(lat * 0.0022, -0.6, 0.6) + 0.07 * Math.sin(this.kEnd * DS * 0.0041), pitT = clamp((st.y - c.y) * 0.0062, -0.38, 0.38);
-    const kyT = clamp(wrap(yawT - c.yaw) / 230, -1 / 480, 1 / 480), kpT = clamp((pitT - c.pitch) / 170, -1 / 460, 1 / 460), rate = DS / 90000;
+    const flee = this.pending ? 1 : 0, kyT = clamp(wrap(yawT - c.yaw) / 230, -1 / 480, 1 / 480), kpT = clamp((pitT - (flee && c.y > -260 ? 0.4 : 0) - c.pitch) / 170, flee ? -1 / 190 : -1 / 460, 1 / 460), rate = DS / (flee ? 26000 : 90000);
     c.ky += clamp(kyT - c.ky, -rate, rate); c.kp += clamp(kpT - c.kp, -rate, rate); c.yaw += c.ky * DS; c.pitch += c.kp * DS;
     const cp = Math.cos(c.pitch), tx = -Math.sin(c.yaw) * cp, ty = Math.sin(c.pitch), tz = -Math.cos(c.yaw) * cp; c.x += tx * DS; c.y += ty * DS; c.z += tz * DS;
     // upright, leaning a little into its turns
@@ -165,21 +162,30 @@ export class Motion {
 
   breach(p, facing) {
     const c0 = this.yawS ?? facing, yaw = c0 + 0.35 * wrap(facing - c0);
-    // Already gathered for a leap in the right place? Then nothing has to change.
-    const a = this.arch; if (a && this.h < a.E && Math.abs(wrap(yaw - a.yaw)) < 0.16 && Math.hypot(p.x - a.pos[0], p.z - a.pos[1]) < 90) return;
-    const sn = Math.sin(yaw), cs = Math.cos(yaw), k = Math.floor(this.h) + 3, x = this.px[k & PM] - p.x, y = this.py[k & PM], z = this.pz[k & PM] - p.z, f = -sn * x - cs * z, r = cs * x - sn * z, head = wrap(this.headYaw() - yaw);
-    if (f > 330 && f < 820 && Math.abs(r - LAUNCH.r) < 240 && Math.abs(head) < 0.7 && y < -70 && y > -330) this.leap(p, yaw, 0, facing);
-    else { this.pending = { t: 0 }; }
+    // Already gathered for a leap that this player will still see, and that keeps clear of them? Then nothing has to change.
+    const a = this.arch, sn = Math.sin(yaw), cs = Math.cos(yaw), v = this.player().speed || 62; if (a && this.h < a.E + 40) {
+      const t = this.toWorld([ARCH[I_TOP]], { x: a.pos[0], z: a.pos[1] }, a.yaw)[0], x = t[0] - p.x, z = t[2] - p.z, ahead = -sn * x - cs * z - v * 8, side = cs * x - sn * z;
+      if (ahead > 250 && ahead < 1500 && Math.abs(side) < ahead * 0.75 && (Math.abs(wrap(yaw - a.yaw)) < 0.1 || this.clearance({ k0: 1e9, X: [], ...a }, p, facing, 0) > 60)) return;
+    }
+    const k = Math.floor(this.h) + 3, x = this.px[k & PM] - p.x, y = this.py[k & PM], z = this.pz[k & PM] - p.z, f = -sn * x - cs * z, r = cs * x - sn * z, head = wrap(this.headYaw() - yaw), low = y < -70 && y > -330;
+    if (f > 300 && f < 790 && Math.abs(r - LAUNCH.r) < 240 && Math.abs(head) < 0.7 && low) this.leap(p, yaw, 0, facing);
+    else { if (a && this.h < a.E) this.cancel(); this.pending = { t: 0 }; }
   }
-  headYaw() { const a = this.X; return Math.atan2(a[3] - a[0], a[5] - a[2]); }
-  // Move the whole pose, history included, so the nose sits at a new place. Only ever called while all of it is deep.
-  relocate(x, z, yaw) {
-    const a = Math.floor(this.h) & PM, ox = this.px[a], oz = this.pz[a], d = yaw - this.headYaw(), sn = Math.sin(d), cs = Math.cos(d);
-    const rot = (A, B, i, k, dir) => { const vx = A[i] - (dir ? 0 : ox), vz = B[k] - (dir ? 0 : oz); A[i] = cs * vx + sn * vz + (dir ? 0 : x); B[k] = -sn * vx + cs * vz + (dir ? 0 : z); };
-    for (let j = 0; j < PN; j++) { rot(this.px, this.pz, j, j, false); rot(this.ux, this.uz, j, j, true); }
-    for (const [A, dir] of [[this.X, 0], [this.Xp, 0], [this.V, 1], [this.R, 1], [this.Up, 1], [this.T, 1], [this.fd, 1], [this.fc, 1], [this.rib, 1]]) for (let j = 0; j < A.length; j += 3) rot(A, A, j, j + 2, !!dir);
-    const c = this.cur, i = this.kEnd & PM; c.x = this.px[i]; c.y = this.py[i]; c.z = this.pz[i]; c.yaw = wrap(c.yaw + d);
+  // Give up a leap it has not begun: bend away into the deep from where the nose is.
+  cancel() {
+    const e = this.kEnd = Math.floor(this.h) + 6, i = e & PM, j = (e - 1) & PM, k = (e - 2) & PM, { px, py, pz, cur: c } = this, dir = (a, b) => [Math.atan2(px[b] - px[a], pz[b] - pz[a]), Math.asin(clamp((py[a] - py[b]) / DS, -1, 1))], [y1, p1] = dir(i, j), [y0, p0] = dir(j, k);
+    this.arch = null; c.x = px[i]; c.y = py[i]; c.z = pz[i]; c.yaw = y1; c.pitch = p1; c.ky = wrap(y1 - y0) / DS; c.kp = (p1 - p0) / DS;
   }
+  headYaw() { return Math.atan2(-this.T[0], -this.T[2]); }
+  // Put the whole animal somewhere else, stretched out level. Only ever called while all of it is deep out of sight.
+  relocate(x, z, yaw) { this.stretch(x, -345, z, yaw); this.sink = this.vsink = 0; this.settle(); }
+  stretch(x, y, z, yaw) {
+    const n = 640, fx = -Math.sin(yaw), fz = -Math.cos(yaw); this.kEnd = n; this.h = n - 3; this.cur = { x, y, z, yaw, pitch: 0, ky: 0, kp: 0 };
+    for (let j = 0; j < PN; j++) { const d = j <= n ? n - j : n; this.put(j, x - fx * d * DS, y - 0.35 * d * d / (d + 60), z - fz * d * DS, 0, 1, 0, 0, -1e4); }
+  }
+  settle() { this.pose(0); this.Xp.set(this.X); this.dry.fill(99); this.opens.fill(0); this.trail(0); this.write(); }
+  // Has the player left the line the leap was laid for?
+  astray(p, tb) { const a = this.arch, yaw = this.course(), v = (p.speed || 62) * tb; return Math.abs(wrap(yaw - a.yaw)) > 0.18 || Math.hypot(p.pos.x - Math.sin(yaw) * v - a.pos[0], p.pos.z - Math.cos(yaw) * v - a.pos[1]) > 120; }
   top() { let y = -1e9; for (let i = 0; i < N; i++) y = Math.max(y, this.X[i * 3 + 1] + 60); return y; }
 
   // ---- one step ----
@@ -191,19 +197,19 @@ export class Motion {
       const st = this.station(tb, this._s2 ||= {}), along = -(st.x - this.X[0]) * Math.sin(st.yaw) - (st.z - this.X[2]) * Math.cos(st.yaw); want = clamp((pl.speed || 62) + 22 + 28 * smooth((4 - tb) / 4) + along * 0.16, 30, 124);
     }
     this.acc += (clamp((want - this.speed) * 1.1, -15, 15) - this.acc) * (1 - Math.exp(-dt * 2.4)); this.speed += this.acc * dt; const h0 = this.h; this.h += this.speed * dt / DS;
-    if (!this.windup && !this.arch && !this.pending && tb < WINDUP_T && tb > 1.5) { // gather for a leap that starts where the player will be
+    if (!this.pending && tb < WINDUP_T && tb > 1.5 && (this.windup ? this.arch && tb > 2 && this.astray(pl, tb) : !this.arch)) { // gather for a leap that starts where the player will be; again if they turn away
       const yaw = this.course(), sp = pl.speed || 62, P = { x: pl.pos.x - Math.sin(yaw) * sp * tb, y: pl.pos.y, z: pl.pos.z - Math.cos(yaw) * sp * tb }, sn = Math.sin(yaw), cs = Math.cos(yaw), i = this.kEnd & PM, dx = this.px[i] - P.x, dz = this.pz[i] - P.z, f = -sn * dx - cs * dz, r = cs * dx - sn * dz;
-      if (f > 40 && f < 420 && Math.abs(r - LAUNCH.r) < 260 && Math.abs(wrap(this.cur.yaw - yaw)) < 0.6) { this.windup = true; this.leap(P, yaw, tb); }
+      if (f > 20 && f < 540 && Math.abs(r - LAUNCH.r) < 260 && Math.abs(wrap(this.cur.yaw - yaw)) < 0.6) { this.windup = true; this.leap(P, yaw, tb); }
     }
     while (this.kEnd < this.h + 6) this.cruise(tb);
     for (let j = Math.floor(h0) + 1; j <= Math.floor(this.h); j++) this.pt[j & PM] = this.t - (this.h - j) * DS / this.speed;
     // Out of reach: let the whole animal sink, move it while nobody can see it, bring it back up on its mark.
     if (this.pending) {
-      this.pending.t += dt; if (this.top() < -190 || this.pending.t > 9) { const yaw = pl.yaw || 0, [w] = this.toWorld([[LAUNCH.r, 330, 0]], pl.pos, yaw), sp = pl.speed || 62; this.yawS = yaw; this.relocate(w[0], w[2], yaw); this.pending = null; this.arch = null; this.windup = true; this.leap({ x: pl.pos.x - Math.sin(yaw) * sp * 1.6, y: pl.pos.y, z: pl.pos.z - Math.cos(yaw) * sp * 1.6 }, yaw, 1.6); }
+      this.pending.t += dt; if (this.top() < -190 || this.pending.t > 40) { const yaw = pl.yaw || 0, [w] = this.toWorld([[LAUNCH.r, 330, 0]], pl.pos, yaw), sp = pl.speed || 62; this.yawS = yaw; this.relocate(w[0], w[2], yaw); this.pending = null; this.arch = null; this.windup = true; this.leap({ x: pl.pos.x - Math.sin(yaw) * sp * 1.6, y: pl.pos.y, z: pl.pos.z - Math.cos(yaw) * sp * 1.6 }, yaw, 1.6); }
     } else if (!this.arch && tb < 17 && tb > 11 && this.top() < -190) { const st = this.station(tb, this._s3 ||= {}); if (Math.hypot(st.x - this.X[0], st.z - this.X[2]) > 420) this.relocate(st.x, st.z, st.yaw); }
     if (this.windup && !this.arch) this.windup = false;
     const sT = this.pending ? -420 : 0, wS = this.pending ? 0.9 : 1.5; this.vsink += (wS * wS * (sT - this.sink) - 2 * wS * this.vsink) * dt; this.sink += this.vsink * dt;
-    this.phase += KW * (this.speed + SLIP) * dt; this.phase2 += KW * 0.74 * (this.speed + SLIP * 1.25) * dt; this.breath += dt * (0.55 + 0.004 * this.speed);
+    this.phase += K1 * (this.speed + SLIP) * dt; this.phase2 += K1 * 0.8 * (this.speed + SLIP) * dt; this.breath += dt * (0.55 + 0.004 * this.speed);
     this.Xp.set(this.X); this.pose(dt); this.trail(dt); this.write(dt);
   }
 
@@ -226,14 +232,15 @@ export class Motion {
       // The arch sinks and slides forward the longer it hangs in the air: the tail crests lower than the head did.
       const g = q[9] * (1 - Math.exp(-(q[10] * q[10]) / 95)), sag = g * SAG, slide = g * SLIDE;
       // Swimming: mostly up and down like a whale, with a sideways eel part a little out of step.
-      const env = Math.pow(s, 1.9) * (0.85 + 0.35 * smooth((s - 0.5) / 0.4)), p1 = this.phase - s * L * KW, p2 = this.phase2 - s * L * KW * 0.74, nod = Math.exp(-s * 14), wu = 36 * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
+      const env = Math.pow(s, 1.8) * (0.85 + 0.45 * smooth((s - 0.4) / 0.35) - 0.42 * smooth((s - 0.72) / 0.36)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), wu = 36 * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
       X[j] = q[0] + ux * wu + rx * wr + dx * slide; X[j + 1] = q[1] + uy * wu + ry * wr - sag + this.sink; X[j + 2] = q[2] + uz * wu + rz * wr + dz * slide;
       if (i) grow = clamp(Math.hypot(X[j] - X[j - 3], X[j + 1] - X[j - 2], X[j + 2] - X[j - 1]) / adv, 0.7, 1.4); // waves and sag change its length: give it back
-      const roll = 0.10 * s * Math.sin(p2 - 0.8), cr = Math.cos(roll), sr = Math.sin(roll); Up[j] = ux * cr + rx * sr; Up[j + 1] = uy * cr + ry * sr; Up[j + 2] = uz * cr + rz * sr;
+      Up[j] = ux; Up[j + 1] = uy; Up[j + 2] = uz; T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; // for now, the path's own direction
     }
     for (let i = 0; i < N; i++) {
-      const j = i * 3, a = Math.max(i - 1, 0) * 3, b = Math.min(i + 1, N - 1) * 3; let tx = X[a] - X[b], ty = X[a + 1] - X[b + 1], tz = X[a + 2] - X[b + 2]; const l = Math.hypot(tx, ty, tz); tx /= l; ty /= l; tz /= l; st[i] = l * 3 / ((b - a) * SEG); T[j] = tx; T[j + 1] = ty; T[j + 2] = tz;
-      const d = Up[j] * tx + Up[j + 1] * ty + Up[j + 2] * tz; let ux = Up[j] - d * tx, uy = Up[j + 1] - d * ty, uz = Up[j + 2] - d * tz; const m = 1 / Math.hypot(ux, uy, uz); Up[j] = ux *= m; Up[j + 1] = uy *= m; Up[j + 2] = uz *= m; R[j] = ty * uz - tz * uy; R[j + 1] = tz * ux - tx * uz; R[j + 2] = tx * uy - ty * ux;
+      const j = i * 3, a = Math.max(i - 1, 0) * 3, b = Math.min(i + 1, N - 1) * 3; let tx = X[a] - X[b], ty = X[a + 1] - X[b + 1], tz = X[a + 2] - X[b + 2]; const l = Math.hypot(tx, ty, tz); tx /= l; ty /= l; tz /= l; st[i] = l * 3 / ((b - a) * SEG);
+      // the back turns with the body by the smallest turn there is, so bending never twists it
+      const ox = T[j], oy = T[j + 1], oz = T[j + 2], d = (Up[j] * tx + Up[j + 1] * ty + Up[j + 2] * tz) / (1 + ox * tx + oy * ty + oz * tz); T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; let ux = Up[j] - d * (ox + tx), uy = Up[j + 1] - d * (oy + ty), uz = Up[j + 2] - d * (oz + tz); const m = 1 / Math.hypot(ux, uy, uz); Up[j] = ux *= m; Up[j + 1] = uy *= m; Up[j + 2] = uz *= m; R[j] = ty * uz - tz * uy; R[j + 1] = tz * ux - tx * uz; R[j + 2] = tx * uy - ty * ux;
       if (dt > 0) for (let c = 0; c < 3; c++) V[j + c] = (X[j + c] - Xp[j + c]) / dt; else { V[j] = tx * this.speed; V[j + 1] = ty * this.speed; V[j + 2] = tz * this.speed; }
       this.dry[i] = X[j + 1] < -45 ? 0 : Math.min(99, this.dry[i] + dt);
     }
@@ -252,13 +259,13 @@ export class Motion {
     }
     const f = this.frame ||= this.spine.constructor.makeFrame(), fd = this.fd, fc = this.fc, seg = 1 / (FIN_NODES - 1); this.toSpine();
     for (let fi = 0; fi < FINS.length; fi++) {
-      const F = FINS[fi], a = this.arch, m = a ? (this.h - (fi === 1 ? F.s * L / DS * 0.8 : 0) - a.A) * DS : 0, dive = a ? smooth((m - 120) / ((a.D - a.A) * DS - 120)) : 0; this.spine.frame(F.s, f); const { tan, up, right } = f;
+      const F = FINS[fi], a = this.arch, m = a ? (this.h - (fi === 1 ? F.s * L / DS * 0.8 : 0) - a.A) * DS : 0, dive = a ? smooth((m - 330) / ((a.D - a.A) * DS - 330)) : 0, level = a ? smooth((m + 200) / 520) : 0; this.spine.frame(F.s, f); const { tan, up, right } = f;
       // Shut inside the clouds, opening once the root is out, wide and level by the dive.
-      const out = smooth((f.pos.y + 10) / 260); this.opens[fi] += ((fi === 2 ? 0.45 + 0.55 * out : out) - this.opens[fi]) * (snap ? 1 : 1 - Math.exp(-dt / 1.5)); const open = this.opens[fi], k = snap ? 1 : 1 - Math.exp(-dt / F.tau), beatP = fi === 2 ? this.phase - F.s * L * KW - 1.1 : this.phase * 0.62 - F.s * 5;
+      const out = smooth((f.pos.y + 10) / 260); this.opens[fi] += ((fi === 2 ? 0.45 + 0.55 * out : out) - this.opens[fi]) * (snap ? 1 : 1 - Math.exp(-dt / 1.5)); const open = this.opens[fi], k = snap ? 1 : 1 - Math.exp(-dt / F.tau), beatP = fi === 2 ? this.phase - along(F.s) - 1.1 : this.phase * 0.62 - F.s * 5;
       for (let sd = 0; sd < 2; sd++) {
         const sg = sd ? -1 : 1, id = fi * 2 + sd, row = (2 + id * 2) * W4, rR = (this.radiusAt ? this.radiusAt(F.s, sg * F.theta) * 0.80 : 20) * f.scale, ct = Math.cos(F.theta) * rR, sn = Math.sin(F.theta) * rR * sg, beat = Math.sin(beatP + (sd && fi < 2 ? 0.45 : 0));
         let px = f.pos.x + up.x * ct + right.x * sn, py = f.pos.y + up.y * ct + right.y * sn, pz = f.pos.z + up.z * ct + right.z * sn;
-        const al = mix(mix(F.fold, F.open, open), F.wide, dive * open) + 0.06 * Math.sin(beatP - 1.1), dr = mix(mix(F.droop[0], F.droop[1], open), F.droop[2], dive * open) + F.beat * beat, sa = Math.sin(al), ca = Math.cos(al), so = sa * Math.cos(dr) * sg, su = -sa * Math.sin(dr), bb = F.bow[0] * seg, bd = F.bow[1] * seg * (fi === 2 ? beat : 1);
+        const al = mix(mix(F.fold, F.open, open), F.wide, dive * open) + 0.06 * Math.sin(beatP - 1.1), dr = mix(mix(F.droop[0], F.droop[1], open), F.droop[2], level * open) + F.beat * beat, sa = Math.sin(al), ca = Math.cos(al), so = sa * Math.cos(dr) * sg, su = -sa * Math.sin(dr), bb = F.bow[0] * seg, bd = F.bow[1] * seg * (fi === 2 ? beat : 1);
         for (let n = 0; n < FIN_NODES; n++) {
           const o = (id * FIN_NODES + n) * 3; let dx, dy, dz, cx, cy, cz;
           if (!n) { // the shoulder: spar out and back, blade edge along the body, tipped to the wind
