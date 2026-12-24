@@ -71,11 +71,12 @@ window.SH = {
   grab() { draw(); return canvas.toDataURL('image/jpeg', 0.93); },
   stats() { const f = ctx.flight; return { t: r1(ctx.time), phase: ctx.director.phase, fps: running ? r1(1000 / (times.reduce((a, b) => a + b, 0) / times.length || 1)) : null, speed: r1(f.speed), pos: f.pos.toArray().map(r1), skim: r1(Math.min(f.skim, 9999)), boost: r1(f.boost * 100) / 100, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs?.length }; },
   gpu() { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown'; },
+  // The clock is read here, not taken from the frame's own time stamp: a frame of 17 ms gets stamps 33 and 0 ms apart, which looks like a dropped frame and is none.
   // Plays from..to in real time and records every frame interval. Uncapped Chrome gives true cost; gl.finish keeps the GPU honest.
   async measure(from, to) {
     run(false); fixedCam = null; ctx.autoplay = true; reset(); while (ctx.time < from) simulate(1 / 60);
     const g = renderer.getContext(), px = new Uint8Array(4), dts = [], at = []; let prev = 0; const p0 = renderer.info.programs?.length;
-    await new Promise(done => { const f = now => { if (prev) { dts.push(now - prev); at.push(ctx.time); } prev = now; if (ctx.time >= to) return done(); simulate(Math.min(dts.at(-1) || 16.7, 50) / 1000); draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    await new Promise(done => { const f = () => { const now = performance.now(); if (prev) { dts.push(now - prev); at.push(ctx.time); } prev = now; if (ctx.time >= to) return done(); simulate(Math.min(dts.at(-1) || 16.7, 50) / 1000); draw(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); requestAnimationFrame(f); }; requestAnimationFrame(f); });
     const buckets = {}; dts.forEach((d, i) => { const k = Math.floor(at[i] / 3) * 3; (buckets[k] ||= []).push(d); });
     const worst = dts.map((d, i) => [r1(d), r1(at[i])]).sort((a, b) => b[0] - a[0]).slice(0, 6);
     return { frames: dts.length, meanFps: r1(1000 * dts.length / dts.reduce((a, b) => a + b, 0)), ms: { median: r1(pct(dts, .5)), p95: r1(pct(dts, .95)), p99: r1(pct(dts, .99)), max: r1(Math.max(...dts)) }, over16_7: dts.filter(d => d > 17.2).length, worst_ms_at_s: worst, newProgramsDuringPlay: renderer.info.programs?.length - p0, perThreeSeconds: Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, { median: r1(pct(v, .5)), p95: r1(pct(v, .95)) }])) };
