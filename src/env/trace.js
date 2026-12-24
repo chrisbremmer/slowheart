@@ -60,8 +60,8 @@ void main(){
   T = max(T - 0.03, 0.0) / 0.97; if (!cap) { BL = L + Lh; BT = T; }
   float D = Ww > 1e-3 ? Dw / Ww : min(tEnd, 40000.0);
   // Shafts: how much of the lit air along this ray is really in the sun.
-  float vis = 0.0, sw = 0.0, far = min(mix(min(tEnd, 14000.0), D, 1.0 - T), 14000.0); for (int i = 0; i < 10; i++) { float x = (float(i) + dith) / 10.0; vec3 p = ro + rd * far * x * x; float g = p.y > 1000.0 ? 1.0 : exp(-0.6 * lightAt(p).g), w = x * exp(-max(p.y, -200.0) / 420.0); vis += g * w; sw += w; } vis /= max(sw, 1e-4);
-  float toSun = pow(max(mu, 0.0), 3.0); vec3 air = 1.0 - shHazeT(ro, rd, far); vec3 beam = air * sunC * (0.03 + 0.32 * toSun * hg(mu, 0.55) * 0.25) * (vis - 0.72) * smoothstep(-0.30, -0.02, rd.y);
+  float vis = 0.0, sw = 0.0, far = min(mix(min(tEnd, 14000.0), D, 1.0 - T), rd.y < -0.004 ? clamp((ro.y + 60.0) / -rd.y, 60.0, 14000.0) : 14000.0); for (int i = 0; i < 10; i++) { float x = (float(i) + dith) / 10.0; vec3 p = ro + rd * far * x * x; float g = p.y > 1000.0 ? 1.0 : exp(-0.6 * lightAt(p).g), w = x * exp(-max(p.y, -200.0) / 420.0); vis += g * w; sw += w; } vis /= max(sw, 1e-4);
+  float toSun = pow(max(mu, 0.0), 3.0); vec3 air = 1.0 - shHazeT(ro, rd, far); vec3 beam = air * sunC * (0.03 + 0.32 * toSun * hg(mu, 0.55) * 0.25) * (vis - 0.72) * smoothstep(-0.15, -0.01, rd.y);
   L += Lh * mix(1.0, 0.45 + 0.75 * vis, 0.8) + beam; L = max(L, vec3(0));
   if (uDebug > 0.5) { L = vec3(n / float(STEPS), n > 60.0, n > 90.0); T = 0.0; }
   o0 = vec4(L, T); o1 = vec4(BL, BT); o2 = vec4(D, min(tObj, 60000.0), 0.0, 1.0);
