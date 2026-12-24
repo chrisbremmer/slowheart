@@ -36,7 +36,7 @@ export class Forge {
   prism(na, outline, len, uLen, mat, nb = 2) {
     const rows = []; for (let a = 0; a <= na; a++) rows.push(outline(a / na)); const N = rows[0].length;
     for (let k = 0; k < N; k++) { const base = this.count, d1 = V(), d2 = V(), n = V(), P = (a, b) => rows[Math.min(Math.max(a, 0), na)][k].clone().lerp(rows[Math.min(Math.max(a, 0), na)][(k + 1) % N], b / nb), w = nb + 1;
-      for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const p = P(a, b); d1.subVectors(P(a + 1, b), P(a - 1, b)); d2.subVectors(P(a, nb), P(a, 0)); if (d2.lengthSq() < 1e-10) d2.subVectors(P(Math.max(a - 2, 0), nb), P(Math.max(a - 2, 0), 0)); n.crossVectors(d2, d1).normalize(); d1.normalize(); this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.t.push(d1.x, d1.y, d1.z); this.uv.push(a / na * len / uLen, k * 0.37 + b / nb * 0.3); this.m.push(...mat(a / na, b / nb, k, p)); this.h?.push(0, 0, 0, 0); }
+      for (let a = 0; a <= na; a++) for (let b = 0; b <= nb; b++) { const p = P(a, b); d1.subVectors(P(a + 1, b), P(a - 1, b)); d2.subVectors(P(a, nb), P(a, 0)); if (d2.lengthSq() < 1e-10) d2.subVectors(P(Math.max(a - 2, 0), nb), P(Math.max(a - 2, 0), 0)); n.crossVectors(d2, d1).normalize(); d1.normalize(); this.p.push(p.x, p.y, p.z); this.n.push(n.x, n.y, n.z); this.t.push(d1.x, d1.y, d1.z); this.uv.push(a / na * len / uLen, k * 0.37 + b / nb * P(a, 0).distanceTo(P(a, nb)) * 2 / uLen); this.m.push(...mat(a / na, b / nb, k, p)); this.h?.push(0, 0, 0, 0); }
       for (let a = 0; a < na; a++) for (let b = 0; b < nb; b++) { const q = base + a * w + b, l = q + w; this.i.push(q, q + 1, l, l, q + 1, l + 1); } this.count += (na + 1) * w; }
   }
   dome(c, n, r, h) { // rivet head
@@ -101,12 +101,14 @@ export function harpoonGeometry(o) {
   for (const f0 of [Math.PI / 2, -Math.PI / 2]) { const ya = sock + 0.9, yb = sock + 5.6, W = r * 0.36, H = 0.10;
     g.prism(18, t => { const y = ya + (yb - ya) * t, d = S(y, f0), s = S(y, f0 + Math.PI / 2), R = shank(y) * 0.985, c = line(y), w = W; const P = (a, b) => c.clone().addScaledVector(s, a).addScaledVector(d, b); return [P(-w, R * 0.80), P(w, R * 0.80), P(w, R + H - 0.03), P(w - 0.04, R + H), P(-w + 0.04, R + H), P(-w, R + H - 0.03)].reverse(); }, yb - ya, uL, (t, b, q) => [q === 0 || q === 2 ? 0.75 : 0.1, q === 1 ? 0.05 : 0.45, 0.5, q === 1 ? 1 : 0.75]);
     for (let q = 0; q < 6; q++) { const y = ya + 0.65 + q * 0.72, d = S(y, f0); g.dome(line(y).addScaledVector(d, shank(y) + H - 0.02), d, r * 0.12, r * 0.08); } }
-  // Barbs: flat hammered blades with a ridge and ground edges, leaving the head deep in the flesh and sweeping back out through the hide.
+  // Barbs: plate blades with a ridge, ground edges and a cut shoulder, leaving the head deep in the flesh and standing back out through the hide.
   for (const [ang, len, sp] of o.barbs) {
-    const dx = V(Math.cos(ang), 0, Math.sin(ang)), sd = V(-Math.sin(ang), 0, Math.cos(ang)), c = t => V(0, -4.6 + (len + 4.6) * t, 0).addScaledVector(dx, 0.2 + sp * (1.02 * t - 0.10 * Math.sin(t * Math.PI) + 0.12 * Math.max(0, t - 0.7) / 0.3)), L = Math.hypot(len + 4.6, sp);
-    g.prism(30, t => { const C = c(t), Tn = c(t + 0.01).sub(c(t - 0.01)).normalize(), O = V().crossVectors(sd, Tn).normalize(), e = Math.max(1 - t, 0.004), wide = r * (1.75 * Math.pow(e, 0.8) + 0.10) , th = r * (0.10 + 0.34 * Math.pow(e, 0.7)) * sm(1.0, 0.985, t) + 0.01, n1 = 1 - 0.14 * Math.max(0, noise3(t * 13, 1, len, k + 21)), n2 = 1 - 0.2 * Math.max(0, noise3(t * 11, 5, len, k + 23));
-      const P = (a, b) => C.clone().addScaledVector(O, a).addScaledVector(sd, b); return [P(wide * 0.62 * n1, 0), P(wide * 0.36, th * 0.72), P(-wide * 0.10, th), P(-wide * 0.55 * n2, th * 0.35), P(-wide * 0.55 * n2, -th * 0.35), P(-wide * 0.10, -th), P(wide * 0.36, -th * 0.72)]; },
-    L, uL, (t, b, q, p) => [Math.max(q === 0 ? 0.85 * (1 - b) : q === 6 ? 0.85 * b : q === 3 ? 0.3 : 0.1, 0.8 * sm(0.93, 1, t)), 0.4 * sm(0.5, 0.2, t), 0.45, 0.4 + 0.6 * sm(-0.5, 3, p.y)], 3);
+    const dx = V(Math.cos(ang), 0, Math.sin(ang)), sd = V(-Math.sin(ang), 0, Math.cos(ang)), c = t => V(0, -4.6 + (len + 4.6) * t, 0).addScaledVector(dx, 0.2 + sp * (t + 0.05 * Math.sin(t * Math.PI))), L = Math.hypot(len + 4.6, sp);
+    const outer = t => t < 0.90 ? 0.62 : 0.62 * (1 - (t - 0.90) / 0.10), inner = t => t < 0.62 ? 1.05 : t < 0.655 ? 1.05 - (t - 0.62) / 0.035 * 0.42 : 0.63 * Math.pow(1 - (t - 0.655) / 0.345, 0.85);
+    g.prism(46, t => { const C = c(t), Tn = c(t + 0.01).sub(c(t - 0.01)).normalize(), O = V().crossVectors(sd, Tn).normalize(), chip = (f, z) => 1 - 0.30 * Math.max(0, noise3(t * f, z, len, k + 21) - 0.25);
+      const wo = r * outer(t) * chip(17, 1) + 0.012, wi = r * inner(t) * chip(13, 5) + 0.012, th = r * (0.13 + 0.17 * (1 - t)) * sm(1.0, 0.95, t) + 0.012, P = (a, b) => C.clone().addScaledVector(O, a).addScaledVector(sd, b);
+      return [P(wo, 0.02), P(wo * 0.45, th * 0.8), P(0, th), P(-wi * 0.62, th * 0.7), P(-wi, 0.02), P(-wi, -0.02), P(-wi * 0.62, -th * 0.7), P(0, -th), P(wo * 0.45, -th * 0.8), P(wo, -0.02)]; },
+    L, uL, (t, b, q, p) => { const near = [1 - b, 0, 0, b, 1, 1 - b, 0, 0, b, 1][q]; return [Math.max(0.62 * sm(0.45, 1, near), 0.7 * sm(0.95, 1, t)), 0.35 * sm(0.5, 0.2, t), 0.15, 0.4 + 0.6 * sm(-0.5, 3, p.y)]; }, 3);
   }
   // The eye: the shaft splits and closes again round a hole.
   const eyeR = o.eye, C = line(top).addScaledVector(T(top), eyeR + 0.10), ax = T(top), ex = S(top, Math.PI / 2), ez = V().crossVectors(ex, ax);
@@ -119,7 +121,7 @@ export function harpoonGeometry(o) {
   const strand = (root, len, rad, l0, spread, seg, seed, fibre) => {
     const base = g.count, nb = 6; for (let a = 0; a <= seg; a++) for (let b = 0; b <= nb; b++) { const l = l0 + (len - l0) * a / seg, f = b / nb * TAU, taper = a === seg ? 0.15 : 1; g.p.push(root.x, root.y, root.z); g.n.push(Math.cos(f), Math.sin(f), rad * taper); g.t.push(fibre, 1, 0); g.uv.push(l / (TAU * rr), b / nb); g.m.push(-1, 0, 0, 0.9); g.h.push(l, spread, seed, l0); }
     for (let a = 0; a < seg; a++) for (let b = 0; b < nb; b++) { const q = base + a * (nb + 1) + b, w = q + nb + 1; g.i.push(q, q + 1, w, w, q + 1, w + 1); } g.count += (seg + 1) * (nb + 1); };
-  for (let q = 0; q < o.ends.length; q++) { const len = o.ends[q], root = rp(q ? turns * TAU - 0.3 - q : 0.2), sd = rnd(); strand(root, len, rr, 0, 0, 26, sd, 0); for (let j = 0; j < 11; j++) strand(root, len + 0.4 + rnd() * 1.5, rr * (0.16 + 0.22 * rnd()), len - 0.35, 0.08 + rnd() * 0.5, 7, sd, j * 2.4 + rnd()); }
+  for (let q = 0; q < o.ends.length; q++) { const len = o.ends[q], root = rp(q ? turns * TAU - 0.3 - q : 0.2), sd = rnd(); strand(root, len, rr, 0, 0, 26, sd, 0); for (let j = 0; j < 20; j++) strand(root, len + 0.3 + rnd() * rnd() * 2.2, rr * (0.10 + 0.16 * rnd()), len - 0.5, 0.03 + rnd() * rnd() * 0.42, 6, sd, j * 2.4 + rnd()); }
   const geo = g.geometry(); geo.boundingSphere.radius += 14; geo.userData = { eye: C.addScaledVector(ax, 0), axis: ax.clone(), line }; return geo;
 }
 
@@ -132,14 +134,14 @@ export function woundGeometry(o, hide, bodyLen) {
     // Fine drawn-in wrinkles that merge outward, over one low swollen mound.
     const wr = (f, w, kk) => { const q = 0.5 + 0.5 * Math.sin(a * f + w * noise3(ca * 1.6, sa * 1.6, d * 0.16, seed + kk)); return 1 - Math.pow(q, 2.2); }, f1 = wr(17, 3.2, 2), f2 = wr(41, 4.5, 3), far = sm(2.0, 5.5, d);
     const lip = r0 + 0.55 + 0.5 * n, up = (0.85 + 0.6 * n) * o.lift, torn = 0.7 * Math.max(0, noise3(ca * 4, sa * 4, 4, seed + 4) - 0.1);
-    let h = d < lip ? up - (up + 2.2) * Math.pow(1 - Math.max(0, d - r0 * 0.3) / (lip - r0 * 0.3), 1.5) : up * (0.45 * Math.exp(-(d - lip) / 0.7) + 0.55 * Math.exp(-(d - lip) / 3.4)); h -= torn * sm(1.3, 0, Math.abs(d - lip));
-    const reach = sm(lip * 0.8, lip + 0.35, d) * Math.exp(-Math.max(0, d - lip) / (big * 0.24)), fold = f1 * 0.7 + f2 * 0.3; h += (f1 - 0.6) * (0.42 + 0.25 * n) * reach + (f2 - 0.6) * 0.16 * reach * (0.4 + 0.6 * far); h += 0.05 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach;
+    const rim = up + 0.75; let h = d < lip ? rim - (rim - 0.3) * Math.pow(1 - Math.max(0, d - r0 * 0.3) / (lip - r0 * 0.3), 1.5) : rim * (0.5 * Math.exp(-(d - lip) / 0.8) + 0.5 * Math.exp(-(d - lip) / 3.2)); h -= torn * sm(1.3, 0, Math.abs(d - lip));
+    const reach = sm(lip * 0.8, lip + 0.35, d) * Math.exp(-Math.max(0, d - lip) / (big * 0.27)), fold = f1 * 0.7 + f2 * 0.3; h += (f1 - 0.6) * (0.42 + 0.25 * n) * reach + (f2 - 0.6) * 0.16 * reach * (0.4 + 0.6 * far); h += 0.05 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach;
     return { h, d, fold, lip, reach, torn }; };
   const g = new THREE.BufferGeometry(), rest = [], nrm = [], mat = [], uv = [], idx = [];
   for (let i = 0; i <= nr; i++) for (let j = 0; j <= na; j++) {
     const a = j / na * TAU, q = i / nr, d = r0 * 0.45 + (big - r0 * 0.45) * Math.pow(q, 1.75), wob = 1 + 0.16 * noise3(Math.cos(a) * 1.7, Math.sin(a) * 1.7, 9, seed) * q, x = Math.cos(a) * d * wob / 0.72, z = Math.sin(a) * d * wob, c = H(x, z), e = 0.06, hx = (H(x + e, z).h - H(x - e, z).h) / (2 * e), hz = (H(x, z + e).h - H(x, z - e).h) / (2 * e), l = Math.hypot(hx, hz, 1);
     const s = o.s - x / bodyLen, th = o.theta + z / R0; hide.at(s, th); rest.push(s, th, hide.R, c.h * sm(1, 0.8, q)); nrm.push(-hx / l, 1 / l, -hz / l); uv.push(x, z);
-    const inside = sm(c.lip + 0.35, c.lip - 0.5, c.d); mat.push(c.fold * c.reach, Math.max(inside, c.torn * 1.2 * sm(1.3, 0, Math.abs(c.d - c.lip))), sm(1, 0.42, q), (0.25 + 0.75 * sm(-1.2, 0.9, c.h - 0.9 * inside)) * (1 - 0.6 * c.reach * (1 - c.fold)));
+    const inside = sm(c.lip + 0.35, c.lip - 0.5, c.d); mat.push(c.fold * c.reach, Math.max(inside, c.torn * 1.2 * sm(1.3, 0, Math.abs(c.d - c.lip))), sm(1, 0.42, q), (1 - 0.85 * inside) * (1 - 0.6 * c.reach * (1 - c.fold)));
   }
   for (let i = 0; i < nr; i++) for (let j = 0; j < na; j++) { const k = i * (na + 1) + j, l = k + na + 1; idx.push(k, k + 1, l, l, k + 1, l + 1); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(rest.filter((_, i) => i % 4 < 3), 3)); g.setAttribute('aRest', new THREE.Float32BufferAttribute(rest, 4)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aMat', new THREE.Float32BufferAttribute(mat, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;

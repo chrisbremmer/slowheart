@@ -21,7 +21,7 @@ struct Rust { float height, scale, flake, pit, grain, streak; };
 // One tile is two bar circumferences long and one round, so 2:1 keeps features round; long features use fewer cells along u.
 Rust rust(vec2 p) {
   Rust o; vec2 w = vec2(fb(p, ivec2(8, 4), 3, 11u), fb(p, ivec2(8, 4), 3, 23u)); vec2 q = p + w * vec2(0.022, 0.05);
-  float fine = fb(q, ivec2(48, 24), 4, 41u), mid = fb(q, ivec2(6, 6), 5, 57u);
+  float fine = fb(q, ivec2(48, 24), 4, 41u), mid = fb(q, ivec2(9, 7), 5, 57u);
   o.scale = smoothstep(-0.10, 0.02, mid + 0.35 * fine + 0.05);
   float fl = fb(q + 0.31, ivec2(12, 13), 5, 71u) + 0.45 * fb(p, ivec2(3, 2), 2, 83u) + 0.16 * fine;
   o.flake = smoothstep(0.15, 0.21, fl);
@@ -50,13 +50,13 @@ struct Iron { vec3 alb; float rough; float metal; vec3 n; float coat; };
 // uv: map coordinates. o: metres in the part's own space, for variation larger than a tile. T, B, N: surface frame.
 // wear: rubbed contact; crev: sheltered joint; run: rust runs and salt; seed: 0..1 per part; wet: 0..1.
 Iron iron(vec2 uv, vec3 o, vec3 T, vec3 B, vec3 N, float wear, float crev, float run, float seed, float wet) {
-  Iron r; vec2 u2 = vec2(uv.x * 0.5, uv.y) + vec2(seed * 7.31, seed * 3.7);
+  Iron r; vec2 u2 = vec2(uv.x * 0.75, uv.y) + vec2(seed * 7.31, seed * 3.7);
   uv += vec2(seed * 13.7, seed * 5.3);
   vec4 a = texture2D(tRustA, uv), b = texture2D(tRustB, uv), c = texture2D(tRustA, u2);
   float big = shNoise(o * 0.55 + seed * 91.0), big2 = shNoise(o * 1.7 + seed * 37.0 + 9.0);
   wear = clamp(wear * 1.5 - 0.35 * a.z + 0.5 * (big2 - 0.5), 0.0, 1.0) * step(0.02, wear);
   // How far gone this part is: mostly dark, tight patina, or mostly open rust.
-  float open = clamp(0.16 + 0.8 * (seed - 0.45) + 1.3 * (big - 0.5) + 0.6 * crev, 0.0, 1.0);
+  float open = clamp(0.10 + 0.75 * (seed - 0.45) + 1.3 * (big - 0.5) + 0.6 * crev, 0.0, 1.0);
   float plate = a.x * smoothstep(0.75, 0.25, open + 0.35 * (1.0 - c.x));
   float flake = clamp(a.y * smoothstep(0.05, 0.4, open + 0.25 * big2) + 0.7 * c.y * smoothstep(0.35, 0.65, open), 0.0, 1.0) * (1.0 - wear);
   vec3 patina = mix(vec3(0.036, 0.026, 0.024), vec3(0.052, 0.039, 0.040), big2) * (0.75 + 0.5 * a.w);
@@ -67,7 +67,7 @@ Iron iron(vec2 uv, vec3 o, vec3 T, vec3 B, vec3 N, float wear, float crev, float
   r.rough = mix(0.86, 0.46, plate); r.rough = mix(r.rough, 0.95, flake);
   r.alb = mix(r.alb, vec3(0.030, 0.016, 0.013), a.z * 0.75 * (1.0 - 0.6 * wear)); r.rough = mix(r.rough, 0.9, a.z * 0.6);
   // Rust runs, then thin chalky salt, both drawn out along the part.
-  float st = b.w * smoothstep(0.02, 0.5, run); r.alb = mix(r.alb, vec3(0.150, 0.060, 0.027) * (0.6 + 0.6 * a.w), st * 0.5);
+  float st = b.w * smoothstep(0.02, 0.5, run); r.alb = mix(r.alb, vec3(0.150, 0.060, 0.027) * (0.6 + 0.6 * a.w), st * 0.42);
   float salt = smoothstep(0.62, 0.95, texture2D(tRustB, u2 * vec2(1.0, 2.0) + 0.37).w + 0.35 * (big - 0.5)) * smoothstep(0.45, 0.8, big2 + 0.35 * run) * (1.0 - 0.7 * wet); r.alb = mix(r.alb, vec3(0.42, 0.40, 0.37), salt * 0.5); r.rough = mix(r.rough, 0.9, salt);
   // Bare metal is grey-brown and scuffed, not chrome.
   r.metal = wear * 0.85; r.alb = mix(r.alb, vec3(0.215, 0.185, 0.168) * (0.7 + 0.5 * a.w), wear); r.rough = mix(r.rough, 0.40, wear);

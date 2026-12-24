@@ -17,7 +17,7 @@ const HARPOONS = [
   { s: 0.455, theta: 0.28, lean: 0.46, side: 0.05, top: 29, r: 0.68, bend: [-0.6, 1.4, -0.3], chain: 210, d: 0.88, turns: 8, ends: [8, 3.5], spin: 2.8 },
   { s: 0.318, theta: -0.18, lean: 0.80, side: 0.18, top: 31, r: 0.74, bend: [-2.4, -3.0, 0.6], chain: 130, d: 0.95, turns: 5, ends: [5, 9], spin: 1.0 },
 ];
-const ROWS = 5, DRIPS = 640, X = THREE.Vector3, clamp = (x, a, b) => x < a ? a : x > b ? b : x, smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const ROWS = 5, TAPS = 7, X = THREE.Vector3, clamp = (x, a, b) => x < a ? a : x > b ? b : x, smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 // Link transforms live in one small texture, so links can shade each other and the hide under them.
 // rows: 0 centre, bar thickness | 1 chain axis, seed | 2 width axis, wetness | 3 hide normal, height over the hide | 4 half length, ring radius (both in d), sun past the body, hide radius
@@ -45,7 +45,7 @@ export function buildIron(ctx, creature) {
 
   // ---- Chains
   const ropes = new Ropes(spine, hide, HARPOONS.map(h => { const n = Math.round((h.chain - 3) / (LINK.pitch * h.d)), seg = new Float32Array(n + 1).fill(LINK.pitch * h.d); seg[0] = 2.2 * h.d * 1.05; return { seg, clear: 1.30 * h.d }; }));
-  const elems = ropes.count - count, width = Math.max(elems, 1), data = new Float32Array(width * ROWS * 4), tex = new THREE.DataTexture(data, width, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  const elems = ropes.count - count, width = elems + count * TAPS, data = new Float32Array(width * ROWS * 4), tex = new THREE.DataTexture(data, width, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter;
   const eChain = new Uint8Array(elems), eNode = new Uint16Array(elems), eKind = new Uint8Array(elems), eD = new Float32Array(elems), eRoll = new Float32Array(elems), eWet = new Float32Array(elems), eW = new Float32Array(elems * 3), first = []; { const rnd = mulberry(77); let e = 0;
     ropes.chains.forEach((c, k) => { first.push(e); for (let i = 0; i < c.n; i++, e++) { eChain[e] = k; eNode[e] = c.a + i; eKind[e] = i === 0 ? 1 : i === c.n - 1 ? 2 : 0; eD[e] = HARPOONS[k].d * (i === 0 ? 1.05 : 1); eRoll[e] = (i & 1 ? 1 : -1) * (Math.PI / 4) + (rnd() - 0.5) * 0.42;
       const o = 4 * e, W = width * 4; data[o + 3] = eD[e]; data[W + o + 3] = rnd(); data[4 * W + o] = i === 0 ? 0 : LINK.half; data[4 * W + o + 1] = i === 0 ? 1.6 : LINK.rad; } }); }
@@ -105,7 +105,7 @@ export function buildIron(ctx, creature) {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni, vertexShader: poleVS, fragmentShader: poleFS })); m.matrixAutoUpdate = false; m.renderOrder = 4; object.add(m); own.push(g); hide.at(h.s, h.theta);
     // Resting tilt in the frame (along the body, out, round), then a spin so the barbs face different ways.
     const tilt = new THREE.Quaternion().setFromUnitVectors(new X(0, 1, 0), new X(-Math.sin(h.lean), Math.cos(h.lean), h.side).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(new X(0, 1, 0), h.spin * 0.35));
-    return { h, m, uni, tilt, R: hide.R, eye: g.userData.eye, axis: g.userData.axis, eyeR: h.r * 1.75 - h.r * 0.5, line: g.userData.line, pull: new X(0, -1, 0), pos: new X(), normal: new X(), eyeW: new X(), eyeN: new X(), hang: new X(0, -1, 0), vel: new X(), wet: 1, last: new X() };
+    return { h, m, uni, tilt, R: hide.R, eye: g.userData.eye, axis: g.userData.axis, eyeR: h.r * 1.75 - h.r * 0.5, line: g.userData.line, taps: [0.30, 0.42, 0.55, 0.68, 0.80, 0.93, 1.03].map(q => g.userData.line(q * h.top)), pull: new X(0, -1, 0), pos: new X(), normal: new X(), eyeW: new X(), eyeN: new X(), hang: new X(0, -1, 0), vel: new X(), wet: 1, last: new X() };
   });
   // Pose of a harpoon on the present spine.
   function place(p) {
@@ -121,18 +121,21 @@ export function buildIron(ctx, creature) {
       void main(){ SpineFrame f = shSpine(aRest.x); float c = cos(aRest.y), s = sin(aRest.y); vec3 n = f.up * c + f.right * s, sd = f.right * c - f.up * s; vW = f.pos + n * (aRest.z * f.scale + aRest.w);
         vN = f.tan * normal.x + n * normal.y + sd * normal.z; vT = f.tan; vB = sd; vUv = uv; vMat = aMat; vH = aRest.w; gl_Position = biased(vW, mix(1.1, 0.25, smoothstep(0.7, 1.0, aMat.z))); }`,
     fragmentShader: GLSL_NOISE + GLSL_LIGHT + `varying vec3 vW, vN, vT, vB; varying vec2 vUv; varying vec4 vMat; varying float vH;
-      float bump(vec2 p){ float a = atan(p.y, p.x), r = length(p); return 0.55 * shNoise(p * 2.3) + 0.26 * shNoise(p * 5.9 + 3.0) + 0.13 * shNoise(p * 14.0) + 0.22 * shNoise(vec2(a * 14.0, r * 0.9)) * smoothstep(9.0, 2.0, r); }
-      void main(){ float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.13;
-        vec3 n = normalize(normalize(vN) - vT * g.x - vB * g.y), v = normalize(uCamPos - vW);
+      // Skin grain runs out from the wound: fine creases round it, a few soft lumps, no dots.
+      float far = 0.0;
+      float bump(vec2 p){ float a = atan(p.y, p.x), r = length(p); vec2 q = p + 0.35 * vec2(shNoise(p * 1.1), shNoise(p * 1.1 + 7.0)); float c = shNoise(vec2(a * 9.0 + 2.0 * shNoise(p * 0.5), r * 0.55)), k = shNoise(q * 1.6);
+        return 0.45 * k + 0.45 * (1.0 - abs(2.0 * c - 1.0)) + 0.16 * (1.0 - abs(2.0 * shNoise(vec2(a * 31.0, r * 1.3)) - 1.0)) * smoothstep(1.0, 3.0, r) + 0.07 * shNoise(q * vec2(9.0, 13.0)); }
+      void main(){ far = smoothstep(50.0, 260.0, length(uCamPos - vW)); float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.09;
+        vec3 n = normalize(mix(normalize(vN) - (vT * g.x + vB * g.y) * (1.0 - far), normalize(cross(vB, vT)), 0.75 * far)), v = normalize(uCamPos - vW);
         float scar = smoothstep(0.35, 0.95, vMat.x * 0.9 + 0.5 * (h - 0.45)) , r = length(vUv);
-        vec3 alb = mix(vec3(0.016, 0.018, 0.023), vec3(0.046, 0.049, 0.057), h); alb = mix(alb, vec3(0.135, 0.115, 0.112), scar * 0.5 * smoothstep(9.0, 2.5, r)); alb = mix(alb, vec3(0.050, 0.014, 0.012) * (0.5 + h), raw);
+        vec3 alb = mix(vec3(0.012, 0.014, 0.018), vec3(0.034, 0.037, 0.044), h); alb = mix(alb, vec3(0.115, 0.098, 0.097), scar * 0.42 * smoothstep(8.0, 2.0, r) * (1.0 - 0.7 * far)); alb = mix(alb, vec3(0.050, 0.014, 0.012) * (0.5 + h), raw);
         float rustRun = smoothstep(0.45, 0.8, shNoise(vec2(atan(vUv.y, vUv.x) * 7.0, r * 0.25)) + 0.25 * h) * smoothstep(7.5, 1.0, r); alb = mix(alb, vec3(0.075, 0.032, 0.018), rustRun * 0.45 * (1.0 - raw));
         float ao = vMat.w, nl = max(dot(n, uSunDir), 0.0), nv = max(dot(n, v), 0.02); vec3 sun = shSunColor() * shCloudShadow(vW) * smoothstep(0.1, 0.6, ao);
-        vec3 c = alb * (sun * nl + shAmbient(n) * ao), hh = normalize(uSunDir + v); float ro = mix(0.34, 0.2, raw), a2 = ro * ro * ro * ro, nh = max(dot(n, hh), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
+        vec3 c = alb * (sun * nl + shAmbient(n) * ao), hh = normalize(uSunDir + v); float ro = mix(mix(0.42, 0.3, raw), 0.6, far), a2 = ro * ro * ro * ro, nh = max(dot(n, hh), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
         c += sun * nl * (0.03 + 0.97 * pow(1.0 - max(dot(v, hh), 0.0), 5.0)) * a2 / (d * d) * 0.25; c += shSky(reflect(-v, n)) * (0.03 + 0.7 * pow(1.0 - nv, 5.0)) * ao;
-        float cov = smoothstep(0.0, 0.85, vMat.z + 0.5 * (h - 0.5) * smoothstep(1.0, 0.7, vMat.z)); if (cov < 0.01) discard;
+        float cov = smoothstep(0.30, 0.95, vMat.z + 0.9 * (h - 0.55) * smoothstep(1.0, 0.8, vMat.z)); if (cov < 0.01) discard;
         gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * cov; }` });
-  poles.forEach((p, k) => { const m = new THREE.Mesh(woundGeometry({ s: p.h.s, theta: p.h.theta, r: p.h.r, size: 10.5 + (k % 3), lift: 0.9 + 0.35 * ((k * 0.618) % 1), seed: 50 + k }, hide, BODY_LENGTH), woundMat); m.frustumCulled = false; m.renderOrder = 1; object.add(m); own.push(m.geometry); });
+  poles.forEach((p, k) => { const m = new THREE.Mesh(woundGeometry({ s: p.h.s, theta: p.h.theta, r: p.h.r, size: 8.6 + (k % 3) * 0.7, lift: 0.9 + 0.35 * ((k * 0.618) % 1), seed: 50 + k }, hide, BODY_LENGTH), woundMat); m.frustumCulled = false; m.renderOrder = 1; object.add(m); own.push(m.geometry); });
 
   const MULT = { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: false, depthWrite: false };
   // What is left of the light when the sun is blocked by `sh` and the sky by `ao`; haze in front of the hide is not darkened.
@@ -148,7 +151,7 @@ export function buildIron(ctx, creature) {
         float R = lk(i, 4).w, x = u * 7.0, h = mix(n0.w, n1.w, t); vW = mix(b0, b1, t) + sd * x - n * (x * x / (2.0 * R)); vN = normalize(n + sd * x / R); vC = vec4(u, aEnd.x, h, t); vI = ivec3(i, int(aEnd.y), int(aEnd.z)); gl_Position = biased(vW, 0.9); }`.replace(/ vec3 off = .*?;/, ''),
     fragmentShader: GLSL_LIGHT + GLSL_LINKS + GLSL_DIM + `varying vec3 vW, vN; varying vec4 vC; flat varying ivec3 vI;
       void main(){ float edge = smoothstep(1.0, 0.7, abs(vC.x)) * smoothstep(0.0, 0.8, vC.y) * smoothstep(16.0, 9.0, vC.z); if (edge < 0.01) discard; vec3 n = normalize(vN); float sh = 1.0, ao = 1.0, close = 1e3; int c = vI.x + int(floor(vC.w + 0.5));
-        for (int k = c - 3; k <= c + 3; k++) { if (k < vI.y || k > vI.z) continue; vec2 s = linkShade(k, vW, uSunDir, 0.0); sh *= 1.0 - s.x; ao *= 1.0 - 0.62 * exp(-s.y * s.y * 1.1 - s.y * 0.6); close = min(close, s.y); }
+        for (int k = c - 3; k <= c + 3; k++) { if (k < vI.y || k > vI.z) continue; vec2 s = linkShade(k, vW, uSunDir, 0.0); sh *= 1.0 - s.x; ao *= 1.0 - 0.80 * exp(-s.y * s.y * 0.35 - s.y * 0.75); close = min(close, s.y); }
         // Iron rubbed into the skin where it drags.
         float grime = exp(-close * 1.1) * 0.45; gl_FragColor = vec4(mix(vec3(1.0), dim(vW, n, (1.0 - sh) * smoothstep(0.0, 0.08, dot(n, uSunDir)), ao, mix(vec3(1.0), vec3(0.95, 0.66, 0.48), grime)), edge), 1.0); }` }));
   ribbonMesh.frustumCulled = false; ribbonMesh.renderOrder = 2; object.add(ribbonMesh);
@@ -165,22 +168,29 @@ export function buildIron(ctx, creature) {
       void main(){ vec3 n = normalize(vN); float sh = max(bar(vW, fA, fB), bar(vW, fB, fC)) * smoothstep(0.0, 0.06, dot(n, uSunDir)) * vC.z * smoothstep(1.0, 0.8, vC.x); if (sh < 0.01) discard; gl_FragColor = vec4(dim(vW, n, sh, 1.0 - 0.25 * sh, vec3(1.0)), 1.0); }` }));
   stripMesh.frustumCulled = false; stripMesh.renderOrder = 2; object.add(stripMesh);
 
-  // ---- Falling water: every drop is thrown once by the CPU and then flies on its own in the vertex shader.
-  const dGeo = new THREE.InstancedBufferGeometry(); dGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3)); dGeo.setIndex([0, 1, 2, 2, 1, 3]); dGeo.instanceCount = DRIPS; own.push(dGeo);
-  const d0 = new THREE.InstancedBufferAttribute(new Float32Array(DRIPS * 4), 4), d1 = new THREE.InstancedBufferAttribute(new Float32Array(DRIPS * 4), 4); d0.setUsage(THREE.DynamicDrawUsage); d1.setUsage(THREE.DynamicDrawUsage); dGeo.setAttribute('aStart', d0); dGeo.setAttribute('aVel', d1);
-  const dU = { ...LIGHT_UNIFORMS, uCarry: { value: new X() }, uNow: { value: 0 } };
-  const drips = new THREE.Mesh(dGeo, new THREE.ShaderMaterial({ uniforms: dU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: `attribute vec4 aStart, aVel; uniform vec3 uCarry; uniform float uNow; varying vec3 vW; varying vec3 vC;
-      void main(){ float t = uNow - aStart.w, k = 0.55; vC = vec3(position.x, position.y, 0.0); if (t < 0.0 || t > 3.0 || aStart.w <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vW = vec3(0.0); return; }
-        vec3 vT = vec3(0.0, -9.81 / k, 0.0), v0 = aVel.xyz; float e = exp(-k * t); vec3 p = aStart.xyz + vT * t + (v0 - vT) * (1.0 - e) / k, v = vT + (v0 - vT) * e - uCarry;
-        float sp = length(v), len = clamp(sp * 0.075, 0.25, 3.2), w = aVel.w * (1.0 + t * 0.9); vec3 dir = v / max(sp, 1e-3), eye = normalize(cameraPosition - p), sd = normalize(cross(dir, eye));
-        float dist = length(cameraPosition - p), px = dist * 0.0011, ww = max(w, px); vC.z = (w / ww) * smoothstep(0.0, 0.12, t) * smoothstep(3.0, 1.0, t) / (1.0 + t * 1.2); vW = p - dir * len * position.y + sd * ww * position.x * mix(1.0, 0.35, position.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
-    fragmentShader: GLSL_LIGHT + `varying vec3 vW, vC; void main(){ float x = 1.0 - vC.x * vC.x, a = x * smoothstep(0.0, 0.15, vC.y) * smoothstep(1.0, 0.3, vC.y) * vC.z * 0.6; if (a < 0.003) discard; vec3 d = normalize(vW - uCamPos); float m = max(dot(d, uSunDir), 0.0);
-      vec3 c = shSky(d) * 0.35 + shAmbient(vec3(0.0, 1.0, 0.0)) * 0.5 + shSunColor() * shCloudShadow(vW) * (0.05 + 0.5 * pow(m, 8.0)); gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * a; }` }));
-  drips.frustumCulled = false; drips.renderOrder = 6; object.add(drips);
+  // ---- Water trailing off the iron. A stream is the path of drops shed over the last second or so: seen from the iron they fall and are blown back,
+  // so p(t) = start + half * pull * t^2, whatever the iron itself is doing. Beads and gaps run down it.
+  const wGeo = new THREE.InstancedBufferGeometry(), SEG = 14, STR = 3; { const at = [], idx = []; for (let k = 0; k < STR; k++) for (let i = 0; i <= SEG; i++) for (const x of [-1, 1]) at.push(x, i / SEG, k); for (let k = 0; k < STR; k++) for (let i = 0; i < SEG; i++) { const p = (k * (SEG + 1) + i) * 2; idx.push(p, p + 1, p + 2, p + 2, p + 1, p + 3); } wGeo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); wGeo.setIndex(idx); }
+  wGeo.setAttribute('aId', new THREE.InstancedBufferAttribute(Float32Array.from({ length: width }, (_, i) => i), 1)); wGeo.instanceCount = width; own.push(wGeo);
+  const wU = { ...LIGHT_UNIFORMS, tLinks: { value: tex }, uPull: { value: new X(0, -9.81, 0) } };
+  const water = new THREE.Mesh(wGeo, new THREE.ShaderMaterial({ uniforms: wU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: GLSL_NOISE + GLSL_LINKS + `attribute float aId; uniform vec3 uPull; varying vec3 vW; varying vec4 vC; varying vec2 vS;
+      void main(){ int i = int(aId + 0.5); vec4 a = lk(i, 0), b = lk(i, 1), c = lk(i, 2); vec3 h = shHash3(vec3(aId * 1.37, position.z * 5.1, 3.7)), rs = shHash3(vec3(position.z * 2.9, aId * 0.73, 9.1));
+        float wet = smoothstep(0.42 + 0.40 * h.x, 1.0, c.w); if (wet <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        // Leave from the low side of the bar.
+        vec3 D = normalize(uPull), s0 = a.xyz + b.xyz * (h.y - 0.5) * 4.4 * a.w; float dn = dot(D, c.xyz); s0 += c.xyz * (abs(dn) > 0.25 ? sign(dn) : h.z - 0.5) * 1.55 * a.w * sqrt(1.0 - pow(2.0 * abs(h.y - 0.5), 4.0)) + D * 0.40 * a.w;
+        float t = position.y * mix(0.7, 1.75, rs.x) * (0.55 + 0.45 * wet); vec3 p = s0 + 0.5 * uPull * t * t + (shHash3(vec3(aId, position.z, 1.0)) - 0.5) * t * 0.9, v = normalize(uPull * (t + 0.15)), eye = cameraPosition - p; float dist = length(eye); vec3 sd = normalize(cross(v, eye));
+        float w = mix(0.07, 0.24, rs.y * rs.y) * (1.0 + 1.6 * t), px = max(w, dist * 0.0009); vW = p + sd * px * position.x; vC = vec4(position.x, position.y, wet * w / px, rs.z); vS = vec2(t, length(p - s0)); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
+    fragmentShader: GLSL_NOISE + GLSL_LIGHT + `varying vec3 vW; varying vec4 vC; varying vec2 vS;
+      void main(){ // drops keep their place in time since shedding, so the pattern slides down as uTime grows
+        float q = (vS.x - uTime) * 9.0 + vC.w * 50.0, n = shNoise(vec2(q, vC.w * 9.0)), m = shNoise(vec2(q * 3.7, vC.x * 1.3 + vC.w * 31.0)); float gap = mix(-0.25, 0.42, vC.y), a = smoothstep(gap, gap + 0.35, n * 0.65 + m * 0.35);
+        a *= smoothstep(1.0, 0.35, abs(vC.x)) * smoothstep(1.0, 0.55, vC.y) * smoothstep(0.0, 0.03, vC.y) * vC.z * mix(0.75, 0.35, vC.y); if (a < 0.004) discard;
+        vec3 d = normalize(vW - uCamPos); float f = max(dot(d, uSunDir), 0.0), core = smoothstep(0.55, 0.9, m);
+        vec3 c = mix(shAmbient(vec3(0.0, 1.0, 0.0)), shSky(d), 0.4) * 0.75 + shSunColor() * shCloudShadow(vW) * (0.045 + 0.10 * core + 0.45 * pow(f, 10.0)); gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * a; }` }));
+  water.frustumCulled = false; water.renderOrder = 6; object.add(water);
 
   // ---- State
-  let clock = 0, dripAt = 0, owed = 0, rnd = mulberry(5), fresh = true; const roots = HARPOONS.map(h => ({ s: h.s, theta: h.theta, height: 20 })), frustum = new THREE.Frustum(), ball = new THREE.Sphere(new X(), 5), seen = { p: new X(1e9), q: new THREE.Quaternion(), fov: 0 };
+  let fresh = true; const roots = HARPOONS.map(h => ({ s: h.s, theta: h.theta, height: 20 })), frustum = new THREE.Frustum(), ball = new THREE.Sphere(new X(), 5), seen = { p: new X(1e9), q: new THREE.Quaternion(), fov: 0 };
   function anchors(dt) {
     poles.forEach((p, k) => { place(p); const i = ropes.chains[k].a + 1; a.set(ropes.x[i], ropes.y[i], ropes.z[i]).sub(p.eyeW); a.addScaledVector(p.eyeN, -a.dot(p.eyeN)); if (a.lengthSq() < 1e-6) a.set(0, -1, 0); a.normalize();
       // The ring slides round inside the eye toward the pull, never the short way through the middle.
@@ -220,32 +230,28 @@ export function buildIron(ctx, creature) {
   const api = {
     object, elems,
     reset() {
-      clock = 0; dripAt = 0; owed = 0; rnd = mulberry(5); d0.array.fill(0); d1.array.fill(0); d0.needsUpdate = d1.needsUpdate = true; eWet.fill(1); eW.fill(0);
+      eWet.fill(1); eW.fill(0);
       poles.forEach((p, k) => { place(p); p.wet = 1; p.hang.set(0, -1, 0); roots[k].height = a.subVectors(p.eyeW, p.pos).dot(p.normal); roots[k].s = p.h.s + -a.dot(p.uni.uBodyT.value) / BODY_LENGTH; roots[k].theta = p.h.theta + p.h.side * 0.4; });
       ropes.reset(roots); anchors(0); fresh = true; this.update(0);
     },
-    step(dt) {
-      clock += dt; anchors(dt); ropes.step(dt); owed += dt * 240;
-      while (owed >= 1) { owed--; const e = rnd() * elems | 0, i = eNode[e], u = rnd(), w = rnd(), z = rnd(), q = rnd(); if (w * 0.9 + 0.38 > eWet[e]) continue; // wetter iron sheds more
-        const o = dripAt * 4, x = ropes.x[i] + (ropes.x[i + 1] - ropes.x[i]) * u, y = ropes.y[i] + (ropes.y[i + 1] - ropes.y[i]) * u, zz = ropes.z[i] + (ropes.z[i + 1] - ropes.z[i]) * u; dripAt = (dripAt + 1) % DRIPS;
-        d0.array[o] = x + (z - 0.5) * eD[e] * 1.6; d0.array[o + 1] = y - 1.2 * eD[e]; d0.array[o + 2] = zz + (q - 0.5) * eD[e] * 1.6; d0.array[o + 3] = clock; d1.array[o] = ropes.vx[i] + (z - 0.5) * 2; d1.array[o + 1] = ropes.vy[i]; d1.array[o + 2] = ropes.vz[i] + (q - 0.5) * 2; d1.array[o + 3] = 0.035 + 0.11 * z * z * w; }
-    },
+    step(dt) { anchors(dt); ropes.step(dt); },
     update(dt) {
       if (dt === 0 || fresh) { poles.forEach(place); }
       links(fresh ? 0 : dt); fresh = false; const S = U.uSunDir.value;
       poles.forEach((p, k) => {
         const sp = p.vel.length(), u = p.uni; a.copy(p.vel).multiplyScalar(-0.0026 * sp); a.y -= 9.81; a.normalize(); p.hang.lerp(a, dt ? 1 - Math.exp(-2.2 * dt) : 1).normalize(); u.uHang.value.copy(p.hang);
         p.wet = p.pos.y < 0 ? Math.min(1, p.wet + dt * 2) : 0.42 + (p.wet - 0.42) * Math.exp(-dt / 16); u.uBody.value.y = p.wet; const N = u.uHideN.value; N.x = p.normal.x; N.y = p.normal.y; N.z = p.normal.z;
+        for (let j = 0; j < TAPS; j++) { const o = (elems + k * TAPS + j) * 4, W = width * 4; b.copy(p.taps[j]).applyMatrix4(p.m.matrix); data[o] = b.x; data[o + 1] = b.y; data[o + 2] = b.z; data[o + 3] = 0.8; data[W + o] = 0; data[W + o + 1] = 0; data[W + o + 2] = 0; data[2 * W + o] = 0; data[2 * W + o + 1] = 0; data[2 * W + o + 2] = 0; data[2 * W + o + 3] = p.wet; }
         // Shadow strip: away from the sun over the skin, as far as the shaft can reach.
         const T = u.uBodyT.value, R = u.uBody.value.x, top = p.eyeW; side.crossVectors(T, p.normal); const st = -S.dot(T), ss = -S.dot(side), sn = S.dot(p.normal), l = Math.max(Math.hypot(st, ss), 1e-3); hide.at(p.h.s, p.h.theta);
         sU.uRoot.value[k].set(p.h.s, p.h.theta, p.R, -hide.ds / BODY_LENGTH); sU.uDir.value[k].set(st / l, ss / l, 62, smooth(0.0, 0.12, sn));
         c.copy(p.line(p.h.top * 0.55)).applyMatrix4(p.m.matrix); sU.uA.value[k].set(p.pos.x, p.pos.y, p.pos.z, p.h.r * 0.62); sU.uB.value[k].set(c.x, c.y, c.z, p.h.r * 0.95); sU.uC.value[k].set(top.x, top.y, top.z, p.h.r * 1.0);
       });
-      d0.needsUpdate = d1.needsUpdate = true; dU.uNow.value = clock; dU.uCarry.value.copy(poles[0].vel); sort(ctx.camera);
+      const V = poles[0].vel; wU.uPull.value.copy(V).multiplyScalar(-0.0011 * V.length()).add(a.set(0, -9.81, 0)); sort(ctx.camera);
     },
     // Beside the best harpoon on the sunny flank, looking along the shaft and down its chain.
     chainView() {
-      const p = poles[0]; spine.frame(p.h.s, f); side.crossVectors(f.tan, p.normal); const pos = p.pos.clone().addScaledVector(p.normal, 21).addScaledVector(side, 24).addScaledVector(f.tan, 9), look = p.pos.clone().addScaledVector(p.normal, 10).addScaledVector(f.tan, -13);
+      const p = poles[0]; spine.frame(p.h.s, f); side.crossVectors(f.tan, p.normal); const pos = p.pos.clone().addScaledVector(p.normal, 23).addScaledVector(side, 30).addScaledVector(f.tan, 4), look = p.pos.clone().addScaledVector(p.normal, 12).addScaledVector(f.tan, -14);
       return { pos, look, fov: 52 };
     },
     // Gap in metres from a point to the nearest link, for skimming. out gets the link's velocity.
