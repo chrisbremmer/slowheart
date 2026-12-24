@@ -1,5 +1,5 @@
 // For tests only, never loaded by the game: plays a stretch of the flight without drawing and records the sound faster than real time.
-//   const { render } = await import('/src/audio/render.js'); const { channels, log } = await render(SH.ctx, { seconds: 60 });
+//   const { render } = await import('./src/audio/render.js'); const { channels, log } = await render(SH.ctx, { seconds: 60 });
 // each(ctx, t) may change the flight after every step, to visit places the autopilot does not.
 import { Audio } from './audio.js';
 export async function render(ctx, { seconds = 60, from = 0, each = null, before = null } = {}) {

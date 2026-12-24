@@ -49,14 +49,14 @@ h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(58px,mi
 <div id="load"></div>
 <main id="front">
   <header><h1>Slowheart</h1><p id="premise">Something a mile long swims under the clouds. Fly beside it.</p></header>
-  <div id="wait" role="status"><div id="msg">Loading</div><div id="track"><div id="bar"></div></div><p id="fault" hidden></p><button id="again" class="plate" type="button" hidden>Reload the page</button></div>
+  <div id="wait" role="status"><div id="msg">Loading</div><div id="track"><div id="bar"></div></div><p id="fault">If nothing moves here, scripts are off or blocked. Turn on JavaScript, or open Slowheart in a tab of its own.</p><button id="again" class="plate" type="button" hidden>Reload the page</button></div>
 </main>
 <div id="shade"></div>
-<noscript><p style="position:fixed;z-index:9;left:20px;bottom:120px;margin:0">Slowheart needs JavaScript. Turn it on and reload.</p></noscript>
 <script>
 // Runs before the libraries arrive: shows how much has landed, and says so plainly when something cannot work.
 (function () {
   var $ = function (id) { return document.getElementById(id); }, top = 0, B = window.shBoot = { failed: false, ready: false };
+  $('fault').hidden = true; // its first words are for a page where this script may not run
   // The first three tenths are the download, the rest is building the world.
   B.set = function (f, text) {
     if (B.failed) return; if (f > top) { top = Math.min(f, 1); $('bar').style.transform = 'scaleX(' + top + ')'; $('load').style.setProperty('--dawn', top.toFixed(3)); }
@@ -77,6 +77,7 @@ h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(58px,mi
   addEventListener('error', function (e) {
     if (B.ready || B.failed) return;
     if (e.target && e.target.tagName === 'SCRIPT') { if (ours(e.target.src)) B.fail('Part of the game did not arrive.', 'Check your connection, then reload.'); }
+    else if (e.target && e.target.tagName === 'LINK') { if (e.target.rel === 'stylesheet' && ours(e.target.href)) B.fail('Part of the game did not arrive.', 'Check your connection, then reload.', true); }
     else if (e.message && (ours(e.filename) || /specifier|does not resolve/i.test(e.message))) B.fail('Slowheart could not start.', e.message);
   }, true);
   var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
