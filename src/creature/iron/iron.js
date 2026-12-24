@@ -124,7 +124,7 @@ export function buildIron(ctx, creature) {
       // Skin grain runs out from the wound: fine creases round it, a few soft lumps, no dots.
       float far = 0.0;
       float bump(vec2 p){ float a = atan(p.y, p.x), r = length(p); vec2 q = p + 0.35 * vec2(shNoise(p * 1.1), shNoise(p * 1.1 + 7.0)); float c = shNoise(vec2(a * 9.0 + 2.0 * shNoise(p * 0.5), r * 0.55)), k = shNoise(q * 1.6);
-        return 0.45 * k + 0.45 * (1.0 - abs(2.0 * c - 1.0)) + 0.16 * (1.0 - abs(2.0 * shNoise(vec2(a * 31.0, r * 1.3)) - 1.0)) * smoothstep(1.0, 3.0, r) + 0.07 * shNoise(q * vec2(9.0, 13.0)); }
+        return 0.45 * k + 0.45 * (1.0 - abs(2.0 * c - 1.0)) + 0.16 * (1.0 - abs(2.0 * shNoise(vec2(a * 31.0, r * 1.3)) - 1.0)) * smoothstep(1.0, 3.0, r) + 0.10 * shNoise(q * 6.5) + 0.05 * shNoise(q * 15.0); }
       void main(){ far = smoothstep(50.0, 260.0, length(uCamPos - vW)); float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.09;
         vec3 n = normalize(mix(normalize(vN) - (vT * g.x + vB * g.y) * (1.0 - far), normalize(cross(vB, vT)), 0.75 * far)), v = normalize(uCamPos - vW);
         float scar = smoothstep(0.35, 0.95, vMat.x * 0.9 + 0.5 * (h - 0.45)) , r = length(vUv);
@@ -170,23 +170,24 @@ export function buildIron(ctx, creature) {
 
   // ---- Water trailing off the iron. A stream is the path of drops shed over the last second or so: seen from the iron they fall and are blown back,
   // so p(t) = start + half * pull * t^2, whatever the iron itself is doing. Beads and gaps run down it.
-  const wGeo = new THREE.InstancedBufferGeometry(), SEG = 14, STR = 3; { const at = [], idx = []; for (let k = 0; k < STR; k++) for (let i = 0; i <= SEG; i++) for (const x of [-1, 1]) at.push(x, i / SEG, k); for (let k = 0; k < STR; k++) for (let i = 0; i < SEG; i++) { const p = (k * (SEG + 1) + i) * 2; idx.push(p, p + 1, p + 2, p + 2, p + 1, p + 3); } wGeo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); wGeo.setIndex(idx); }
+  const wGeo = new THREE.InstancedBufferGeometry(), SEG = 9, STR = 5; { const at = [], idx = []; for (let k = 0; k < STR; k++) for (let i = 0; i <= SEG; i++) for (const x of [-1, 1]) at.push(x, i / SEG, k); for (let k = 0; k < STR; k++) for (let i = 0; i < SEG; i++) { const p = (k * (SEG + 1) + i) * 2; idx.push(p, p + 1, p + 2, p + 2, p + 1, p + 3); } wGeo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); wGeo.setIndex(idx); }
   wGeo.setAttribute('aId', new THREE.InstancedBufferAttribute(Float32Array.from({ length: width }, (_, i) => i), 1)); wGeo.instanceCount = width; own.push(wGeo);
   const wU = { ...LIGHT_UNIFORMS, tLinks: { value: tex }, uPull: { value: new X(0, -9.81, 0) } };
   const water = new THREE.Mesh(wGeo, new THREE.ShaderMaterial({ uniforms: wU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: GLSL_NOISE + GLSL_LINKS + `attribute float aId; uniform vec3 uPull; varying vec3 vW; varying vec4 vC; varying vec2 vS;
       void main(){ int i = int(aId + 0.5); vec4 a = lk(i, 0), b = lk(i, 1), c = lk(i, 2); vec3 h = shHash3(vec3(aId * 1.37, position.z * 5.1, 3.7)), rs = shHash3(vec3(position.z * 2.9, aId * 0.73, 9.1));
-        float wet = smoothstep(0.42 + 0.40 * h.x, 1.0, c.w); if (wet <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        float wet = smoothstep(0.42 + 0.40 * h.x, 1.0, c.w); if (wet <= 0.0 || distance(cameraPosition, a.xyz) > 420.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         // Leave from the low side of the bar.
         vec3 D = normalize(uPull), s0 = a.xyz + b.xyz * (h.y - 0.5) * 4.4 * a.w; float dn = dot(D, c.xyz); s0 += c.xyz * (abs(dn) > 0.25 ? sign(dn) : h.z - 0.5) * 1.55 * a.w * sqrt(1.0 - pow(2.0 * abs(h.y - 0.5), 4.0)) + D * 0.40 * a.w;
         float t = position.y * mix(0.7, 1.75, rs.x) * (0.55 + 0.45 * wet); vec3 p = s0 + 0.5 * uPull * t * t + (shHash3(vec3(aId, position.z, 1.0)) - 0.5) * t * 0.9, v = normalize(uPull * (t + 0.15)), eye = cameraPosition - p; float dist = length(eye); vec3 sd = normalize(cross(v, eye));
-        float w = mix(0.07, 0.24, rs.y * rs.y) * (1.0 + 1.6 * t), px = max(w, dist * 0.0009); vW = p + sd * px * position.x; vC = vec4(position.x, position.y, wet * w / px, rs.z); vS = vec2(t, length(p - s0)); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
+        float w = mix(0.022, 0.075, rs.y * rs.y) * (1.0 + 0.9 * t), px = max(w, dist * 0.0008); vW = p + sd * px * position.x; vC = vec4(position.x, position.y, wet * w / px, rs.z); vS = vec2(t, length(p - s0)); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
     fragmentShader: GLSL_NOISE + GLSL_LIGHT + `varying vec3 vW; varying vec4 vC; varying vec2 vS;
-      void main(){ // drops keep their place in time since shedding, so the pattern slides down as uTime grows
-        float q = (vS.x - uTime) * 9.0 + vC.w * 50.0, n = shNoise(vec2(q, vC.w * 9.0)), m = shNoise(vec2(q * 3.7, vC.x * 1.3 + vC.w * 31.0)); float gap = mix(-0.25, 0.42, vC.y), a = smoothstep(gap, gap + 0.35, n * 0.65 + m * 0.35);
-        a *= smoothstep(1.0, 0.35, abs(vC.x)) * smoothstep(1.0, 0.55, vC.y) * smoothstep(0.0, 0.03, vC.y) * vC.z * mix(0.75, 0.35, vC.y); if (a < 0.004) discard;
+      void main(){ // A thread at first, pulled apart into beads that keep their place in time since shedding, so they slide down as uTime grows.
+        float q = (vS.x - uTime) * 11.0 + vC.w * 97.0, i = floor(q), y = q - i - 0.5, h = shHash(vec2(i, vC.w * 511.0)), bead = smoothstep(1.0, 0.45, length(vec2(vC.x / (0.5 + 0.5 * h), y / (0.14 + 0.34 * h)))) * step(0.30, h);
+        float thread = exp(-5.0 * vC.x * vC.x) * (0.55 + 0.45 * shNoise(vec2(q * 1.7, vC.w * 9.0))), m = h, a = mix(thread, bead, smoothstep(0.08, 0.34, vC.y + 0.2 * (h - 0.5)));
+        a *= smoothstep(1.0, 0.5, vC.y) * smoothstep(0.0, 0.02, vC.y) * vC.z * 0.62; if (a < 0.004) discard;
         vec3 d = normalize(vW - uCamPos); float f = max(dot(d, uSunDir), 0.0), core = smoothstep(0.55, 0.9, m);
-        vec3 c = mix(shAmbient(vec3(0.0, 1.0, 0.0)), shSky(d), 0.4) * 0.75 + shSunColor() * shCloudShadow(vW) * (0.045 + 0.10 * core + 0.45 * pow(f, 10.0)); gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * a; }` }));
+        vec3 c = mix(shAmbient(vec3(0.0, 1.0, 0.0)), shSky(d), 0.4) * 0.75 + shSunColor() * shCloudShadow(vW) * (0.05 + 0.12 * core + 0.45 * pow(f, 10.0)); gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * a; }` }));
   water.frustumCulled = false; water.renderOrder = 6; object.add(water);
 
   // ---- State

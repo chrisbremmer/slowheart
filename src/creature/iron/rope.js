@@ -2,7 +2,7 @@
 // Every node keeps its own (s, theta) on the body, so one cheap linear lookup per step replaces a nearest-point search.
 import { SPINE_N, BODY_LENGTH } from '../../core/shared.js';
 
-const CARRY = 0.7, GRIP = 0.7; // share of the body's acceleration passed on; friction
+const CARRY = 0.88, GRIP = 0.7; // share of the body's acceleration passed on; friction
 const N = SPINE_N, W = N * 4, TAU = Math.PI * 2, clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 // Radius of the hide over (s, angle), sampled once from creature.surface(), so any body shape works.
@@ -131,13 +131,13 @@ export class Ropes {
       const c = this.chains[k], a = c.a, e = a + c.n;
       px[a] = x[a]; py[a] = y[a]; pz[a] = z[a]; x[a] = A[k * 3]; y[a] = A[k * 3 + 1]; z[a] = A[k * 3 + 2];
       vx[a] = (x[a] - px[a]) * inv; vy[a] = (y[a] - py[a]) * inv; vz[a] = (z[a] - pz[a]) * inv;
-      let lx = vx[a], ly = vy[a], lz = vz[a]; const mixv = 1 - Math.exp(-5 * dt);
+      let lx = vx[a], ly = vy[a], lz = vz[a]; const mixv = 1 - Math.exp(-14 * dt);
       for (let i = a + 1; i <= e; i++) {
         // Joint friction: each link is slowed toward its neighbours. Air is thin for iron; the cloud sea is not.
         const j = i < e ? i + 1 : i, mx = (lx + vx[j]) * 0.5, my = (ly + vy[j]) * 0.5, mz = (lz + vz[j]) * 0.5; lx = vx[i]; ly = vy[i]; lz = vz[i];
         let ux = lx + (mx - lx) * mixv, uy = ly + (my - ly) * mixv, uz = lz + (mz - lz) * mixv;
         // Most of the body's own acceleration is passed straight on, so a hard turn swings the chain but does not fling it off.
-        this._point(d, i, h[i]); const qx = this.ox, qy = this.oy, qz = this.oz; this._point(o, i, h[i]);
+        const hc = Math.min(h[i], 12); this._point(d, i, hc); const qx = this.ox, qy = this.oy, qz = this.oz; this._point(o, i, hc);
         const wx = (qx - this.ox) * inv, wy = (qy - this.oy) * inv, wz = (qz - this.oz) * inv; ux += (wx - ex[i]) * CARRY; uy += (wy - ey[i]) * CARRY; uz += (wz - ez[i]) * CARRY; ex[i] = wx; ey[i] = wy; ez[i] = wz;
         const w = clamp((60 - y[i]) / 140, 0, 1), q = 1 / (1 + (0.00038 + 0.0021 * w * w) * Math.sqrt(ux * ux + uy * uy + uz * uz) * dt);
         ux *= q; uy = uy * q - 9.81 * dt; uz *= q; px[i] = x[i]; py[i] = y[i]; pz[i] = z[i]; x[i] += ux * dt; y[i] += uy * dt; z[i] += uz * dt;
@@ -148,8 +148,10 @@ export class Ropes {
       }
       this._lengths(a, e); this._lengths(a, e); this._touch(a, e, c.clear, dt, true); this._lengths(a, e); this._touch(a, e, c.clear, dt); this._lengths(a, e); this._touch(a, e, c.clear, dt);
       for (let i = a + 1; i <= e; i++) {
-        const rx = (x[i] - px[i]) * inv - ex[i], ry = (y[i] - py[i]) * inv - ey[i], rz = (z[i] - pz[i]) * inv - ez[i], l = Math.sqrt(rx * rx + ry * ry + rz * rz), f = l > 60 ? 60 / l : 1;
-        vx[i] = ex[i] + rx * f; vy[i] = ey[i] + ry * f; vz[i] = ez[i] + rz * f;
+        const rx = (x[i] - px[i]) * inv - ex[i], ry = (y[i] - py[i]) * inv - ey[i], rz = (z[i] - pz[i]) * inv - ez[i], l = Math.sqrt(rx * rx + ry * ry + rz * rz), f = l > 45 ? 45 / l : 1;
+        // A snap that jerks taut keeps only part of its kick: tons of iron do not twitch.
+        const nx1 = ex[i] + rx * f, ny1 = ey[i] + ry * f, nz1 = ez[i] + rz * f, ax = nx1 - vx[i], ay = ny1 - vy[i], az = nz1 - vz[i], al = Math.sqrt(ax * ax + ay * ay + az * az), top = 260 * dt, q = al > top ? (top + (al - top) * 0.25) / al : 1;
+        vx[i] += ax * q; vy[i] += ay * q; vz[i] += az * q;
       }
     }
     o.set(d);
