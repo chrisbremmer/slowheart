@@ -8,9 +8,9 @@ import { HIDE_SHADE, hideUniforms, hideDefines } from './hide.js';
 
 // By kind (0 pectoral, 1 pelvic, 2 fluke). UB: how much of the length is shoulder. The shoulder starts on the hide as an
 // oval RING.
-const UB = [0.15, 0.17, 0.11];
+const UB = [0.15, 0.17, 0.17];
 const phi = v => Math.PI * Math.pow(v, 0.55), vec = (a, k) => `vec3(${a.map(x => (k === undefined ? x : x[k]).toFixed(5)).join(', ')})`;
-const REF = [54, 54, 60, 60], LEN = [232, 232, 128, 128];  // metres that one row of the membrane map stands for
+const REF = [54, 54, 84, 84], LEN = [232, 232, 160, 160];  // metres that one row of the membrane map stands for
 const RIB = [180, 40];
 
 const GLSL_FIN = GLSL_ATTACH + /* glsl */`
@@ -26,7 +26,7 @@ void outline(float u, out float lead, out float chord, out float thick) {
   if (aFin.y < 0.5) { chord = 60.0 * pow(max(0.0, 1.0 - pow(u, 2.3)), 0.72) * (0.64 + 0.46 * smoothstep(0.0, 0.42, u)) * (0.95 + 0.10 * bump(u * 4.0 + z)) + 0.6;
     lead = chord * 0.30 + 6.0 * sin(u * 3.0) + 5.2 * (bump(u * 13.0 + z) - 0.4) * smoothstep(0.16, 0.36, u) * (1.0 - u * 0.6) + 1.1 * bump(u * 41.0 + z) * smoothstep(0.2, 0.4, u) * (1.0 - u); thick = mix(13.0, 1.6, pow(u, 0.85)); }
   else if (aFin.y < 1.5) { chord = 36.0 * pow(max(0.0, 1.0 - pow(u, 2.0)), 0.75) * (0.7 + 0.4 * smoothstep(0.0, 0.3, u)) + 0.3; lead = chord * 0.28 + 0.8 * bump(u * 14.0 + z); thick = mix(5.5, 0.5, pow(u, 0.7)); }
-  else { chord = 66.0 * pow(max(0.0, 1.0 - pow(u, 1.45)), 0.95) * (0.93 + 0.12 * smoothstep(0.05, 0.26, u)) + 0.5; lead = chord * 0.40 * smoothstep(-0.16, 0.30, u) + 5.0 * sin(u * 3.14159) + 0.9 * bump(u * 17.0 + z) * (1.0 - u); thick = mix(9.5, 0.6, pow(u, 0.6)); }
+  else { chord = 96.0 * pow(max(0.0, 1.0 - pow(u, 1.55)), 0.86) * (0.90 + 0.14 * smoothstep(0.05, 0.30, u)) + 0.5; lead = chord * mix(0.52, 0.40, smoothstep(0.0, 0.40, u)) + 6.0 * sin(u * 3.14159) + 0.9 * bump(u * 17.0 + z) * (1.0 - u); thick = mix(10.5, 0.6, pow(u, 0.6)); }
 }
 float flesh(float u, float v, float thick) { return thick * mix(5.0, 2.5, smoothstep(0.42, 0.08, u)) * sqrt(max(v, 0.0)) * pow(1.0 - v, mix(5.0, 2.7, smoothstep(0.42, 0.08, u))); }
 vec3 section(float u, float v, float side, out vec3 D, out vec3 N) {
@@ -90,7 +90,7 @@ void main() {
   float var = hb.z, var2 = texture(tHide, q / 640.0 + 0.3).z; vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (h1.z - 0.5)); alb = mix(alb, vec3(0.014, 0.012, 0.016) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.65, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
-  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + vF.x * (1.1 + 0.5 * vF.x) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
+  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * vF.x + 1.5 * pow(max(vF.x - 1.1, 0.0), 1.5) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
   vec3 T = vec3(0.80, 0.47, 0.26) * exp(-od * vec3(0.52, 0.78, 0.92)); /* one amber that only gets darker with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
@@ -150,7 +150,7 @@ vec4 web(vec2 uv) { // height, optical depth, metres to the edge
   float big = fb2(p, 0.05, sd), mid = fb2(p, 0.20, sd + 7.0), fin = fb2(p, 1.0, sd + 3.0), soft = smoothstep(0.0, 1.0, l.a);
   float calm = uRows > 1.5 && row > 1.5 ? 0.42 : 1.0, ed = m.y * (0.030 + 0.066 * (1.0 - soft) * calm) + calm * (6.0 * pow(wrapN(p.x, 0.05, sd), 2.0) + 2.2 * wrapN(p.x, 0.2, sd + 2.0) + 0.5 * wrapN(p.x, 0.8, sd + 4.0) + 0.14 * wrapN(p.x, 2.4, sd + 5.0));
   if (uRows > 1.5) ed *= mix(0.12, 1.0, smoothstep(0.02, 0.24, uv.x)); float e = (1.0 - v) * m.y - ed; if (uRows > 1.5) e = min(e, (1.0 - uv.x) * m.x - 1.0); if (l.b > 0.004) e = min(e, (0.5 - l.b) * 4.0 + 0.25 * (fin - 0.5));
-  float od = mix(1.10, 0.42, smoothstep(0.12, 0.92, v)) * (0.45 + 1.1 * big) + 0.80 * (mid - 0.45) + 0.62 * (fin - 0.45) + l.r * 1.9 * mix(1.0, 0.55, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
+  float od = mix(0.74, 0.46, smoothstep(0.12, 0.92, v)) * (0.65 + 0.7 * big) + 0.42 * (mid - 0.45) + 0.40 * (fin - 0.45) + l.r * 3.0 * mix(1.0, 0.45, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
   if (uRows < 1.5) od = od * 1.45 + 0.25;
   float speck = smoothstep(0.72, 0.80, fb2(p + 40.0, 1.4, sd + 11.0)); od = max(od - 0.45 * speck, 0.12);
   float h = 1.0 * l.r * mix(1.0, 0.5, v) + 0.16 * l.g + 1.3 * soft + 1.1 * mid + 0.22 * fin; return vec4(h, od, e, 0.0);

@@ -34,7 +34,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   vec3 T = normalize(vT), Y = normalize(vUp - T * dot(vUp, T)), X = cross(T, Y), A = -T, rad = Y * cos(th) + X * sin(th), aro = X * cos(th) - Y * sin(th), V = uCamPos - vW; float dist = length(V), onBody = 1.0; V /= dist; vec3 SA = A;
   if (limb > 0.0) { onBody = 1.0 - smoothstep(0.10, 0.65, limb); rad = normalize(mix(rad, Nl, smoothstep(0.0, 0.45, limb))); SA = normalize(A - rad * dot(A, rad)); aro = normalize(aro - rad * dot(aro, rad) - SA * dot(aro, SA)); }
   float px = max(length(dFdx(vQ)), length(dFdy(vQ))); // metres of skin under one pixel, at its longest
-  vec4 nm = texture(tNrm, uv), soft4 = texture(tNrm, uv, 4.0), m = texture(tMask, uv), e = texture(tMore, uv); float gao = 1.0; grown(s, th, a, m, gao); if (limb > 0.0) { nm.xy *= onBody; soft4.xy *= onBody; nm.w = mix(1.0, nm.w, onBody); soft4.w = mix(1.0, soft4.w, onBody); m *= onBody; e *= onBody; gwn *= onBody; } float squeeze = clamp(vS.w * 4.0, -0.7, 1.0), flat0 = length(nm.xy);
+  vec4 nm = texture(tNrm, uv), soft4 = texture(tNrm, uv, 4.0), m = texture(tMask, uv), e = texture(tMore, uv); float gao = 1.0; grown(s, th, a, dist, m, gao); if (limb > 0.0) { nm.xy *= onBody; soft4.xy *= onBody; nm.w = mix(1.0, nm.w, onBody); soft4.w = mix(1.0, soft4.w, onBody); m *= onBody; e *= onBody; gwn *= onBody; } float squeeze = clamp(vS.w * 4.0, -0.7, 1.0), flat0 = length(nm.xy);
   float fA = 1.0 - smoothstep(350.0, 1300.0, dist), moss = m.y, enc = m.w, scar = smoothstep(0.22, 0.85, m.x);
   vec4 d0 = texture(tHide, vec2(a, vQ.y + vQ.z * 0.7) / 211.0); float var = d0.z, var2 = texture(tHide, vec2(a, vQ.y - vQ.z) / 640.0 + 0.3).z;
   // Wrinkles come and go in patches: left everywhere they turn whale into tree bark.
@@ -64,7 +64,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   alb *= mix(1.0, 0.78, crease); alb = mix(alb, alb * 0.5, smoothstep(0.75, 0.35, ao) * (1.0 - wound)); alb = mix(alb, vec3(0.006, 0.0075, 0.011), 0.80 * e.w);
   alb = mix(alb, white * (0.65 + 0.7 * d1.z), clamp(scar * (0.70 + 0.5 * d1.z) * 0.48, 0.0, 0.9)); alb = mix(alb, white * 1.7, clamp(ring * (0.55 + 0.9 * d1.z), 0.0, 0.95));
   { float lum = smoothstep(0.42, 0.75, d1.z * 0.55 + ao * 0.45) * smoothstep(0.55, 0.95, enc); alb = mix(alb, mix(vec3(0.018, 0.018, 0.018), vec3(0.105, 0.112, 0.124), lum) * (0.6 + 0.7 * d2.z), enc * 0.75); }
-  vec3 mc = mix(vec3(0.010, 0.018, 0.005), vec3(0.030, 0.038, 0.010), ms.z); mc = mix(mc, vec3(0.050, 0.034, 0.016), smoothstep(0.52, 0.78, var2 * 0.45 + d0.z * 0.55) * 0.8); mc *= mix(1.0, 0.42, ms.w); alb = mix(alb, mc, smoothstep(0.08, 0.55, moss + 0.35 * (ms.z - 0.5)));
+  vec3 mc = mix(vec3(0.022, 0.040, 0.011), vec3(0.070, 0.088, 0.024), ms.z); mc = mix(mc, vec3(0.115, 0.080, 0.037), smoothstep(0.52, 0.78, var2 * 0.45 + d0.z * 0.55) * 0.8); mc *= mix(1.0, 0.42, ms.w); alb = mix(alb, mc, smoothstep(0.08, 0.55, moss + 0.35 * (ms.z - 0.5)));
   alb = mix(alb, vec3(0.014, 0.008, 0.009), e.x * 0.85); alb = mix(alb, vec3(0.055, 0.030, 0.030), 0.5 * e.z);
   float bone = e.y * smoothstep(0.25, 0.60, e.y * 0.7 + 0.5 * (d1.z - 0.3) + 0.3 * (d2.z - 0.5)); alb = mix(alb, vec3(0.022, 0.0075, 0.0075) * (0.35 + 1.3 * d1.z) * (0.5 + d2.z) * mix(1.0, 0.5, crease), wound); alb = mix(alb, vec3(0.105, 0.092, 0.074) * (0.30 + 0.9 * d1.z) * mix(1.0, 0.45, crease), bone * 0.9);
   float raw = max(smoothstep(0.03, 0.35, e.z), smoothstep(0.02, 0.20, m.z)) * (1.0 - bone); alb = mix(alb, mix(vec3(0.105, 0.070, 0.074), vec3(0.030, 0.012, 0.013), smoothstep(0.30, 0.70, d1.z + 0.3 * crease)) * (0.45 + 1.1 * d2.z), raw * 0.85);
@@ -88,7 +88,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   sun *= mix(1.0, relief, onBody); float nl = dot(N, uSunDir), wrap = max(0.0, (nl + 0.22) / 1.22); vec3 S = shSunColor() * sun, amb = shAmbient(N) * ao;
   vec3 dif = mix(vec3(max(nl, 0.0)), vec3(wrap, max(nl, 0.0), max(nl, 0.0)), 0.35 * (1.0 - moss)); // red travels a little way under the skin
   vec3 col = alb * (S * dif + amb);
-  if (moss > 0.02) col += moss * mc * S * (0.9 * pow(max(dot(-V, uSunDir), 0.0), 4.0) + 0.5 * pow(1.0 - nv, 3.0) * wrap); // lit fuzz
+  if (moss > 0.02) col += moss * mc * S * (1.3 * pow(max(dot(-V, uSunDir), 0.0), 3.0) + 0.9 * pow(1.0 - nv, 3.0)) * wrap; // lit fuzz
   // Slope lost to distance, and slope that changes from pixel to pixel, both widen the highlight instead of sparkling.
   vec3 nx = dFdx(N), ny = dFdy(N), fx = dFdx(Nf), fy = dFdy(Nf); float vS1 = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25), vS2 = min(0.5 * (dot(fx, fx) + dot(fy, fy)), 0.08);
   float rough = widen(clamp(0.44 + 0.16 * (d1.z - 0.5) - 0.08 * scar + 0.40 * moss + 0.28 * enc + 0.35 * bone + 0.28 * raw, 0.30, 1.0), vN + vD + vS1), fr = widen(0.10 + 0.07 * d2.z, min(vN, 0.012) + 0.05 * vD + vS2), hz = smoothstep(0.2, 0.9, ao) * (1.0 - 0.42 * crease) * mix(1.0, 0.45, (1.0 - onBody) * smoothstep(-0.1, -0.8, rad.y));

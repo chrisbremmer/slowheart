@@ -10,12 +10,12 @@ import { makeRustMaps, GLSL_IRON } from './rust.js';
 
 // s, theta: place on the body. lean: back toward the tail, side: round the body. d: bar thickness of the chain (a link is 6 d long).
 export const HARPOONS = [
-  { s: 0.250, theta: 0.76, lean: 0.52, side: 0.10, top: 36, r: 0.86, bend: [-3.4, 1.0, 0.5], chain: 300, d: 1.12, turns: 9, ends: [9, 5.5], spin: 0.5 },
-  { s: 0.152, theta: 0.32, lean: 0.62, side: -0.16, top: 30, r: 0.72, bend: [-1.2, -2.2, -0.4], chain: 150, d: 0.92, turns: 6, ends: [7, 4], spin: 1.4 },
-  { s: 0.335, theta: 1.15, lean: 0.38, side: 0.22, top: 34, r: 0.80, bend: [1.6, 2.8, 0.2], chain: 240, d: 1.05, turns: 11, ends: [11, 6], spin: 2.2 },
-  { s: 0.222, theta: -1.00, lean: 0.70, side: -0.12, top: 33, r: 0.76, bend: [-4.6, 0.4, 1.4], chain: 180, d: 0.98, turns: 7, ends: [6, 8], spin: 0.1 },
-  { s: 0.425, theta: 0.45, lean: 0.46, side: 0.05, top: 29, r: 0.68, bend: [-0.6, 1.4, -0.3], chain: 210, d: 0.88, turns: 8, ends: [8, 3.5], spin: 2.8 },
-  { s: 0.300, theta: -0.20, lean: 0.80, side: 0.18, top: 31, r: 0.74, bend: [-2.4, -3.0, 0.6], chain: 130, d: 0.95, turns: 5, ends: [5, 9], spin: 1.0 },
+  { s: 0.250, theta: 0.76, lean: 0.86, side: 0.16, top: 34, r: 0.86, bend: [-7.5, 2.4, 0.5], pin: [0.415, 1.12], chain: 300, d: 1.12, turns: 9, ends: [9, 5.5], spin: 0.5 },
+  { s: 0.152, theta: 0.32, lean: 0.98, side: -0.16, top: 28, r: 0.72, bend: [-6.0, -3.0, -0.4], chain: 150, d: 0.92, turns: 6, ends: [7, 4], spin: 1.4 },
+  { s: 0.335, theta: 1.15, lean: 0.80, side: 0.30, top: 31, r: 0.80, bend: [-5.0, 5.0, 0.2], pin: [0.462, 1.52], chain: 240, d: 1.05, turns: 11, ends: [11, 6], spin: 2.2 },
+  { s: 0.222, theta: -1.00, lean: 1.00, side: -0.20, top: 31, r: 0.76, bend: [-8.0, -2.0, 1.4], pin: [0.314, -1.42], chain: 180, d: 0.98, turns: 7, ends: [6, 8], spin: 0.1 },
+  { s: 0.425, theta: 0.45, lean: 0.90, side: 0.12, top: 27, r: 0.68, bend: [-5.5, 2.4, -0.3], pin: [0.534, 0.95], chain: 210, d: 0.88, turns: 8, ends: [8, 3.5], spin: 2.8 },
+  { s: 0.300, theta: -0.20, lean: 1.04, side: 0.18, top: 29, r: 0.74, bend: [-6.4, -4.0, 0.6], chain: 130, d: 0.95, turns: 5, ends: [5, 9], spin: 1.0 },
 ];
 const ROWS = 5, TAPS = 7, X = THREE.Vector3, clamp = (x, a, b) => x < a ? a : x > b ? b : x, smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
@@ -44,7 +44,7 @@ export function buildIron(ctx, creature) {
   const [tA, tB] = makeRustMaps(ctx.renderer), light = { ...LIGHT_UNIFORMS, tRustA: { value: tA }, tRustB: { value: tB } };
 
   // ---- Chains
-  const ropes = new Ropes(spine, hide, HARPOONS.map(h => { const n = Math.round((h.chain - 3) / (LINK.pitch * h.d)), seg = new Float32Array(n + 1).fill(LINK.pitch * h.d); seg[0] = 2.2 * h.d * 1.05; return { seg, clear: 1.30 * h.d }; }));
+  const ropes = new Ropes(spine, hide, HARPOONS.map(h => { const n = Math.round((h.chain - 3) / (LINK.pitch * h.d)), seg = new Float32Array(n + 1).fill(LINK.pitch * h.d); seg[0] = 2.2 * h.d * 1.05; return { seg, clear: 1.30 * h.d, pin: h.pin }; }));
   const elems = ropes.count - count, width = elems + count * TAPS, data = new Float32Array(width * ROWS * 4), tex = new THREE.DataTexture(data, width, ROWS, THREE.RGBAFormat, THREE.FloatType); tex.minFilter = tex.magFilter = THREE.NearestFilter;
   const eChain = new Uint8Array(elems), eNode = new Uint16Array(elems), eKind = new Uint8Array(elems), eD = new Float32Array(elems), eRoll = new Float32Array(elems), eWet = new Float32Array(elems), eW = new Float32Array(elems * 3), first = []; { const rnd = mulberry(77); let e = 0;
     ropes.chains.forEach((c, k) => { first.push(e); for (let i = 0; i < c.n; i++, e++) { eChain[e] = k; eNode[e] = c.a + i; eKind[e] = i === 0 ? 1 : i === c.n - 1 ? 2 : 0; eD[e] = HARPOONS[k].d * (i === 0 ? 1.05 : 1); eRoll[e] = (i & 1 ? 1 : -1) * (Math.PI / 4) + (rnd() - 0.5) * 0.42;
@@ -98,19 +98,19 @@ export function buildIron(ctx, creature) {
           float slime = smoothstep(2.6, 0.4, vO.y + 1.6 * shNoise(vO * 1.4)); m.alb = mix(m.alb, vec3(0.020, 0.013, 0.011), slime * 0.7); m.coat = max(m.coat, slime * 0.8);
         }
         gl_FragColor = vec4(shAtmosphere(lightIron(m, N, v, vW, vis, ao, hn, near), vW), 1.0); }`;
-  const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), rootQ = new THREE.Quaternion(), f = spine.constructor.makeFrame(), a = new X(), b = new X(), c = new X(), n = new X(), t = new X(), side = new X();
+  const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), give = new THREE.Quaternion(), f = spine.constructor.makeFrame(), a = new X(), b = new X(), c = new X(), n = new X(), t = new X(), side = new X();
   const poles = HARPOONS.map((h, k) => {
     const shape = { seed: 11 + k * 7, top: h.top, bend: h.bend, r: h.r, kink: 5, socket: 7.4 + (k % 3) * 0.8, eye: h.r * 1.75, turns: h.turns, ropeAt: h.top - 4.6 + (k % 2) * 1.1 - h.turns * 0.31, ends: h.ends, barbs: [[0, 5.6, 4.0], [Math.PI, 4.6, 3.6], ...(k % 2 ? [] : [[Math.PI / 2, 3.4, 3.0]])] }, g = harpoonGeometry(shape), gl = harpoonGeometry(shape, true);
     const uni = { ...light, uHang: { value: new X(0, -1, 0) }, uHideN: { value: new THREE.Vector4(0, 1, 0, 0.2 + 0.6 * ((k * 0.618) % 1)) }, uBodyP: { value: new X() }, uBodyT: { value: new X(0, 0, 1) }, uBody: { value: new THREE.Vector2(50, 1) } };
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: uni, vertexShader: poleVS, fragmentShader: poleFS })); const ml = new THREE.Mesh(gl, m.material); ml.matrix = m.matrix; for (const x of [m, ml]) { x.matrixAutoUpdate = false; x.renderOrder = 4; object.add(x); own.push(x.geometry); } hide.at(h.s, h.theta);
     // Resting tilt in the frame (along the body, out, round), then a spin so the barbs face different ways.
     const tilt = new THREE.Quaternion().setFromUnitVectors(new X(0, 1, 0), new X(-Math.sin(h.lean), Math.cos(h.lean), h.side).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(new X(0, 1, 0), h.spin * 0.35));
-    return { h, m, ml, uni, tilt, R: hide.R, eye: g.userData.eye, axis: g.userData.axis, eyeR: h.r * 1.75 - h.r * 0.5, line: g.userData.line, taps: [0.30, 0.42, 0.55, 0.68, 0.80, 0.93, 1.03].map(q => g.userData.line(q * h.top)), pull: new X(0, -1, 0), pos: new X(), normal: new X(), eyeW: new X(), eyeN: new X(), hang: new X(0, -1, 0), vel: new X(), wet: 1, last: new X() };
+    return { h, m, ml, uni, tilt, R: hide.R, eye: g.userData.eye, axis: g.userData.axis, eyeR: h.r * 1.75 - h.r * 0.5, line: g.userData.line, taps: [0.30, 0.42, 0.55, 0.68, 0.80, 0.93, 1.03].map(q => g.userData.line(q * h.top)), pull: new X(0, -1, 0), load: new X(0, -1, 0), pos: new X(), normal: new X(), eyeW: new X(), eyeN: new X(), hang: new X(0, -1, 0), vel: new X(), wet: 1, last: new X() };
   });
   // Pose of a harpoon on the present spine.
   function place(p) {
     spine.frame(p.h.s, f); const co = Math.cos(p.h.theta), si = Math.sin(p.h.theta); n.copy(f.up).multiplyScalar(co).addScaledVector(f.right, si); side.copy(f.up).multiplyScalar(-si).addScaledVector(f.right, co);
-    p.pos.copy(f.pos).addScaledVector(n, p.R * f.scale); p.normal.copy(n); p.vel.copy(f.vel); M4.makeBasis(f.tan, n, side); q.setFromRotationMatrix(M4).multiply(p.tilt); p.m.matrix.compose(p.pos, q, a.set(1, 1, 1)); p.m.matrixWorldNeedsUpdate = p.ml.matrixWorldNeedsUpdate = true;
+    p.pos.copy(f.pos).addScaledVector(n, p.R * f.scale); p.normal.copy(n); p.vel.copy(f.vel); M4.makeBasis(f.tan, n, side); q.setFromRotationMatrix(M4).multiply(p.tilt); a.set(0, 1, 0).applyQuaternion(q); b.crossVectors(a, p.load); const gs = b.length(); if (gs > 1e-3) q.premultiply(give.setFromAxisAngle(b.multiplyScalar(1 / gs), 0.42 * Math.atan2(gs, a.dot(p.load)) * smooth(-0.55, 0.15, n.dot(p.load)))); /* old flesh gives: the shaft leans over toward the weight it carries */ p.m.matrix.compose(p.pos, q, a.set(1, 1, 1)); p.m.matrixWorldNeedsUpdate = p.ml.matrixWorldNeedsUpdate = true;
     p.eyeW.copy(p.eye).applyMatrix4(p.m.matrix); p.eyeN.set(0, 0, 1).applyQuaternion(q); a.copy(p.axis).applyQuaternion(q); p.eyeN.addScaledVector(a, -p.eyeN.dot(a)).normalize();
     p.uni.uBodyP.value.copy(f.pos); p.uni.uBodyT.value.copy(f.tan); p.uni.uBody.value.x = p.R * f.scale;
   }
@@ -196,7 +196,7 @@ export function buildIron(ctx, creature) {
   // ---- State
   let fresh = true; const roots = HARPOONS.map(h => ({ s: h.s, theta: h.theta, height: 20 })), frustum = new THREE.Frustum(), ball = new THREE.Sphere(new X(), 5), seen = { p: new X(1e9), q: new THREE.Quaternion(), fov: 0 };
   function anchors(dt) {
-    poles.forEach((p, k) => { place(p); const i = ropes.chains[k].a + 1; a.set(ropes.x[i], ropes.y[i], ropes.z[i]).sub(p.eyeW); a.addScaledVector(p.eyeN, -a.dot(p.eyeN)); if (a.lengthSq() < 1e-6) a.set(0, -1, 0); a.normalize();
+    poles.forEach((p, k) => { place(p); const i = ropes.chains[k].a + 1; c.set(ropes.x[i + 3] - p.eyeW.x, ropes.y[i + 3] - p.eyeW.y, ropes.z[i + 3] - p.eyeW.z).normalize(); p.load.lerp(c, dt ? 1 - Math.exp(-dt / 0.8) : 0).normalize(); a.set(ropes.x[i], ropes.y[i], ropes.z[i]).sub(p.eyeW); a.addScaledVector(p.eyeN, -a.dot(p.eyeN)); if (a.lengthSq() < 1e-6) a.set(0, -1, 0); a.normalize();
       // The ring slides round inside the eye toward the pull, never the short way through the middle.
       if (dt === 0) p.pull.copy(a); else p.pull.lerp(a, 1 - Math.exp(-6 * dt)); p.pull.addScaledVector(p.eyeN, -p.pull.dot(p.eyeN)).normalize();
       ropes.anchor[k * 3] = p.eyeW.x + p.pull.x * p.eyeR; ropes.anchor[k * 3 + 1] = p.eyeW.y + p.pull.y * p.eyeR; ropes.anchor[k * 3 + 2] = p.eyeW.z + p.pull.z * p.eyeR; });
@@ -238,7 +238,7 @@ export function buildIron(ctx, creature) {
     object, elems,
     reset() {
       eWet.fill(1); eW.fill(0);
-      poles.forEach((p, k) => { place(p); p.wet = 1; p.hang.set(0, -1, 0); roots[k].height = a.subVectors(p.eyeW, p.pos).dot(p.normal); roots[k].s = p.h.s + -a.dot(p.uni.uBodyT.value) / BODY_LENGTH; roots[k].theta = p.h.theta + p.h.side * 0.4; });
+      poles.forEach((p, k) => { place(p); p.wet = 1; p.hang.set(0, -1, 0); p.load.set(0, -1, 0); place(p); roots[k].height = a.subVectors(p.eyeW, p.pos).dot(p.normal); roots[k].s = p.h.s + -a.dot(p.uni.uBodyT.value) / BODY_LENGTH; roots[k].theta = p.h.theta + p.h.side * 0.4; });
       ropes.reset(roots); anchors(0); fresh = true; this.update(0);
     },
     step(dt) { anchors(dt); ropes.step(dt); },
