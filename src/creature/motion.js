@@ -130,11 +130,12 @@ export class Motion {
     const off = withWindup ? 0 : clamp(r0 - LAUNCH.r, -120, 120), arch = ARCH.map((p, j) => [p[0] + off * Math.max(0, 0.8 - j * 0.25), p[1], p[2]]);
     const pts = withWindup ? [[mix(r0, LAUNCH.r, 0.55), mix(f0, LAUNCH.f, 0.58), Math.min(y0, -90) * 0.4 - 112], [LAUNCH.r, LAUNCH.f, LAUNCH.y], ...arch] : arch, plan = this.lay(this.toWorld(pts, pos, yaw), {}), o = withWindup ? 2 : 0;
     const E = plan.marks[o], A = plan.marks[o + 3], D = plan.marks[o + 6];
-    for (let k = plan.k0; k <= this.kEnd; k++) {
-      this.pw[k & PM] = smooth((k - E - 50) / (A - E - 20)) * (1 - smooth((k - D - 70) / 190));
-      // Roll its right side, and the eye, down toward the small thing below, then level out for the dive.
-      this.pr[k & PM] = 0.50 * smooth((k - E - 20) / (A - E)) * (1 - smooth((k - A - 40) / (D - A + 60))) - 0.16 * smooth((k - E + 120) / 110) * (1 - smooth((k - E) / 120));
-    }
+    const k0 = plan.k0, air = k => smooth((k - E - 50) / (A - E - 20)) * (1 - smooth((k - D - 70) / 190));
+    // Roll its right side, and the eye, down toward the small thing below, then level out for the dive.
+    const roll = k => 0.50 * smooth((k - E - 20) / (A - E)) * (1 - smooth((k - A - 40) / (D - A + 60))) - 0.16 * smooth((k - E + 120) / 110) * (1 - smooth((k - E) / 120));
+    // Carry the bank it already had across the join, value and slope, and let it fade: a step here would twitch down the whole body.
+    const r1 = this.pr[k0 & PM], r2 = this.pr[(k0 - 1) & PM], d0 = r1 - roll(k0), d1 = r1 - r2 - (roll(k0) - roll(k0 - 1)), w0 = this.pw[k0 & PM] - air(k0);
+    for (let k = k0 + 1; k <= this.kEnd; k++) { const n = k - k0, fade = 1 - smooth(n / 110); this.pw[k & PM] = air(k) + w0 * fade; this.pr[k & PM] = roll(k) + (d0 + d1 * n * Math.exp(-n / 14)) * fade; }
     this.arch = { E, A, D, yaw, dx: Math.cos(yaw) * 0.62 - Math.sin(yaw) * 0.78, dz: -Math.sin(yaw) * 0.62 - Math.cos(yaw) * 0.78 };
   }
 
@@ -232,9 +233,17 @@ export class Motion {
     for (let i = 0; i < N; i++) {
       const j = i * 3, a = Math.max(i - 1, 0) * 3, b = Math.min(i + 1, N - 1) * 3, m = i === 0 || i === N - 1 ? 1 : 2;
       let tx = X[a] - X[b], ty = X[a + 1] - X[b + 1], tz = X[a + 2] - X[b + 2]; const l = Math.hypot(tx, ty, tz); tx /= l; ty /= l; tz /= l; st[i] = l / (m * SEG);
-      let rx = -tz, rz = tx; const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl; const ux = -rz * ty, uy = rz * tx - rx * tz, uz = rx * ty, c = Math.cos(this.roll[i]), sn = Math.sin(this.roll[i]);
-      T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; Up[j] = ux * c + rx * sn; Up[j + 1] = uy * c; Up[j + 2] = uz * c + rz * sn; R[j] = rx * c - ux * sn; R[j + 1] = -uy * sn; R[j + 2] = rz * c - uz * sn;
+      T[j] = tx; T[j + 1] = ty; T[j + 2] = tz;
       if (dt > 0) { V[j] = (X[j] - Xp[j]) / dt; V[j + 1] = (X[j + 1] - Xp[j + 1]) / dt; V[j + 2] = (X[j + 2] - Xp[j + 2]) / dt; } else { V[j] = tx * this.speed; V[j + 1] = ty * this.speed; V[j + 2] = tz * this.speed; }
+    }
+    // Which way is right: the heading of a long stretch of body, not of one point, so a steep climb cannot spin the skin.
+    const W = 14;
+    for (let i = 0; i < N; i++) {
+      const j = i * 3, tx = T[j], ty = T[j + 1], tz = T[j + 2]; let hx = 0, hz = 0;
+      for (let k = -W; k <= W; k++) { const m = clamp(i + k, 0, N - 1) * 3, w = 0.5 + 0.5 * Math.cos(k * Math.PI / (W + 1)); hx += T[m] * w; hz += T[m + 2] * w; }
+      let rx = -hz, ry = 0, rz = hx; const d = rx * tx + rz * tz; rx -= tx * d; ry -= ty * d; rz -= tz * d; const l = Math.hypot(rx, ry, rz) || 1; rx /= l; ry /= l; rz /= l;
+      const ux = ry * tz - rz * ty, uy = rz * tx - rx * tz, uz = rx * ty - ry * tx, c = Math.cos(this.roll[i]), sn = Math.sin(this.roll[i]);
+      Up[j] = ux * c + rx * sn; Up[j + 1] = uy * c + ry * sn; Up[j + 2] = uz * c + rz * sn; R[j] = rx * c - ux * sn; R[j + 1] = ry * c - uy * sn; R[j + 2] = rz * c - uz * sn;
     }
     // Bend of the centreline along up and right, 1/m. Positive: the body curls toward that side.
     for (let i = 0; i < N; i++) { const k = clamp(i, 1, N - 2) * 3, j = i * 3; let u = 0, r = 0; for (let c = 0; c < 3; c++) { const d2 = (X[k - 3 + c] - 2 * X[k + c] + X[k + 3 + c]) / (SEG * SEG); u += d2 * Up[j + c]; r += d2 * R[j + c]; } this.kU[i] = u; this.kR[i] = r; }
