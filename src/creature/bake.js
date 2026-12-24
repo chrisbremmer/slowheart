@@ -111,7 +111,7 @@ float relief(Skin k, vec4 spl) {
   H += 3.6 * gauss(length(vec2(z - 119.0, k.th * k.r * 0.8)), 8.5); H -= 3.4 * gauss(length(vec2((z - 127.0) * 0.22, a * k.r - 2.6 - 0.12 * (z - 127.0))), 0.95);
   // Eye: the socket, and folds of loose skin round it.
   vec2 e = vec2(z - ${f(EYE.z)}, (a - ${f(EYE.th)}) * k.r); float er = length(e), ea = atan(e.y, e.x), wob = 2.2 * (shNoise(vec3(cos(ea), sin(ea), k.side) * 1.7) - 0.5);
-  H -= 8.0 * (1.0 - smoothstep(0.45, 1.0, length(e / vec2(12.6, 11.4)))); float ring = (er + wob - 17.5) / 3.7; H += (0.75 * sin(ring * 6.2832) * (0.6 + 0.4 * sin(ea * 1.0 + 2.0)) + 1.3) * smoothstep(-0.2, 0.25, ring) * (1.0 - smoothstep(1.6, 3.4, ring));
+  H -= 8.0 * (1.0 - smoothstep(0.45, 1.0, length(e / vec2(12.6, 11.4)))); float ring = (er + wob - 17.5) / 3.7; ring += 0.55 * sin(ea + 0.8) + 0.25 * sin(ea * 2.0 + 2.0); H += (0.95 * sin(ring * 6.2832) * smoothstep(0.38, 0.66, shNoise(vec3(cos(ea) * 1.5, sin(ea) * 1.5, floor(ring) * 3.7 + k.side))) * (0.35 + 0.65 * abs(sin(ea))) + 0.9) * smoothstep(17.2, 19.4, er) * (1.0 - smoothstep(1.6, 3.4, ring));
   // Shoulder over the fin root.
   H += 4.2 * gauss(z - ${f(FIN.z)}, 27.0) * gauss((a - ${f(FIN.th - 0.05)}) * k.r, 13.0);
   float moss = mossAt(k); H += moss * (0.25 + 1.0 * shNoise(p * 0.42) * shNoise(p * 0.9 + 3.0) + 0.9 * (shNoise(p * 0.17) - 0.3));
@@ -132,7 +132,7 @@ void main() { ivec2 i = ivec2(gl_FragCoord.xy); vec2 px = 1.0 / vec2(S); float s
   float ao = 1.0 / (1.0 + 2.6 * max(occ / 24.0 - 0.01, 0.0) * 3.0); o = vec4(g / 3.2 + 0.5, ao, min(dot(g, g) * 0.25, 1.0)); }`;
 const MAPB_F = HEAD + /* glsl */`out vec4 o; void main() { Skin k = skinAt(vUv); vec4 s = texture(tSpl, vUv); vec3 p = k.p; float slim = smoothstep(2.0, 14.0, k.r);
   float mot = shFbm(p * 0.034 + 2.0), mot2 = shFbm(p * vec3(0.16, 0.16, 0.09)), under = smoothstep(1.35, 0.55, k.bel + (mot - 0.5) * 1.7) * (1.0 - smoothstep(560.0, 900.0, k.z));
-  float torn = shFbm(p * vec3(0.55, 0.55, 0.22) + 7.0), white = smoothstep(0.47, 0.53, 0.62 * mot + 0.30 * torn + 0.16 * mot2 + 0.34 * under - 0.21), pe = pleatEnv(k), pale = s.g + white * under * (0.62 + 0.3 * torn) + 0.45 * smoothstep(0.60, 0.66, 0.5 * mot2 + 0.5 * torn) * smoothstep(0.50, 0.62, mot);
+  float torn = shFbm(p * vec3(0.55, 0.55, 0.22) + 7.0), white = smoothstep(0.47, 0.53, 0.62 * mot + 0.30 * torn + 0.16 * mot2 + 0.34 * under - 0.25), pe = pleatEnv(k), pale = s.g + white * under * (0.62 + 0.3 * torn) + 0.45 * smoothstep(0.60, 0.66, 0.5 * mot2 + 0.5 * torn) * smoothstep(0.50, 0.62, mot);
   pale *= 1.0 - 0.95 * pe * smoothstep(0.12, 0.45, pleatGroove(k)); float moss = mossAt(k), rib, r2, w = min(wound(k, 0, rib), wound(k, 1, r2)); rib = max(rib, r2); float in_ = 1.0 - smoothstep(0.78, 0.97, w); pale += 0.7 * gauss(w - 1.14, 0.12);
   o = vec4(clamp(pale, 0.0, 1.0), clamp(s.b - 0.0 * s.a, 0.0, 1.0) * (1.0 - 0.7 * s.a), clamp(moss * (1.0 - s.b), 0.0, 1.0), in_ * mix(0.5, 1.0, smoothstep(0.35, 0.8, rib))); }`;
 

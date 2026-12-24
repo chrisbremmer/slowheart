@@ -52,12 +52,12 @@ export class Eyes {
         const ix = bw * w, arch = Math.max(0, 1 - (ix / bw) ** 2), iy = (sa > 0 ? top * arch ** 0.8 : -bot * arch ** 0.9) - 0.045 * ix * (1 - shut * 0.4), ex = EYE.r * ca, ey = EYE.r * sa, e = Math.pow(rho, 1.15);
         let x = ix + (ex - ix) * e, y = iy + (ey - iy) * e; const r2 = x * x + y * y, over = SINK + Math.sqrt(Math.max((RB + 0.75) ** 2 - r2, 0.01));
         const th = side * (EYE.th - y / Math.max(prof(EYE.z, 0), 1)), body = H(EYE.z + x, th), rim = body * sstep(0.62, 1, rho) + 1.5 * (1 - sstep(0.62, 1, rho));
-        let h = smax(over, rim, 3.2), fold = 0; const f = rho * 4.6 + 0.35 * Math.sin(a * 1.0 + 1.0) + 0.18 * Math.sin(a * 3.0), env = sstep(0.03, 0.2, rho) * (1 - sstep(0.78, 0.98, rho)); fold = Math.pow(Math.abs(Math.sin(f * Math.PI)), 0.55); h += env * (1.45 * fold - 0.75) * (sa > 0 ? 1.15 : 0.9);
+        let h = smax(over, rim, 3.2), fold = 0; const f = rho * 3.5 + 0.50 * Math.sin(a + 1.0) + 0.26 * Math.sin(a * 2 + 2.2) + 0.12 * Math.sin(a * 5), amp = (0.40 + 0.60 * Math.abs(sa)) * (0.55 + 0.45 * Math.sin(a * 1 + Math.floor(f) * 2.3)), env = sstep(0.03, 0.2, rho) * (1 - sstep(0.78, 0.98, rho)); fold = Math.pow(Math.abs(Math.sin(f * Math.PI)), 0.55); h += env * amp * (1.9 * fold - 0.95) * (sa > 0 ? 1.15 : 0.9);
         h += 0.35 * sstep(0.12, 0, rho) * (1 - lip); h -= lip * lip * 1.5; const sx = 1 + lip * 0.02; x *= sx; y *= sx - lip * 0.05;
         const flat = P.clone().addScaledVector(Z, x).addScaledVector(Y, y).addScaledVector(N, h), z = EYE.z + x; basePoint(z, th, o); const b = sstep(0.45, 0.95, rho), bh = h + 0.03 * sstep(0.9, 1, rho);
         // third component: distance toward the head from the ring at s = z / L
         out[k * 3] = flat.x * (1 - b) + (o[0] + o[3] * bh) * b; out[k * 3 + 1] = flat.y * (1 - b) + (o[1] + o[4] * bh) * b; out[k * 3 + 2] = (flat.z + x) * (1 - b) + o[5] * bh * b; st[k * 2] = z / L; st[k * 2 + 1] = th;
-        ao[k] = (0.35 + 0.65 * (env > 0 ? 1 - env * (1 - Math.min(1, fold * 1.25)) : 1)) * (1 - 0.75 * lip); }
+        ao[k] = (0.35 + 0.65 * (env > 0 ? 1 - env * amp * (1 - Math.min(1, fold * 1.25)) : 1)) * (1 - 0.75 * lip); }
       return { out, st, ao }; };
     const O = grid(0), S = grid(1), idx = []; for (let i = 0; i < A; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const nor = new Float32Array(n * 3), full = (g, k) => new THREE.Vector3(g.out[k * 3], g.out[k * 3 + 1], g.out[k * 3 + 2] - g.st[k * 2] * L);

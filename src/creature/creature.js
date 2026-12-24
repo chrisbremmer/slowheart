@@ -37,12 +37,12 @@ export class Creature {
   eyeView(dist = 70, fov = 40) { return this.eyes.view(dist, fov); }
   // Rings close together at the head, wider toward the tail; every vertex carries the baked relief.
   buildBody() {
-    const zs = []; for (let i = 0; i < 40; i++) zs.push(12 * (i / 40) ** 2); let z = 12; while (z < L) { zs.push(z); z += z < 200 ? 0.85 : z < 900 ? 1.7 : 3.0; } zs.push(L);
-    const S = zs.length, T = 180, n = S * (T + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), st = new Float32Array(n * 2), la = new Float32Array(n), idx = new Uint32Array((S - 1) * T * 6), o = this.b1;
+    const zs = []; for (let i = 0; i < 40; i++) zs.push(12 * (i / 40) ** 2); let z = 12; while (z < L) { zs.push(z); z += z < 200 ? 0.95 : z < 900 ? 2.0 : 3.4; } zs.push(L);
+    const S = zs.length, T = 180, n = S * (T + 1), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), st = new Float32Array(n * 2), la = new Float32Array(n * 2), idx = new Uint32Array((S - 1) * T * 6), o = this.b1;
     for (let i = 0, k = 0; i < S; i++) for (let j = 0; j <= T; j++, k++) { const th = (j / T - 0.5) * TAU, h = this.height(zs[i], th); basePoint(zs[i], th, o);
-      pos[k * 3] = o[0] + o[3] * h; pos[k * 3 + 1] = o[1] + o[4] * h; pos[k * 3 + 2] = o[5] * h; nor[k * 3] = o[3]; nor[k * 3 + 1] = o[4]; nor[k * 3 + 2] = o[5]; st[k * 2] = zs[i] / L; st[k * 2 + 1] = th; la[k] = prof(zs[i], 3); }
+      pos[k * 3] = o[0] + o[3] * h; pos[k * 3 + 1] = o[1] + o[4] * h; pos[k * 3 + 2] = o[5] * h; nor[k * 3] = o[3]; nor[k * 3 + 1] = o[4]; nor[k * 3 + 2] = o[5]; st[k * 2] = zs[i] / L; st[k * 2 + 1] = th; la[k * 2] = prof(zs[i], 3); la[k * 2 + 1] = h; }
     for (let i = 0, q = 0; i < S - 1; i++) for (let j = 0; j < T; j++) { const a = i * (T + 1) + j, b = a + T + 1; idx[q++] = a; idx[q++] = b; idx[q++] = a + 1; idx[q++] = b; idx[q++] = b + 1; idx[q++] = a + 1; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aST', new THREE.BufferAttribute(st, 2)); g.setAttribute('aLa', new THREE.BufferAttribute(la, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aST', new THREE.BufferAttribute(st, 2)); g.setAttribute('aLa', new THREE.BufferAttribute(la, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     const m = new THREE.Mesh(g, hideMaterial()); m.frustumCulled = false; return m;
   }
   reset() { this.motion.reset(); this.wet.fill(1); for (const p of this.parts) p.reset?.(); this.pose(); }

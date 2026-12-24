@@ -23,7 +23,7 @@ export const GLSL_WET = GLSL_LIGHT + /* glsl */`
 float crGgx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
 float crVis(float nl, float nv, float a) { return 0.5 / max(mix(2.0 * nl * nv, nl + nv, a), 1e-3); }
 // What a wet surface mirrors: sky above, sunlit cloud below.
-vec3 crMirror(vec3 r) { r = normalize(r); vec3 up = shSky(normalize(vec3(r.x, max(r.y, 0.015), r.z))), dn = shAmbient(vec3(0.0, 1.0, 0.0)) * 0.55 + shSunColor() * 0.035 + shSky(normalize(vec3(r.x, 0.02, r.z))) * 0.25; return mix(up, dn, smoothstep(0.06, -0.22, r.y)); }
+vec3 crMirror(vec3 r) { r = normalize(r); vec3 up = shSky(normalize(vec3(r.x, max(r.y, 0.015), r.z))), dn = shAmbient(vec3(0.0, 1.0, 0.0)) * 0.55 + shSunColor() * 0.035 + up * 0.25; return mix(up, dn, smoothstep(0.06, -0.22, r.y)); }
 // Rough skin under a thin sheet of water. n: skin normal, nf: smoother water normal, nb: the big shape (for shadow side).
 vec3 crShade(vec3 alb, vec3 n, vec3 nf, vec3 nb, vec3 v, vec3 wp, float rough, float roughF, float film, float ao, float warm) {
   vec3 l = uSunDir, h = normalize(l + v); float sh = shCloudShadow(wp) * smoothstep(-0.10, 0.12, dot(nb, l)), nv = max(dot(n, v), 0.02), nl = dot(n, l), nld = mix(nl, dot(nf, l), 0.7);
@@ -41,10 +41,11 @@ float crCalm(vec3 n, float rough) { vec3 a = dFdx(n), b = dFdy(n); return sqrt(s
 `;
 
 const VERT = GLSL_BODY + /* glsl */`
-attribute vec2 aST; attribute float aLa;
+attribute vec2 aST; attribute vec2 aLa; // aLa: arc length, relief height
 varying vec3 vW, vN, vT, vUp, vR; varying vec2 vST; varying vec3 vPose;
 void main() { SpineFrame f = crFrame(aST.x); vec4 x = crAux(aST.x); float bend = x.x * position.x + x.y * position.y;
-  vW = crWorld(f, position); vN = normal; vT = f.tan; vUp = f.up; vR = vec3(position.xy, aLa); vST = aST; vPose = vec3(bend - (f.stretch - 1.0) * 0.8, x.z, bend);
+  vW = crWorld(f, position); vN = normal; vT = f.tan; vUp = f.up; vR = vec3(position.xy - normal.xy * aLa.y, aLa.x); // detail hangs on the smooth body, or it would fold back on itself in every groove
+  vST = aST; vPose = vec3(bend - (f.stretch - 1.0) * 0.8, x.z, bend);
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
 
 const FRAG = GLSL_NOISE + GLSL_WET + /* glsl */`
@@ -68,7 +69,7 @@ void main() {
   vec3 g1, g2, g3, g4; vec3 p = vR; vec4 w0 = tri(uWrinkle, p + 31.0, 171.0, bw, tz, g4), w1 = tri(uWrinkle, p, 36.0, bw, tz, g1), w2 = tri(uWrinkle, p.xyz * 1.0 + 7.0, 11.3, bw, tz, g2), w3 = tri(uPore, p, 5.0, bw, tz, g3);
   float vary = w0.b, bald = smoothstep(0.35, 0.8, B.r); float soft = (1.0 - 0.75 * moss) * (1.0 - 0.45 * bald) * mix(0.75, 1.25, vary);
   vec3 Gm = tz * gm.x * mix(1.0, squeeze, 0.35) + tth * gm.y;
-  vec3 Gd = (g1 * 0.70 * squeeze + g2 * 0.34 * squeeze + g3 * 0.26) * soft + g4 * 0.35; Gd *= (1.0 + 0.9 * crust) * mix(0.38, 1.0, smoothstep(0.06, 0.50, abs(dot(Rt * N.x + Up * N.y + T * N.z, uSunDir))));
+  vec3 Gd = (g1 * 0.70 * squeeze + g2 * 0.34 * squeeze + g3 * 0.26) * soft + g4 * 0.35; float steep = smoothstep(0.35, 1.0, length(gm)); Gd *= (1.0 - 0.75 * steep) * (1.0 + 0.9 * crust) * mix(0.38, 1.0, smoothstep(0.06, 0.50, abs(dot(Rt * N.x + Up * N.y + T * N.z, uSunDir))));
   vec3 G = Gm + Gd; G -= N * dot(N, G); vec3 Gf = Gm * 0.92 + Gd * 0.42; Gf -= N * dot(N, Gf);
   // Water runs from the back down both flanks, and tailward when the body climbs.
   float climb = abs(T.y); vec3 gw = vec3(0.0); float side = vST.y < 0.0 ? -1.0 : 1.0; vec4 f1 = texture2D(uWater, vec2(vR.z / 44.0, abs(vST.y) * 1.15 - uTime * 0.11)), f2 = texture2D(uWater, vec2(vST.y * 1.3, vR.z / 52.0 - uTime * 0.13));
@@ -79,8 +80,8 @@ void main() {
   if (dot(n, V) < 0.02) n = normalize(n + V * (0.02 - dot(n, V))); if (dot(nf, V) < 0.02) nf = normalize(nf + V * (0.02 - dot(nf, V)));
   // Colour: near-black slate, clouded with grey-blue; healed tissue and belly patches are pale and faintly pink.
   float mott = w0.b * 0.6 + w1.b * 0.4, spots = smoothstep(0.62, 0.80, w3.b * 0.5 + w0.a * 0.4 + w2.b * 0.3);
-  vec3 alb = mix(vec3(0.0048, 0.0062, 0.0082), vec3(0.0165, 0.0215, 0.0280), smoothstep(0.3, 0.85, mott)); alb *= mix(0.75, 1.12, smoothstep(0.35, 0.85, w1.b)) * mix(0.8, 1.12, w3.b);
-  vec3 pale = mix(vec3(0.20, 0.195, 0.19), vec3(0.34, 0.325, 0.305), w2.b); alb = mix(alb, pale, B.r * mix(0.45, 1.0, w2.b) * 0.92);
+  vec3 alb = mix(vec3(0.0048, 0.0062, 0.0082), vec3(0.0165, 0.0215, 0.0280), smoothstep(0.3, 0.85, mott)); alb *= mix(0.75, 1.12, mix(smoothstep(0.35, 0.85, w1.b), 0.5, steep)) * mix(0.8, 1.12, mix(w3.b, 0.5, steep));
+  vec3 pale = mix(vec3(0.115, 0.115, 0.118), vec3(0.23, 0.222, 0.215), w2.b); alb = mix(alb, pale, B.r * mix(0.45, 1.0, mix(w2.b, 0.6, steep)) * 0.92);
   alb = mix(alb, vec3(0.095, 0.086, 0.068) * mix(0.45, 1.5, w3.b * w2.b), crust); float olive = smoothstep(0.45, 0.8, w0.b + (1.0 - ao) * 0.7) * smoothstep(0.1, 0.8, -cos(vST.y) * -1.0 + 0.4); alb = mix(alb, vec3(0.040, 0.044, 0.018), 0.35 * olive * (1.0 - B.r));
   vec3 green = mix(vec3(0.020, 0.032, 0.008), vec3(0.085, 0.092, 0.024), smoothstep(0.3, 0.85, w2.b * 0.6 + w0.b * 0.5)); green = mix(green, vec3(0.115, 0.085, 0.035), smoothstep(0.62, 0.85, w1.b * 0.5 + vary * 0.5) * 0.6); alb = mix(alb, green * mix(0.5, 1.25, w3.b), moss);
   vec3 emit = vec3(0.0); float deep = 0.0;

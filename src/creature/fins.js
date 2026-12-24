@@ -18,7 +18,7 @@ void main() {
   float tear = 0.020 + 0.055 * sin(fr * 3.14159) + 0.05 * (shFbm(vG.xy * 0.16 + vG.z) - 0.35) + 0.16 * step(0.86, h0) * smoothstep(0.30, 0.0, abs(fr - 0.5)); if (out_ > 1.0 - tear * smoothstep(0.02, 0.25, 1.0 - vF.z)) discard;
   vec3 V = normalize(uCamPos - vW), n0 = normalize(vN); vec3 ng = cross(dFdx(vW), dFdy(vW)); if (dot(n0, ng) < 0.0) n0 = -n0;
   // Rays fork once on the way out.
-  float split = smoothstep(0.42, 0.62, out_), a = min(fr, 1.0 - fr), b = abs(fr - 0.5), wr = mix(0.095, 0.036, out_); float d = min(a, mix(9.0, b + 0.02, split)), ray = exp(-d * d / (wr * wr)), slope = -2.0 * d / wr * ray * ((a < b + 0.02 || split < 0.5) ? (fr < 0.5 ? 1.0 : -1.0) : sign(fr - 0.5));
+  float split = smoothstep(0.42, 0.62, out_), a = min(fr, 1.0 - fr), b = abs(fr - 0.5), wr = mix(0.095, 0.036, out_); float d = min(a, mix(9.0, b + 0.02, split)), fine = smoothstep(0.75, 0.25, fwidth(vF.y)), ray = mix(wr * 1.7, exp(-d * d / (wr * wr)), fine), slope = -2.0 * d / wr * ray * fine * ((a < b + 0.02 || split < 0.5) ? (fr < 0.5 ? 1.0 : -1.0) : sign(fr - 0.5));
   vec4 w1 = texture2D(uWrinkle, vG.yx / 27.0), w2 = texture2D(uPore, vG.xy / 9.0); vec2 q = vG.xy * 0.11 + 0.9 * vec2(shNoise(vG.xy * 0.09), shNoise(vG.yx * 0.09 + 7.0));
   float v1 = 1.0 - smoothstep(0.0, 0.075, abs(shNoise(q * vec2(1.5, 0.55)) - 0.5)), v2 = 1.0 - smoothstep(0.0, 0.10, abs(shNoise(q * vec2(3.7, 1.6) + 4.0) - 0.5)), vein = max(v1 * 0.9, v2 * 0.55) * smoothstep(1.0, 0.55, out_);
   vec3 tx = normalize(dFdx(vW) + 1e-6), side_ = normalize(cross(n0, vec3(0.0, 1.0, 0.0)) + 1e-4); vec3 px = dFdx(vW), py = dFdy(vW); float ux = dFdx(vF.y), uy = dFdy(vF.y); vec3 r1 = cross(py, n0), r2 = cross(n0, px); float det = dot(px, r1); vec3 gs = (ux * r1 + uy * r2) * sign(det) / max(abs(det), 1e-7); // direction in which the ray number grows
@@ -55,7 +55,7 @@ export class Fins {
   // A long blade: stout knuckled leading edge, thin rayed skin behind it.
   pectoral(side) {
     const U = 130, V = 44, n = (U + 1) * (V + 1), a = new Float32Array(n * 4), b = new Float32Array(n * 3), idx = [], uP = Array.from({ length: NODES }, () => new THREE.Vector3()), uQ = Array.from({ length: NODES }, () => new THREE.Vector4());
-    for (let i = 0, k = 0; i <= U; i++) { const u = i / U, arm = 0.42 + 0.58 * sstep(0.03, 0.20, u), chord = arm * (40 + 15 * Math.sin(Math.min(u * 3.6, 1.57)) - 45 * u ** 1.25) * Math.sqrt(Math.max(0.0004, 1 - sstep(0.74, 1.0, u) ** 1.6)), lead = (15 * (1 - u) + 5) * (0.55 + 0.45 * arm) + 1.5 * Math.sin(u * 60) * (1 - u * 0.5) * sstep(0.04, 0.15, u) - 26 * u * u;
+    for (let i = 0, k = 0; i <= U; i++) { const u = i / U, arm = 0.26 + 0.74 * sstep(0.05, 0.24, u), chord = arm * (40 + 15 * Math.sin(Math.min(u * 3.6, 1.57)) - 45 * u ** 1.25) * Math.sqrt(Math.max(0.0004, 1 - sstep(0.74, 1.0, u) ** 1.6)), lead = (15 * (1 - u) + 5) * (0.55 + 0.45 * arm) + 1.5 * Math.sin(u * 60) * (1 - u * 0.5) * sstep(0.04, 0.15, u) - 26 * u * u;
       for (let j = 0; j <= V; j++, k++) { const c = (j / V) * 2, lower = c > 1, v = lower ? 2 - c : c, w = v * v * (3 - 2 * v) * 0.35 + v * 0.65; const th = (4.6 * (1 - u) ** 0.8 + 1.0) * Math.sqrt(Math.max(0, Math.min(1, v * 9))) * (1 - v) ** 2.4 + 0.10 + 7.5 * (1 - sstep(0.02, 0.17, u)) * Math.sqrt(Math.max(0, Math.min(1, v * 6))) * (1 - v);
         a.set([u, lead - chord * w, th * (lower ? -1 : 1) * (v > 0.995 ? 0.2 : 1), v], k * 4); b.set([Math.min(1, th / 3.2), side, lower ? 1 : 0], k * 3); } }
     for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) { const p = i * (V + 1) + j, q = p + V + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
@@ -65,7 +65,7 @@ export class Fins {
       vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
       vec3 at(float u, float c, float t, float v) { float f = clamp(u, 0.0, 1.0) * ${(NODES - 1).toFixed(1)}; int i = int(min(f, ${(NODES - 2).toFixed(1)})); float k = f - float(i); vec3 b = uP[i], d = uP[i + 1], a = i > 0 ? uP[i - 1] : 2.0 * b - d, e = i < ${NODES - 2} ? uP[i + 2] : 2.0 * d - b; float k2 = k * k, k3 = k2 * k;
         vec3 p = 0.5 * (2.0 * b + (d - a) * k + (2.0 * a - 5.0 * b + 4.0 * d - e) * k2 + (3.0 * b - a - 3.0 * d + e) * k3); vec4 q = uQ[i], r = uQ[i + 1]; if (dot(q, r) < 0.0) r = -r; q = normalize(mix(q, r, k));
-        float flex = v * v * (1.6 * sin(u * 7.0 - uTime * 1.5) + 0.9 * sin(u * 19.0 - uTime * 2.6 + v * 3.0)) * (0.3 + u) - 5.0 * v * v * u; return p + spin(q, vec3(c, t + flex, 0.0)); }
+        float tp = sqrt(max(0.0, 1.0 - pow(smoothstep(0.74, 1.0, u), 1.6))); t *= mix(0.12, 1.0, tp); float flex = tp * v * v * (1.6 * sin(u * 7.0 - uTime * 1.5) + 0.9 * sin(u * 19.0 - uTime * 2.6 + v * 3.0)) * (0.3 + u) - 5.0 * tp * v * v * u; return p + spin(q, vec3(c, t + flex, 0.0)); }
       void main() { float u = aR.x, v = aR.w; vW = at(u, aR.y, aR.z, v); vec3 du = at(u + 0.008, aR.y, aR.z, v) - at(u - 0.008, aR.y, aR.z, v); float s = aR.z < 0.0 ? -1.0 : 1.0; vec3 dc = at(u, aR.y - 0.5, aR.z, min(v + 0.012, 1.0)) - vW; vec3 nn = normalize(cross(du, dc)) * s; vec3 fore = -normalize(dc); vN = normalize(nn + fore * exp(-v * 16.0) * 1.6) ;
         vF = vec4(v, u * 26.0 + v * (3.0 + 5.0 * u), max(aQ.x * 1.25, (1.0 - smoothstep(0.0, 0.20, u)) * 0.6), crAux(${(FIN.z / L).toFixed(6)}).z); vG = vec3(u * ${SPAN.toFixed(1)}, aR.y, 20.0 + aQ.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }` });
     const o = new THREE.Mesh(g, m); o.frustumCulled = false; this.object.add(o); return { side, uP, uQ, q: Array.from({ length: NODES }, () => new THREE.Quaternion()), mesh: o };
@@ -74,7 +74,7 @@ export class Fins {
   root(p, f) {
     const s = p.side, m = this.c.motion, o = basePoint(FIN.z, FIN.th * s, this.o ||= new Float64Array(6)), v = this.v ||= [0, 1, 2, 3, 4].map(() => new THREE.Vector3()), air = sstep(-60, 120, f.pos.y);
     const beat = Math.sin(m.t * 0.52 + (s > 0 ? 0 : 0.5)), droop = 0.40 + 0.20 * beat - 0.30 * air, sweep = 0.62 + 0.10 * Math.sin(m.t * 0.52 - 1.1) - 0.10 * air;
-    const base = v[0].copy(f.pos).addScaledVector(f.right, o[0] - o[3] * 14).addScaledVector(f.up, o[1] - o[4] * 14), out = v[1].set(0, 0, 0).addScaledVector(f.right, s * Math.cos(droop) * Math.cos(sweep)).addScaledVector(f.up, -Math.sin(droop) * Math.cos(sweep)).addScaledVector(f.tan, -Math.sin(sweep));
+    const base = v[0].copy(f.pos).addScaledVector(f.right, o[0] - o[3] * 19).addScaledVector(f.up, o[1] - o[4] * 19), out = v[1].set(0, 0, 0).addScaledVector(f.right, s * Math.cos(droop) * Math.cos(sweep)).addScaledVector(f.up, -Math.sin(droop) * Math.cos(sweep)).addScaledVector(f.tan, -Math.sin(sweep));
     const fore = v[2].copy(f.tan).addScaledVector(f.up, 0.10 + 0.12 * beat); fore.addScaledVector(out, -fore.dot(out)).normalize(); const nrm = v[3].crossVectors(out, fore).normalize(); if (nrm.dot(f.up) < 0) nrm.negate();
     // Blade frame: x forward along the chord, y through the thickness, z = x cross y (outward or inward by side).
     const z = v[4].crossVectors(fore, nrm); p.flip = z.dot(out) > 0 ? 1 : -1; this.m4 ||= new THREE.Matrix4(); this.m4.makeBasis(fore, nrm, z); (this.qr ||= new THREE.Quaternion()).setFromRotationMatrix(this.m4); return base;
