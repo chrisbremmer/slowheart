@@ -46,7 +46,7 @@ export class Ropes {
     this.vx = F(); this.vy = F(); this.vz = F(); this.bx = F(); this.by = F(); this.bz = F(); this.dx = new Float64Array(n); this.dy = new Float64Array(n); this.dz = new Float64Array(n); this.lam = new Float64Array(n); this.up = new Float64Array(n);
     this.s = new Float64Array(n); this.th = F(); this.h = F(); this.nx = F(); this.ny = F(); this.nz = F(); this.R = F(); this.seg = F();
     chains.forEach((c, k) => this.seg.set(c.seg, this.chains[k].a + 1));
-    this.g = new Float64Array(16); this.anchor = new Float64Array(chains.length * 3); this.first = true;
+    this.g = new Float64Array(16); this.anchor = new Float64Array(chains.length * 3); this.first = true; this.turn = 0;
   }
   // Body frame at s by linear interpolation of a spine table: g = pos 0-2, tan 3-5, up 6-8, right 9-11, metres per unit s, scale.
   _frame(d, s) {
@@ -79,7 +79,7 @@ export class Ropes {
   }
   // Lay every chain straight back along the hide from its anchor.
   reset(roots) {
-    this.first = true;
+    this.first = true; this.turn = 0;
     this.chains.forEach((c, k) => {
       let s = roots[k].s; const top = roots[k].height; let run = 0;
       for (let i = c.a; i <= c.a + c.n; i++) {
@@ -124,7 +124,7 @@ export class Ropes {
   }
   step(dt) {
     const d = this.spine.data, o = this.old, m = 32 * 4, { x, y, z, px, py, pz, vx, vy, vz, seg, h } = this;
-    const jump = Math.hypot(d[m] - o[m], d[m + 1] - o[m + 1], d[m + 2] - o[m + 2]) > 12 + 400 * dt;
+    this.turn ^= 1; const jump = Math.hypot(d[m] - o[m], d[m + 1] - o[m + 1], d[m + 2] - o[m + 2]) > 12 + 400 * dt;
     if (this.first || jump) { this._seat(); return; }
     const A = this.anchor, inv = 1 / dt, { bx: ex, by: ey, bz: ez } = this;
     for (let k = 0; k < this.chains.length; k++) {
@@ -137,8 +137,11 @@ export class Ropes {
         const j = i < e ? i + 1 : i, mx = (lx + vx[j]) * 0.5, my = (ly + vy[j]) * 0.5, mz = (lz + vz[j]) * 0.5; lx = vx[i]; ly = vy[i]; lz = vz[i];
         let ux = lx + (mx - lx) * mixv, uy = ly + (my - ly) * mixv, uz = lz + (mz - lz) * mixv;
         // Most of the body's own acceleration is passed straight on, so a hard turn swings the chain but does not fling it off.
-        const hc = Math.min(h[i], 12); this._point(d, i, hc); const qx = this.ox, qy = this.oy, qz = this.oz; this._point(o, i, hc);
-        const wx = (qx - this.ox) * inv, wy = (qy - this.oy) * inv, wz = (qz - this.oz) * inv; ux += (wx - ex[i]) * CARRY; uy += (wy - ey[i]) * CARRY; uz += (wz - ez[i]) * CARRY; ex[i] = wx; ey[i] = wy; ez[i] = wz;
+        // Neighbours take turns, since the hide's own speed changes slowly from step to step.
+        if ((i + this.turn) & 1) {
+          const hc = Math.min(h[i], 12); this._point(d, i, hc); const qx = this.ox, qy = this.oy, qz = this.oz; this._point(o, i, hc);
+          const wx = (qx - this.ox) * inv, wy = (qy - this.oy) * inv, wz = (qz - this.oz) * inv; ux += (wx - ex[i]) * CARRY; uy += (wy - ey[i]) * CARRY; uz += (wz - ez[i]) * CARRY; ex[i] = wx; ey[i] = wy; ez[i] = wz;
+        }
         const w = clamp((60 - y[i]) / 140, 0, 1), q = 1 / (1 + (0.00038 + 0.0021 * w * w) * Math.sqrt(ux * ux + uy * uy + uz * uz) * dt);
         ux *= q; uy = uy * q - 9.81 * dt; uz *= q; px[i] = x[i]; py[i] = y[i]; pz[i] = z[i]; x[i] += ux * dt; y[i] += uy * dt; z[i] += uz * dt;
       }

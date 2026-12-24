@@ -125,7 +125,7 @@ export function buildIron(ctx, creature) {
       float far = 0.0;
       float bump(vec2 p){ float a = atan(p.y, p.x), r = length(p); vec2 q = p + 0.35 * vec2(shNoise(p * 1.1), shNoise(p * 1.1 + 7.0)); float c = shNoise(vec2(a * 9.0 + 2.0 * shNoise(p * 0.5), r * 0.55)), k = shNoise(q * 1.6);
         return 0.45 * k + 0.45 * (1.0 - abs(2.0 * c - 1.0)) + 0.16 * (1.0 - abs(2.0 * shNoise(vec2(a * 31.0, r * 1.3)) - 1.0)) * smoothstep(1.0, 3.0, r) + 0.10 * shNoise(q * 6.5) + 0.05 * shNoise(q * 15.0); }
-      void main(){ far = smoothstep(40.0, 200.0, length(uCamPos - vW)); float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.09;
+      void main(){ far = smoothstep(40.0, 200.0, length(uCamPos - vW)); float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = far > 0.98 ? vec2(0.0) : vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.09;
         vec3 n = normalize(mix(normalize(vN) - (vT * g.x + vB * g.y) * (1.0 - far), normalize(cross(vB, vT)), 0.75 * far)), v = normalize(uCamPos - vW);
         float scar = smoothstep(0.35, 0.95, vMat.x * 0.9 + 0.5 * (h - 0.45)) , r = length(vUv);
         vec3 alb = mix(vec3(0.012, 0.014, 0.018), vec3(0.034, 0.037, 0.044), h); alb = mix(alb, vec3(0.082, 0.076, 0.079), scar * 0.42 * smoothstep(8.0, 2.0, r) * (1.0 - 0.7 * far)); alb = mix(alb, vec3(0.050, 0.014, 0.012) * (0.5 + h), raw);
@@ -141,7 +141,7 @@ export function buildIron(ctx, creature) {
   const MULT = { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: false, depthWrite: false };
   // What is left of the light when the sun is blocked by `sh` and the sky by `ao`; haze in front of the hide is not darkened.
   const GLSL_DIM = 'vec3 dim(vec3 p, vec3 n, float sh, float ao, vec3 stain){ vec3 A = shAmbient(n) + 0.35 * shSky(reflect(normalize(p - uCamPos), n)), S = shSunColor() * max(dot(n, uSunDir), 0.0) * shCloudShadow(p); vec3 k = (A * ao + S * (1.0 - sh)) / (A + S) * stain; float T = clamp((shAtmosphere(vec3(1.0), p) - shAtmosphere(vec3(0.0), p)).g, 0.0, 1.0); return mix(vec3(1.0), k, T); }\n';
-  const ribbon = new THREE.BufferGeometry(); { const at = [], idx = [], ACROSS = 10, SUB = 2; let base = 0;
+  const ribbon = new THREE.BufferGeometry(); { const at = [], idx = [], ACROSS = 6, SUB = 2; let base = 0;
     ropes.chains.forEach((ch, k) => { const e0 = first[k], last = e0 + ch.n - 1, na = (ch.n + 1) * SUB; for (let i = 0; i <= na; i++) { const x = e0 - 1 + i / SUB, i0 = clamp(Math.floor(x), e0, Math.max(e0, last - 1)); for (let j = 0; j <= ACROSS; j++) at.push(i0, x - i0, j / ACROSS * 2 - 1, i === 0 || i === na ? 0 : 1, e0, last); }
       for (let i = 0; i < na; i++) for (let j = 0; j < ACROSS; j++) { const p = base + i * (ACROSS + 1) + j, r = p + ACROSS + 1; idx.push(p, p + 1, r, r, p + 1, r + 1); } base += (na + 1) * (ACROSS + 1); });
     const buf = new THREE.InterleavedBuffer(new Float32Array(at), 6); ribbon.setAttribute('position', new THREE.InterleavedBufferAttribute(buf, 3, 0)); ribbon.setAttribute('aEnd', new THREE.InterleavedBufferAttribute(buf, 3, 3)); ribbon.setIndex(idx); own.push(ribbon); }
@@ -149,10 +149,10 @@ export function buildIron(ctx, creature) {
     vertexShader: GLSL_LINKS + GLSL_BIAS + `attribute vec3 aEnd; varying vec3 vW, vN; varying vec4 vC; flat varying ivec3 vI;
       void main(){ int i = int(position.x), j = min(i + 1, int(aEnd.z)); float t = position.y, u = position.z; vec4 a0 = lk(i, 0), a1 = lk(j, 0), n0 = lk(i, 3), n1 = lk(j, 3); vec3 b0 = a0.xyz - n0.xyz * n0.w, b1 = a1.xyz - n1.xyz * n1.w;
         float tc = clamp(t, 0.0, 1.0); vec3 n = normalize(mix(n0.xyz, n1.xyz, tc)), ax = normalize(mix(lk(i, 1).xyz, lk(j, 1).xyz, tc)), sd = normalize(cross(n, ax)); vec3 off = uSunDirV() - n * dot(uSunDirV(), n);
-        float R = lk(i, 4).w, x = u * 7.0, h = mix(n0.w, n1.w, t); vW = mix(b0, b1, t) + sd * x - n * (x * x / (2.0 * R)); vN = normalize(n + sd * x / R); vC = vec4(u, aEnd.x, h, t); vI = ivec3(i, int(aEnd.y), int(aEnd.z)); gl_Position = biased(vW, 0.9); }`.replace(/ vec3 off = .*?;/, ''),
+        float R = lk(i, 4).w, x = u * 5.0, h = mix(n0.w, n1.w, t); vW = mix(b0, b1, t) + sd * x - n * (x * x / (2.0 * R)); vN = normalize(n + sd * x / R); vC = vec4(u, aEnd.x, h, t); vI = ivec3(i, int(aEnd.y), int(aEnd.z)); gl_Position = biased(vW, 0.9); }`.replace(/ vec3 off = .*?;/, ''),
     fragmentShader: GLSL_LIGHT + GLSL_LINKS + GLSL_DIM + `varying vec3 vW, vN; varying vec4 vC; flat varying ivec3 vI;
-      void main(){ float edge = smoothstep(1.0, 0.7, abs(vC.x)) * smoothstep(0.0, 0.8, vC.y) * smoothstep(16.0, 9.0, vC.z); if (edge < 0.01) discard; vec3 n = normalize(vN); float sh = 1.0, ao = 1.0, close = 1e3; int c = vI.x + int(floor(vC.w + 0.5));
-        for (int k = c - 3; k <= c + 3; k++) { if (k < vI.y || k > vI.z) continue; vec2 s = linkShade(k, vW, uSunDir, 0.0); sh *= 1.0 - s.x; ao *= 1.0 - 0.80 * exp(-s.y * s.y * 0.35 - s.y * 0.75); close = min(close, s.y); }
+      void main(){ float edge = smoothstep(1.0, 0.7, abs(vC.x)) * smoothstep(0.0, 0.8, vC.y) * smoothstep(14.0, 8.0, vC.z) * smoothstep(900.0, 600.0, length(uCamPos - vW)); if (edge < 0.01) discard; vec3 n = normalize(vN); float sh = 1.0, ao = 1.0, close = 1e3; int c = vI.x + int(floor(vC.w + 0.5));
+        int span = length(uCamPos - vW) < 160.0 ? 3 : 1; for (int k = c - span; k <= c + span; k++) { if (k < vI.y || k > vI.z) continue; vec2 s = linkShade(k, vW, uSunDir, 0.0); sh *= 1.0 - s.x; ao *= 1.0 - 0.80 * exp(-s.y * s.y * 0.35 - s.y * 0.75); close = min(close, s.y); }
         // Iron rubbed into the skin where it drags.
         float grime = exp(-close * 1.1) * 0.45; gl_FragColor = vec4(mix(vec3(1.0), dim(vW, n, (1.0 - sh) * smoothstep(0.0, 0.08, dot(n, uSunDir)), ao, mix(vec3(1.0), vec3(0.95, 0.66, 0.48), grime)), edge), 1.0); }` }));
   ribbonMesh.frustumCulled = false; ribbonMesh.renderOrder = 2; object.add(ribbonMesh);
