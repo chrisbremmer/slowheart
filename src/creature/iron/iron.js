@@ -124,12 +124,12 @@ export function buildIron(ctx, creature) {
       // Skin grain runs out from the wound: fine creases round it, a few soft lumps, no dots.
       float far = 0.0;
       float bump(vec2 p){ float a = atan(p.y, p.x), r = length(p); vec2 q = p + 0.35 * vec2(shNoise(p * 1.1), shNoise(p * 1.1 + 7.0)); float c = shNoise(vec2(a * 9.0 + 2.0 * shNoise(p * 0.5), r * 0.55)), k = shNoise(q * 1.6);
-        return 0.45 * k + 0.45 * (1.0 - abs(2.0 * c - 1.0)) + 0.16 * (1.0 - abs(2.0 * shNoise(vec2(a * 31.0, r * 1.3)) - 1.0)) * smoothstep(1.0, 3.0, r) + 0.10 * shNoise(q * 6.5) + 0.05 * shNoise(q * 15.0); }
+        return 0.62 * k + 0.22 * (1.0 - abs(2.0 * c - 1.0)) * smoothstep(7.0, 2.0, r) + 0.16 * shNoise(q * 6.5) + 0.08 * shNoise(q * 15.0); }
       void main(){ far = smoothstep(40.0, 200.0, length(uCamPos - vW)); float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = far > 0.98 ? vec2(0.0) : vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.09;
         vec3 n = normalize(mix(normalize(vN) - (vT * g.x + vB * g.y) * (1.0 - far), normalize(cross(vB, vT)), 0.75 * far)), v = normalize(uCamPos - vW);
         float scar = smoothstep(0.35, 0.95, vMat.x * 0.9 + 0.5 * (h - 0.45)) , r = length(vUv);
-        vec3 alb = mix(vec3(0.012, 0.014, 0.018), vec3(0.034, 0.037, 0.044), h); alb = mix(alb, vec3(0.082, 0.076, 0.079), scar * 0.42 * smoothstep(8.0, 2.0, r) * (1.0 - 0.7 * far)); alb = mix(alb, vec3(0.050, 0.014, 0.012) * (0.5 + h), raw);
-        float rustRun = smoothstep(0.45, 0.8, shNoise(vec2(atan(vUv.y, vUv.x) * 7.0, r * 0.25)) + 0.25 * h) * smoothstep(7.5, 1.0, r); alb = mix(alb, vec3(0.055, 0.028, 0.019), rustRun * 0.34 * (1.0 - raw) * (1.0 - 0.75 * far));
+        vec3 alb = mix(vec3(0.008, 0.011, 0.017), vec3(0.024, 0.031, 0.043), h); alb = mix(alb, vec3(0.082, 0.084, 0.094), scar * 0.22 * smoothstep(8.0, 2.0, r) * (1.0 - 0.7 * far)); alb = mix(alb, vec3(0.050, 0.014, 0.012) * (0.5 + h), raw);
+        float rustRun = smoothstep(0.45, 0.8, shNoise(vec2(atan(vUv.y, vUv.x) * 7.0, r * 0.25)) + 0.25 * h) * smoothstep(7.5, 1.0, r); alb = mix(alb, vec3(0.055, 0.028, 0.019), rustRun * 0.22 * (1.0 - raw) * (1.0 - 0.75 * far));
         float g0 = dot(alb, vec3(0.3, 0.5, 0.2)); alb = mix(alb, vec3(0.85, 0.98, 1.2) * g0 * 0.8, 0.7 * far);
         float ao = vMat.w, nl = max(dot(n, uSunDir), 0.0), nv = max(dot(n, v), 0.02); vec3 sun = shSunColor() * shCloudShadow(vW) * smoothstep(0.1, 0.6, ao);
         vec3 c = alb * (sun * nl + shAmbient(n) * ao), hh = normalize(uSunDir + v); float ro = mix(mix(0.42, 0.3, raw), 0.6, far), a2 = ro * ro * ro * ro, nh = max(dot(n, hh), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;

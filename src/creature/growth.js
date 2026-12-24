@@ -121,14 +121,15 @@ void main() {
   // mouth: orange membrane round a pale frilled beak with a slit
   float frill = length(b * vec2(1.0, 1.6)) + 0.012 * sin(a * 13.0 + seed), lip = smoothstep(0.225, 0.19, frill), slit = smoothstep(0.05, 0.02, abs(b.y)) * smoothstep(0.17, 0.13, abs(b.x));
   vec3 flesh = mix(vec3(0.30, 0.125, 0.062), vec3(0.27, 0.195, 0.125), smoothstep(0.45, 0.30, r) * (0.55 + 0.6 * t1.z)); flesh *= mix(0.6, 1.05, fract(vI.x * 3.1)); flesh = mix(flesh, vec3(0.50, 0.42, 0.34), lip * (0.72 + 0.28 * sin(a * 26.0 + seed))); flesh = mix(flesh, vec3(0.20, 0.070, 0.034), slit); flesh = mix(flesh, vec3(0.33, 0.255, 0.180), smoothstep(30.0, 140.0, d / vI.y)); alb = mix(alb, flesh, inside);
-  float ao = mix(0.30, 1.0, smoothstep(-0.05, 0.45, y)) * mix(1.0, mix(0.50, 0.95, smoothstep(0.42, 0.18, r)), inside) * (1.0 - 0.35 * groove * fine) * (1.0 - 0.3 * edge * fine);
-  float wet = mix(smoothstep(0.35, 0.65, t1.z * 0.6 + 0.4 * t2.w), 1.0, inside), s = shCloudShadow(vW) * selfShadow(vW, N0) * mix(1.0, smoothstep(0.0, 0.5, dot(normalize(mix(vAx, N0, 0.3)), uSunDir) + 0.25), inside); vec3 S = shSunColor() * s;
+  float away = smoothstep(25.0, 90.0, d / vI.y); alb *= mix(1.0, mix(1.08, 0.66, fan) * (0.72 + 0.6 * t1.z), away * (1.0 - inside));
+  float ao = mix(0.30, 1.0, smoothstep(-0.05, 0.45 + 0.25 * away, y)) * mix(1.0, mix(0.50, 0.95, smoothstep(0.42, 0.18, r)), inside) * (1.0 - 0.35 * groove * fine) * (1.0 - 0.3 * edge * fine);
+  float wet = mix(smoothstep(0.35, 0.65, t1.z * 0.6 + 0.4 * t2.w), 1.0, inside) * (1.0 - 0.85 * away), s = shCloudShadow(vW) * selfShadow(vW, N0) * mix(1.0, smoothstep(0.0, 0.5, dot(normalize(mix(vAx, N0, 0.3)), uSunDir) + 0.25), inside); vec3 S = shSunColor() * s;
   vec3 col = alb * (S * max(dot(N, uSunDir), 0.0) * mix(0.55, 1.0, ao) + shAmbient(N) * ao); float nv = max(dot(N, V), 0.0); col += (S * sunSpec(N, V, uSunDir, mix(0.62, 0.26, wet), 0.03) + mix(shAmbient(N), shSky(reflect(-V, N)), 0.6) * fres(nv, 0.03, mix(0.7, 0.35, wet)) * smoothstep(-0.2, 0.3, dot(reflect(-V, N0), vAx))) * ao;
   gl_FragColor = vec4(shAtmosphere(col, vW), 1.0);
 }`;
 // rows: [radius, height]; four meshes of falling detail in one index, so a stretch of body picks one by draw range
 function shellGeometry() {
-  const full = [[0.99, -0.22], [1.04, -0.02], [1.06, 0.14], [1.05, 0.30], [1.00, 0.46], [0.91, 0.62], [0.80, 0.77], [0.68, 0.89], [0.58, 0.96], [0.51, 0.985], [0.45, 0.93], [0.41, 0.80], [0.31, 0.78], [0.20, 0.88], [0.13, 0.93], [0.0, 0.87]], lods = [[54, full], [24, [0, 2, 4, 6, 8, 9, 11, 13, 15].map(i => full[i])], [12, [1, 4, 7, 9, 11, 15].map(i => full[i])], [6, [2, 6, 9, 13].map(i => full[i])]];
+  const full = [[0.99, -0.22], [1.04, -0.02], [1.06, 0.14], [1.05, 0.30], [1.00, 0.46], [0.91, 0.62], [0.80, 0.77], [0.68, 0.89], [0.58, 0.96], [0.51, 0.985], [0.45, 0.93], [0.41, 0.80], [0.31, 0.78], [0.20, 0.88], [0.13, 0.93], [0.0, 0.87]], lods = [[46, full], [20, [0, 2, 4, 6, 8, 9, 11, 13, 15].map(i => full[i])], [11, [1, 4, 7, 9, 11, 15].map(i => full[i])], [6, [2, 6, 9, 13].map(i => full[i])]];
   const p = [], uv = [], ix = [], lod = []; for (const [n, prof] of lods) { const base = p.length / 3, at = ix.length; prof.forEach(([r, y], j) => { const a = prof[Math.max(j - 1, 0)], b = prof[Math.min(j + 1, prof.length - 1)], dr = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dr, dy); for (let i = 0; i <= n; i++) { p.push(r, y, dr / l); uv.push(i / n, dy / l); } });
     for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < n; i++) { const a = base + j * (n + 1) + i, b = a + n + 1; ix.push(a, b, a + 1); if (j < prof.length - 2) ix.push(b, b + 1, a + 1); } lod.push([at, ix.length - at]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.userData.lod = lod; return g;
@@ -188,10 +189,10 @@ export function buildGrowth(radius, shadow, group, pieces, ctx = {}) {
   const grown = placeShells(radius), { shells } = grown, trees = placeTrees(radius), shell = shellGeometry(), SV = GLSL_NOISE + SHELL_V;
   GROWN.tGrown.value = paint(grown, trees, Q ? 4096 : 2048, Q ? 1024 : 512); ctx.renderer?.initTexture(GROWN.tGrown.value);
   const q = [0.3, 0.6, 1][Q], patch = v => v.c, size = (lo, hi) => shells.filter(v => v.size > lo && v.size <= hi);
-  plant(shell, size(1.7, 99), SV, SHELL_F, { key: patch, steps: [26 * q, 95 * q, 330 * q] }); plant(shell, size(0.8, 1.7), SV, SHELL_F, { key: patch, cast: false, steps: [5 * q, 34 * q, 150 * q], end: 1300 * q }); plant(shell, size(0, 0.8), SV, SHELL_F, { key: patch, cast: false, steps: [-1, 12 * q, 50 * q], end: 380 * q });
+  plant(shell, size(1.7, 99), SV, SHELL_F, { key: patch, steps: [26 * q, 110 * q, 420 * q] }); plant(shell, size(0.8, 1.7), SV, SHELL_F, { key: patch, cast: false, steps: [5 * q, 34 * q, 150 * q], end: 1300 * q }); plant(shell, size(0, 0.8), SV, SHELL_F, { key: patch, cast: false, steps: [-1, 12 * q, 50 * q], end: 380 * q });
   const leaf = { tLeaf: { value: leafMap() } }, kinds = [tree(11), tree(29, { trunk: 0.50, pads: 13, spread: 1.15 }), tree(43, { trunk: 0.72, pads: 9, spread: 0.9 }), tree(57, { pads: 7, dead: true }), tree(71, { trunk: 0.34, pads: 12, spread: 1.05 })];
   kinds.forEach((g, i) => plant(g, trees.filter((v, k) => (k * 7 % 13 === 5 ? 3 : [0, 1, 2, 4][k % 4]) === i), TREE_V, TREE_F, { steps: Q > 1 ? [95, 360] : [35, 160], extra: leaf }));
   const blades = []; for (let i = 0; i < [5000, 12000, 26000][Q]; i++) { const a = 185 + 800 * r() ** 1.1, x = (r() + r() - 1) * 32, m = mossAt(a, x), k = r(), t = x / profile(a)[0]; if (m < 0.25 + 0.5 * k) continue; blades.push({ a, t, h: radius(a / L, t) - 0.06, size: (0.45 + 0.85 * r() * r()) * (0.6 + 0.5 * m), turn: (r() - 0.5) * 1.6, lean: 0.45, seed: r(), tall: 0.6 + r() * 0.5 }); }
-  plant(tuft(), blades, GRASS_V, GRASS_F, { cast: false, end: 170 });
+  plant(tuft(), blades, GRASS_V, GRASS_F, { cast: false, end: 140 });
   return { shells: shells.length, widest: Math.round(Math.max(...shells.map(s => s.size)) * 21) / 10, trees: trees.length, tufts: blades.length };
 }

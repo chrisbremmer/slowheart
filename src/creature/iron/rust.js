@@ -60,14 +60,14 @@ Iron iron(vec2 uv, vec3 o, vec3 T, vec3 B, vec3 N, float wear, float crev, float
   float plate = a.x * smoothstep(0.75, 0.25, open + 0.35 * (1.0 - c.x));
   float flake = clamp(a.y * smoothstep(0.05, 0.4, open + 0.25 * big2) + 0.7 * c.y * smoothstep(0.35, 0.65, open), 0.0, 1.0) * (1.0 - wear);
   vec3 patina = mix(vec3(0.036, 0.026, 0.024), vec3(0.052, 0.039, 0.040), big2) * (0.75 + 0.5 * a.w);
-  vec3 rust = mix(vec3(0.094, 0.043, 0.027), vec3(0.082, 0.043, 0.039), smoothstep(0.35, 0.8, seed + 0.5 * (big2 - 0.5))) * (0.5 + 0.95 * a.w);
-  vec3 fresh = mix(vec3(0.180, 0.071, 0.030), vec3(0.185, 0.105, 0.048), clamp(crev * 1.2 + big2 - 0.6, 0.0, 1.0)) * (0.55 + 0.8 * a.w);
+  vec3 rust = mix(vec3(0.088, 0.045, 0.032), vec3(0.078, 0.044, 0.042), smoothstep(0.35, 0.8, seed + 0.5 * (big2 - 0.5))) * (0.5 + 0.95 * a.w);
+  vec3 fresh = mix(vec3(0.162, 0.073, 0.038), vec3(0.170, 0.102, 0.054), clamp(crev * 1.2 + big2 - 0.6, 0.0, 1.0)) * (0.55 + 0.8 * a.w);
   r.alb = mix(rust, patina, plate); r.alb = mix(r.alb, fresh, flake * 0.85);
   r.alb = mix(r.alb, fresh * 0.9, clamp(crev * 1.3 - 0.35 + 0.5 * (a.w - 0.5), 0.0, 1.0) * 0.6);
   r.rough = mix(0.86, 0.46, plate); r.rough = mix(r.rough, 0.95, flake);
   r.alb = mix(r.alb, vec3(0.030, 0.016, 0.013), a.z * 0.75 * (1.0 - 0.6 * wear)); r.rough = mix(r.rough, 0.9, a.z * 0.6);
   // Rust runs, then thin chalky salt, both drawn out along the part.
-  float st = b.w * smoothstep(0.02, 0.5, run); r.alb = mix(r.alb, vec3(0.150, 0.060, 0.027) * (0.6 + 0.6 * a.w), st * 0.42);
+  float st = b.w * smoothstep(0.02, 0.5, run); r.alb = mix(r.alb, vec3(0.132, 0.061, 0.034) * (0.6 + 0.6 * a.w), st * 0.42);
   float salt = smoothstep(0.62, 0.95, texture2D(tRustB, u2 * vec2(1.0, 2.0) + 0.37).w + 0.35 * (big - 0.5)) * smoothstep(0.45, 0.8, big2 + 0.35 * run) * (1.0 - 0.7 * wet); r.alb = mix(r.alb, vec3(0.42, 0.40, 0.37), salt * 0.5); r.rough = mix(r.rough, 0.9, salt);
   // Bare metal is grey-brown and scuffed, not chrome.
   r.metal = wear * 0.85; r.alb = mix(r.alb, vec3(0.215, 0.185, 0.168) * (0.7 + 0.5 * a.w), wear); r.rough = mix(r.rough, 0.40, wear);
