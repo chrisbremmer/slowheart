@@ -107,3 +107,11 @@ The computer is also in use for other work, so frame times can read too slow. Pr
 - `director.rising()`: bearing of the coming leap from the nose of the glider, NaN when none is on its way. The words under the boost bar use it.
 - The autopilot holds course 0 for the first leap. When the tail is under it picks, once, the most sunlit course without towers within 63 degrees.
 - Water: beyond about 500 m single drops and threads fade and a soft veil and vapour stand for them. The splash starts from the true girth (`girth(s)` in `src/fx/light.js`).
+
+## Second play test, 4f5b69f, mild left turn
+Good: the breach is close and in full view, the glider reads well. Faults, worst first:
+1. Steered run at 34 s: against the sun the head and throat look like clear glass, with vertical streaks and sky showing through. Probably the water film or veil drawn too strong or too bright from behind. Wet hide must stay opaque and dark.
+2. At 29 s a sheet of vapour covers the glider and half the screen for seconds, and at 34 s it cuts the body with stair-stepped edges.
+3. At 37 s the neck bends sharply just above the cloud, like a tap; the fold there needs a wider curve.
+4. Flat, hard-edged pale patches on a far tower at the right (34 and 37 s).
+5. The boost bar stayed empty for the whole flight after one boost at about 60 m above the deck; "Dip to the cloud tops" is shown all the time. Check that a new player fills it without searching.
