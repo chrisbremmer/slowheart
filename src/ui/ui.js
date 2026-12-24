@@ -168,7 +168,7 @@ export class Ui {
   // ---- numbers ----
   buildNumbers() {
     this.cells = {}; const dl = el('dl');
-    for (const [k, name] of [['fps', 'Frames per second'], ['ms', 'Frame time'], ['speed', 'Speed'], ['alt', 'Altitude'], ['pos', 'Position'], ['far', 'To the creature'], ['phase', 'Phase'], ['auto', 'Autopilot']]) dl.append(el('dt', { textContent: name }), this.cells[k] = el('dd'));
+    for (const [k, name] of [['fps', 'Frame rate'], ['ms', 'Frame time'], ['speed', 'Speed'], ['alt', 'Altitude'], ['pos', 'Position'], ['far', 'To the creature'], ['phase', 'Phase'], ['auto', 'Autopilot']]) dl.append(el('dt', { textContent: name }), this.cells[k] = el('dd'));
     this.numbers = el('aside', { id: 'numbers', hidden: true, ariaLabel: 'Numbers' }, dl, el('p', { className: 'keys', textContent: 'Keys 1 to 6 jump ahead, O autopilot, F closes this.' }));
     document.body.append(this.numbers);
   }
