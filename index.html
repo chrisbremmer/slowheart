@@ -11,8 +11,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Brygada+1918:ital,wght@0,400..700;1,400..700&display=swap">
 <style>
-/* Only what the loading screen and the title need, so words appear before any script. The rest is src/ui/ui.css. */
-:root{--ink:#0e1a2c;--sail:#f8edd8;--dim:#d8d3c8;--brass:#e2ae57;--edge:clamp(20px,4.2vw,72px);--serif:'Brygada 1918','Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif;--ticks:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 10%)}
+/* Only what the loading screen and the title need, so words appear before any script. The rest is src/ui/ui.css.
+   The picture fills the screen; words and buttons keep clear of notches, round corners and the bars of an app around it (--top, --foot, --edge).
+   The web font may never come. The next in line are as wide as it is, within a twentieth (Apple, then Windows, then Linux); Georgia's bold italic is a sixth wider. */
+:root{--ink:#0e1a2c;--sail:#f8edd8;--dim:#d8d3c8;--brass:#e2ae57;--top:env(safe-area-inset-top,0px);--foot:env(safe-area-inset-bottom,0px);--edge:max(clamp(20px,4.2vw,72px),env(safe-area-inset-left,0px) + 12px,env(safe-area-inset-right,0px) + 12px);--serif:'Brygada 1918','Iowan Old Style','Palatino Linotype',Palatino,'URW Palladio L',P052,Charter,'Noto Serif',Georgia,serif;--ticks:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 10%)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#101c30;color:var(--sail);font:400 17px/1.45 var(--serif);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -23,8 +25,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#101c30;color:var(--sa
 /* Darkens like less light in the lens: it multiplies the picture, so cream cloud stays cream and does not turn grey. */
 #shade{position:fixed;inset:0;z-index:5;pointer-events:none;mix-blend-mode:multiply;transition:opacity .5s ease-out;background:linear-gradient(#8d95a6,#fff 44%),radial-gradient(120% 78% at 0 100%,#77706f,#858083 30%,#bdbabd 58%,#fff 82%);background-blend-mode:multiply}
 #load.gone{opacity:0;pointer-events:none}
-#front{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(18px,3.6vh,44px) var(--edge) clamp(24px,5vh,56px);pointer-events:none}
-h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(58px,min(16vw,21vh),212px);line-height:.98;letter-spacing:-.022em}
+#front{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;justify-content:space-between;padding:calc(clamp(18px,3.6vh,44px) + var(--top)) var(--edge) calc(clamp(24px,5vh,56px) + var(--foot));pointer-events:none}
+h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(min(58px,17vw),min(16vw,21vh),212px);line-height:.98;letter-spacing:-.022em}
 #premise{margin:.35em 0 0;font-size:clamp(17px,min(2.3vw,3vh),27px);line-height:1.3;max-width:34em;text-wrap:balance}
 #wait{max-width:min(400px,100%)}
 #msg{font-size:20px;line-height:1.35}
@@ -48,28 +50,36 @@ h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(58px,mi
 <div id="load"></div>
 <main id="front">
   <header><h1>Slowheart</h1><p id="premise">Something a mile long swims under the clouds. Fly beside it.</p></header>
-  <div id="wait" role="status"><div id="msg">Loading</div><div id="track"><div id="bar"></div></div><p id="fault" hidden></p><button id="again" class="plate" type="button" hidden>Reload the page</button></div>
+  <div id="wait" role="status"><div id="msg">Loading</div><div id="track"><div id="bar"></div></div><p id="fault">If nothing moves here, scripts are off or blocked. Turn on JavaScript, or open Slowheart in a tab of its own.</p><button id="again" class="plate" type="button" hidden>Reload the page</button></div>
 </main>
 <div id="shade"></div>
-<noscript><p style="position:fixed;z-index:9;left:20px;bottom:120px;margin:0">Slowheart needs JavaScript. Turn it on and reload.</p></noscript>
 <script>
 // Runs before the libraries arrive: shows how much has landed, and says so plainly when something cannot work.
 (function () {
   var $ = function (id) { return document.getElementById(id); }, top = 0, B = window.shBoot = { failed: false, ready: false };
+  $('fault').hidden = true; // its first words are for a page where this script may not run
   // The first three tenths are the download, the rest is building the world.
   B.set = function (f, text) {
     if (B.failed) return; if (f > top) { top = Math.min(f, 1); $('bar').style.transform = 'scaleX(' + top + ')'; $('load').style.setProperty('--dawn', top.toFixed(3)); }
     if (text && $('msg').textContent !== text) $('msg').textContent = text;
   };
-  B.fail = function (text, detail) {
-    if (B.failed) return; B.failed = true; $('load').hidden = false; $('load').className = ''; $('front').inert = false; $('front').classList.remove('away'); $('wait').hidden = false; $('track').hidden = true; $('wait').setAttribute('role', 'alert');
+  // final: nothing that happens later can make this one good, so clear() leaves it.
+  B.fail = function (text, detail, final) {
+    if (final) B.final = true; if (B.failed) return; B.failed = true; $('load').hidden = false; $('load').className = ''; $('front').inert = false; $('front').classList.remove('away'); $('wait').hidden = false; $('track').hidden = true; $('wait').setAttribute('role', 'alert');
     $('msg').textContent = text; $('fault').textContent = detail || ''; $('fault').hidden = !detail; $('again').hidden = false; $('again').focus();
   };
+  // The world was built after all: whatever went wrong on the way was not needed.
+  B.clear = function () {
+    if (!B.failed || B.final) return; B.failed = false; $('wait').setAttribute('role', 'status'); $('track').hidden = false; $('msg').textContent = ''; $('fault').hidden = $('again').hidden = true;
+  };
   $('again').addEventListener('click', function () { location.reload(); });
+  // Only the game's own files count. A browser extension or a script of the page around the game may throw as it likes.
+  var home = new URL('./', document.baseURI).href, ours = function (url) { return !!url && (url.indexOf(home + 'src/') === 0 || url.indexOf(home + 'vendor/') === 0); };
   addEventListener('error', function (e) {
     if (B.ready || B.failed) return;
-    if (e.target && e.target.tagName === 'SCRIPT') B.fail('Part of the game did not arrive.', 'Check your connection, then reload.');
-    else if (e.message) B.fail('Slowheart could not start.', e.message);
+    if (e.target && e.target.tagName === 'SCRIPT') { if (ours(e.target.src)) B.fail('Part of the game did not arrive.', 'Check your connection, then reload.'); }
+    else if (e.target && e.target.tagName === 'LINK') { if (e.target.rel === 'stylesheet' && ours(e.target.href)) B.fail('Part of the game did not arrive.', 'Check your connection, then reload.', true); }
+    else if (e.message && (ours(e.filename) || /specifier|does not resolve/i.test(e.message))) B.fail('Slowheart could not start.', e.message);
   }, true);
   var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
   if (!gl) B.fail('This browser cannot draw the sky.', 'Slowheart needs WebGL 2. Try a current Chrome, Edge, Firefox or Safari, and check that hardware acceleration is on.');

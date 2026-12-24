@@ -23,4 +23,5 @@ Fly close to the clouds or the creature to charge the boost.
 
 F shows frame rate and flight numbers, 1 to 6 jump ahead to a moment, O hands over to the autopilot.
 
-Picture quality is chosen for you at first. A quality picked in the pause menu always wins; it starts with the next page load.
+Picture quality is chosen for you at first. A quality picked in the pause menu wins; it starts with the next page load.
+Only after the graphics card let go of the game does one visit start a level lower.

@@ -11,7 +11,7 @@ Units are metres, seconds, radians. Y is up. The player starts flying toward -Z.
 | `src/flight/` | flight (physics, chase camera) | `Flight` in flight.js |
 | `src/glider/` | glider model | `buildGlider(ctx) -> { object, update(dt, flight) }` |
 | `src/fx/` | spray, falling water, cloud wisps, speed streaks | `Fx`: `build()`, `object`, `reset()`, `update(dt)` |
-| `src/audio/` | wind, creature call | `Audio`: `start()` (from a click), `update(dt)`, `reset()`, `setMuted(b)`, `setPaused(b)` |
+| `src/audio/` | wind, creature call | `Audio`: `start()` (from a click), `update(dt)`, `follow(dt)` (a frame of a jump), `reset()`, `setMuted(b)`, `setPaused(b)` |
 | `src/ui/` | loading, start, pause, readouts, the player's settings | `Ui`: `build()`, `progress(f, text)`, `ready()`, `failed(message)`, `update(dt)`; `loadSettings()` in settings.js |
 | `src/input/` | keyboard, mouse, pad and touch | `Input`: `state`, `device`, `capture()`, `step(dt)`, `reset()` |
 | `src/core/`, `src/main.js`, `index.html`, `tools/` | lead | |
@@ -19,10 +19,10 @@ Units are metres, seconds, radians. Y is up. The player starts flying toward -Z.
 Change only your own folder. If you need something from another part, write it in your report; do not edit it.
 
 ## Frame order
-`input.step, autopilot.step, director.step, creature.step, flight.step` run in equal steps of at most 1/120 s. Then once per frame:
+`input.step, autopilot.step, director.step, creature.step, flight.step` run in equal steps of about 1/120 s (`steps(dt)` in core/shared.js says how many). Then once per frame:
 `creature.update, env.update, flight.updateCamera, fx.update, audio.update, ui.update`, then `env.render(scene, camera)`.
 A frame longer than 50 ms is flown as 50 ms; after a gap of over 250 ms (hidden tab, stall) the flight goes on from where it stopped.
-While `SH.goto` replays the flight up to a moment `ctx.replaying` is true: `audio.update` and `ui.update` are not called, and `audio.reset()` follows at the end.
+While `SH.goto` replays the flight up to a moment `ctx.replaying` is true: `audio.update` and `ui.update` are not called; `audio.follow(dt)` silently takes note of what the creature does, so the sound can come in at the right place.
 Events still fire during a replay, so a listener that makes a sound or shows a word must look at `ctx.replaying`.
 `reset()` must put a part back exactly to its start, with no leftovers. The same time steps must always give the same result: use seeded randomness, never `Math.random()` or the wall clock in anything that is drawn or simulated.
 Never allocate per frame in hot paths. Never compile a shader or upload a big texture after `build()`.
@@ -47,6 +47,7 @@ The creature does not get `ctx` itself but `ctx.director.pilot.view`: the same, 
 | `splash` | one end of the body falls back through the cloud tops: the head about 17 s after the breach, the tail about 11 s after that | `detail: { part: 'head' or 'tail', s, strength (about 0.3 to 1.25), position, time }` |
 | `lockloss` | the browser let go of the captured mouse, for example by Escape. Cancelable: unless `preventDefault()` is called, input pauses the game | |
 | `command` | a pad button in a menu. Cancelable: unless `preventDefault()` is called, input does it itself | `action`: `'start'`, `'pause'` or `'resume'` |
+| `padpress` | any button of a pad went down | |
 | `settings` | the player changed a setting | `key` |
 | `quality` | the automatic quality changed the number of pixels | `scale` |
 
@@ -58,7 +59,7 @@ First breach at 17 s, then every 75 s, and never less than 30 s after the tail w
 
 ## Settings and quality
 `ctx.settings` exists before any part is constructed: `sound, sensitivity (0.5..1.5), invertY, reducedShake, quality ('auto' or a level)`. Read it live.
-`ctx.quality` is `low`, `medium` or `high`, settled before the first constructor and fixed until the page reloads: `?q=` in the address, else the player's choice, else a measured guess (core/quality.js). The test page (`?test=1`) always gets `high` unless `?q=` says otherwise.
+`ctx.quality` is `low`, `medium` or `high`, settled before the first constructor and fixed until the page reloads: `?q=` in the address, else the player's choice, else a measured guess (core/quality.js). After a lost graphics card the next visit starts one level lower, once even against the choice. The test page (`?test=1`) always gets `high` unless `?q=` says otherwise.
 On `auto` the number of drawn pixels may later drop to 0.85, 0.72 or 0.6 of each edge when frames stay slow, never during a breach or the 4 s before it. A part learns of any new size through `env.resize(w, h)` and `U.uRes`. A window being dragged gets new buffers only once it has rested for 0.16 s.
 
 ## Light

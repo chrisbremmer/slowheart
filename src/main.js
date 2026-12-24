@@ -1,10 +1,10 @@
 // Start-up, the frame loop and the test hooks (window.SH). Parts only talk through ctx.
 import * as THREE from 'three';
-import { U } from './core/shared.js';
+import { U, steps } from './core/shared.js';
 import { MOMENTS, moment } from './core/moments.js';
 import { Director } from './core/director.js';
 import { Autopilot } from './core/autopilot.js';
-import { firstGuess, isChoice, Pace, remember } from './core/quality.js';
+import { afterLoss, firstGuess, isChoice, Pace, remember, remember30, rememberLoss, seen30 } from './core/quality.js';
 import { Env } from './env/env.js';
 import { Creature } from './creature/creature.js';
 import { Flight } from './flight/flight.js';
@@ -22,10 +22,10 @@ renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.Li
 renderer.info.autoReset = false;
 // The player's choices come first: every part may read ctx.settings and ctx.quality from its constructor on.
 // Quality: ?q= in the address, then the player's own choice, then a measured guess. Tests always get 'high' unless they ask.
-const settings = loadSettings(), pace = new Pace(), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), 1.5));
+const settings = loadSettings(), pace = new Pace(seen30()), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), Math.sqrt(1920 * 1080 / Math.max(innerWidth * innerHeight, 1)), 1.5)); // about the pixels of a full HD screen at most, whatever the shape of the window
 const auto = () => !TEST && !params.get('q') && !isChoice(settings.quality);
-const guess = auto() ? firstGuess(renderer.getContext(), innerWidth * innerHeight * pixelRatio() ** 2, matchMedia('(pointer: coarse)').matches) : null;
-const quality = guess?.level || params.get('q') || (TEST ? 'high' : settings.quality); pace.on = auto(); if (guess) { pace.reset(guess.step); renderer.resetState(); }
+const guess = auto() ? firstGuess(renderer.getContext(), innerWidth * innerHeight * pixelRatio() ** 2 || undefined, matchMedia('(pointer: coarse)').matches) : null;
+const forced = TEST || !!params.get('q'), quality = guess?.level || params.get('q') || (TEST ? 'high' : afterLoss(settings.quality)); pace.on = auto(); if (guess) { pace.reset(guess.step); renderer.resetState(); }
 const ctx = { renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(62, 16 / 9, 1, 40000), U, time: 0, autoplay: params.has('auto'), settings, quality, replaying: false, test: TEST, events: new EventTarget() };
 ctx.input = new Input(ctx); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx);
 ctx.env = new Env(ctx); ctx.creature = new Creature(ctx.director.pilot.view); ctx.flight = new Flight(ctx);
@@ -35,9 +35,10 @@ let fixedCam = null;
 
 // ---- size ----
 // New buffers cost a few frames, so while the window is being dragged the old picture is only stretched, with the right proportions.
+// Loaded in a frame that is not shown yet the window is 0 x 0: a few pixels then, for no buffer may be empty. Being shown is a resize.
 let sizeDue = 0, seenRatio = devicePixelRatio;
 function resize() {
-  sizeDue = 0; seenRatio = devicePixelRatio; const w = Math.max(innerWidth, 1), h = Math.max(innerHeight, 1);
+  sizeDue = 0; seenRatio = devicePixelRatio; const w = Math.max(innerWidth, 64), h = Math.max(innerHeight, 36);
   renderer.setPixelRatio(pixelRatio() * pace.scale); renderer.setSize(w, h, false); ctx.camera.aspect = w / h; ctx.camera.updateProjectionMatrix();
   renderer.getDrawingBufferSize(U.uRes.value); ctx.env.resize(U.uRes.value.x, U.uRes.value.y); pace.restart();
 }
@@ -48,10 +49,10 @@ function onResize() {
 }
 function reset() { ctx.time = 0; for (const p of parts) p.reset(); ctx.env.reset(); }
 function simulate(dt) {
-  const n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
+  const n = steps(dt), h = dt / n;
   for (let i = 0; i < n; i++) { ctx.time += h; ctx.input.step(h); if (ctx.autoplay) ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
   U.uTime.value = ctx.time; U.uDt.value = dt; ctx.creature.update(dt); ctx.env.update(dt);
-  ctx.flight.updateCamera(ctx.camera, dt); ctx.glider.update(dt, ctx.flight); ctx.fx.update(dt); if (running && !ctx.replaying) { ctx.audio.update(dt); ctx.ui.update(dt); }
+  ctx.flight.updateCamera(ctx.camera, dt); ctx.glider.update(dt, ctx.flight); ctx.fx.update(dt); if (ctx.replaying) ctx.audio.follow(dt); else if (running) { ctx.audio.update(dt); ctx.ui.update(dt); }
 }
 function draw() {
   if (fixedCam) { ctx.camera.position.copy(fixedCam.pos); ctx.camera.up.set(0, 1, 0); ctx.camera.lookAt(fixedCam.look); ctx.camera.fov = fixedCam.fov; ctx.camera.updateProjectionMatrix(); }
@@ -70,12 +71,12 @@ function loop(now) {
   simulate(Math.min(raw / 1000, 1 / 20)); draw();
 }
 const run = on => { on = on && !lost; if (on === running) return; running = on; last = 0; cancelAnimationFrame(due); if (on) { pace.restart(); due = requestAnimationFrame(loop); } };
-function paced() { resize(); const next = pace.advice(quality); if (next || pace.done) remember(next); const e = new Event('quality'); e.scale = pace.scale; ctx.events.dispatchEvent(e); }
+function paced() { resize(); const next = pace.advice(quality); if (next || pace.done) remember(next); if (pace.done && pace.is30) remember30(); const e = new Event('quality'); e.scale = pace.scale; ctx.events.dispatchEvent(e); }
 document.addEventListener('visibilitychange', () => { last = 0; });
 // The player's own choice of quality ends the automatic one. The level itself starts with the next page load, the full number of pixels at once.
 ctx.events.addEventListener('settings', e => { if (e.key !== 'quality') return; const was = pace.scale; remember(null); pace.on = auto(); pace.reset(); if (pace.scale === was) return; if (running) sizeDue = 1; else { resize(); draw(); } });
 // A lost graphics card takes every baked texture with it: stop, let the interface say so and offer a reload.
-canvas.addEventListener('webglcontextlost', () => { lost = true; run(false); ctx.audio.setPaused(true); document.exitPointerLock?.(); }); // the pointer comes back, or nobody could press the button
+canvas.addEventListener('webglcontextlost', () => { lost = true; run(false); if (!forced) rememberLoss(quality); ctx.audio.setPaused(true); document.exitPointerLock?.(); }); // the pointer comes back, or nobody could press the button
 const pct = (a, p) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : 0;
 const r1 = x => Math.round(x * 10) / 10;
 
@@ -97,7 +98,7 @@ window.SH = {
       if (!TEST) for (; i + 3 <= frames - 2 * warm; i += 3) simulate(1 / 20); // players wait for this: same steps of flight, fewer updates of wake and shadow
       for (; i < frames; i++) { simulate(1 / 60); if (cam === 'chase' && frames - i <= warm) draw(); }
       if (cam !== 'chase') { fixedCam = cam(ctx); ctx.env.reset(); for (let i = 0; i < warm; i++) draw(); }
-    } finally { ctx.replaying = false; last = 0; ctx.audio.reset(); }
+    } finally { ctx.replaying = false; last = 0; } // reset() has silenced the sound; its next update() comes in where the flight now is
   },
   camera(pos, look, fov = 55) { fixedCam = pos ? { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), fov } : null; ctx.env.reset(); for (let i = 0; i < 45; i++) draw(); },
   advance(sec) { const n = Math.max(1, Math.round(sec * 60)); for (let i = 0; i < n; i++) { simulate(1 / 60); if (!fixedCam || n - i < 30) draw(); } },

@@ -2,15 +2,16 @@
 // Start pauses. On the title A or Start begins; in the pause menu A, B or Start resumes.
 // Browsers show a pad only after one of its buttons is pressed; until then nothing is polled.
 import { Action, curve, deadZone } from './shape.js';
+import { LatestPad } from './latest.js';
 const INNER = 0.13, OUTER = 0.94, SOFT = 0.8, A = 0, B = 1, START = 9, down = (p, i, at = 0.5) => { const b = p.buttons[i]; return !!b && (b.pressed || b.value > at); };
 export class Gamepad {
   constructor(input) {
-    this.input = input; this.boost = new Action(); this.tether = new Action(); this.x = this.y = 0; this.count = 0; this.wait = 0; this.watching = false;
+    this.input = input; this.boost = new Action(); this.tether = new Action(); this.x = this.y = 0; this.count = 0; this.wait = 0; this.watching = false; this.latest = new LatestPad(p => p.axes.length >= 2);
     this.a = this.b = this.start = false; this.menu = () => this.onMenu(); this.pause = () => input.command('pause');
     addEventListener('gamepadconnected', () => { this.count++; this.watch(); });
-    addEventListener('gamepaddisconnected', () => { this.count = Math.max(0, this.count - 1); this.release(); if (!this.count && input.live && input.device === 'pad') this.pause(); }); // an empty battery should not fly into the sea
+    addEventListener('gamepaddisconnected', e => { const mine = this.latest.lost(e); this.count = Math.max(0, this.count - 1); if (this.count && !mine) return; this.release(); if (input.live && input.device === 'pad') this.pause(); }); // an empty battery should not fly into the sea
   }
-  find() { let p = null; for (const q of navigator.getGamepads()) if (q && q.connected && q.axes.length >= 2 && (!p || (q.mapping === 'standard' && p.mapping !== 'standard'))) p = q; return p; }
+  find() { const p = this.latest.find(); if (this.latest.pressed) this.input.ctx.events.dispatchEvent(new Event('padpress')); return p; }
   poll(dt) {
     if (!this.count || (this.wait -= dt) > 0) return; this.wait = 0.011; // about once a frame
     const p = this.find(); if (!p) { this.release(); return; }

@@ -25,8 +25,9 @@ async function session(o = {}) {
 }
 const tests = {
   async title(g) {
-    const { page } = g; await g.refuse(); await g.js('SH.ctx.autoplay = true');
-    const calm = await g.fly(0.5); await page.mouse.move(790, 20); await page.keyboard.down('KeyD'); await page.keyboard.down('KeyE');
+    const { page } = g; await g.refuse(); await g.js('SH.ctx.autoplay = true; SH.ctx.autopilot.reset()');
+    const calm = await g.fly(0.5); await g.js('SH.ctx.autopilot.reset()'); // the autopilot eases its own stick, so only the same half second from the same start compares
+    await page.mouse.move(790, 20); await page.keyboard.down('KeyD'); await page.keyboard.down('KeyE');
     const s = await g.fly(0.5); ok(near(s.x, calm.x, 1e-9) && near(s.y, calm.y, 1e-9) && !s.boost && !s.tether, 'title: firm input leaves the autopilot alone', s);
     await page.keyboard.up('KeyD'); await page.keyboard.up('KeyE'); await g.js('SH.ctx.autoplay = false'); await page.keyboard.down('KeyA'); ok((await g.fly(0.4)).x === 0, 'title: nothing before start'); await page.keyboard.up('KeyA');
     await page.keyboard.down('Space'); ok(await g.js('SH.ctx.game.started'), 'title: Space starts'); await page.keyboard.down('Space'); // auto-repeat
@@ -104,10 +105,10 @@ const tests = {
     console.log('       sweep', all[60].slice(24).map(r3).join(' '));
   },
   async pad(g) {
-    await g.refuse(); await g.js(`window.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [null, pad]; dispatchEvent(new Event('gamepadconnected')); pad.buttons[0].pressed = true`); await g.wait(200); ok(await g.js('SH.ctx.game.started'), 'pad: A starts'); ok(!(await g.fly(0.1)).boost, 'pad: without boosting'); await g.js('pad.buttons[0].pressed = false'); await g.fly(0.1);
+    await g.refuse(); await g.js(`window.pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [null, pad]; dispatchEvent(new Event('gamepadconnected')); SH.run(true)`); await g.wait(300); await g.js('pad.buttons[0].pressed = true'); await g.wait(300); ok(!(await g.js('SH.ctx.game.started')), 'pad: A held does nothing yet'); await g.js('pad.buttons[0].pressed = false'); await g.wait(300); ok(await g.js('SH.ctx.game.started'), 'pad: A starts, let go'); await g.js('SH.run(false)'); ok(!(await g.fly(0.1)).boost, 'pad: without boosting');
     await g.js('pad.axes[0] = 0.1'); ok((await g.fly(0.3)).x === 0, 'pad: dead zone'); await g.js('pad.axes[0] = 1; pad.axes[1] = -0.5; pad.buttons[7].value = 0.6'); let s = await g.fly(0.4); ok(s.x > 0.8 && s.y > 0.1 && s.boost, 'pad: stick and trigger', s); ok(await g.js('SH.ctx.input.device') === 'pad', 'pad: named as the device');
     await g.js('SH.ctx.game.pause(true); SH.ctx.game.pause(false); SH.run(false)'); ok(!(await g.fly(0.3)).boost, 'pad: trigger held through a pause is masked'); await g.js('pad.buttons[7].value = 0'); await g.fly(0.1); await g.js('pad.buttons[7].value = 1'); ok((await g.fly(0.1)).boost, 'pad: pressed again');
-    await g.js('pad.buttons[7].value = 0; pad.buttons[9].pressed = true'); await g.fly(0.1); await g.wait(50); ok(await g.js('SH.ctx.game.paused'), 'pad: Start pauses'); await g.js('pad.buttons[9].pressed = false'); await g.wait(100); await g.js('pad.buttons[1].pressed = true'); await g.wait(100); ok(!(await g.js('SH.ctx.game.paused')), 'pad: B resumes'); await g.js('SH.run(false)');
+    await g.js('pad.buttons[7].value = 0; SH.run(true)'); await g.wait(300); await g.js('pad.buttons[9].pressed = true'); await g.wait(300); ok(await g.js('SH.ctx.game.paused'), 'pad: Start pauses'); await g.js('pad.buttons[9].pressed = false'); await g.wait(300); await g.js('pad.buttons[1].pressed = true'); await g.wait(300); ok(!(await g.js('SH.ctx.game.paused')), 'pad: B resumes'); await g.js('SH.run(false)');
     await g.js('pad.connected = false; dispatchEvent(new Event("gamepaddisconnected"))'); s = await g.fly(0.5); ok(s.x === 0 && !s.boost, 'pad: unplugged mid-turn lets go', s);
   },
   async touch(g) {

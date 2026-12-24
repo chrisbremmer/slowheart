@@ -16,6 +16,7 @@ const CONTROLS = {
   pad: [['Steer', 'Left stick'], ['Boost', 'Hold A or the right trigger. ' + CHARGE], ['Pause', 'Start']],
 };
 const START = { mouse: 'Click to fly', touch: 'Tap to fly', pad: 'Press A to fly' };
+const SOUND = { touch: 'Tap for sound' }, SOUND_ELSE = 'Click or press a key for sound';
 const NOTE = 'slowheart.note';   // set once the phone note has been closed
 const FAST = 0.16;   // boost gained per second that counts as filling at full tilt
 const PHASE = { glide: 'Quiet flight', shape: 'Something below', breach: 'Breach', free: 'Free flight' };
@@ -24,7 +25,7 @@ export class Ui {
   constructor(ctx) {
     this.ctx = ctx; ctx.settings ||= loadSettings();
     this.builtQuality = ctx.settings.quality;   // ctx.quality is settled in main.js, before any part is made
-    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = false; this.hintLeft = 14; this.noteLeft = 0;
+    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = false; this.silent = 0; this.hintLeft = 14; this.noteLeft = 0;
     this.frames = new Float32Array(90); this.frameAt = 0; this.lastNow = 0;
     this.touch = matchMedia('(pointer: coarse)').matches; this.phone = this.touch && Math.min(screen.width, screen.height) < 600; this.hasPad = false; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
   }
@@ -33,7 +34,7 @@ export class Ui {
   progress(f, text) { window.shBoot.set(0.3 + 0.7 * f, text); }
   failed(message) { this.ctx.game.pause?.(false); window.shBoot.fail(message.replace(/: .*/s, '.'), message.replace(/^[^:]*: /, '')); }
   ready() {
-    if (window.shBoot.failed) return;
+    if (window.shBoot.final) return;
     if (this.ctx.test) { this.lift(); $('load').hidden = true; } else this.waiting = 1;
   }
   // The first live frames can take a while to reach the screen. Keep the cover on until the graphics card says some are done.
@@ -44,7 +45,7 @@ export class Ui {
     else if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) === gl.SIGNALED || ++this.waiting > 300) { gl.deleteSync(this.fence); this.waiting = 0; this.lift(); }
   }
   lift() {
-    const load = $('load'); window.shBoot.ready = true; $('wait').hidden = true; this.menu.hidden = false; this.go.focus({ preventScroll: true, focusVisible: false });
+    const load = $('load'); window.shBoot.clear(); window.shBoot.ready = true; $('wait').hidden = true; this.menu.hidden = false; this.go.focus({ preventScroll: true, focusVisible: false });
     load.className = 'gone'; setTimeout(() => { load.hidden = true; }, 950);
   }
 
@@ -68,7 +69,7 @@ export class Ui {
     addEventListener('resize', () => { if (!game.paused) return; const idle = !settle; settle = 40; if (idle) requestAnimationFrame(redraw); });
     renderer.domElement.addEventListener('webglcontextlost', () => {
       this.hidePanel(); window.SH?.run(false); this.hud.hidden = this.dusk.hidden = this.aim.hidden = true; this.stop.hidden = true; this.numbers.hidden = true; this.say(''); this.menu.hidden = true;
-      window.shBoot.fail('The graphics card let go of the game.', 'This can happen when the computer sleeps or another program needs the card. Reloading brings the sky back.');
+      window.shBoot.fail('The graphics card let go of the game.', 'This can happen when the computer sleeps or another program needs the card. Reloading brings the sky back.', true);
     });
   }
 
@@ -102,9 +103,9 @@ export class Ui {
 
   // ---- gamepad in the menus ----
   menuRoot() { return this.pause.open ? this.pause : this.menu; }
-  padFound(on) {
+  padFound(on, lost = false) {
     this.hasPad = on; this.pad.clear(); this.writeControls(); const g = this.ctx.game;
-    if (!on && this.ctx.input.device === 'pad' && g.started && !g.paused && !this.ctx.autoplay) g.pause(true);   // the batteries ran out: nobody is flying
+    if (lost && this.ctx.input.device === 'pad' && g.started && !g.paused && !this.ctx.autoplay) g.pause(true);   // the batteries ran out: nobody is flying
   }
   padStart() { const g = this.ctx.game; if (!g.started) { if (this.pause.open) this.hidePanel(); else this.go.click(); } else g.pause(!g.paused); }
   padBack() { if (this.pause.open) this.leave(); }
@@ -137,7 +138,13 @@ export class Ui {
     if (Math.abs(m.px - a.x) + Math.abs(m.py - a.y) > 0.2 || a.x !== a.x) { a.x = m.px; a.y = m.py; this.ring.style.transform = 'translate(' + a.x.toFixed(1) + 'px,' + a.y.toFixed(1) + 'px)'; }
     if (Math.abs(m.ax - a.ax) + Math.abs(m.ay - a.ay) > 0.2 || a.ax !== a.ax) { a.ax = m.ax; a.ay = m.ay; this.dot.style.transform = 'translate(' + a.ax.toFixed(1) + 'px,' + a.ay.toFixed(1) + 'px)'; }
   }
-  say(text, seconds = 2.5) { this.note.textContent = text; this.noteLeft = seconds; this.note.classList.toggle('on', !!text); }
+  say(text, seconds = 2.5) { this.asking = false; this.note.textContent = text; this.noteLeft = seconds; this.note.classList.toggle('on', !!text); }
+
+  // Once a visit, some seconds long, and gone as soon as there is sound.
+  askForSound(dt) {
+    if (!this.ctx.audio.blocked) { if (this.asking) this.say(''); this.silent = 0; return; }
+    this.silent += dt; if (this.silent > 1.5 && !this.asked && this.noteLeft <= 0 && this.ctx.game.started) { this.say(SOUND[this.hands()] || SOUND_ELSE, 6); this.asked = this.asking = true; }
+  }
 
   // Called once per drawn frame. Touches the page only when something visible changed.
   update(dt) {
@@ -145,6 +152,7 @@ export class Ui {
     if (this.waiting) this.watchFirstFrames(); else if (!this.pause.open && window.shBoot.ready) this.pad.poll(this.ctx.game.started);
     const now = performance.now(); if (this.lastNow) { this.frames[this.frameAt] = now - this.lastNow; this.frameAt = (this.frameAt + 1) % this.frames.length; } this.lastNow = now;
     if (this.noteLeft > 0 && (this.noteLeft -= dt) <= 0) this.say('');
+    this.askForSound(dt);
     if (!this.numbers.hidden && (this.slow -= dt) <= 0) { this.slow = 0.25; this.writeNumbers(); }
     if (this.hud.hidden) return;
     this.drawAim();
