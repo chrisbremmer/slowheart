@@ -1,7 +1,90 @@
-// BASELINE glider. Nose toward -Z, right wing toward +X, about 10 m span, origin at the centre of mass.
+// The glider and its pilot. Nose toward -Z, right wing toward +X, about 10.5 m span, origin at the centre of mass.
+// frame.js cuts wood, brass and wire; cloth.js the canvas; pilot.js the body; trail.js scarf and vapour; shaders.js paints and bends it all.
 import * as THREE from 'three';
+import { U, SUN_DIR } from '../core/shared.js';
+import { LIGHT_UNIFORMS } from '../env/lighting.js';
+import { V, clamp, mix, smooth, rng } from './kit.js';
+import { wing } from './shape.js';
+import { buildFrame } from './frame.js';
+import { buildCloth } from './cloth.js';
+import { buildPilot } from './pilot.js';
+import { Scarf, Vapour } from './trail.js';
+import { BODY_VERT, BODY_FRAG, CLOTH_VERT, CLOTH_FRAG, WIRE_VERT, WIRE_FRAG, SHADOW_VERT, SHADOW_FRAG } from './shaders.js';
+
+const SW = 2048, SH = 1024, G = 9.81, rest = () => new Promise(r => setTimeout(r));
+class Spring { constructor(w, z) { this.w = w; this.z = z; this.x = this.v = 0; } to(t, h) { this.v += ((t - this.x) * this.w * this.w - 2 * this.z * this.w * this.v) * h; this.x += this.v * h; return this.x; } zero(x = 0) { this.x = x; this.v = 0; } }
+
+function wireGeometry(wires) {
+  const n = 14, P = [], B = [], W = [], Gp = [], I = [];
+  for (const w of wires) { const o = P.length / 3; for (let i = 0; i <= n; i++) for (const s of [-1, 1]) { P.push(w.a.x, w.a.y, w.a.z); B.push(w.b.x, w.b.y, w.b.z); W.push(i / n, s, w.r, w.sag); Gp.push(w.ga, w.gb); } for (let i = 0; i < n; i++) { const a = o + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  const g = new THREE.BufferGeometry(), a = (k, d, s) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(d), s)); a('position', P, 3); a('aB', B, 3); a('aW', W, 4); a('aG', Gp, 2); g.setIndex(I); return g;
+}
+
+// A private shadow map: the whole craft seen from the sun, in glider space. This is what puts the pilot, mast and spars onto the cloth.
+class Shade {
+  constructor(renderer, meshes) {
+    this.r = renderer; this.scene = new THREE.Scene(); this.cam = new THREE.OrthographicCamera(); this.cam.matrixAutoUpdate = false; this.scene.matrixWorldAutoUpdate = false;
+    const depth = new THREE.DepthTexture(SW, SH, THREE.UnsignedIntType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
+    this.rt = new THREE.WebGLRenderTarget(SW, SH, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.depth = depth;
+    this.uniforms = { tShade: { value: depth }, uShadeM: { value: new THREE.Matrix4() }, uShadeR: { value: 10 } };
+    for (const [g0, cloth, u] of meshes) { let g = g0; if (g0.userData.casters) { g = new THREE.BufferGeometry(); g.setAttribute('position', g0.attributes.position); g.setAttribute('normal', g0.attributes.normal); g.setAttribute('aInfo', g0.attributes.aInfo); g.setIndex(new THREE.BufferAttribute(g0.index.array.slice(0, g0.userData.casters), 1)); }
+      const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, uniforms: u, vertexShader: SHADOW_VERT, fragmentShader: SHADOW_FRAG, defines: cloth ? { CLOTH: 1 } : {} })); m.frustumCulled = false; this.scene.add(m); }
+    this.hull = [[5.35, 1.0, 0.3], [3.2, 1.15, -1.5], [3.2, 1.0, 1.45], [4.8, 1.0, 1.1], [1.15, 0.5, 3.5], [0.4, -0.2, 3.7]].flatMap(([x, y, z]) => [V(x, y, z), V(-x, y, z)]).concat(V(0, 0.45, -2.65), V(0, 1.85, -0.6), V(0, -0.7, -0.9), V(0, -0.4, 0.9), V(0, 1.0, 3.0));
+    this.X = V(); this.Y = V(); this.m = new THREE.Matrix4(); this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+  }
+  render(sun, rise) {
+    const { X, Y, cam } = this; X.set(1, 0, 0); if (Math.abs(sun.x) > 0.93) X.set(0, 0, 1); X.addScaledVector(sun, -X.dot(sun)).normalize(); Y.crossVectors(sun, X);
+    let a = 1e9, b = -1e9, c = 1e9, d = -1e9, e = 1e9, f = -1e9; for (const p of this.hull) { const y = p.y + (Math.abs(p.x) / 5) ** 2 * rise, x = p.x * X.x + y * X.y + p.z * X.z, q = p.x * Y.x + y * Y.y + p.z * Y.z, z = p.x * sun.x + y * sun.y + p.z * sun.z; a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, q); d = Math.max(d, q); e = Math.min(e, z); f = Math.max(f, z); }
+    const g = 0.14; cam.left = a - g; cam.right = b + g; cam.bottom = c - g; cam.top = d + g; cam.near = 0; cam.far = f - e + 2 * g + 0.4; cam.updateProjectionMatrix();
+    cam.matrixWorld.makeBasis(X, Y, sun).setPosition(sun.x * (f + g + 0.2), sun.y * (f + g + 0.2), sun.z * (f + g + 0.2)); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); cam.matrixWorldAutoUpdate = false;
+    this.uniforms.uShadeR.value = cam.far; this.uniforms.uShadeM.value.copy(this.bias).multiply(this.m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const r = this.r, old = r.getRenderTarget(); r.setRenderTarget(this.rt); r.clear(true, true, false); r.render(this.scene, cam); r.setRenderTarget(old);
+  }
+}
+
 export async function buildGlider(ctx) {
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -2.4, -5, 0.5, 1.2, 0, 0.25, 0.8, 0, 0, -2.4, 0, 0.25, 0.8, 5, 0.5, 1.2], 3)); g.computeVertexNormals();
-  const object = new THREE.Group(); object.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x8a5a3a, side: THREE.DoubleSide })));
-  return { object, update(dt, flight) {} };
+  const { kit, wires } = buildFrame(); await rest(); kit.add(buildPilot(), kit.near); await rest(); kit.add(buildPilot(1.9), kit.far); await rest();
+  const body = kit.geometry(), cloth = buildCloth(), rig = { uWing: { value: new THREE.Vector4() }, uTail: { value: new THREE.Vector4() }, uBody: { value: new THREE.Vector4() }, uAir: { value: new THREE.Vector4(1, 0.3, 0, 0) } };
+  const shade = new Shade(ctx.renderer, [[body, false, rig], [cloth, true, rig]]), wet = { uWet: { value: new THREE.Vector4(0.35, 0, 0, 0) } }, rot = { uRot: { value: new THREE.Matrix3() } };
+  const rand = rng(71), pa = [], pb = []; for (let i = 0; i < 8; i++) { const s = i % 2 ? 1 : -1, p = wing(s, 0.7 + rand() * 6.8, 0.22 + rand() * 0.62); pa.push(new THREE.Vector4(p.x, p.z, 0.06 + rand() * 0.10, 0.05 + rand() * 0.07)); pb.push(new THREE.Vector4((rand() - 0.5) * 0.9, rand(), 0, 0)); }
+  const base = { ...LIGHT_UNIFORMS, ...rig, ...shade.uniforms, ...wet, ...rot }, object = new THREE.Group(), all = [];
+  const add = (g, m, order = 0) => { const q = new THREE.Mesh(g, m); g.boundingSphere = new THREE.Sphere(V(0, 0.3, 0.4), 6.6); q.renderOrder = order; object.add(q); all.push(q); return q; };
+  const bodyMesh = add(body, new THREE.ShaderMaterial({ uniforms: base, vertexShader: BODY_VERT, fragmentShader: BODY_FRAG })), at = V(), CLOSE = 8.5;
+  bodyMesh.onBeforeRender = (r, s, cam) => { const near = at.setFromMatrixPosition(object.matrixWorld).distanceTo(cam.position) < CLOSE; body.setDrawRange(...(near ? body.userData.close : body.userData.afar)); }; // the pilot has a finer body for close pictures
+  add(cloth, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...base, uPatch: { value: pa }, uPatchB: { value: pb } }, vertexShader: CLOTH_VERT, fragmentShader: CLOTH_FRAG }));
+  add(wireGeometry(wires), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, uniforms: { ...LIGHT_UNIFORMS, ...rig, uRes: U.uRes }, vertexShader: WIRE_VERT, fragmentShader: WIRE_FRAG }), 5);
+  const scarf = new Scarf({ ...rig, ...shade.uniforms }); scarf.mesh.geometry.boundingSphere = new THREE.Sphere(V(0, 0.3, 0.4), 6.6); object.add(scarf.mesh); shade.scene.add(scarf.caster);
+  const vapour = new Vapour(ctx); ctx.scene.add(vapour.mesh);
+
+  // State that lags the flight: springs for wings, surfaces, body and head.
+  const S = { l: new Spring(10, 0.32), r: new Spring(10.6, 0.32), hx: new Spring(11, 0.8), hy: new Spring(10, 0.8), lean: new Spring(6.5, 0.7), pull: new Spring(6, 0.7), turn: new Spring(4.5, 0.85), nod: new Spring(4.5, 0.85), load: new Spring(9, 0.8), rate: new Spring(12, 0.8) };
+  const q0 = new THREE.Quaternion(), dq = new THREE.Quaternion(), inv = new THREE.Quaternion(), om = V(), sun = V(), d = V(), tips = [V(), V()], tipAt = [wing(-1, 9.8, 1), wing(1, 9.8, 1)], amount = [0, 0], one = V(1, 1, 1), M = new THREE.Matrix4(); let last = Infinity, phase = 0, t = 0, tick = 0;
+  const reset = f => { q0.copy(f.quat); S.l.zero(0.14); S.r.zero(0.14); for (const k of ['hx', 'hy', 'lean', 'pull', 'turn', 'nod', 'rate']) S[k].zero(); S.load.zero(1); phase = 0; t = 0; tick = 0; amount[0] = amount[1] = 0; scarf.reset(); vapour.reset(); };
+  const api = {
+    object,
+    update(dt, f) {
+      if (ctx.time <= last) reset(f); // time only runs backwards when the game starts over
+      last = ctx.time; const inp = ctx.input.state, speed = f.speed;
+      // Turning rates in glider axes, from the change of attitude.
+      inv.copy(q0).invert(); dq.multiplyQuaternions(inv, f.quat); q0.copy(f.quat); const sg = dq.w < 0 ? -2 : 2; om.set(dq.x, dq.y, dq.z).multiplyScalar(sg / Math.max(dt, 1e-4)); if (om.length() > 8) om.setLength(8);
+      const load = clamp(Math.max(f.load || 1, 1 + (om.x * speed) / G * 0.6), -2, 9), k = speed / 62, n = Math.max(1, Math.ceil(dt * 120 - 1e-6)), h = dt / n;
+      inv.copy(f.quat).invert(); let look = 0, up = 0; const sp = ctx.creature?.spine?.data;
+      if (sp) { d.set(sp[96] - f.pos.x, sp[97] - f.pos.y, sp[98] - f.pos.z); const far = d.length(), w = smooth(-60, 60, sp[97]) * smooth(1500, 500, far); d.applyQuaternion(inv).normalize(); const front = smooth(-0.75, 0.0, -d.z); look = Math.atan2(-d.x, -d.z) * w * front; up = Math.asin(clamp(d.y, -1, 1)) * w * front; }
+      for (let i = 0; i < n; i++) {
+        t += h; phase += h * (13 + 14 * k); const gust = Math.sin(t * 2.3) * 0.5 + Math.sin(t * 5.9 + 1) * 0.3 + Math.sin(t * 11.3 + 2) * 0.2, gu2 = Math.sin(t * 2.7 + 4) * 0.5 + Math.sin(t * 6.7 + 2) * 0.3 + Math.sin(t * 12.1) * 0.2, b = 0.012 * k + 0.05 * (f.buffet || 0);
+        S.load.to(load, h); const p = S.rate.to(om.z, h), hx = S.hx.to(clamp(inp.x, -1, 1), h), hy = S.hy.to(clamp(inp.y, -1, 1), h), lift = 0.52 * Math.tanh(S.load.x * 0.26);
+        S.l.to(lift - p * 0.030 + gust * b, h); S.r.to(lift + p * 0.030 + gu2 * b, h);
+        S.lean.to(clamp(hx * 0.8 - p * 0.18, -1, 1), h); S.pull.to(clamp(hy + om.x * 0.25, -1, 1), h);
+        S.turn.to(clamp(mix(-hx * 0.55, look, Math.min(1, Math.abs(look) * 1.5)) + 0.10 * Math.sin(t * 0.37) * Math.sin(t * 0.91), -1.15, 1.15), h); S.nod.to(clamp(-0.05 + hy * 0.12 + up * 0.7, -0.35, 0.5), h);
+      }
+      const u = rig, shake = Math.sin(phase * 1.31) * 0.006 * k; u.uWing.value.set(clamp(S.l.x, -0.4, 1.0), clamp(S.r.x, -0.4, 1.0), -S.hx.x * 0.15 + S.hy.x * -0.02 + shake, S.hx.x * 0.15 - S.hy.x * 0.02 - shake);
+      u.uTail.value.set(-0.25 * S.hy.x + om.x * 0.03 + 0.04 + shake, -0.24 * S.hx.x + om.z * 0.02, 0, 0); u.uBody.value.set(S.lean.x, S.pull.x, S.turn.x, S.nod.x); u.uAir.value.set(clamp(0.55 + 0.45 * S.load.x, -0.6, 2.4), clamp(0.20 + 0.42 * k * k + (f.buffet || 0) * 0.9, 0, 2.2), phase, Math.sin(t * 1.9));
+      wet.uWet.value.x = 0.38; rot.uRot.value.setFromMatrix4(M.makeRotationFromQuaternion(f.quat)); scarf.update(dt, f.quat, f.vel, speed); if (!(tick++ & 1)) shade.render(sun.copy(SUN_DIR).applyQuaternion(inv), Math.max(S.l.x, S.r.x));
+      const pull = Math.max(S.load.x, 0), hard = smooth(2.4, 4.6, pull) * smooth(38, 60, speed); amount[0] = hard * (0.75 + 0.25 * smooth(-1, 1, -om.z)); amount[1] = hard * (0.75 + 0.25 * smooth(-1, 1, om.z));
+      for (let i = 0; i < 2; i++) { const s = i ? S.r.x : S.l.x; tips[i].copy(tipAt[i]); tips[i].y += s; tips[i].applyQuaternion(f.quat).add(f.pos); } vapour.update(dt, tips, amount);
+    },
+  };
+  const others = (cloth.index.count + all[2].geometry.index.count + scarf.mesh.geometry.index.count) / 3;
+  api.stats = { triangles: body.userData.close[1] / 3 + others, afar: body.userData.afar[1] / 3 + others };
+  api.debug = { S, rig, amount }; return api;
 }
