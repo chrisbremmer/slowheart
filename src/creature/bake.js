@@ -72,8 +72,8 @@ float H(vec2 q, bool full){
   vec3 c = cellW(p/vec3(9.,7.,7.) + .35*shNoise(p/4.)); float cr = 1.-smoothstep(0.,.10,c.x); h -= .34*tp*hard*cr; cav *= 1.-.32*hard*cr;
   // Long creases round the body and smaller broken ones.
   float a = rid(gN(p*vec3(1./10.,1./23.,1./23.) + vec3(.7*shNoise(p/17.),0.,0.))), b = rid(gN(p*vec3(1./3.6,1./7.,1./7.)+17.));
-  float soft = (1.-.65*pm)*mix(.22, 1., smoothstep(.36,.66, shNoise(p/31.+11.))); h -= soft*tp*(.62*pow(a,16.) + .20*pow(b,11.)); cav *= 1.-soft*(.40*pow(a,16.)+.18*pow(b,11.));
-  h += tp*(1.25*shNoise(p/11.) + .34*shNoise(p/4.1+9.) + .08*shNoise(p/1.5+3.) + .03*shNoise(p/.7));
+  float soft = (1.-.65*pm)*mix(.10, 1., smoothstep(.45,.72, shNoise(p/31.+11.))); h -= soft*tp*(.48*pow(a,16.) + .11*pow(b,11.)); cav *= 1.-soft*(.36*pow(a,16.)+.13*pow(b,11.));
+  h += tp*(1.25*shNoise(p/11.) + .20*shNoise(p/4.1+9.) + .03*shNoise(p/1.5+3.));
   // Blubber dimples.
   float dm = shNoise(p/5.2+31.); h -= .30*tp*smoothstep(.62,.80,dm);
   // Scars: rakes, long cuts, ring marks. Pale and slightly raised at the edges, slick in the middle.
@@ -84,6 +84,9 @@ float H(vec2 q, bool full){
     if (abs(along) < 1.) { h += (.34*rim - .55*k)*min(wd,1.4); pale = max(pale, B.y*clamp(k*1.1 + .45*rim*shNoise(p/.8), 0., 1.)); } }
   // Small round bites everywhere.
   for (int o = 0; o < 2; o++) { vec3 u = p/(o==0?15.:6.5)+float(o)*13., i = floor(u); vec3 hs = shHash3(i); float r = length(u-i-.3-.4*hs)*(o==0?15.:6.5), m = (o==0?1.7:.7)*(.6+.8*hs.y); if (hs.z > (o==0?.45:.35)) { float k = smoothstep(m, m*.55, r+.3*(shNoise(p/.6)-.5)); h -= .28*k*m*.6; pale = max(pale, .62*k*hs.x); } }
+  // Rings left by old barnacles: small, pale, crowded in places and absent in others.
+  float ck = smoothstep(.50,.62, shNoise(p/19.+53.) + .30*smoothstep(.13,.04,s) - .30*smoothstep(.5,.8,s) - .35*smoothstep(1.0,.5,at));
+  if (ck > 0.) for (int o = 0; o < 2; o++) { float cs = o==0 ? 4.7 : 3.3; vec3 u = p/cs + float(o)*7.3, i = floor(u), hs = shHash3(i+5.); if (hs.x > .30 + .7*(1.-ck)) { float r = length(u-i-.5-(hs-.5)*.36)*cs, r0 = cs*(.17+.13*hs.z), k = (r-r0)/(.075*cs*.5+.10); float ring = exp(-k*k); pale = max(pale, ring*(.55+.45*hs.y)); h += .10*ring - .07*smoothstep(r0, r0*.6, r); } }
   return h;
 }
 vec4 bake(vec2 uv){

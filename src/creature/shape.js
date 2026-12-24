@@ -44,7 +44,7 @@ export function shapePoint(s, th, out) {
   // Long muscle seams on the flanks and either side of the back.
   r -= sstep(0.17, 0.26, s) * taper * (2.4 * gauss((at - 1.72 - 0.08 * noise(z / 90, 1, 0)) * R, 5.5 * taper + 1.2) + 1.5 * gauss((at - 0.62) * R, 6 * taper + 1));
   // Ribs just showing under the skin of the chest and belly.
-  r += 0.9 * taper * sstep(0.2, 0.25, s) * (1 - sstep(0.46, 0.56, s)) * sstep(0.7, 1.1, at) * (1 - sstep(2.1, 2.5, at)) * Math.sin((z + at * 26) / 17 * PI * 2 + 0.8 * noise(z / 40, at * 2, 3)) * (0.6 + 0.4 * noise(z / 60, at * 3, 9));
+  r += 0.75 * taper * sstep(0.2, 0.25, s) * (1 - sstep(0.46, 0.56, s)) * sstep(0.7, 1.1, at) * (1 - sstep(2.1, 2.5, at)) * Math.sin((z + at * 26) / 21 * PI * 2 + 2.6 * noise(z / 40, at * 2, 3)) * Math.max(0, 0.3 + 1.1 * noise(z / 60, at * 1.5, 9));
   // Rolls of hide behind the jaw and round the fin roots, where the neck folds.
   const neck = sstep(0.092, 0.115, s) * (1 - sstep(0.15, 0.2, s)) * sstep(0.7, 1.3, at) * (1 - sstep(2.15, 2.5, at));
   if (neck > 0) { const f = Math.sin((z + 16 * Math.sin(at * 2.2) + 15 * noise(z / 26, at * 2.1, sg) + 5 * noise(z / 9, at * 5, sg)) / 14 * PI * 2); r += neck * (0.25 + 0.95 * Math.max(0, 0.5 + noise(z / 19 + 40, at * 3.1, sg * 2))) * (Math.pow(0.5 + 0.5 * f, 0.7) * 2 - 1.1); }

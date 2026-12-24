@@ -22,10 +22,10 @@ export function buildLids(body) {
     body.at(ss, th, o); const skin = Math.hypot(o[0], o[1]), i = ((a / (Math.PI * 2)) * 48 + 48) % 48, i0 = Math.floor(i), rm = mix(ring[i0 % 48], ring[(i0 + 1) % 48], i - i0);
     const outer = mix(rm, skin, sstep(0.62, 0.86, q)); let r = mix(ballR, outer, sstep(0.02, 0.72, q));
     // The lid is a thick wet roll, then folds that crowd together above the eye and loosen below it.
-    const heavy = up ? 1.25 : 0.85, n = 0.6 * noise(c * 2.2 + 3, s * 2.2, q * 5) + 0.3 * noise(c * 7, s * 7, q * 11 + 5); r += heavy * 1.9 * gauss(q - 0.115, 0.075) * (q < 0.03 ? q / 0.03 : 1) - (q < 0.02 ? 0.9 * (1 - q / 0.02) : 0);
+    const uw = sstep(-0.45, 0.45, -s), heavy = mix(0.85, 1.25, uw), n = 0.6 * noise(c * 2.2 + 3, s * 2.2, q * 5) + 0.3 * noise(c * 7, s * 7, q * 11 + 5); r += heavy * 1.9 * gauss(q - 0.115, 0.075) * (q < 0.03 ? q / 0.03 : 1) - (q < 0.02 ? 0.9 * (1 - q / 0.02) : 0);
     r = q > 0.03 ? Math.max(r, ballR + 0.35 + 1.2 * sstep(0.03, 0.2, q)) : r;
-    const f = Math.sin((q * (up ? 5.4 : 4.3) + 0.55 * n + 0.12 * Math.sin(a * 3)) * Math.PI * 2), band = sstep(0.17, 0.27, q) * (1 - sstep(0.62, 0.9, q)); r += band * heavy * 1.05 * (Math.pow(0.5 + 0.5 * f, 0.55) * 2 - 1.25) + band * n * 0.9;
-    r += (up ? 1.6 : 0.5) * gauss(q - 0.36, 0.17); r += mix(0.12, -0.45, sstep(0.93, 1, q));
+    const f = Math.sin((q * mix(4.3, 5.4, uw) + 0.55 * n + 0.12 * Math.sin(a * 3)) * Math.PI * 2), band = sstep(0.17, 0.27, q) * (1 - sstep(0.62, 0.9, q)); r += band * heavy * 1.05 * (Math.pow(0.5 + 0.5 * f, 0.55) * 2 - 1.25) + band * n * 0.9;
+    r += mix(0.5, 1.6, uw) * gauss(q - 0.36, 0.17); r += mix(0.12, -0.45, sstep(0.93, 1, q));
     out[0] = Math.sin(th) * r; out[1] = Math.cos(th) * r; out[2] = 0; out[3] = ss; out[4] = th; out[5] = mix(1, 0.42 + 0.58 * Math.pow(0.5 + 0.5 * f, 0.5), band) * (q < 0.05 ? 0.45 + q * 11 : 1); return out;
   };
   const p = [], c = []; let k = 0;
@@ -67,7 +67,7 @@ export function buildBalls(centre, aux) {
       vec3 rd = refract(-v, n, .75); float irR = .66*R, pl = .66*R, dn = dot(rd, g); vec3 ro = vW - vC; float t = (pl - dot(ro,g))/min(dn, -.05); vec3 h = ro + rd*max(t,0.); vec2 e = vec2(dot(h,ex), dot(h,ey))/irR; float r = length(e), a = atan(e.y, e.x);
       float fib = shNoise(rad(a,14.,r*2.2))*.55 + shNoise(rad(a,37.,r*3.5+4.))*.32 + shNoise(rad(a,83.,r*5.))*.2, cry = smoothstep(.45,.75, shNoise(rad(a,6.3,r*5.5)));
       vec2 pe = e/vec2(mix(.30,.60,uPupil), mix(.085,.30,uPupil)); float pr = pow(pow(abs(pe.x),2.4)+pow(abs(pe.y),2.0), .44) + .06*(shNoise(rad(a,9.,0.))-.5), pup = smoothstep(.94, 1.06, pr);
-      vec3 iris = mix(vec3(.62,.30,.055), vec3(.23,.085,.018), smoothstep(.45,.95,r)); iris = mix(iris, vec3(.80,.55,.16), smoothstep(1.9,1.0,pr)*.75); iris *= .35+1.25*fib; iris *= 1.-.55*cry; iris = mix(iris, vec3(.012,.016,.020), smoothstep(.72,.97,r));
+      vec3 iris = mix(vec3(.44,.225,.055), vec3(.15,.062,.018), smoothstep(.40,.92,r)); iris = mix(iris, vec3(.60,.42,.14), smoothstep(1.9,1.0,pr)*.75); iris *= .35+1.25*fib; iris *= 1.-.55*cry; iris = mix(iris, vec3(.012,.016,.020), smoothstep(.72,.97,r));
       float sh = shCloudShadow(vC), lid = smoothstep(.50,-.02, dot(n0,vUp)+.10*(shNoise(n0*7.)-.5))*.80+.20; vec3 sun = shSunColor()*sh;
       // Sun bent by the cornea lights the far side of the iris.
       float cau = .25 + 1.5*smoothstep(-.9,.9, dot(e, -vec2(dot(uSunDir,ex), dot(uSunDir,ey)))) ; float lit = smoothstep(-.15,.5, dot(g,uSunDir)); vec3 inner = iris*(sun*lit*cau*.40 + shAmbient(g)*.80)*pup; inner *= smoothstep(1.25,.9,r)*.9+.1; inner += vec3(.05,.10,.12)*pow(max(1.-pr,0.),2.)*.02;
