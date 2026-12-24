@@ -56,7 +56,7 @@ Iron iron(vec2 uv, vec3 o, vec3 T, vec3 B, vec3 N, float wear, float crev, float
   float big = shNoise(o * 0.55 + seed * 91.0), big2 = shNoise(o * 1.7 + seed * 37.0 + 9.0);
   wear = clamp(wear * 1.5 - 0.35 * a.z + 0.5 * (big2 - 0.5), 0.0, 1.0) * step(0.02, wear);
   // How far gone this part is: mostly dark, tight patina, or mostly open rust.
-  float open = clamp(0.10 + 0.75 * (seed - 0.45) + 1.3 * (big - 0.5) + 0.6 * crev, 0.0, 1.0);
+  float open = clamp(-0.04 + 1.10 * smoothstep(0.62, 0.95, seed) + 1.1 * (big - 0.5) + 0.6 * crev, 0.0, 1.0);
   float plate = a.x * smoothstep(0.75, 0.25, open + 0.35 * (1.0 - c.x));
   float flake = clamp(a.y * smoothstep(0.05, 0.4, open + 0.25 * big2) + 0.7 * c.y * smoothstep(0.35, 0.65, open), 0.0, 1.0) * (1.0 - wear);
   vec3 patina = mix(vec3(0.036, 0.026, 0.024), vec3(0.052, 0.039, 0.040), big2) * (0.75 + 0.5 * a.w);
@@ -86,6 +86,8 @@ vec3 lightIron(Iron m, vec3 N, vec3 v, vec3 p, float vis, float ao, vec3 hn, flo
   vec3 amb = shAmbient(n) * mix(1.0, 0.16, hide) * ao;
   vec3 c = m.alb * (1.0 - m.metal) * (sun * nl + amb);
   vec3 h = normalize(uSunDir + v), F0 = mix(vec3(0.035), m.alb * 1.7, m.metal); float vh = max(dot(v, h), 0.0), a = m.rough * m.rough;
+  // Links too small to resolve scatter the sun, they do not sparkle.
+  vec3 qx = dFdx(N), qy = dFdy(N); float spread = min(0.5 * (dot(qx, qx) + dot(qy, qy)), 1.0); a = sqrt(min(a * a + spread, 1.0));
   vec3 F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0); float k = a * 0.5 + 0.04;
   c += sun * nl * F * ggx(max(dot(n, h), 0.0), a) / (4.0 * (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
   vec3 r = reflect(-v, n), re = normalize(mix(r, n, a)); float so = clamp(pow(nv + ao, 1.0 + 2.0 * (1.0 - m.rough)) - 1.0 + ao, 0.0, 1.0);
@@ -95,6 +97,6 @@ vec3 lightIron(Iron m, vec3 N, vec3 v, vec3 p, float vis, float ao, vec3 hn, flo
   // Water film: a second, tight highlight on a smoother normal.
   vec3 wn = normalize(mix(n, N, 0.62)), wr = reflect(-v, wn); float wv = max(dot(wn, v), 0.0), f = 0.022 + 0.978 * pow(1.0 - wv, 5.0), wh = near * smoothstep(0.2, -0.25, dot(wr, hn));
   c = c * (1.0 - f * m.coat) + m.coat * f * mix(shSky(wr), shAmbient(hn) * dark, wh) * so;
-  float wl = max(dot(wn, uSunDir), 0.0); c += m.coat * sun * smoothstep(0.0, 0.1, wl) * (0.022 + 0.978 * pow(1.0 - vh, 5.0)) * ggx(max(dot(wn, h), 0.0), 0.055) * 0.25;
+  float wl = max(dot(wn, uSunDir), 0.0); c += m.coat * sun * smoothstep(0.0, 0.1, wl) * (0.022 + 0.978 * pow(1.0 - vh, 5.0)) * ggx(max(dot(wn, h), 0.0), sqrt(0.003 + spread)) * 0.25;
   return c; }
 `;

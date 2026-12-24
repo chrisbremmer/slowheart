@@ -5,6 +5,7 @@
 // All state is plain numbers: the same steps always give the same result.
 import * as THREE from 'three';
 import { SPINE_N, BODY_LENGTH } from '../core/shared.js';
+import { profile } from './shape.js';
 
 const N = SPINE_N, L = BODY_LENGTH, SEG = L / (N - 1), DS = 4, PN = 4096, PM = PN - 1; // path points every 4 m, 16 km of them
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
@@ -22,17 +23,19 @@ export const FIN_NODES = 10;                               // joints in each fin
 // Pectorals, pelvics, tail flukes. theta: root on the right side. fold, open, wide: angle between spar and straight back when
 // shut, hanging in the air and spread for the dive. droop: how far it hangs in each. bow: bend along the whole length, back and down. tau: delay per joint.
 export const FINS = [
-  { s: 0.178, theta: 1.98, len: 232, fold: 0.34, open: 0.58, wide: 1.12, droop: [0.55, 0.62, 0.10], bow: [0.46, 0.38], beat: 0.13, tau: 0.17 },
-  { s: 0.560, theta: 2.02, len: 78, fold: 0.30, open: 0.66, wide: 0.90, droop: [0.40, 0.45, 0.15], bow: [0.42, 0.25], beat: 0.13, tau: 0.12 },
+  { s: 0.178, theta: 1.98, len: 232, fold: 0.34, open: 0.66, wide: 0.86, droop: [0.55, 0.80, 0.98], bow: [0.40, 0.30], beat: 0.13, tau: 0.17 },
+  { s: 0.560, theta: 2.02, len: 84, fold: 0.30, open: 0.62, wide: 0.44, droop: [0.40, 0.70, 0.90], bow: [0.55, 0.32], beat: 0.13, tau: 0.12 },
   { s: 0.972, theta: 1.571, len: 165, fold: 0.42, open: 0.96, wide: 0.96, droop: [0.00, -0.04, -0.04], bow: [0.30, 0.14], beat: 0.24, tau: 0.075 },
 ];
-const NF = FINS.length * 2;
+const NF = FINS.length * 2, WIDE = FINS.filter((_, i) => i !== 1).map(F => ({ i: Math.round(F.s * 40), w: F.len * 0.88 }));
 
-// The staging in the player's frame at the moment of the call: r right, f forward, y up.
-const LAUNCH = { r: -330, f: 570, y: -170 };
-const ARCH = [[-318, 725, 0], [-268, 848, 164], [-165, 1012, 286], [-20, 1235, 334], [95, 1520, 300], [156, 1820, 175], [182, 2040, 0], [208, 2215, -190], [255, 2430, -325], [345, 2710, -368], [480, 3010, -362]];
+// The staging in the player's frame at the moment of the call: r right, f forward, y up. The leap crosses the view from left to
+// right a kilometre ahead, so the whole arch, the eye and one flank stay in the picture while the player flies in under it.
+const LAUNCH = { r: -520, f: 930, y: -170 };
+const ARCH = [[-512, 1085, 0], [-460, 1210, 150], [-330, 1370, 262], [-120, 1555, 305], [110, 1740, 265], [310, 1890, 150], [440, 2005, 0], [545, 2120, -180], [650, 2280, -320], [800, 2520, -368], [960, 2800, -362]];
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
 const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 590, SLIP = 28; // swimming wave: a kilometre long at the head, 590 m at the tail, running back a little faster than the body runs forward
+const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
 const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
 
 export class Motion {
@@ -49,10 +52,10 @@ export class Motion {
   }
 
   reset() {
-    this.t = 0; this.phase = 2.2; this.phase2 = 1.2; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.breath = 0;
+    this.t = 0; this.phase = 2.2; this.phase2 = 1.2; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.breath = 0; this.turn = 0; this.yaw0 = undefined; this.look = 0;
     this.yawS = undefined; // taken from the player on the first step: the flight may reset after us
     // Start deep under the player's left, moving with them.
-    this.stretch(-170, -372, -262, 0); this.settle();
+    this.stretch(LAUNCH.r + 160, -372, -(LAUNCH.f - 308), 0); this.settle();
   }
   put(k, x, y, z, ux, uy, uz, air, time) { k &= PM; this.px[k] = x; this.py[k] = y; this.pz[k] = z; this.ux[k] = ux; this.uy[k] = uy; this.uz[k] = uz; this.pw[k] = air; this.pt[k] = time; }
 
@@ -114,28 +117,38 @@ export class Motion {
   }
   toWorld(list, p, yaw) { const sn = Math.sin(yaw), cs = Math.cos(yaw); return list.map(([r, f, y]) => [p.x - sn * f + cs * r, y, p.z - cs * f - sn * r]); }
 
-  // Lay the leap in front of the player. line: the heading they hold now, which the leap must clear.
-  leap(pos, yaw, tb, line = yaw) {
+  // Lay the leap in front of the player. lines: the headings they may hold from now on, all of which it must clear by SAFE metres.
+  // Returns false, and changes nothing, when no way of placing it is safe (force: take the best there is).
+  leap(pos, yaw, tb, lines = [yaw], force = false) {
     const sn = Math.sin(yaw), cs = Math.cos(yaw), i = (Math.floor(this.h) + 3) & PM, dx = this.px[i] - pos.x, dz = this.pz[i] - pos.z, f0 = -sn * dx - cs * dz, r0 = cs * dx - sn * dz, y0 = this.py[i], far = tb > 1;
-    const lift = 1 + clamp((pos.y - 110) * 1.15, 0, 560) / ARCH[I_TOP][2], quick = clamp((this.player().speed || 62) - 62, -10, 40) * 9;
+    const lift = 1 + clamp((pos.y - 130) * 1.05, 0, 560) / ARCH[I_TOP][2], quick = clamp((this.player().speed || 62) - 62, -10, 40) * 13;
     let best = null;
-    for (const [df, dr] of [[0, 0], [60, -30], [120, -60], [200, -90], [320, -60], [-60, -120], [440, -120]]) {
-      const off = far ? 0 : clamp(r0 - LAUNCH.r, -120, 120), F = df + quick, arch = ARCH.map((p, j) => [p[0] + dr + off * Math.max(0, 0.8 - j * 0.25), p[1] + F * Math.min(1, 0.5 + j * 0.25), p[2] > 0 ? p[2] * lift : p[2]]);
+    for (const [df, dr, up] of [[0, 0, 1], [80, 0, 1], [160, 40, 1], [80, -70, 1], [240, 0, 1.1], [330, 120, 1], [420, -80, 1.1], [-90, -140, 1], [560, 60, 1.2], [700, 200, 1]]) {
+      const off = far ? 0 : r0 - LAUNCH.r, late = far ? 0 : f0 - LAUNCH.f + 25, F = df + quick, arch = ARCH.map((p, j) => [p[0] + dr * (far ? 1 : Math.min(1, j / 3)) + off * Math.max(0, 0.96 - j * 0.16), p[1] + late * Math.max(0.35, 1 - j * 0.12) + F * (far ? Math.min(1, 0.5 + j * 0.25) : Math.min(1, j / 3)), // laid late: it starts from where the nose is and bends over to its mark
+        p[2] > 0 ? p[2] * lift * up : p[2]]);
       const pts = far ? [[mix(r0, LAUNCH.r + dr, 0.5), mix(f0, LAUNCH.f + F * 0.4, 0.5), mix(y0, LAUNCH.y, 0.4) - 25], [LAUNCH.r + dr, LAUNCH.f + F * 0.4, LAUNCH.y], ...arch] : arch;
       const c = this.curve(this.toWorld(pts, pos, yaw)), o = far ? 2 : 0; c.E = c.k0 + c.marks[o]; c.A = c.k0 + c.marks[o + I_TOP]; c.D = c.k0 + c.marks[o + I_IN]; c.yaw = yaw; c.dx = cs * 0.62 - sn * 0.78; c.dz = -sn * 0.62 - cs * 0.78;
-      c.clear = this.clearance(c, pos, line, tb); if (!best || c.clear > best.clear) best = c; if (c.clear > 72) { best = c; break; }
+      c.clear = Math.min(...lines.map(l => this.clearance(c, pos, l, tb))); if (!best || c.clear > best.clear) best = c; if (c.clear > SAFE + 12) { best = c; break; }
     }
-    this.lay(this.soften(best)); this.arch = { E: best.E, A: best.A, D: best.D, yaw, dx: best.dx, dz: best.dz, clear: best.clear, pos: [pos.x, pos.z] }; this.why = [Math.round(best.clear), Math.round(r0), Math.round(f0), Math.round(y0)];
+    if (best.clear < SAFE && !force) return false;
+    this.lay(this.soften(best)); this.arch = { E: best.E, A: best.A, D: best.D, yaw, dx: best.dx, dz: best.dz, clear: best.clear, pos: [pos.x, pos.z] }; this.why = [Math.round(best.clear), Math.round(r0), Math.round(f0), Math.round(y0)]; return true;
   }
-  // How near the hide comes to a player who holds their line from here on, at a slow and a fast glide.
+  // Where the player is heading, and where they will be heading if the turn they are in goes on a little.
+  lines(yaw) { const t = clamp(this.turn * 1.3, -0.8, 0.8); return Math.abs(t) < 0.03 ? [yaw] : [yaw, yaw + t]; }
+  // Does the leap already laid still keep clear of the player from here on?
+  safe(p, yaw) { const a = { k0: 1e9, X: [], ...this.arch }; return this.lines(yaw).every(l => this.clearance(a, p, l, 0) > SAFE); }
+  // How near any part of it (hide, ribbon, fins, flukes) comes to a player who holds their line from here on, at a slow and a fast glide.
   clearance(c, pos, line, tb) {
-    const sn = Math.sin(line), cs = Math.cos(line), v0 = this.player().speed || 62; let h = this.h, v = this.speed, best = 1e9;
-    for (let t = 0; t < 31; t += 0.5) {
-      v += (this.pace(c, h) - v) * 0.4; h += v * 0.5 / DS;
-      for (let b = 0; b <= 1; b += 0.025) {
-        const k = h - b * L / DS, n = Math.round(k - c.k0); let x, y, z; if (n >= 0) { const j = Math.min(n, c.X.length - 1); x = c.X[j]; y = c.Y[j]; z = c.Z[j]; } else { const j = Math.round(k) & PM; x = this.px[j]; y = this.py[j]; z = this.pz[j]; }
+    const sn = Math.sin(line), cs = Math.cos(line), v0 = this.player().speed || 62, near = (x, y, z, R, t) => { let m = 1e9; for (const s of [v0 - 4, v0 + 10]) { const q = s * (t + 0.5 - tb), d = Math.sqrt((x - pos.x + sn * q) ** 2 + (y - pos.y) ** 2 + (z - pos.z + cs * q) ** 2) - R; if (d < m) m = d; } return m; };
+    let h = this.h, v = this.speed, best = 1e9;
+    for (let t = 0; t < 33; t += 0.5) {
+      v += (this.pace(c, h) - v) * 0.4; h += v * 0.5 / DS; let lx, ly, lz;
+      for (let i = 0; i <= 40; i++) {
+        const b = i / 40, k = h - b * L / DS, n = Math.round(k - c.k0); let x, y, z; if (n >= 0) { const j = Math.min(n, c.X.length - 1); x = c.X[j]; y = c.Y[j]; z = c.Z[j]; } else { const j = Math.round(k) & PM; x = this.px[j]; y = this.py[j]; z = this.pz[j]; }
         const w = this.hang(c, k), age = b * L / v, g = w * (1 - Math.exp(-age * age / 95)); y -= g * SAG; x += c.dx * g * SLIDE; z += c.dz * g * SLIDE;
-        const R = 58 * Math.min(1, 1.15 - b) + 46 * b ** 1.6; for (const s of [v0 - 4, v0 + 10]) { const q = s * (t + 0.5 - tb), ax = x - pos.x + sn * q, ay = y - pos.y, az = z - pos.z + cs * q, d = Math.sqrt(ax * ax + ay * ay + az * az) - R; if (d < best) best = d; }
+        const R = GIRTH[i] + (pos.y > y ? RIB_H(b) : 0) + 22 * b ** 1.7, d = near(x, y, z, R, t); if (d < best) best = d; // the last term is how far it may swim off its path
+        for (const F of WIDE) if (i === F.i && lx !== undefined) { const m = 1 / Math.max(1e-3, Math.hypot(lx - x, lz - z)), rx = -(lz - z) * m, rz = (lx - x) * m; for (const sg of [-1, 1]) for (const q of [0.35, 0.7, 1]) { const e = near(x + rx * sg * q * F.w, y - 0.3 * q * F.w, z + rz * sg * q * F.w, 28, t); if (e < best) best = e; } }
+        lx = x; ly = y; lz = z;
       }
     }
     return best;
@@ -179,12 +192,11 @@ export class Motion {
     // Already gathered for a leap that this player will still see, and that keeps clear of them? Then nothing has to change.
     const a = this.arch, sn = Math.sin(yaw), cs = Math.cos(yaw), v = this.player().speed || 62; if (a && this.h < a.E + 40) {
       const t = this.toWorld([ARCH[I_TOP]], { x: a.pos[0], z: a.pos[1] }, a.yaw)[0], x = t[0] - p.x, z = t[2] - p.z, ahead = -sn * x - cs * z - v * 8, side = cs * x - sn * z;
-      // A passing swerve counts for less than the line they have flown for some seconds, but even that must not meet the body.
-      const clear = y => this.clearance({ k0: 1e9, X: [], ...a }, p, y, 0); if (ahead > 250 && ahead < 1500 && Math.abs(side) < ahead * 0.75 && clear(c0 + 0.6 * wrap(facing - c0)) > 36 && clear(facing) > 0) return;
+      if (ahead > 250 && ahead < 2000 && Math.abs(side) < ahead * 0.75 && this.safe(p, facing)) return;
     }
     const k = Math.floor(this.h) + 3, x = this.px[k & PM] - p.x, y = this.py[k & PM], z = this.pz[k & PM] - p.z, f = -sn * x - cs * z, r = cs * x - sn * z, head = wrap(this.headYaw() - yaw), low = y < -70 && y > -330;
-    if (f > 300 && f < 790 && Math.abs(r - LAUNCH.r) < 240 && Math.abs(head) < 0.7 && low) this.leap(p, yaw, 0, facing);
-    else { if (a && this.h < a.E) this.cancel(); this.pending = { t: 0 }; }
+    if (f > LAUNCH.f - 270 && f < LAUNCH.f + 220 && Math.abs(r - LAUNCH.r) < 240 && Math.abs(head) < 0.7 && low && this.leap(p, yaw, 0, this.lines(facing))) return;
+    { if (a && this.h < a.E) this.cancel(); this.pending = { t: 0 }; }
   }
   // Give up a leap it has not begun: bend away into the deep from where the nose is.
   cancel() {
@@ -205,7 +217,7 @@ export class Motion {
 
   // ---- one step ----
   step(dt) {
-    this.t += dt; const pl = this.player(); if (this.yawS === undefined) this.yawS = pl.yaw || 0; this.yawS += wrap(pl.yaw - this.yawS) * Math.min(1, dt / 6); const tb = this.timeToBreach(), a = this.arch; let want;
+    this.t += dt; const pl = this.player(); if (this.yawS === undefined) this.yawS = pl.yaw || 0; this.yawS += wrap(pl.yaw - this.yawS) * Math.min(1, dt / 6); this.turn += (wrap((pl.yaw || 0) - (this.yaw0 ?? pl.yaw ?? 0)) / Math.max(dt, 1e-4) - this.turn) * Math.min(1, dt / 0.35); this.yaw0 = pl.yaw || 0; const tb = this.timeToBreach(), a = this.arch; let want;
     if (a && this.h < a.D + 2100 / DS) want = this.pace(a, this.h);
     else {
       if (a && this.h > a.D + 2600 / DS) this.arch = null;
@@ -214,13 +226,18 @@ export class Motion {
     this.acc += (clamp((want - this.speed) * 1.1, -15, 15) - this.acc) * (1 - Math.exp(-dt * 2.4)); this.speed += this.acc * dt; const h0 = this.h; this.h += this.speed * dt / DS;
     if (!this.pending && tb < WINDUP_T && tb > 1.5 && (this.windup ? this.arch && tb > 2 && this.astray(pl, tb) : !this.arch)) { // gather for a leap that starts where the player will be; again if they turn away
       const yaw = this.course(), sp = pl.speed || 62, P = { x: pl.pos.x - Math.sin(yaw) * sp * tb, y: pl.pos.y, z: pl.pos.z - Math.cos(yaw) * sp * tb }, sn = Math.sin(yaw), cs = Math.cos(yaw), i = this.kEnd & PM, dx = this.px[i] - P.x, dz = this.pz[i] - P.z, f = -sn * dx - cs * dz, r = cs * dx - sn * dz;
-      if (f > 20 && f < 540 && Math.abs(r - LAUNCH.r) < 260 && Math.abs(wrap(this.cur.yaw - yaw)) < 0.6) { this.windup = true; this.leap(P, yaw, tb); }
+      if (f > LAUNCH.f - 550 && f < LAUNCH.f - 30 && Math.abs(r - LAUNCH.r) < 260 && Math.abs(wrap(this.cur.yaw - yaw)) < 0.6) { this.windup = this.leap(P, yaw, tb, [yaw], tb > 2); }
     }
     while (this.kEnd < this.h + 6) this.cruise(tb);
     for (let j = Math.floor(h0) + 1; j <= Math.floor(this.h); j++) this.pt[j & PM] = this.t - (this.h - j) * DS / this.speed;
     // Out of reach: let the whole animal sink, move it while nobody can see it, bring it back up on its mark.
     if (this.pending) {
-      this.pending.t += dt; if (this.top() < -190 || this.pending.t > 40) { const yaw = pl.yaw || 0, [w] = this.toWorld([[LAUNCH.r, 330, 0]], pl.pos, yaw), sp = pl.speed || 62; this.yawS = yaw; this.relocate(w[0], w[2], yaw); this.pending = null; this.arch = null; this.windup = true; this.leap({ x: pl.pos.x - Math.sin(yaw) * sp * 1.6, y: pl.pos.y, z: pl.pos.z - Math.cos(yaw) * sp * 1.6 }, yaw, 1.6); }
+      // Once it is out of sight, and the player has settled on a course, lay a new leap for that course; if none is safe, wait and look again.
+      const w = this.pending; w.t += dt; w.wait = (w.wait || 0) - dt; if (w.wait <= 0 && (this.top() < -190 || w.t > 40) && (Math.abs(this.turn) < 0.06 || w.t > 12)) {
+        const yaw = pl.yaw || 0, [q] = this.toWorld([[LAUNCH.r, LAUNCH.f - 240, 0]], pl.pos, yaw), sp = pl.speed || 62; this.yawS = yaw; this.relocate(q[0], q[2], yaw); w.wait = 0.8;
+        if (this.leap({ x: pl.pos.x - Math.sin(yaw) * sp * 1.6, y: pl.pos.y, z: pl.pos.z - Math.cos(yaw) * sp * 1.6 }, yaw, 1.6, this.lines(yaw), w.t > 60)) { this.pending = null; this.windup = true; } else this.arch = null; }
+    } else if (a && this.arch === a && tb > WINDUP_T && this.h < a.E - 30 && (this.look = (this.look || 0) - dt) < 0) { // still inside the cloud: the player may have turned under it
+      this.look = 0.4; if (!this.safe(pl.pos, pl.yaw)) { this.cancel(); this.pending = { t: 0 }; }
     } else if (!this.arch && tb < 17 && tb > 11 && this.top() < -190) { const st = this.station(tb, this._s3 ||= {}); if (Math.hypot(st.x - this.X[0], st.z - this.X[2]) > 420) this.relocate(st.x, st.z, st.yaw); }
     if (this.windup && !this.arch) this.windup = false;
     const sT = this.pending ? -420 : 0, wS = this.pending ? 0.9 : 1.5; this.vsink += (wS * wS * (sT - this.sink) - 2 * wS * this.vsink) * dt; this.sink += this.vsink * dt;
@@ -247,7 +264,7 @@ export class Motion {
       // The arch sinks and slides forward the longer it hangs in the air: the tail crests lower than the head did.
       const g = q[9] * (1 - Math.exp(-(q[10] * q[10]) / 95)), sag = g * SAG, slide = g * SLIDE;
       // Swimming: mostly up and down like a whale, with a sideways eel part a little out of step.
-      const env = Math.pow(s, 1.7) * (0.85 + 0.70 * smooth((s - 0.36) / 0.3) - 0.66 * smooth((s - 0.68) / 0.4)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), wu = 36 * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
+      const env = Math.pow(s, 1.7) * (0.85 + 0.70 * smooth((s - 0.36) / 0.3) - 0.66 * smooth((s - 0.68) / 0.4)), w = along(s), p1 = this.phase - w, p2 = this.phase2 - w * 0.8, nod = Math.exp(-s * 14), still = 1 - 0.62 * q[9], wu = 36 * still * env * Math.sin(p1) + 2.0 * nod * Math.sin(this.phase * 0.8 - 0.5), wr = 43 * still * env * Math.sin(p2) + 1.7 * nod * Math.sin(this.phase2 * 0.8 - 0.6);
       X[j] = q[0] + ux * wu + rx * wr + dx * slide; X[j + 1] = q[1] + uy * wu + ry * wr - sag + this.sink; X[j + 2] = q[2] + uz * wu + rz * wr + dz * slide;
       if (i) grow = clamp(Math.hypot(X[j] - X[j - 3], X[j + 1] - X[j - 2], X[j + 2] - X[j - 1]) / adv, 0.7, 1.4); // waves and sag change its length: give it back
       Up[j] = ux; Up[j + 1] = uy; Up[j + 2] = uz; T[j] = tx; T[j + 1] = ty; T[j + 2] = tz; // for now, the path's own direction
@@ -284,7 +301,7 @@ export class Motion {
         for (let n = 0; n < FIN_NODES; n++) {
           const o = (id * FIN_NODES + n) * 3; let dx, dy, dz, cx, cy, cz;
           if (!n) { // the shoulder: spar out and back, blade edge along the body, tipped to the wind
-            dx = right.x * so + up.x * su - tan.x * ca; dy = right.y * so + up.y * su - tan.y * ca; dz = right.z * so + up.z * su - tan.z * ca; const tip = fi === 2 ? 0 : -0.10 - 0.12 * beat - (fi ? 0.35 : 0.85) * brake * open; /* held against the air in the dive, as a brake */ cx = -tan.x + up.x * tip; cy = -tan.y + up.y * tip; cz = -tan.z + up.z * tip;
+            dx = right.x * so + up.x * su - tan.x * ca; dy = right.y * so + up.y * su - tan.y * ca; dz = right.z * so + up.z * su - tan.z * ca; const tip = fi === 2 ? 0 : -0.10 - 0.12 * beat - (fi ? 0.1 : 0.22) * brake * open; /* held against the air in the dive, as a brake */ cx = -tan.x + up.x * tip; cy = -tan.y + up.y * tip; cz = -tan.z + up.z * tip;
           } else { // each joint aims where the one before it points now, bent a little further back and down
             const p = o - 3, ax = fd[p], ay = fd[p + 1], az = fd[p + 2], ex = fc[p], ey = fc[p + 1], ez = fc[p + 2], nx = (ay * ez - az * ey) * sg, ny = (az * ex - ax * ez) * sg, nz = (ax * ey - ay * ex) * sg;
             dx = ax + ex * bb + nx * bd; dy = ay + ey * bb + ny * bd; dz = az + ez * bb + nz * bd; cx = ex - ax * bb; cy = ey - ay * bb; cz = ez - az * bb;
