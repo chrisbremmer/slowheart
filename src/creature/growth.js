@@ -182,9 +182,9 @@ export function buildGrowth(radius, shadow, group, pieces, ctx = {}) {
     for (const part of bins.values()) {
       const g = instances(geo, part), mean = k => part.reduce((s, v) => s + v[k], 0) / part.length, a = mean('a'), c = mean('t'), h = mean('h'), R = Math.max(profile(a)[0], 3), wide = Math.max(...part.map(v => Math.hypot(v.a - a, (v.t - c) * R) + v.size)), turn = Math.min(0.95, wide / R + 0.12);
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); g.userData = { s0: Math.min(...part.map(v => v.a)) / L, s1: Math.max(...part.map(v => v.a)) / L, pad: 72 }; const m = new THREE.Mesh(g, mat), s = a / L, co = Math.cos(c), si = Math.sin(c);
-      m.onBeforeRender = (r0, sc, cam) => {
+      m.userData.pick = cam => {
         spine.frame(s, f); const p = cam.position, nx = f.up.x * co + f.right.x * si, ny = f.up.y * co + f.right.y * si, nz = f.up.z * co + f.right.z * si, x = p.x - f.pos.x - nx * h, y = p.y - f.pos.y - ny * h, z = p.z - f.pos.z - nz * h, l = Math.hypot(x, y, z), d = Math.max(0, l - wide) * Math.tan(cam.fov * Math.PI / 360) / 0.55;
-        let k = 0; while (k < steps.length && d > steps[k]) k++; const q = lod[Math.min(k, lod.length - 1)]; g.setDrawRange(q[0], d > end || (l > 2 * wide && x * nx + y * ny + z * nz < -turn * l) ? 0 : q[1]);
+        let k = 0; while (k < steps.length && d > steps[k]) k++; const q = lod[Math.min(k, lod.length - 1)]; g.setDrawRange(q[0], d > end || (l > 2 * wide && x * nx + y * ny + z * nz < -turn * l) ? 0 : q[1]); m.visible = g.drawRange.count > 0;
       }; group.add(m); pieces.push(m); }
     if (cast) { const g = instances(geo, list), q = lod[lod.length - 1]; g.setDrawRange(q[0], q[1]); shadow.add(g, vert, { ...BASE_UNIFORMS, uTimeV: time, uCamPos: LIT_UNIFORMS.uCamPos }); }
   };

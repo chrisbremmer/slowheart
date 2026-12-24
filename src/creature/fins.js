@@ -93,8 +93,7 @@ void main() {
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
   float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.02 + 0.10 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); film = mix(film, 0.45, 0.6 * meat); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
-  vec3 dull = skinDull(vW, N, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), 1.0), gloss = skinWet(vW, Nf, V, S, widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px);
-  col += mix(dull, gloss, film) * (1.0 - 0.5 * T.r) * mix(0.40, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat);
+  col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px, film, (1.0 - 0.5 * T.r) * mix(0.40, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat), 1.0);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
   col = mix(col, hideShade(N0, 1.0 - vF.y), smoothstep(0.12, 0.60, vF.y));
@@ -157,7 +156,7 @@ void main() { vec2 u = gl_FragCoord.xy / uSize, e = 1.0 / uSize; float row = flo
   vec2 g = vec2(web(u + vec2(e.x, 0.0)).x - web(u - vec2(e.x, 0.0)).x, s * (web(u + vec2(0.0, e.y)).x - web(u - vec2(0.0, e.y)).x)) / (2.0 * vec2(uLen[k], uRef[k] * uRows) * e);
   o0 = vec4(clamp(g, -0.5, 0.5) + 0.5, clamp(c.y / 4.0, 0.0, 1.0), clamp(0.5 + c.z / 8.0, 0.0, 1.0)); }`;
 
-export function buildFins(baker, noise, radius, shadow, group, quality = 'high', maps) {
+export function buildFins(baker, noise, radius, shadow, group, quality, maps, pieces) {
   const low = quality === 'low', W = low ? 1024 : 2048, H = low ? 256 : 512;
   const map = rib => {
     const rows = rib ? 1 : 4, lines = paint(W, H, rows, rib, (row, line) => growMembrane(row, line, rib)), four = a => new THREE.Vector4(...(rib ? [a, a, a, a] : a));
@@ -166,24 +165,31 @@ export function buildFins(baker, noise, radius, shadow, group, quality = 'high',
   };
   const tFan = map(false), tRib = map(true), time = LIT_UNIFORMS.uTime;
   // six fins in one mesh: rows on the shoulder, then rows along the blade
-  const pos = [], fin = [], skin = [], idx = [], root = [], d = low ? 2 : 1, NS = [16, 10, 10].map(n => n / d), NU = [132, 60, 96].map(n => n / d), NV = [30, 16, 24].map(n => n / d);
+  const pos = [], fin = [], skin = [], blades = [], roots = [], d = low ? 2 : 1, NS = [16, 10, 10].map(n => n / d), NU = [132, 60, 96].map(n => n / d), NV = [30, 16, 24].map(n => n / d);
+  const weave = (out, b, w, i0, i1, m, d) => { for (let i = i0; i < i1; i += d) for (let j = 0; j < m; j += d) { const a = b + i * w + j, c = a + d * w; out.push(a, c, a + d, c, c + d, a + d); } };
   FINS.forEach((F, k) => { for (const sg of [1, -1]) for (const side of [1, -1]) {
     const b = pos.length / 3, row = 2 + (k * 2 + (sg > 0 ? 0 : 1)) * 2, atlas = (k === 2 ? 2 : 0) + (sg > 0 ? 0 : 1), [rx, shift, half, sink] = RING[k], n = NS[k] + NU[k], m = NV[k];
     const wide = half * (side > 0 ? 1 : [0.62, 0.8, 1][k]), R = v => { const p = phi(v); return radius(F.s + (shift - rx * Math.cos(p)) / L, sg * (F.theta - side * wide * Math.sin(p))) - sink; };
     for (let i = 0; i <= n; i++) { const q = i < NS[k] ? i / NS[k] - 1 : (i - NS[k]) / NU[k], u = q < 0 ? UB[k] * (1 + q) : UB[k] + q * (1 - UB[k]);
       for (let j = 0; j <= m; j++) { const v = (j / m) ** 1.5, e = 0.012, v0 = Math.max(0, v - e), v1 = Math.min(1, v + e), t = Math.min(0.997, Math.max(0.003, v)); pos.push(q, v, side); fin.push(row, k, sg, F.len); skin.push(R(v), (R(v1) - R(v0)) / (v1 - v0), u, (atlas + (atlas & 1 ? 1 - t : t)) / 4); } }
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = b + i * (m + 1) + j, c = a + m + 1; (i < NS[k] ? root : idx).push(a, c, a + 1, c, c + 1, a + 1); }
+    // two levels of detail for the blade and the shoulder of each fin; both change over together, so they always meet
+    const id = k * 2 + (sg > 0 ? 0 : 1), at = F.s, pad = F.len + 70, D = low ? 1 : 2; for (const [set, i0, i1] of [[roots, 0, NS[k]], [blades, NS[k], n]]) { const p = set[id] ||= { lod: [[], []], s0: at, s1: at, pad }; weave(p.lod[0], b, m + 1, i0, i1, m, 1); weave(p.lod[1], b, m + 1, i0, i1, m, D); }
   } });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aFin', new THREE.Float32BufferAttribute(fin, 4)); g.setAttribute('aSkin', new THREE.Float32BufferAttribute(skin, 4)); g.setIndex(idx);
-  const g2 = new THREE.BufferGeometry(); for (const k in g.attributes) g2.setAttribute(k, g.attributes[k]); g2.setIndex(root); // the shoulders, which wear the hide itself
-  const mk = (geo, vert, tex, limb) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: limb ? { LIMB: 1, ...hideDefines() } : {}, uniforms: { ...(limb ? hideUniforms(maps) : LIT_UNIFORMS), uTimeV: time, tFin: { value: tex }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater }, vertexShader: vert, fragmentShader: (limb ? HIDE_SHADE : GLSL_LIT + GLSL_SKIN) + FRAG })); m.frustumCulled = false; group.add(m); shadow.add(geo, vert, { ...BASE_UNIFORMS, uTimeV: time, tFin: { value: tex } }, 'varying vec4 vF, vUv; uniform sampler2D tFin; void main(){ if (texture(tFin, vUv.xy).w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; gl_FragColor = vec4(1.0); }'); return m; };
-  const fins = mk(g, FIN_VERT, tFan); mk(g2, FIN_VERT, tFan, true);
+  const attrs = (...a) => a.map(([name, list, n]) => [name, new THREE.Float32BufferAttribute(list, n)]), fa = attrs(['position', pos, 3], ['aFin', fin, 4], ['aSkin', skin, 4]);
+  const geo = (at, ix) => { const g = new THREE.BufferGeometry(); for (const [n, a] of at) g.setAttribute(n, a); g.setIndex(ix); return g; };
+  const mk = (at, list, vert, tex, limb) => {
+    const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: limb ? { LIMB: 1, ...hideDefines() } : {}, uniforms: { ...(limb ? hideUniforms(maps) : LIT_UNIFORMS), uTimeV: time, tFin: { value: tex }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater }, vertexShader: vert, fragmentShader: (limb ? HIDE_SHADE : GLSL_LIT + GLSL_SKIN) + FRAG });
+    for (const p of list) { const g = geo(at, p.lod[0].concat(p.lod[1])), n = p.lod[0].length, far = p.lod[1].length; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); g.userData = { s0: p.s0, s1: p.s1, pad: p.pad };
+      const m = new THREE.Mesh(g, mat); m.onBeforeRender = (r, sc, cam) => { const b = g.boundingSphere, near = b.center.distanceTo(cam.position) * Math.tan(cam.fov * Math.PI / 360) < 0.6 * b.radius + 190; g.setDrawRange(near ? 0 : n, near ? n : far); }; group.add(m); pieces.push(m); }
+    shadow.add(geo(at, list.flatMap(p => p.lod[1])), vert, { ...BASE_UNIFORMS, uTimeV: time, tFin: { value: tex } }, 'varying vec4 vF, vUv; uniform sampler2D tFin; void main(){ if (texture(tFin, vUv.xy).w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; gl_FragColor = vec4(1.0); }');
+  };
+  mk(fa, blades, FIN_VERT, tFan); mk(fa, roots, FIN_VERT, tFan, true); // the shoulders wear the hide itself
   // ribbon on the back, low folds along the flanks, a keel under the tail
-  const rp = [], rr = [], ri = []; const strip = (s0, s1, n, dir, H, m = 12) => { const b = rp.length / 3; for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n, x = i / n, R = radius(s, dir); for (let j = 0; j <= m; j++) { rp.push(s, j / m, dir); rr.push(R - 1.2, H(x)); } } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = b + i * (m + 1) + j, c = a + m + 1; ri.push(a, c, a + 1, c, c + 1, a + 1); } };
+  const rp = [], rr = [], waves = [], strip = (s0, s1, n, dir, H, m = 12) => { const b = rp.length / 3; for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n, x = i / n, R = radius(s, dir); for (let j = 0; j <= m; j++) { rp.push(s, j / m, dir); rr.push(R - 1.2, H(x)); } }
+    for (let i = 0; i < n; i += 60) { const p = { lod: [[], []], s0: s0 + (s1 - s0) * i / n, s1: s0 + (s1 - s0) * (i + 60) / n, pad: 90 }; weave(p.lod[0], b, m + 1, i, i + 60, m, 1); weave(p.lod[1], b, m + 1, i, i + 60, m, low ? 1 : 2); waves.push(p); } };
   const up = (x, a) => { const t = Math.min(1, x / a); return t * t * (3 - 2 * t); }, sway = (x, a, b, c) => 1 + a * (0.5 * Math.sin(x * 11 + b) + 0.3 * Math.sin(x * 23.7 + c) + 0.2 * Math.sin(x * 41.3 + b * 2));
   strip(0.425, 0.975, 520, 0, x => (7 + 29 * Math.sin(Math.PI * Math.min(1, x * 0.92 + 0.02)) ** 0.8) * up(x, 0.14) * sway(x, 0.22, 1, 4) * up(1 - x, 0.16) + 0.3);
   for (const d of [1.72, -1.72]) strip(0.285, 0.94, 420, d, x => 9 * Math.sin(Math.PI * Math.min(1, x * 0.96 + 0.03)) ** 0.8 * up(x, 0.12) * sway(x, 0.45, 2 + d, d) * up(1 - x, 0.2) + 0.3, 6);
   strip(0.66, 0.975, 300, Math.PI, x => 21 * Math.sin(Math.PI * Math.min(1, x * 0.9 + 0.04)) * up(x, 0.25) * sway(x, 0.22, 5, 2) * up(1 - x, 0.2) + 0.3);
-  const r = new THREE.BufferGeometry(); r.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); r.setAttribute('aR', new THREE.Float32BufferAttribute(rr, 2)); r.setIndex(ri);
-  return { fins, ribbon: mk(r, RIB_VERT, tRib) };
+  mk(attrs(['position', rp, 3], ['aR', rr, 2]), waves, RIB_VERT, tRib);
 }

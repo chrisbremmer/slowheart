@@ -29,10 +29,12 @@ export class Creature {
     CU.tHide.value = b.tile(0, 2048, 36); CU.tSkin.value = b.tile(1, 1024, 5); CU.tWater.value = b.tile(2, 1024, 24); CU.tMoss.value = b.tile(3, 1024, 9); log('tiles'); progress(0.45); await tick();
     this.shadow = new SelfShadow(); const body = buildBody(grid, maps, this.object); this.chunks = body.chunks; this.radius = radiusFrom(body.rad); this.motion.radiusAt = this.radius; this.shadow.add(body.shadowGeometry, HIDE_VERT, BASE_UNIFORMS); log('body');
     this.patches = [1, -1].map(side => { const w = EYE_WIN(side), m = eyePatch(b.grid(200, 170, w), 200, 170, w, b.hide(1024, 896, w)); m.userData.s = (w[0] + w[2]) / 2 / L; m.userData.side = side; m.userData.out = new THREE.Vector3(); this.object.add(m); return m; }); log('eye skin'); progress(0.6); await tick();
-    buildFins(b, GLSL_NOISE, this.radius, this.shadow, this.object, this.ctx.quality, maps); log('fins'); progress(0.75); await tick();
+    buildFins(b, GLSL_NOISE, this.radius, this.shadow, this.object, this.ctx.quality, maps, this.chunks); log('fins'); progress(0.75); await tick();
     this.eyes = new Eyes(this, this.object); this.parts.push(this.eyes); log('eyes', JSON.stringify(buildGrowth(this.radius, this.shadow, this.object, this.chunks, this.ctx))); progress(0.9); await tick();
     this.drips = buildDrips(this.radius, this.object); this.emitters = emitters();
     this.motion.reset(); this.iron = buildIron(this.ctx, this); this.object.add(this.iron.object); this.parts.push(this.iron); log('iron');
+    // Which clumps show and how finely, settled before three.js walks the scene, so hidden ones cost no draw call.
+    const clumps = this.chunks.filter(m => m.userData.pick); this.ctx.scene.onBeforeRender = (r, s, cam) => { if (cam === this.ctx.camera) for (const m of clumps) { if (m.frustumCulled) m.userData.pick(cam); else m.visible = true; } }; // not culled: the warm-up, which must upload them all
     b.dispose(); progress(1); this.reset(); log('done');
   }
   reset() { this.motion.reset(); this.heart = 0; for (const p of this.parts) p.reset?.(); this.place(); }
