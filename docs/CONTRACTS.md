@@ -100,16 +100,10 @@ Known faults seen in the merged version at 7722f5b. Critics: check each one and 
 ## Timing on a busy computer
 The computer is also in use for other work, so frame times can read too slow. Print the load average (`uptime`) beside every timed result. Above about 10, treat numbers as rough: compare only interleaved A/B runs, never one number against an older one, and never call a target met or missed. The final frame-rate test waits for a quiet computer.
 
-## Sky: one more merge
-wip/env-final is final for this round at d3ca398 (only src/env/). Merge it before the next set of pictures: it removes the outline of the hidden head at 34 s and has a leaner cloud shader when the sun is ahead. Then check the timing of the spray against the cloud: collar at 35 to 37 s, torn well at 43 to 46 s.
-
-## Creature: polished version ready
-Merge wip/creature-final at 1973396 or later before the next set of pictures: bending tail with broad flukes, wetter hide, slack chains, blunter head. The 'wide' moment in src/core/moments.js now sees the leap end on; use t 29, f = spine.frame(0.35), pos = f.pos + (1000, 30, 570), look = f.pos + (20, -110, 20), fov 54. Re-check clearance with the real flight code while steering at the creature. A global lift of the sky fill was tried and declined: it changes the approved sunrise colors.
-
-## For the lead's next fix pass
-1. Merge wip/op-fixes (loading faults, texture burst at the breach, step count, two pads, safe areas; merges cleanly, tests pass) before changing the same files.
-2. The breach can be missed: after a mild left turn it came 950 m away, behind a tower. The creature's owner is fixing this on wip/creature-final (motion.js and src/core/pilot.js). Do not fix it here too; merge it when it is pushed.
-3. The glider is too small in the frame: about 155 px of 1920 at the breach, less than half of what it was before the pull-back (about 480). Bring it back to at least 300 px in normal flight and 220 px at the widest, and frame the arch by aiming the camera, not only by distance.
-4. The spray reads as cotton balls and white specks on the body. Real reference: refs/skin/06. Fewer, finer, denser near the cloud line, lit by the sun from behind; no loose dots on the hide.
-5. White scrap of cloud at the lower right, 27 to 41 s, and dark pieces of the body showing at 49 s.
-6. Merge wip/env-final at a43b989 or later (deep shade away from the sun, falling rain on the left, higher collar at the dive). It merges cleanly.
+## Flight and staging, as built
+- Skimming: the deck pushes back from about 15 m, so holding the stick down settles there and fills boost slowly; short dabs reach about 5 m and fill it over three times faster. Inside cloud and over holes nothing fills; an updraft lifts the glider out of holes.
+- The hide, the back ribbon and all fins are solid (`src/flight/fins.js` reads the joints from `creature.motion.extra`). A hard hit spills up to 0.45 of the boost and adds to `flight.spills`.
+- Camera: the glider keeps about 11 to 18 % of the width. The lens opens with the angle the body takes up, not with a clock, and rests on the hole for 4.5 s after the tail.
+- `director.rising()`: bearing of the coming leap from the nose of the glider, NaN when none is on its way. The words under the boost bar use it.
+- The autopilot holds course 0 for the first leap. When the tail is under it picks, once, the most sunlit course without towers within 63 degrees.
+- Water: beyond about 500 m single drops and threads fade and a soft veil and vapour stand for them. The splash starts from the true girth (`girth(s)` in `src/fx/light.js`).
