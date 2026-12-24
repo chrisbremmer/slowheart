@@ -40,7 +40,7 @@ float field(vec3 p, float fp, int level, out float crease, out float hard, out f
   f = min(f, (base - 110.0 * a.a) * 0.6);
   if (wa.b > 0.0) {
     float mid = 0.5 * (wa.r + wa.g), hh = 0.5 * (wa.r - wa.g), in1 = smoothstep(-26.0, 22.0, hh - abs(p.y - mid)), n = a.a * 0.6 + a.b * 0.4;
-    torn = smoothstep(n * 0.75 - 0.12, n * 0.75 + 0.34, wa.b) * in1; thin += 0.010 * in1 * smoothstep(-6.0, 40.0, f) * smoothstep(0.30, 0.62, a.a) * wa.b; f = min(f, 90.0) - torn * 150.0; if (torn > 0.02) f = max(f, -24.0);
+    torn = smoothstep(n * 0.75 - 0.12, n * 0.75 + 0.34, wa.b) * in1; thin += 0.013 * in1 * smoothstep(-6.0, 40.0, f) * smoothstep(0.42, 0.72, a.a * 0.6 + a.b * 0.4) * wa.b; f = min(f, 90.0) - torn * 150.0; if (torn > 0.02) f = max(f, -24.0);
   }
   if (level == 0 && fp < 14.0 && f > -16.0 && f < 60.0) {
     vec4 c = textureLod(tFine, q / 143.0, max(log2(max(fp, 0.5) / 2.2), 0.0)); float k = (1.0 - smoothstep(4.0, 14.0, fp)) * mix(0.55, 1.35, smoothstep(0.30, 0.66, a.a)) * mix(1.0, 0.75, hard);
@@ -98,15 +98,17 @@ void main(){
     // Stepped in from outside: go back to where the surface was crossed, so long strides leave no trace.
     // The field is not straight in between, so close in on it from both sides.
     if (went > 1.5 && was < 0.0) {
-      float a = t - went, b = t, fa = was, fb = f, ok = 1.5 + 0.7 * fp;
-      for (int n = 0; n < 7 && fb > ok && b - a > 1.0; n++) { float m = mix(a, b, (n & 1) == 1 ? 0.5 : clamp(fa / (fa - fb), 0.06, 0.94)), fm = field(ro + rd * m, fp, 0, c, hard, torn, thin) + fp * 1.1; if (fm > 0.0) { b = m; fb = fm; } else { a = m; fa = fm; } }
+      float a = t - went, b = t, fa = was, fb = f, ok = min(1.5, 0.25 + t * 0.006) + 0.7 * fp;
+      for (int n = 0; n < 7 && fb > ok && b - a > 0.3; n++) { float m = mix(a, b, (n & 1) == 1 ? 0.5 : clamp(fa / (fa - fb), 0.06, 0.94)), fm = field(ro + rd * m, fp, 0, c, hard, torn, thin) + fp * 1.1; if (fm > 0.0) { b = m; fb = fm; } else { a = m; fa = fm; } }
       t = b; went = 0.0; continue;
     }
-    float ds = max(3.6, t * 0.004) * (1.0 + 1.5 * inTau), s = densityOf(f, fp, hard, torn);
+    float ds = max(clamp(t * 0.03, 0.9, 3.6), t * 0.004) * (1.0 + 1.5 * inTau) * (inTau > 0.0 || t > 500.0 ? 1.0 : 0.35 + 0.65 * j), s = densityOf(f, fp, hard, torn);
     if (s > 1e-4) {
       if (inTau < 1.1) tau = sunDepth(p, t, fp); else tau += s * ds * 0.25; float k = clamp((c - 0.38) * 2.6, 0.0, 1.0), deep = exp(-f * 0.013), powder = 1.0 - 0.55 * exp(-tau * 1.4 - f * 0.05) * (1.0 - max(mu, 0.0));
       vec3 L = sun * powder * mix(0.42, 1.06, k) * (p0 * exp(-tau) + 1.2 * p1 * exp(-tau * 0.36) + vec3(1.95, 2.2, 2.45) * p2 * exp(-tau * 0.24));
       L += (ambU * vec3(0.80, 1.06, 1.24) * (0.25 + 0.75 * k) + 0.06 * ambD * k) * mix(0.30, 1.0, deep);
+      // Deep inside, light has bounced so often that it comes from everywhere: milky, a little brighter toward the sun and the open sky.
+      L += (sun * (0.040 + 0.08 * p1) + ambU * vec3(0.42, 0.55, 0.52)) * (1.0 - smoothstep(40.0, 260.0, t)) * smoothstep(10.0, 48.0, f) * exp(-f * 0.0045) * (0.55 + 0.9 * c);
       float a = exp(-s * ds), g = T * (1.0 - a); col += L * g; if (t0 < 0.0) t0 = t; float r = t + 0.4 * ds - t0; dSum += r * g; dSq += r * r * g; wSum += g; T *= a; inTau += s * ds;
     }
     t += ds;
