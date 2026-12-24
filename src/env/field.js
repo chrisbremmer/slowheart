@@ -14,7 +14,7 @@ float worley(vec3 p, int per, int seed){ ivec3 i = ivec3(floor(p)); vec3 f = fra
 float perlin(vec3 p, int per, int seed){ ivec3 i = ivec3(floor(p)); vec3 f = fract(p), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); float c[8];
   for (int k = 0; k < 8; k++) { ivec3 o = ivec3(k & 1, (k >> 1) & 1, k >> 2); c[k] = dot(normalize(h3(i + o, per, seed) * 2.0 - 1.0 + 1e-4), f - vec3(o)); }
   return mix(mix(mix(c[0], c[1], u.x), mix(c[2], c[3], u.x), u.y), mix(mix(c[4], c[5], u.x), mix(c[6], c[7], u.x), u.y), u.z); }
-float bil(vec3 p, int per, int s){ float w = worley(p * float(per), per, s); return clamp(1.12 - w * w * 1.25, 0.0, 1.0); } // round lobes with sharp creases
+float bil(vec3 p, int per, int s){ float w = worley(p * float(per), per, s); return clamp(1.02 - w * w * 1.55, 0.0, 1.0); } // round lobes with sharp creases
 `;
 export function bakeNoise(r) {
   const make = (n, body) => { const v = new Volume(r, n, n, n, { mips: true }), u = { uZ: { value: 0 } };
@@ -81,6 +81,6 @@ float ampOf(vec4 m){ return mix(46.0, 125.0, m.a); }                            
 float baseD(vec3 p, vec4 m, float w){ return min((m.r + w - p.y) * m.g, (p.y - YB) * 0.75 + 30.0); }
 const mat3 ROT = mat3(0.80, 0.0, 0.60, 0.0, 1.0, 0.0, -0.60, 0.0, 0.80);
 vec3 n1p(vec3 p, vec4 wk){ return ROT * (p + vec3(wk.z, wk.x * 0.4, wk.w)) * ${(1 / N1_SIZE).toPrecision(8)}; }
-float disp(vec4 n, float amp){ return amp * ((n.r - 0.55) * 0.95 + (n.g - 0.55) * 0.62 + (n.b - 0.52) * 0.30); }
+float disp(vec4 n, float amp){ return amp * ((n.r - 0.60) * 0.90 + (n.g - 0.60) * 0.72 + (n.b - 0.60) * 0.42); }                // at most +0.82 amp
 `;
 export { HERO };

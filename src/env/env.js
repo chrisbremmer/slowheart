@@ -13,7 +13,7 @@ export class Env {
   constructor(ctx) { this.ctx = ctx; this.vp = new THREE.Matrix4(); this.inv = new THREE.Matrix4(); this.cut = true; this.since = 0; this.f = new THREE.Vector3(); }
   async build(progress = () => {}) {
     const r = this.ctx.renderer, g = r.getContext(); g.getExtension('EXT_color_buffer_float'); g.getExtension('OES_texture_float_linear'); g.getExtension('EXT_color_buffer_half_float');
-    const S = sunColor(); LIGHT_UNIFORMS.uSunCol.value.set(...S); this.sky = bakeSky(r); LIGHT_UNIFORMS.uSkyTex.value = this.sky.texture; progress(0.15); await nap();
+    const S = sunColor(); this.sunRGB = S; LIGHT_UNIFORMS.uSunCol.value.set(...S); this.sky = bakeSky(r); LIGHT_UNIFORMS.uSkyTex.value = this.sky.texture; progress(0.15); await nap();
     // First guess at the light the cloud sea sends up, from its own sunlight and sky.
     const a0 = ambientFrom(r, this.sky, [0, 0, 0]).zenith, floor = [a0.x * 0.75 + S[0] * 0.075, a0.y * 0.75 + S[1] * 0.075, a0.z * 0.75 + S[2] * 0.075], amb = ambientFrom(r, this.sky, floor); amb.sh.forEach((v, i) => LIGHT_UNIFORMS.uAmb.value[i].copy(v));
     const n = bakeNoise(r); progress(0.5); await nap(); const m = bakeMap(r); this.map = m.cpu; progress(0.65); await nap();
@@ -21,7 +21,7 @@ export class Env {
     FIELD_UNIFORMS.uMap.value = m.tex; FIELD_UNIFORMS.uN1.value = n.n1.tex; FIELD_UNIFORMS.uN2.value = n.n2.tex;
     this.wake = new Wake(r, m.tex); FIELD_UNIFORMS.uWakeC.value = this.wake.c; FIELD_UNIFORMS.uWake.value = this.wake.tex; progress(0.75); await nap();
     this.vol = new LightVolumes(r); this.vol.u.uBody.value = this.wake.body.texture; progress(0.85); await nap();
-    const q = this.ctx.quality; this.view = new CloudView(r, this.vol, q === 'low' ? 4 : 3, q === 'low' ? 80 : 110); this.view.u.uCloudSky.value.copy(amb.zenith); this.post = new Post(r);
+    const q = this.ctx.quality; this.view = new CloudView(r, this.vol, q === 'low' ? 4 : 3, q === 'low' ? 80 : 110); this.view.u.uCloudSky.value.copy(amb.zenith); console.info('sun', S, 'sky', amb.zenith.toArray()); this.post = new Post(r);
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.wake.clear(); progress(1);
   }
@@ -36,7 +36,7 @@ export class Env {
   // Distance under the drawn surface in metres, positive inside: the same sum as baseD + disp in field.js, without wakes.
   _depth(x, y, z, h, inv, hard) {
     const s = 128 / N1_SIZE, X = (0.8 * x - 0.6 * z) * s - 0.5, Y = y * s - 0.5, Z = (0.6 * x + 0.8 * z) * s - 0.5, i = Math.floor(X), j = Math.floor(Y), k = Math.floor(Z), a = X - i, b = Y - j, c = Z - k, d = this.n1; let o = 0;
-    for (let q = 0; q < 8; q++) { const w = (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c), t = ((((k + (q >> 2)) & 127) * 128 + ((j + ((q >> 1) & 1)) & 127)) * 128 + ((i + (q & 1)) & 127)) * 3; o += w * ((d[t] / 255 - 0.55) * 0.95 + (d[t + 1] / 255 - 0.55) * 0.62 + (d[t + 2] / 255 - 0.52) * 0.30); }
+    for (let q = 0; q < 8; q++) { const w = (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c), t = ((((k + (q >> 2)) & 127) * 128 + ((j + ((q >> 1) & 1)) & 127)) * 128 + ((i + (q & 1)) & 127)) * 3; o += w * ((d[t] / 255 - 0.6) * 0.9 + (d[t + 1] / 255 - 0.6) * 0.72 + (d[t + 2] / 255 - 0.6) * 0.42); }
     return Math.min((h - y) * inv, (y - BASE_Y) * 0.75 + 30) + o * (46 + 79 * hard);
   }
   _slope(x, z) { const e = 24, gx = (this._map(x + e, z, 0) - this._map(x - e, z, 0)) / (2 * e), gz = (this._map(x, z + e, 0) - this._map(x, z - e, 0)) / (2 * e); return 1 / Math.sqrt(1 + gx * gx + gz * gz); }
@@ -52,6 +52,6 @@ export class Env {
     r.setRenderTarget(this.rt); r.setClearColor(0, 0); r.clear(); r.render(scene, camera);
     const s = this.ctx.creature.spine?.frame(0.4, this._fr ||= this.ctx.creature.spine.constructor.makeFrame()); if (s) this.view.u.uWakeOn.value.set(s.pos.x, s.pos.z, 1100, 0);
     this.view.draw(camera, this.vp, this.inv, this.rt.depthTexture);
-    const sun = Math.max(0, camera.getWorldDirection(this.f).dot(LIGHT_UNIFORMS.uSunDir.value)); this.post.draw(this.rt, this.view, camera, this.inv, 0.42 * (1 - 0.22 * sun * sun));
+    const sun = Math.max(0, camera.getWorldDirection(this.f).dot(LIGHT_UNIFORMS.uSunDir.value)); this.post.draw(this.rt, this.view, camera, this.inv, 0.62 * (1 - 0.30 * sun * sun));
   }
 }

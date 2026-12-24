@@ -40,9 +40,8 @@ float shCloudShadow(vec3 wp) {
 }
 // Extinction of clear air plus a low mist that hugs the cloud tops. Returns transmittance per colour over distance d from ro.
 vec3 shHazeT(vec3 ro, vec3 rd, float d) {
-  float a = max(ro.y + 60.0, 0.0), k = rd.y / ${HAZE.H.toFixed(1)};
-  float low = exp(-a / ${HAZE.H.toFixed(1)}) * (abs(k * d) < 1e-3 ? d : (1.0 - exp(-clamp(k * d, -6.0, 60.0))) / k);
-  low = min(low, d * 1.0);
+  float h0 = ro.y + 40.0, h1 = h0 + rd.y * d, H = ${HAZE.H.toFixed(1)}, m = 0.5 * (h0 + h1), low;
+  if (abs(rd.y * d) < 2.0) low = d * exp(-max(m, 0.0) / H); else low = ((h1 < 0.0 ? h1 : H * (1.0 - exp(-h1 / H))) - (h0 < 0.0 ? h0 : H * (1.0 - exp(-h0 / H)))) / rd.y;
   return exp(-vec3(0.75, 1.0, 1.45) * d / ${HAZE.FAR.toFixed(1)} - vec3(0.9, 1.0, 1.12) * low / ${HAZE.LOW.toFixed(1)});
 }
 vec3 shHazeCol(vec3 rd) { return shSkyRaw(normalize(vec3(rd.x, max(rd.y * 0.35, 0.0) + 0.018, rd.z))); }
