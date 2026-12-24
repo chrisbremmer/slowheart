@@ -39,7 +39,7 @@ uniform sampler2D tDepth, tCone; uniform vec4 uRain[RAINS]; uniform mat4 uInvVP;
 ${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}
 const float TMAX = 46000.0, SV = 0.21;   // extinction seen by the eye; the baked light volumes use the softer SIGMA
 // Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
-vec4 wk; float style = 0.0, land = 1.0;
+vec4 wk; float style = 0.0, land = 1.0, back = 0.0;   // back: 1 when looking away from the sun, 0 toward it and to the side
 float surface(vec3 p, float t, int detail, out float crease, out float w, out float rag) {
   if (detail == 0) wk = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
   vec4 k = wk;   // the light samples just ahead reuse the push found at the point itself
@@ -64,7 +64,11 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
     if (FINE > 1 && tiny > 0.0 && d < 6.0 && detail == 0) { vec4 g = textureLod(tLobe, (r.yzx + 6.0 * f.g) / 12.5, max(0.0, log2(t * uPix / 0.1) - 0.6)); d -= tiny * 7.0 * mix(g.r - ${LOBE_MEAN}, (g.g - 0.5) * 1.9, 0.45 + 0.45 * soft); }
     crease *= mix(1.0, 0.80 + 0.33 * f.r, nearFade);
   }
-  w = mix(4.0, 26.0, soft * soft) + t * uPix * 0.8;
+  if (back > 0.0 && t > 900.0 && p.y > 20.0 && d < 26.0 && detail < 2) {   // with the sun behind us there are no rims to draw the lobes, so distant towers need the next size down
+    vec4 f = textureLod(tLobe, (r.yzx + 40.0 * n.g) / 236.0, max(0.0, log2(t * uPix / 1.85) - 0.6) + float(detail) * 0.5); float g = back * smoothstep(900.0, 2400.0, t) * smoothstep(20.0, 160.0, p.y);
+    d -= g * 24.0 * mix(f.r - 0.60, (f.g - 0.5) * 1.3, 0.25 + 0.5 * soft); crease *= mix(1.0, clamp(0.62 + 0.60 * f.r, 0.0, 1.1), g);
+  }
+  w = mix(4.0, 26.0, soft * soft) * (1.0 - 0.35 * back) + t * uPix * 0.8;
   // Vapour torn loose along the body: it climbs the skin in rags and thins out with height.
   if (steam) { vec4 h = textureLod(tLobe, (r.yzx + vec3(0.0, -7.0, 0.0) * uTime * 0.6) / 118.0, max(0.0, log2(t * uPix / 0.92) - 0.6) + float(detail)); float up = 150.0 * exp(-max(k.w, 0.0) / 42.0) * (n.g * 2.3 - 0.62 + 0.7 * (n.b - 0.5)) + (64.0 * (h.r - 0.52) + 30.0 * (h.g - 0.5)) * smoothstep(120.0, 35.0, k.w) - 30.0 * smoothstep(80.0, 130.0, k.w), e = D + 26.0 - up + 0.7 * max(D - 55.0, 0.0); if (e < d) { float x = smoothstep(0.0, 40.0, d - e); d = e; w = mix(w, 30.0, x); soft = mix(soft, 1.2, x); crease = mix(crease, 0.75, x); } }
   if (style > 0.9 && D < 46.0) { float x = smoothstep(0.9, 1.0, style); d += 7.0 * x; w += 14.0 * x; soft += 0.35 * x; }
@@ -78,25 +82,28 @@ vec3 phases; vec3 phases2;
 vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float c1, w1, r1, tau = dn * SV * 2.5;
   float a = surface(p + uSunDir * 11.0, t, 1, c1, w1, r1); tau += dens(a, w1) * SV * 11.0; float face = phases2.x * mix(0.25, 1.0, smoothstep(60.0, 260.0, p.y));
-  float b = surface(p + uSunDir * 42.0, t, 2, c1, w1, r1); tau += dens(b + 5.0, w1 + 18.0) * SIGMA * 44.0; tau *= 1.0 - 0.62 * face;   // seen with the light, small hollows are filled by their neighbours
+  float b = surface(p + uSunDir * 42.0, t, 2, c1, w1, r1); tau += dens(b + 5.0, w1 + 18.0) * SIGMA * 44.0; tau *= 1.0 - (0.62 - 0.40 * back) * face;   // seen with the light, small hollows are filled by their neighbours
   float m1 = macro(p + uSunDir * 86.0 - wk.xyz), broad = smoothstep(-0.25, 0.85, (m1 - d0) / 86.0); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0;
   // Thin cloud far off toward the sun lays wide soft shadows over towers and deck.
-  tau += 4.6 * smoothstep(0.50, 0.80, textureLod(tLobe, (p - uSunDir * p.y / uSunDir.y * 0.12) / 2900.0 + 0.17, 1.0).b) * mix(0.8, 1.0, smoothstep(120.0, 420.0, p.y));
+  tau += 4.6 * smoothstep(0.50, 0.80, textureLod(tLobe, (p - uSunDir * p.y / uSunDir.y * 0.12) / 2900.0 + 0.17, 1.0).b) * mix(0.8, 1.0, smoothstep(120.0, 420.0, p.y)) * (1.0 - back);
   vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
   tau += p.y + far.y > ${TOP} ? 0.0 : -10.0 * log(max(v.r, 0.004));
   tau += -log(max(bodyShadow(p), 0.02)) * 1.0;
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
   vec3 s = phases.y * exp(-tau * vec3(0.355, 0.387, 0.44)) + phases.z * exp(-tau * vec3(0.165, 0.18, 0.205)) * smoothstep(17.0, 7.0, tau);   // light that has wandered further comes out redder
-  float facing = clamp((a - d0) / 11.0, -1.0, 1.4); s *= mix(mix(0.42, 0.88, face), 1.14, smoothstep(-0.50, 1.05, facing)) * mix(mix(0.30, 0.70, face), 1.16, smoothstep(-0.32, 0.92, (b - d0) / 42.0)) * mix(1.0, mix(0.52, 1.08, broad), 0.35 + 0.65 * phases2.x); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
+  float facing = clamp((a - d0) / 11.0, -1.0, 1.4); s *= mix(mix(0.42, 0.88 - 0.40 * back, face), 1.14, smoothstep(-0.50, 1.05, facing)) * mix(mix(0.30, 0.70 - 0.22 * back, face), 1.16, smoothstep(-0.32, 0.92, (b - d0) / 42.0)) * mix(1.0, mix(0.52 - 0.20 * back, 1.08 + 0.08 * back, broad), 0.35 + 0.65 * phases2.x); s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
+  // Half-lit gold prints as brown. Away from the sun, light falls off quickly into the blue instead, and near cloud is cream rather than rose.
+  float lvl = s.r / (phases.y + phases.z); s *= mix(1.0, smoothstep(-0.05, 0.50, lvl) * (0.62 + 0.42 * min(lvl, 1.2)) * mix(0.46, 1.16, smoothstep(0.30, 0.92, crease)), back); s *= mix(vec3(1.0), vec3(1.0, 1.055, 0.87), back * smoothstep(5200.0, 2600.0, t));
   float powder = 1.0 - 0.14 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
   float open = v0.g;
   float fold = mix(mix(0.56, 0.74, face), 1.0, smoothstep(0.10, 0.85, crease));
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 1.02, 1.24) * (0.18 + 0.78 * open * open) * fold * mix(0.74, 1.18, smoothstep(-0.5, 0.9, facing));
+  amb *= 1.0 + 0.30 * back * (1.0 - smoothstep(-0.05, 0.62, lvl));
   vec3 bounce = uSunCol * vec3(0.012, 0.011, 0.012) * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.006) * (1.15 * smoothstep(-52.0, -70.0, max(macro(p - wk.xyz), 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
-  amb += glow;
+  amb += glow * mix(1.0, 0.25, smoothstep(2500.0, 5000.0, t));   // it is meant for the hole round the body; far rays that overshoot into a tower must not light up
   // Light that skims the haze for many kilometres loses green and blue: far towers turn from gold to rose, their feet first.
   float way = max(t - 1700.0, 0.0) * (1.0 + 0.7 * smoothstep(1100.0, 0.0, p.y)); vec3 red = exp(-min(way, 26000.0) * vec3(0.4e-5, 5.8e-5, 6.6e-5));
   return uSunCol * red * s * powder * mix(mix(vec3(0.90, 0.83, 0.72), vec3(1.0, 0.96, 0.90), face), vec3(1.03), fold) + amb + bounce;
@@ -136,12 +143,12 @@ vec4 veil(vec3 ro, vec3 rd, float mu, out float tv) {
 }
 // Rain falling from a shelf of cloud onto the deck: a leaning grey curtain, dense on one side and ragged on the other.
 vec4 curtain(vec4 k, vec3 ro, vec3 rd, out float at) {   // k: x, z, radius, height of the shelf
-  vec2 lean = vec2(0.24, -0.10), o = ro.xz - k.xy + lean * (ro.y - k.w), d = rd.xz + lean * rd.y; at = 1e9;
+  vec2 lean = vec2(0.42, -0.16), o = ro.xz - k.xy + lean * (ro.y - k.w), d = rd.xz + lean * rd.y; at = 1e9;
   float a = dot(d, d), b = dot(o, d) / a, c = dot(o, o) - k.z * k.z, h = b * b - c / a; if (h <= 0.0 || b > 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
   h = sqrt(h); at = -b; float y = ro.y + rd.y * at, side = (o.x * d.y - o.y * d.x) / (sqrt(a) * k.z);
-  float n = textureLod(tLobe, vec3(side * k.z / 420.0, y / 6200.0, k.x * 0.001), 0.0).g, m = textureLod(tLobe, vec3(side * k.z / 1500.0, y / 9000.0, 0.7), 0.0).g;
-  float r = 2.0 * h * 0.0015 * smoothstep(-1.0, -0.55, side) * smoothstep(1.0, -0.1, side + 0.5 * (m - 0.5)) * (0.45 + 1.1 * n) * smoothstep(k.w + 60.0, k.w - 120.0, y) * smoothstep(-90.0, 60.0, y);
-  float T = exp(-r); vec3 th, hz = shHaze(ro + rd * at, th); return vec4((1.0 - T) * (uSH[0] * vec3(0.24, 0.23, 0.29) * th + hz), T);
+  float n = textureLod(tLobe, vec3(side * k.z / 420.0, y / 6200.0, k.x * 0.001), 0.0).g, m = textureLod(tLobe, vec3(side * k.z / 1500.0, y / 9000.0, 0.7), 0.0).g, u = textureLod(tLobe, vec3(side * k.z / 900.0 + 0.3, y / 16000.0, 0.2), 0.0).g;
+  float r = 2.0 * h * 0.0021 * smoothstep(-1.0, -0.62, side + 0.25 * (m - 0.5)) * pow(smoothstep(1.0, -0.6, side + 0.7 * (m - 0.5)), 1.6) * (0.25 + 0.9 * n + 0.6 * u) * smoothstep(k.w + 60.0, k.w - 120.0, y) * smoothstep(-90.0, 60.0, y);
+  float T = exp(-r); vec3 th, hz = shHaze(ro + rd * at, th); return vec4((1.0 - T) * (uSH[0] * vec3(0.30, 0.29, 0.36) * th + hz * 0.55), T);   // darker than the sky beside it
 }
 void main() {
   vec2 uv = (gl_FragCoord.xy + uJit) / uLow;
@@ -152,7 +159,7 @@ void main() {
   bool hid = false; if (z < 1.0) { vec2 b = 16.0 / vec2(textureSize(tDepth, 0)); hid = max(max(textureLod(tDepth, uv + b, 0.0).r, textureLod(tDepth, uv - b, 0.0).r), max(textureLod(tDepth, uv + vec2(b.x, -b.y), 0.0).r, textureLod(tDepth, uv + vec2(-b.x, b.y), 0.0).r)) < 1.0; }
   float mu = dot(rd, uSunDir);
   phases = 3.14159265 * vec3(min(0.66 * hg(mu, 0.82), 1.5) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
-  phases2 = vec3(smoothstep(0.8, -0.7, mu));
+  phases2 = vec3(smoothstep(0.8, -0.7, mu)); back = smoothstep(0.10, -0.55, mu);
   float t = 0.0, tEnd = TMAX;
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${TOP} - ro.y) / rd.y));
   if (ro.y > ${TOP} && rd.y < 0.0) t = (${TOP} - ro.y) / rd.y;
@@ -234,26 +241,30 @@ vec4 cubic(vec2 uv) {
   s += enc(texture(tHist, vec2(b.x, a.y))) * w12.x * w0.y; k += w12.x * w0.y; s += enc(texture(tHist, vec2(b.x, d.y))) * w12.x * w3.y; k += w12.x * w3.y;
   return s / k;
 }
-// The cloud between the eye and the object in this pixel, from the four nearest rays that met the same object, steadied over time.
+vec4 encN(vec4 c) { return vec4(c.rgb / (1.0 + max(c.r, max(c.g, c.b))), c.a); }
+vec4 decN(vec4 c) { return vec4(c.rgb / max(1.0 - max(c.r, max(c.g, c.b)), 2e-3), c.a); }
+// The cloud between the eye and the object in this pixel, from the nearest rays that met the same object, steadied over time.
 vec4 nearCloud() {
-  ivec2 c = ivec2(gl_FragCoord.xy), mx = ivec2(uRes) - 1; float z = texelFetch(tDepth, c, 0).r; if (z >= 1.0) for (int i = 0; i < 9; i++) z = min(z, texelFetch(tDepth, clamp(c + ivec2(i % 3, i / 3) - 1, ivec2(0), mx), 0).r);
+  ivec2 c = ivec2(gl_FragCoord.xy), mx = ivec2(uRes) - 1; float z = texelFetch(tDepth, c, 0).r; if (z >= 1.0) for (int i = 0; i < 4; i++) z = min(z, texelFetch(tDepth, clamp(c + (i < 2 ? ivec2(i * 2 - 1, 0) : ivec2(0, i * 2 - 5)), ivec2(0), mx), 0).r);
   if (z >= 1.0) return vec4(0.0, 0.0, 0.0, 1.0);
-  vec4 wp = uInvVP * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0); wp.xyz /= wp.w; float t = length(wp.xyz - uCamPos); vec2 q = vUv * uLow - uJit - 0.5, ip = floor(q), f = q - ip; vec4 s = vec4(0.0), lo = vec4(1e5), hi = vec4(-1e5); float w = 0.0;
-  for (int i = 0; i < 4; i++) {
-    ivec2 k = ivec2(i & 1, i >> 1), n = clamp(ivec2(ip) + k, ivec2(0), ivec2(uLow) - 1); vec2 m = texelFetch(tMeta, n, 0).rg, b = mix(1.0 - f, f, vec2(k)); float g = b.x * b.y + 0.002;
+  vec4 wp = uInvVP * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0); wp.xyz /= wp.w; float t = length(wp.xyz - uCamPos); vec2 q = vUv * uLow - uJit, ip = floor(q); vec4 s = vec4(0.0), m2 = vec4(0.0), sd = vec4(0.0); float w = 0.0;
+  // Vapour is thin and torn, so single rays disagree widely. A box drawn round four of them jumps from cell to cell and prints the cells
+  // into the picture; a spread weighted over nine slides smoothly.
+  for (int i = 0; i < 9; i++) {
+    ivec2 k = ivec2(i % 3, i / 3) - 1, n = clamp(ivec2(ip) + k, ivec2(0), ivec2(uLow) - 1); vec2 m = texelFetch(tMeta, n, 0).rg, b = ip + vec2(k) + 0.5 - q; float g = exp(-dot(b, b) * 1.7);
     vec4 v = texelFetch(tNear, n, 0); float same = exp(-abs(m.g - t) / (t * 0.03 + 6.0) * 1.5) + 1e-4; same = max(same, smoothstep(0.45, 0.05, v.a) * step(m.r, min(t, m.g) + 2.0));   // solid cloud in front hides what the ray would have met
-    if (m.g > t * 1.3 + 30.0) v = m.r > t ? vec4(0.0, 0.0, 0.0, 1.0) : v; s += v * g * same; w += g * same; if (same > 0.004) { lo = min(lo, v); hi = max(hi, v); }
+    if (m.g > t * 1.3 + 30.0) v = m.r > t ? vec4(0.0, 0.0, 0.0, 1.0) : v; v = encN(v); s += v * g * same; m2 += v * v * g * same; w += g * same;
   }
   // A silhouette pixel whose four rays all missed the object: look one ring further before giving up.
-  if (w < 0.05) for (int i = 0; i < 16; i++) {
+  if (w < 0.01) for (int i = 0; i < 16; i++) {
     ivec2 n = clamp(ivec2(ip) + ivec2(i & 3, i >> 2) - 1, ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).g;
-    if (abs(g - t) < t * 0.1 + 12.0) { vec4 v = texelFetch(tNear, n, 0); s += v * 4.0; w += 4.0; lo = min(lo, v); hi = max(hi, v); }
+    if (abs(g - t) < t * 0.1 + 12.0) { vec4 v = encN(texelFetch(tNear, n, 0)); s += v; m2 += v * v; w += 1.0; }
   }
-  if (w < 0.05) { s = vec4(0.0); w = 0.0; for (int i = 0; i < 4; i++) {   // thinner than the grid of rays: judge by the depth of the cloud itself
+  if (w < 0.01) { s = vec4(0.0); w = 0.0; for (int i = 0; i < 4; i++) {   // thinner than the grid of rays: judge by the depth of the cloud itself
     ivec2 n = clamp(ivec2(ip) + ivec2(i & 1, i >> 1), ivec2(0), ivec2(uLow) - 1); float g = texelFetch(tMeta, n, 0).r, in_ = smoothstep(t + 45.0, t + 5.0, g); s += mix(vec4(0.0, 0.0, 0.0, 1.0), texelFetch(tNear, n, 0), in_); w += 1.0; } return s / w; }
-  s /= w; vec4 pc = uPrevVP * vec4(wp.xyz, 1.0); vec2 pv = pc.xy / pc.w * 0.5 + 0.5;
-  if (uValid > 0.5 && pc.w > 0.0 && all(greaterThan(pv, vec2(0.0))) && all(lessThan(pv, vec2(1.0)))) { vec4 pad = (hi - lo) * 0.5 + vec4(vec3(0.05 + 0.10 * dot(s.rgb, vec3(0.33))), 0.04); s = mix(clamp(textureLod(tHistN, pv, 0.0), lo - pad, hi + pad), s, 0.13); }
-  return s;
+  s /= w; sd = sqrt(max(m2 / w - s * s, 0.0)); vec4 pc = uPrevVP * vec4(wp.xyz, 1.0); vec2 pv = pc.xy / pc.w * 0.5 + 0.5;
+  if (uValid > 0.5 && pc.w > 0.0 && all(greaterThan(pv, vec2(0.0))) && all(lessThan(pv, vec2(1.0)))) { vec4 box = sd * 1.6 + 0.02; s = mix(clamp(encN(textureLod(tHistN, pv, 0.0)), s - box, s + box), s, 0.10); }
+  return decN(s);
 }
 void main() {
   vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); oN = nearCloud(); vec3 sk = shSky(vec3(rd.x, max(rd.y, 0.001), rd.z)); K = max(sk.r, max(sk.g, sk.b));
