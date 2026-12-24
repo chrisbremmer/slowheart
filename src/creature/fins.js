@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { L, rng } from './shape.js';
 import { FINS, FIN_NODES } from './motion.js';
-import { BASE_UNIFORMS, LIT_UNIFORMS, GLSL_ATTACH, GLSL_LIT, CU } from './common.js';
+import { BASE_UNIFORMS, LIT_UNIFORMS, GLSL_ATTACH, GLSL_LIT, GLSL_SKIN, CU } from './common.js';
+import { HIDE_SHADE, hideUniforms, hideDefines } from './hide.js';
 
 // By kind (0 pectoral, 1 pelvic, 2 fluke). UB: how much of the length is shoulder. The shoulder starts on the hide as an
 // oval ring: half length along the body (m), shift toward the tail (m), half width round the body (rad), depth under the skin (m).
@@ -45,11 +46,21 @@ vec3 finPoint(float q, float v, float side) {
   return P;
 }`.replace('vec3 section(', 'float thickScale() { return aFin.y < 0.5 ? 1.0 : 0.4; }\nvec3 section(');
 const FIN_VERT = GLSL_FIN + /* glsl */`
+#ifdef LIMB
+varying vec3 vT, vUp, vQ; varying vec4 vS;
+#endif
 void main() {
   float q = position.x, v = position.y, sd = position.z, e = 0.012, ub = pick(${vec(UB)}), u = ub + max(q, 0.0) * (1.0 - ub); vW = finPoint(q, v, sd);
   vec3 a = finPoint(min(q + e * 1.6, 1.0), v, sd) - finPoint(max(q - e * 1.6, -1.0), v, sd), b = finPoint(q, min(v + e, 1.0), sd) - finPoint(q, max(v - e, 0.0), sd);
   vN = normalize(cross(a, b)) * -aFin.z * sd; vC = normalize(b); vD = normalize(a); float l, ch, th; outline(u, l, ch, th); float k = clamp(-q, 0.0, 1.0); k *= mix(1.0, k * k, smoothstep(0.35, 0.85, v)); // the web stays thin until it meets the hide
-  vF = vec4(mix(flesh(u, v, th), 12.0, k), k, v, exRow(u, int(aFin.x) + 1, ${FIN_NODES}).w); vUv = vec4(aSkin.zw, pick(${vec(FINS.map(f => f.s * L))}) + v * ch - l, sd * (ub + q * (q < 0.0 ? ub : 1.0 - ub)) * aFin.w); vUv.z += 0.8 * th * sqrt(min(v * 9.0, 1.0));
+  vF = vec4(mix(flesh(u, v, th) + 1.6 * th * smoothstep(0.13, 0.0, v), 12.0, k), k, v, exRow(u, int(aFin.x) + 1, ${FIN_NODES}).w); vUv = vec4(aSkin.zw, pick(${vec(FINS.map(f => f.s * L))}) + v * ch - l, sd * (ub + q * (q < 0.0 ? ub : 1.0 - ub)) * aFin.w); vUv.z += 0.8 * th * sqrt(min(v * 9.0, 1.0));
+#ifdef LIMB
+  { // where on the resting body this piece of shoulder lies, so the hide's own maps run on over it
+    float ph = 3.14159265 * pow(v, 0.55), s = pick(${vec(FINS.map(f => f.s))}) + (pick(${vec(RING, 1)}) - pick(${vec(RING, 0)}) * cos(ph)) / ${L.toFixed(1)}, t0 = aFin.z * (pick(${vec(FINS.map(f => f.theta))}) - sd * pick(${vec(RING, 2)}) * sin(ph) * (sd > 0.0 ? 1.0 : pick(vec3(0.62, 0.8, 1.0))));
+    SpineFrame f = shSpine(s); vec3 p = (vW - f.pos) / f.scale, K = (shSpineRow(max(s - 0.008, 0.0), 1).xyz - shSpineRow(min(s + 0.008, 1.0), 1).xyz) / (0.016 * ${L.toFixed(1)}); float x = dot(p, f.right), y = dot(p, f.up), t1 = atan(x, y); t1 = t0 + mod(t1 - t0 + 9.42477796, 6.28318531) - 3.14159265;
+    float s1 = s - dot(p, f.tan) / ${L.toFixed(1)}, R = length(vec2(x, y)); vT = f.tan; vUp = f.up; vQ = vec3(s1 * ${L.toFixed(1)}, y, x); vS = vec4(s1, t1, R, dot(f.up * cos(t1) + f.right * sin(t1), K) * R - (f.stretch - 1.0));
+  }
+#endif
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 // ribbon: position = (s, height 0..1, angle round the body), aR = radius of the body under it and full height there
@@ -59,8 +70,11 @@ vec3 rib(float s, float h, float R, float H, out vec3 D) { SpineFrame f = shSpin
 void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, aR.x, aR.y, D); vec3 p1 = rib(s, h + 0.05, aR.x, aR.y, D2), p2 = rib(s + 0.002, h, aR.x, aR.y, D2); vC = normalize(p1 - vW); vD = normalize(p2 - vW); vN = normalize(cross(vD, vC)); vF = vec4(2.8 * pow(1.0 - h, 2.6), 0.0, h, shDry(s));
   vUv = vec4(s * ${(L / RIB[0]).toFixed(5)} + position.z * 0.37, clamp(h, 0.004, 1.0), s * ${L.toFixed(1)}, h * aR.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
 
-const FRAG = GLSL_LIT + /* glsl */`
-varying vec3 vW, vN, vC, vD; varying vec4 vF, vUv; uniform sampler2D tFin, tHide, tSkin, tWater;
+const FRAG = /* glsl */`
+#ifndef LIMB
+varying vec3 vW; uniform sampler2D tHide, tSkin, tWater;
+#endif
+varying vec3 vN, vC, vD; varying vec4 vF, vUv; uniform sampler2D tFin;
 void main() {
   vec4 t = texture(tFin, vUv.xy); if (t.w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; // t: slope, slope, optical depth / 4, metres to the torn edge
   vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 C = normalize(vC), D = normalize(vD), N0 = normalize(vN), N; if (dot(N0, V) < 0.0) N0 = -N0;
@@ -70,7 +84,7 @@ void main() {
   vec3 G = D * g.x + C * g.y; N = normalize(N0 - (G - N0 * dot(G, N0))); if (dot(N, V) < 0.04) N = normalize(N + V * (0.04 - dot(N, V)));
   float nv = max(dot(N, V), 0.0), nl = dot(N, uSunDir), n0l = dot(N0, uSunDir), sun = shCloudShadow(vW) * selfShadow(vW + uSunDir * 7.0, vec3(0.0)); vec3 S = shSunColor() * sun;
   // ---- the hide's own dark skin, a little thinner and redder on the sheet ----
-  float var = 0.55 * hb.z + 0.45 * h1.z; vec3 alb = mix(vec3(0.007, 0.0125, 0.023), vec3(0.023, 0.041, 0.067), clamp(0.05 + 1.3 * var * var + 0.25 * (h1.z - 0.5), 0.0, 1.0)); alb = mix(alb, vec3(0.022, 0.017, 0.020) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.6, h1.w * fA);
+  float var = hb.z, var2 = texture(tHide, q / 640.0 + 0.3).z; vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (h1.z - 0.5)); alb = mix(alb, vec3(0.014, 0.012, 0.016) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.65, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
   float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + vF.x * (1.1 + 0.5 * vF.x) + 7.0 * vF.y; od = max(od, 0.12) / clamp(0.55 + 0.6 * abs(dot(N0, V)), 0.6, 1.0);
@@ -78,10 +92,13 @@ void main() {
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
-  float film = smoothstep(0.46, 0.60, 0.45 * hb.z + 0.35 * h1.z + 0.20 * h2.z + 0.25 * fresh + 0.25 * wt.x * (0.3 + fresh)), rough = clamp(0.42 + 0.18 * (h1.z - 0.5), 0.28, 0.6); vec3 Nf = normalize(mix(N0, N, 0.5)), Rr = reflect(-V, N), Rf = reflect(-V, Nf);
-  vec3 dull = min(S * sunSpec(N, V, uSunDir, rough, 0.035), S * 0.35) + mix(shSky(normalize(Rr + N * 0.35)), shAmbient(Rr), 0.35) * fres(nv, 0.045, rough * 0.55), gloss = min(S * sunSpec(Nf, V, uSunDir, 0.20 + 0.14 * (1.0 - fA), 0.02), S * 0.9) + shSky(Rf) * fres(max(dot(Nf, V), 0.0), 0.02, 0.12);
+  float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.02 + 0.10 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
+  vec3 dull = skinDull(vW, N, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), 1.0), gloss = skinWet(vW, Nf, V, S, widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px);
   col += mix(dull, gloss, film) * (1.0 - 0.5 * T.r) * mix(0.75, 1.0, meat);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
+#ifdef LIMB
+  col = mix(col, hideShade(N0, 1.0 - vF.y), smoothstep(0.12, 0.60, vF.y));
+#endif
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;
 
@@ -140,7 +157,7 @@ void main() { vec2 u = gl_FragCoord.xy / uSize, e = 1.0 / uSize; float row = flo
   vec2 g = vec2(web(u + vec2(e.x, 0.0)).x - web(u - vec2(e.x, 0.0)).x, s * (web(u + vec2(0.0, e.y)).x - web(u - vec2(0.0, e.y)).x)) / (2.0 * vec2(uLen[k], uRef[k] * uRows) * e);
   o0 = vec4(clamp(g, -0.5, 0.5) + 0.5, clamp(c.y / 4.0, 0.0, 1.0), clamp(0.5 + c.z / 8.0, 0.0, 1.0)); }`;
 
-export function buildFins(baker, noise, radius, shadow, group, quality = 'high') {
+export function buildFins(baker, noise, radius, shadow, group, quality = 'high', maps) {
   const low = quality === 'low', W = low ? 1024 : 2048, H = low ? 256 : 512;
   const map = rib => {
     const rows = rib ? 1 : 4, lines = paint(W, H, rows, rib, (row, line) => growMembrane(row, line, rib)), four = a => new THREE.Vector4(...(rib ? [a, a, a, a] : a));
@@ -149,17 +166,18 @@ export function buildFins(baker, noise, radius, shadow, group, quality = 'high')
   };
   const tFan = map(false), tRib = map(true), time = LIT_UNIFORMS.uTime;
   // six fins in one mesh: rows on the shoulder, then rows along the blade
-  const pos = [], fin = [], skin = [], idx = [], d = low ? 2 : 1, NS = [16, 10, 10].map(n => n / d), NU = [132, 60, 96].map(n => n / d), NV = [30, 16, 24].map(n => n / d);
+  const pos = [], fin = [], skin = [], idx = [], root = [], d = low ? 2 : 1, NS = [16, 10, 10].map(n => n / d), NU = [132, 60, 96].map(n => n / d), NV = [30, 16, 24].map(n => n / d);
   FINS.forEach((F, k) => { for (const sg of [1, -1]) for (const side of [1, -1]) {
     const b = pos.length / 3, row = 2 + (k * 2 + (sg > 0 ? 0 : 1)) * 2, atlas = (k === 2 ? 2 : 0) + (sg > 0 ? 0 : 1), [rx, shift, half, sink] = RING[k], n = NS[k] + NU[k], m = NV[k];
     const wide = half * (side > 0 ? 1 : [0.62, 0.8, 1][k]), R = v => { const p = phi(v); return radius(F.s + (shift - rx * Math.cos(p)) / L, sg * (F.theta - side * wide * Math.sin(p))) - sink; };
     for (let i = 0; i <= n; i++) { const q = i < NS[k] ? i / NS[k] - 1 : (i - NS[k]) / NU[k], u = q < 0 ? UB[k] * (1 + q) : UB[k] + q * (1 - UB[k]);
       for (let j = 0; j <= m; j++) { const v = (j / m) ** 1.5, e = 0.012, v0 = Math.max(0, v - e), v1 = Math.min(1, v + e), t = Math.min(0.997, Math.max(0.003, v)); pos.push(q, v, side); fin.push(row, k, sg, F.len); skin.push(R(v), (R(v1) - R(v0)) / (v1 - v0), u, (atlas + (atlas & 1 ? 1 - t : t)) / 4); } }
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = b + i * (m + 1) + j, c = a + m + 1; idx.push(a, c, a + 1, c, c + 1, a + 1); }
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = b + i * (m + 1) + j, c = a + m + 1; (i < NS[k] ? root : idx).push(a, c, a + 1, c, c + 1, a + 1); }
   } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aFin', new THREE.Float32BufferAttribute(fin, 4)); g.setAttribute('aSkin', new THREE.Float32BufferAttribute(skin, 4)); g.setIndex(idx);
-  const mk = (geo, vert, tex) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...LIT_UNIFORMS, uTimeV: time, tFin: { value: tex }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater }, vertexShader: vert, fragmentShader: FRAG })); m.frustumCulled = false; group.add(m); shadow.add(geo, vert, { ...BASE_UNIFORMS, uTimeV: time, tFin: { value: tex } }, 'varying vec4 vF, vUv; uniform sampler2D tFin; void main(){ if (texture(tFin, vUv.xy).w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; gl_FragColor = vec4(1.0); }'); return m; };
-  const fins = mk(g, FIN_VERT, tFan);
+  const g2 = new THREE.BufferGeometry(); for (const k in g.attributes) g2.setAttribute(k, g.attributes[k]); g2.setIndex(root); // the shoulders, which wear the hide itself
+  const mk = (geo, vert, tex, limb) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: limb ? { LIMB: 1, ...hideDefines() } : {}, uniforms: { ...(limb ? hideUniforms(maps) : LIT_UNIFORMS), uTimeV: time, tFin: { value: tex }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater }, vertexShader: vert, fragmentShader: (limb ? HIDE_SHADE : GLSL_LIT + GLSL_SKIN) + FRAG })); m.frustumCulled = false; group.add(m); shadow.add(geo, vert, { ...BASE_UNIFORMS, uTimeV: time, tFin: { value: tex } }, 'varying vec4 vF, vUv; uniform sampler2D tFin; void main(){ if (texture(tFin, vUv.xy).w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; gl_FragColor = vec4(1.0); }'); return m; };
+  const fins = mk(g, FIN_VERT, tFan); mk(g2, FIN_VERT, tFan, true);
   // ribbon on the back, low folds along the flanks, a keel under the tail
   const rp = [], rr = [], ri = []; const strip = (s0, s1, n, dir, H, m = 12) => { const b = rp.length / 3; for (let i = 0; i <= n; i++) { const s = s0 + (s1 - s0) * i / n, x = i / n, R = radius(s, dir); for (let j = 0; j <= m; j++) { rp.push(s, j / m, dir); rr.push(R - 1.2, H(x)); } } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = b + i * (m + 1) + j, c = a + m + 1; ri.push(a, c, a + 1, c, c + 1, a + 1); } };
   const up = (x, a) => { const t = Math.min(1, x / a); return t * t * (3 - 2 * t); }, sway = (x, a, b, c) => 1 + a * (0.5 * Math.sin(x * 11 + b) + 0.3 * Math.sin(x * 23.7 + c) + 0.2 * Math.sin(x * 41.3 + b * 2));

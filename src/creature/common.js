@@ -36,6 +36,27 @@ float widen(float rough, float var) { return sqrt(sqrt(rough * rough * rough * r
 float fres(float nv, float f0, float rough) { return f0 + (max(1.0 - rough, f0) - f0) * pow(1.0 - clamp(nv, 0.0, 1.0), 5.0); }
 `;
 
+// ---- the one skin: hide, shoulders, arms and lids all use these, so they stay one animal ----
+export const GLSL_SKIN = /* glsl */`
+// Close to black, a little slate where it has bleached. v runs 0..1.
+vec3 skinAlbedo(float v) { return mix(vec3(0.0032, 0.0058, 0.0105), vec3(0.0115, 0.0190, 0.0320), smoothstep(0.10, 0.75, v)); }
+// What a wet surface at p mirrors: the sky above, and below the horizon the cloud deck, gold where the sun reaches it and blue where towers shade it.
+vec3 mirror(vec3 p, vec3 r, float rough) {
+  vec3 c = shSky(r); if (r.y < 0.0) { float lit = shCloudShadow(vec3(p.xz + r.xz * min(max(p.y - 40.0, 0.0) / max(-r.y, 0.04), 5000.0), 90.0).xzy); c = mix(mix(c, shAmbient(vec3(0.0, 1.0, 0.0)) * 0.8, 0.85 * smoothstep(0.0, 0.16, -r.y)), c, lit); }
+  return mix(c, shAmbient(r) * mix(1.0, 0.55, smoothstep(0.2, -0.5, r.y)), clamp(rough * 1.2 - 0.18, 0.0, 0.6)); // from below, half of it is the animal's own shaded side
+}
+// Black skin sends blue back sooner than red, so its dull sheen is slate even beside gold light; clean water mirrors what is there. hz: how open it lies.
+vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
+  vec3 r = reflect(-V, N); return S * sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44)
+    + mirror(p, normalize(r + N * 0.35), rough) * mix(vec3(0.42, 0.62, 1.16), vec3(0.88, 0.90, 1.00), smoothstep(-0.3, 0.3, r.y)) * (0.170 + 0.72 * pow(1.0 - max(dot(N, V), 0.0), 2.6)) * hz;
+}
+// px: metres of skin under a pixel. Far off, the glints of a broken film add up to very little.
+vec3 skinWet(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz, float px) {
+  vec3 r = reflect(-V, N); return S * wetSpec(N, V, uSunDir, rough) * mix(1.0, 0.16, smoothstep(0.05, 0.50, px))
+    + mirror(p, r, rough) * mix(vec3(0.38, 0.60, 1.18), vec3(0.96, 0.96, 1.00), smoothstep(-0.25, 0.1, r.y)) * (0.140 + 0.78 * pow(1.0 - max(dot(N, V), 0.0), 2.9)) * hz;
+}
+`;
+
 // Depth of the animal seen from the sun, one snapped 2048 map over the whole body.
 export class SelfShadow {
   constructor() {

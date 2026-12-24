@@ -1,12 +1,12 @@
 // The eyes: a wet ball under heavy lids, a dark iris set well back behind the cornea, and a gaze that slowly finds the player.
 import * as THREE from 'three';
 import { EYE, GLSL_EYE, L } from './shape.js';
-import { LIT_UNIFORMS, GLSL_LIT } from './common.js';
+import { LIT_UNIFORMS, GLSL_LIT, GLSL_SKIN } from './common.js';
 
 // Everything is worked out in the axes of the head: x out of the side it sits on, y up, z toward the tail.
 const VERT = GLSL_EYE + /* glsl */`uniform mat3 uHead; uniform vec3 uEye, uGaze; varying vec3 vL, vW;
 void main() { vec3 d = normalize(position); float k = acos(clamp(dot(d, uGaze), -1.0, 1.0)); vL = d * EYE_R * (1.0 + 0.075 * smoothstep(0.66, 0.05, k) * (1.0 - 0.18 * k * k)); vW = uEye + uHead * vL; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`;
-const FRAG = GLSL_LIT + GLSL_EYE + /* glsl */`
+const FRAG = GLSL_LIT + GLSL_SKIN + GLSL_EYE + /* glsl */`
 uniform mat3 uHead; uniform vec3 uGaze; uniform float uLid, uPupil; varying vec3 vL, vW;
 void main() {
   vec3 P = vL / EYE_R, d = normalize(vL), V = normalize(uCamPos - vW), v = V * uHead, s = uSunDir * uHead, g = uGaze; float dist = length(uCamPos - vW), fine = 1.0 - smoothstep(150.0, 600.0, dist), bag = eyeOpen(d * EYE_R);
@@ -29,8 +29,8 @@ void main() {
   c += shSky(R) * fres(nv, 0.028, 0.03) * mix(ao, 0.5, men) * mix(0.18, 1.0, brow) + S * under * sunSpec(W, V, uSunDir, 0.12, 0.028);
   // the lids meet over it now and then, slowly
   float xx = dot(d, fw) * EYE_R, y = dot(d, uu) * EYE_R + 0.030 * xx * xx, up = mix(5.2, -1.7, uLid), lo = mix(-5.4, -1.7, uLid * uLid), sh = max(y - up, lo - y), lid = smoothstep(-0.06, 0.06, sh); c *= 1.0 - 0.7 * smoothstep(-1.6, 0.0, sh) * step(0.02, uLid);
-  if (lid > 0.0) { float gr = shNoise(d * vec3(70.0)) + 0.6 * shNoise(d * 150.0) - 0.8, ln = sin(sh * 7.0 + 5.0 * shNoise(d * 7.0)) * smoothstep(0.25, 0.7, shNoise(d * 5.0 + 4.0)) * fine; vec3 nn = normalize(uHead * normalize(d + uu * (0.13 * ln + 0.30 * gr * fine - 0.8 * exp(-sh * 2.5) * sign(y - up)))); vec3 skin = vec3(0.0075, 0.0100, 0.0145) * (0.8 + 0.5 * shNoise(d * 16.0));
-    vec3 lc = skin * (S * max(dot(nn, uSunDir), 0.0) * under + shAmbient(nn) * max(ao, 0.25)) + shSky(reflect(-V, nn)) * fres(max(dot(nn, V), 0.0), 0.03, 0.4) * max(ao, 0.2) * vec3(0.34, 0.42, 0.56) + S * under * 0.16 * sunSpec(nn, V, uSunDir, 0.42, 0.03); c = mix(c, lc, lid); }
+  if (lid > 0.0) { float gr = shNoise(d * vec3(70.0)) + 0.6 * shNoise(d * 150.0) - 0.8, ln = sin(sh * 7.0 + 5.0 * shNoise(d * 7.0)) * smoothstep(0.25, 0.7, shNoise(d * 5.0 + 4.0)) * fine; vec3 nn = normalize(uHead * normalize(d + uu * (0.13 * ln + 0.30 * gr * fine - 0.8 * exp(-sh * 2.5) * sign(y - up)))); float open = max(ao, 0.2);
+    vec3 lc = skinAlbedo(0.2 + 0.4 * shNoise(d * 16.0)) * (S * max(dot(nn, uSunDir), 0.0) * under + shAmbient(nn) * max(ao, 0.25)) + skinDull(vW, nn, V, S * under, 0.42, open); c = mix(c, lc, lid); }
   gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), 1.0);
 }`;
 const LIMIT = 0.42;
