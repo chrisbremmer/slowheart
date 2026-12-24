@@ -52,6 +52,6 @@ export class Env {
     r.setRenderTarget(this.rt); r.setClearColor(0, 0); r.clear(); r.render(scene, camera);
     const s = this.ctx.creature.spine?.frame(0.4, this._fr ||= this.ctx.creature.spine.constructor.makeFrame()); if (s) this.view.u.uWakeOn.value.set(s.pos.x, s.pos.z, 1100, 0);
     this.view.draw(camera, this.vp, this.inv, this.rt.depthTexture);
-    const sun = Math.max(0, camera.getWorldDirection(this.f).dot(LIGHT_UNIFORMS.uSunDir.value)); this.post.draw(this.rt, this.view, camera, this.inv, 0.60 * (1 - 0.30 * sun * sun));
+    const sun = Math.max(0, camera.getWorldDirection(this.f).dot(LIGHT_UNIFORMS.uSunDir.value)); this.post.draw(this.rt, this.view, camera, this.inv, 0.57 * (1 - 0.30 * sun * sun));
   }
 }

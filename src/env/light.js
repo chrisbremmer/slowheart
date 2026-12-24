@@ -53,9 +53,9 @@ export class LightVolumes {
     if (++c.at === this.parts) { c.at = 0; c.c[w].copy(c.next); c.cur = w; }
   }
   full(i, eye, n) { this.cas[i].at = 0; for (let k = 0; k < n * this.parts; k++) this.part(i, eye); }
-  // After a cut everything is settled at once.
+  // After a cut everything is settled at once. Each box starts from the wider one around it, so few rounds are enough.
   settle(eye) { const z = new Float32Array([0, 0, 0, 1]), g = this.r.getContext(); for (const c of this.cas) for (const v of c.v) for (const t of v.targets) { this.r.setRenderTarget(t); for (let a = 0; a < this.group; a++) g.clearBufferfv(g.COLOR, a, z); }
-    this.cas.forEach(c => { c.c[0].set(1e7, 0); c.c[1].set(1e7, 0); }); this.u.uHyst.value = 0; this.full(2, eye, 14); this.full(1, eye, 16); this.full(0, eye, 14); this.publish(); this.r.setRenderTarget(null); }
+    this.cas.forEach(c => { c.c[0].set(1e7, 0); c.c[1].set(1e7, 0); }); this.u.uHyst.value = 0; this.full(2, eye, 12); this.full(1, eye, 6); this.full(0, eye, 5); this.publish(); this.r.setRenderTarget(null); }
   // Per frame: a quarter of the near box, and an eighth of the middle or far one in turn (8 layers a group).
   update(eye, reset) {
     if (reset) return this.settle(eye); this.u.uHyst.value = 0.25; const e = Math.max(1, this.parts / 8);

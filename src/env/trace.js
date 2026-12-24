@@ -19,7 +19,7 @@ void main(){
   float t = 0.0, tEnd = 42000.0; if (ro.y > YT) t = rd.y < -1e-4 ? (YT - ro.y) / rd.y : 1e9; if (rd.y > 1e-4) tEnd = min(tEnd, (YT - ro.y) / rd.y); if (rd.y < -1e-4) tEnd = min(tEnd, (-1400.0 - ro.y) / rd.y);
   float dith = ign(gl_FragCoord.xy + 5.588238 * uFrame), mu = dot(rd, uSunDir);
   // Sharp forward glow for thin edges, a broad one deeper in, a little straight back.
-  float ph1 = 0.25 * (0.55 * min(hg(mu, 0.82), 14.0) + 0.30 * hg(mu, 0.45) + 0.15 * hg(mu, -0.25)), ph2 = 0.25 * (0.6 * hg(mu, 0.5) + 0.4 * hg(mu, -0.12)), ph3 = 0.25 * (0.75 + 0.25 * hg(mu, 0.2));
+  float ph1 = 0.25 * (0.55 * min(hg(mu, 0.82), 14.0) + 0.30 * hg(mu, 0.45) + 0.15 * hg(mu, -0.25)), ph2 = 0.25 * (0.6 * hg(mu, 0.5) + 0.4 * hg(mu, -0.12)) * (1.0 + 0.9 * max(-mu, 0.0)), ph3 = 0.25 * (0.75 + 0.25 * hg(mu, 0.2));
   vec3 sunC = shSunColor() * vec3(1.0), hazeC = shHazeCol(rd);
   vec3 L = vec3(0), Lh = vec3(0), BL = vec3(0); float T = 1.0, BT = 1.0, Dw = 0.0, Ww = 0.0; bool cap = tObj > 9e8; float n = 0.0;
   t += dith * min(3.0 + 0.004 * t, 60.0);
@@ -50,9 +50,9 @@ void main(){
     vec4 v = lightAt(p); float tau = v.g, lit = 1.0;
     // The volume cannot see single lobes: one look towards the sun puts their shade back.
     if (t < 9000.0) { vec3 q = p + uSunDir * 24.0; vec4 m2 = mapAt(q.xz, max(0.0, log2(pix / 24.0))); float d2 = baseD(q, m2, wk.x) + disp(textureLod(uN1, n1p(q, wk), max(1.0, log2(pix / 9.0))), amp); lit = exp(-${(SIGMA * 0.75).toFixed(4)} * clamp(d2 + 4.0, 0.0, 34.0)); }
-    float crease = mix(1.0, smoothstep(0.12, 0.62, nn.g * 0.45 + nn.b * 0.3 + f.r * 0.25), core);
-    vec3 S = sunC * (ph1 * exp(-tau) * lit + 0.9 * ph2 * exp(-0.28 * tau) * mix(lit, 1.0, 0.25) + 0.42 * ph3 * v.b * mix(0.55, 1.0, crease));
-    S += uCloudSky * mix(0.26, 1.0, v.a) * mix(0.68, 1.0, crease) * 0.76;
+    float crease = mix(1.0, smoothstep(0.10, 0.62, nn.g * 0.38 + nn.b * 0.32 + f.r * 0.30), core);
+    vec3 S = sunC * (ph1 * exp(-tau) * lit + 0.9 * ph2 * exp(-0.28 * tau) * mix(lit, 1.0, 0.25) + 0.42 * ph3 * v.b * mix(0.58, 1.04, crease) * mix(0.75, 1.08, lit));
+    S += uCloudSky * mix(0.26, 1.0, v.a) * mix(0.70, 1.06, crease) * mix(0.66, 1.10, lit) * vec3(0.86, 0.98, 1.10) * 0.80;
     float sg = den * ${SIGMA}; vec3 ext = shHazeT(ro, rd, t);
     if (!cap && t + ds >= tObj) { float a = 1.0 - exp(-sg * (tObj - t)); BL = L + Lh + T * a * mix(hazeC, S, ext); BT = T * (1.0 - a); cap = true; }
     float a = 1.0 - exp(-sg * ds); L += T * a * S * ext; Lh += T * a * (1.0 - ext) * hazeC; Dw += T * a * t; Ww += T * a; T *= 1.0 - a; t += ds;

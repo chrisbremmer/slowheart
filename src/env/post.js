@@ -25,14 +25,14 @@ void main(){ vec4 fp = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = norma
 const DOWN = `uniform sampler2D t; uniform vec2 e; uniform float first; vec3 s(vec2 o){ vec3 c = textureLod(t, vUv + o * e, 0.0).rgb; if (first > 0.5) { c = min(c, vec3(160.0)); } return c; }
 void main(){ vec3 a = s(vec2(-1, -1)) + s(vec2(1, -1)) + s(vec2(-1, 1)) + s(vec2(1, 1)); vec3 b = s(vec2(-2, -2)) + s(vec2(2, -2)) + s(vec2(-2, 2)) + s(vec2(2, 2)), c = s(vec2(-2, 0)) + s(vec2(2, 0)) + s(vec2(0, -2)) + s(vec2(0, 2)), d = s(vec2(0)); o0 = vec4(a * 0.125 + b * 0.03125 + c * 0.0625 + d * 0.125, 1.0); }`;
 const UP = `uniform sampler2D t, u; uniform vec2 e; uniform float k; void main(){ vec3 c = vec3(0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += textureLod(t, vUv + vec2(x, y) * e, 0.0).rgb * float((2 - abs(x)) * (2 - abs(y))); o0 = vec4(mix(textureLod(u, vUv, 0.0).rgb, c / 16.0, k), 1.0); }`;
-const FILM = `uniform sampler2D tC, tBl; uniform float uExp, uAspect; uniform vec3 uSunS; uniform float uT;
+const FILM = `uniform sampler2D tC, tBl; uniform float uExp, uAspect; uniform vec3 uSunS;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 // Filmic curve with a long shoulder: linear in the shadows, a gentle toe, and highlights that lose colour as film does.
 vec3 curve(vec3 x){ const float a = 1.48, b = 0.93, c = 0.30, d = 0.60; x = max(x, vec3(0)); return pow(x, vec3(a)) / (pow(x, vec3(a * b)) * 0.97 + 0.225); }
 void main(){ vec3 c = texture(tC, vUv).rgb, b = texture(tBl, vUv).rgb; c = mix(c, b, 0.12);
-  vec2 q = vUv - 0.5; if (uSunS.z > 0.0) { vec2 s = uSunS.xy - 0.5; vec2 r = (q - s) * vec2(uAspect, 1.0); float d = length(r); c += b * 0.0 + vec3(1.0, 0.75, 0.5) * uSunS.z * 0.05 / (0.03 + d * d * 6.0) * 0.12;
+  vec2 q = vUv - 0.5; if (uSunS.z > 0.0) { vec2 s = uSunS.xy - 0.5; vec2 r = (q - s) * vec2(uAspect, 1.0); float d = length(r); c += vec3(1.0, 0.75, 0.5) * uSunS.z * 0.05 / (0.03 + d * d * 6.0) * 0.12;
     vec2 g = (q + s * 0.55) * vec2(uAspect, 1.0); c += vec3(0.35, 0.6, 1.0) * uSunS.z * 0.010 * smoothstep(0.10, 0.075, length(g)); g = (q + s * 1.1) * vec2(uAspect, 1.0); c += vec3(1.0, 0.55, 0.3) * uSunS.z * 0.008 * smoothstep(0.16, 0.05, length(g)); }
-  c *= uExp * (1.0 - 0.42 * dot(q, q)); c *= vec3(0.88, 1.05, 1.14);                                        // white balance: a camera set for early morning
+  c *= uExp * (1.0 - 0.42 * dot(q, q)); c *= vec3(0.91, 1.045, 1.11);                                        // white balance: a camera set for early morning
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, 1.12); c.g -= 0.75 * max(c.g - 0.5 * (c.r + c.b), 0.0); c = max(c, vec3(0)); float pk = max(c.r, max(c.g, c.b)); c = mix(c, vec3(l), smoothstep(1.2, 14.0, pk) * 0.42);
   c = curve(c); l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c += mix(vec3(-0.004, 0.0, 0.012), vec3(0.010, 0.003, -0.012), smoothstep(0.05, 0.8, l)) * (1.0 - l);
   c = clamp(c, 0.0, 1.0); c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -41,7 +41,7 @@ export class Post {
   constructor(r) {
     this.r = r; this.cu = { ...LIGHT_UNIFORMS, tObj: { value: null }, tA: { value: null }, tB: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uCS: { value: new THREE.Vector2() } }; this.comp = new Pass(r, COMP, this.cu);
     this.du = { t: { value: null }, e: { value: new THREE.Vector2() }, first: { value: 0 } }; this.down = new Pass(r, DOWN, this.du); this.uu = { t: { value: null }, u: { value: null }, e: { value: new THREE.Vector2() }, k: { value: 0.6 } }; this.up = new Pass(r, UP, this.uu);
-    this.fu = { tC: { value: null }, tBl: { value: null }, uExp: { value: 1 }, uAspect: { value: 1 }, uSunS: { value: new THREE.Vector3() }, uT: { value: 0 } }; this.film = new Pass(r, FILM, this.fu);
+    this.fu = { tC: { value: null }, tBl: { value: null }, uExp: { value: 1 }, uAspect: { value: 1 }, uSunS: { value: new THREE.Vector3() } }; this.film = new Pass(r, FILM, this.fu);
     this.hdr = target(4, 4); this.d = Array.from({ length: 6 }, () => target(4, 4)); this.b = Array.from({ length: 5 }, () => target(4, 4)); this.sun = new THREE.Vector3(); this.f = new THREE.Vector3();
   }
   resize(w, h) { this.hdr.setSize(w, h); this.fu.uAspect.value = w / h; this.d.forEach((t, i) => t.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)))); this.b.forEach((t, i) => t.setSize(this.d[i].width, this.d[i].height)); }

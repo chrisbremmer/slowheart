@@ -83,4 +83,3 @@ const mat3 ROT = mat3(0.80, 0.0, 0.60, 0.0, 1.0, 0.0, -0.60, 0.0, 0.80);
 vec3 n1p(vec3 p, vec4 wk){ return ROT * (p + vec3(wk.z, wk.x * 0.15, wk.w)) * ${(1 / N1_SIZE).toPrecision(8)}; }
 float disp(vec4 n, float amp){ return amp * ((n.r - 0.60) * 0.90 + (n.g - 0.60) * 0.72 + (n.b - 0.60) * 0.42); }                // at most +0.82 amp
 `;
-export { HERO };
