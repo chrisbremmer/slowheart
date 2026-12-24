@@ -28,7 +28,7 @@ void main() {
   }
   o = vec4(max(t - 4.0, 0.0), 0.0, 0.0, 1.0);
 }`;
-const march = Q => /* glsl */`
+const march = (Q, away) => /* glsl */`
 #define STEPS ${Q.steps}
 #define FINE ${Q.fine}
 #define RAINS ${RAIN.length}
@@ -39,7 +39,7 @@ uniform sampler2D tDepth, tCone; uniform vec4 uRain[RAINS]; uniform mat4 uInvVP;
 ${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}
 const float TMAX = 46000.0, SV = 0.21;   // extinction seen by the eye; the baked light volumes use the softer SIGMA
 // Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
-vec4 wk; vec3 jig = vec3(0.0); float style = 0.0, land = 1.0, back = 0.0;   // back: 1 when looking away from the sun, 0 toward it and to the side
+vec4 wk; vec3 jig = vec3(0.0); float style = 0.0, land = 1.0; ${away ? '' : 'const '}float back = 0.0;   // back: 1 when looking away from the sun, 0 toward it and to the side
 float surface(vec3 p, float t, int detail, out float crease, out float w, out float rag) {
   if (detail == 0) wk = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
   vec4 k = wk;   // the light samples just ahead reuse the push found at the point itself
@@ -167,7 +167,7 @@ void main() {
   bool hid = false; if (z < 1.0) { vec2 b = 16.0 / vec2(textureSize(tDepth, 0)); hid = max(max(textureLod(tDepth, uv + b, 0.0).r, textureLod(tDepth, uv - b, 0.0).r), max(textureLod(tDepth, uv + vec2(b.x, -b.y), 0.0).r, textureLod(tDepth, uv + vec2(-b.x, b.y), 0.0).r)) < 1.0; }
   float mu = dot(rd, uSunDir);
   phases = 3.14159265 * vec3(min(0.66 * hg(mu, 0.82), 1.5) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
-  phases2 = vec3(smoothstep(0.8, -0.7, mu)); back = smoothstep(0.10, -0.55, mu);
+  phases2 = vec3(smoothstep(0.8, -0.7, mu)); ${away ? 'back = smoothstep(0.10, -0.55, mu);' : ''}
   float t = 0.0, tEnd = TMAX;
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${TOP} - ro.y) / rd.y));
   if (ro.y > ${TOP} && rd.y < 0.0) t = (${TOP} - ro.y) / rd.y;
@@ -306,7 +306,9 @@ export class Clouds {
     this.cone = pass({ ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, uInvVP: { value: this.invVP }, uSize: { value: this.coneSize }, uPix: pix, uWakeOn: { value: 1 } }, CONE);
     this.shaftRt = target(SX * 4, SY * 4, { type: THREE.UnsignedByteType, format: THREE.RedFormat }); const { tShaft, uShaftVP, ...rest } = LIGHT_UNIFORMS;
     this.shaft = pass({ ...rest, tShaft: { value: null }, uShaftVP: { value: new THREE.Matrix4() }, uInvVP: { value: this.invVP } }, SHAFTS); tShaft.value = this.shaftRt.texture; uShaftVP.value = this.vp;
-    this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 }, uRain: { value: RAIN.map(a => new THREE.Vector4(...a)) } }, march(this.Q));
+    this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 }, uRain: { value: RAIN.map(a => new THREE.Vector4(...a)) } }, march(this.Q, true));
+    // What clouds need when the sun is behind us costs every ray, even where it adds nothing: when no ray looks that way, a leaner copy draws the same picture.
+    this.lean = pass(this.march.uniforms, march(this.Q, false)); this.dir = new THREE.Vector3();
     this.resolve = pass({ ...LIGHT_UNIFORMS, tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, tHistN: { value: null }, tNear: { value: this.lowRt.textures[2] }, tDepth: { value: depthTexture }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uValid: { value: 0 } }, RESOLVE);
   }
   resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.coneSize.set(Math.ceil(this.low.x / 8), Math.ceil(this.low.y / 8)); this.coneRt.setSize(this.coneSize.x, this.coneSize.y); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
@@ -323,7 +325,10 @@ export class Clouds {
     this.jit.set(a - 0.5, b - 0.5);
     u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
     if (this.off) { if (!this.blank) { this.blank = target(4, 4, { count: 2 }); r.setRenderTarget(this.blank); r.setClearColor(0, 1); r.clear(); r.setClearColor(0, 0); } return this.blank.textures; }   // ?q=noclouds: for measuring what the clouds cost
-    draw(r, this.cone, this.coneRt); draw(r, this.march, this.lowRt);
+    draw(r, this.cone, this.coneRt); 
+    const h = Math.tan(camera.fov * Math.PI / 360), edge = Math.atan(h * Math.hypot(1, camera.aspect)) + 0.01, sunward = camera.getWorldDirection(this.dir).angleTo(LIGHT_UNIFORMS.uSunDir.value) + edge < Math.acos(0.10);
+    if (!this.both) { this.both = true; draw(r, sunward ? this.march : this.lean, this.lowRt); }   // compile both before play
+    draw(r, sunward ? this.lean : this.march, this.lowRt);
     const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.tHistN.value = old.textures[1]; q.uValid.value = this.valid;
     draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures;
   }
