@@ -49,8 +49,8 @@ export class ChaseCamera {
     const tanV = Math.tan(fov * DEG / 2), tanH = tanV * this.aspect(), dist = this.dist.to(this.reach(fov, lerp(lerp(SIZE[0], SIZE[1], fast), 0.080, wide)) * (1 + 0.05 * b.surge), 3.2, 1, dt);
 
     // Boom, and the walk round the glider. Busy hands get less of it: they need to see where they are going.
-    const busy = Math.abs(b.sx.x), slope = Math.min(Math.asin(clamp(path.y, -1, 1)), 0.5 * (b.pitch + b.pathPitch)), bp = this.boomPitch.to(slope * (slope > 0 ? lerp(0.62, 0.35, see) : 0.95), 3.8, 1, dt);
-    const orbit = this.orbit.to(soft(off * 0.66, WALK) * see * (1 - 0.4 * smooth(0.5, 1, busy)), 1.45, 1, dt), tilt = this.tilt.to(lerp(TILT, 0.30, see) + 0.13 * smooth(-0.1, -0.6, path.y), 1.8, 1, dt);
+    const busy = Math.abs(b.sx.x), slope = Math.min(Math.asin(clamp(path.y, -1, 1)), 0.5 * (b.pitch + b.pathPitch)), bp = this.boomPitch.to(slope * (slope > 0 ? lerp(0.62, 0.35, see) : 0.82), 3.8, 1, dt);
+    const orbit = this.orbit.to(soft(off * 0.66, WALK) * see * (1 - 0.4 * smooth(0.5, 1, busy)), 1.45, 1, dt), tilt = this.tilt.to(lerp(TILT, 0.30, see) + 0.06 * smooth(-0.1, -0.6, path.y), 1.8, 1, dt);
     const yaw = by + orbit, pitch = clamp(bp - tilt, -1.3, 0.6), cp = Math.cos(pitch); d.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
 
     // Mass. Along the path it is heavy, across it lighter.
@@ -60,7 +60,7 @@ export class ChaseCamera {
     this.seeWing(dist, dt); this.keepClear(dt); this.keepAbove(dt);
 
     // Eye: from where the rig ended up, turn until the glider sits where the picture wants it, then share the frame with the creature.
-    d.copy(G).sub(P); const gy = Math.atan2(-d.x, -d.z), gp = Math.atan2(d.y, Math.hypot(d.x, d.z)), side = Math.atan(0.45 * tanH), low = Math.atan(LOW * tanV), most = Math.atan(0.60 * tanV);
+    d.copy(G).sub(P); const gy = Math.atan2(-d.x, -d.z), gp = Math.atan2(d.y, Math.hypot(d.x, d.z)), side = Math.atan(0.45 * tanH), low = Math.atan((LOW + 0.2 * smooth(-0.15, -0.7, path.y)) * tanV), most = Math.atan(0.60 * tanV);
     const rest = wrap(by + off - gy), tp = this.poiPitch.x - gp, up = low + softPlus(tp - Math.atan(0.44 * tanV) - low, 0.05) + 0.4 * Math.min(0, tp + 0.1);
     const lead = this.lead.to(b.turn * 0.17, 3, 1, dt), ly = this.lookYaw.to(soft(0.75 * rest, side) * see, 1.8, 1, dt), lp = this.lookPitch.to(lerp(low, clamp(up, 0.09, most), see), 1.8, 1, dt), roll = this.roll.to(b.roll * lerp(0.3, 0.2, see), 3.4, 0.9, dt);
 

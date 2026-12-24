@@ -130,8 +130,8 @@ export class Body {
   // Hands off for a while: lean back toward the creature once it slips away to the side, and lean off its flank when that comes
   // close. Any touch of the stick ends both.
   guide() {
-    const calm = smooth(1.2, 3, this.idle); if (calm <= 0) return 0; const e = this.sight, off = wrap(e.bearing - this.yaw), n = this.hide.normal;
-    return calm * (0.3 * e.worth * clamp(off * 1.2, -1, 1) * smooth(240, 480, Math.min(e.distance, this.gap + 60)) * smooth(0.55, 1.1, Math.abs(off)) - 0.3 * this.sideOf(n) * smooth(110, 45, this.gap));
+    const calm = smooth(1.2, 3, this.idle); if (calm <= 0) return 0; const e = this.sight, off = wrap(e.bearing - this.yaw), n = this.hide.normal, v = this.vel, w = this.hide.velocity, closing = (w.x - v.x) * n.x + (w.y - v.y) * n.y + (w.z - v.z) * n.z;
+    return calm * (0.3 * e.worth * clamp(off * 1.2, -1, 1) * smooth(240, 480, Math.min(e.distance, this.gap + 60)) * smooth(0.55, 1.1, Math.abs(off)) - 0.3 * clamp(4 * this.sideOf(n), -1, 1) * smooth(150, 60, this.gap) * smooth(-12, 4, closing));
   }
   // Hands off with a tower ahead: lean early and go round it.
   sideStep() {
