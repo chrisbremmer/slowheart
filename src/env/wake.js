@@ -71,11 +71,11 @@ void main() {
   vec3 Y = vec3(0.0); float K = 0.0, hw = min(h.w, best - 5.0);
   for (int i = 0; i < 2; i++) { vec4 A = uCross[i * 2], B = uCross[i * 2 + 1]; if (B.x < 0.05) continue;
     vec2 away = p.xz - A.xy; float q = length(away), S = A.w * (B.z > 0.0 ? 2.1 : 2.5); if (q > S * 5.0) continue; away /= max(q, 1.0);
-    vec4 na = textureLod(tLobe, vec3(p.x, p.z, uT * 7.0 + float(i) * 170.0) / 620.0, 1.0), nb = textureLod(tLobe, vec3(p.z, uT * 6.0, p.x) / 360.0, 1.0);
+    vec4 na = textureLod(tLobe, vec3(p.x, p.z, uT * 7.0 + float(i) * 170.0 + 0.7 * p.y) / 620.0, 1.0), nb = textureLod(tLobe, vec3(p.z, uT * 6.0 + 1.3 * p.y, p.x) / 360.0, 1.0);
     float late = B.z > 0.0 ? 1.0 : smoothstep(2.5, 8.0, B.y), face = late * smoothstep(0.1, 0.95, dot(away, normalize(uEye - A.xy + 0.01)));
     float e2 = q * (1.0 - 0.22 * face) * (1.0 + 0.8 * (na.g - 0.5) + 0.4 * (nb.g - 0.5)), low = smoothstep(A.z - 330.0, A.z - 60.0, p.y), high = smoothstep(A.z + 260.0, A.z + 90.0, p.y);
     float bowl = smoothstep(S * mix(0.85, 1.20, late), S * 0.25, e2), rim = exp(-pow((e2 - S * mix(1.0, 1.28, late)) / (S * 0.42), 2.0)), ring = exp(-pow((q - S - B.y * 30.0) / 75.0, 2.0)) * exp(-B.y / 7.0);
-    vec3 y = vec3(0.0, -135.0 * bowl * mix(0.25, 1.0, late) + (74.0 + 40.0 * exp(-B.y / 3.0)) * (1.0 - 0.75 * face) * rim * clamp(0.35 + 2.0 * (nb.r - 0.40), 0.1, 1.35) + 26.0 * ring, 0.0); y.xz -= away * 34.0 * rim * smoothstep(-0.2, 0.4, na.b - 0.35);
+    vec3 y = vec3(0.0, -135.0 * bowl * mix(0.25, 1.0, late) + (74.0 + 40.0 * exp(-B.y / 3.0) + 34.0 * smoothstep(2.0, 4.5, B.y) * B.w) * (1.0 - 0.42 * face) * rim * clamp(0.35 + 2.0 * (nb.r - 0.40), 0.1, 1.35) + 26.0 * ring, 0.0); y.xz -= away * 34.0 * rim * smoothstep(-0.2, 0.4, na.b - 0.35);
     float k = B.x * low * high * smoothstep(S * 2.9, S * 2.2, q) * max(max(bowl, min(rim * 1.6, 1.0)), min(ring * 1.5, 1.0)) * smoothstep(-2.0, 22.0, best);
     if (k > K) { K = k; Y = y; }
     hw = min(hw, mix(400.0, e2 - S * 0.42 + 60.0 * smoothstep(A.z - 40.0, A.z - 300.0, p.y), step(0.35, B.x * low * B.w * (B.z > 0.0 ? 1.0 : step(2.5, B.y)))));
