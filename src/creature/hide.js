@@ -60,10 +60,10 @@ void main() {
   float halo = clamp((texture(tMask, uv, 5.6).w * 1.5 - 0.05) * 2.2, 0.0, 1.0) * smoothstep(0.34, 0.60, 0.55 * d1.z + 0.45 * d0.z + 0.16 * (d2.z - 0.5) + 0.05); // scarred skin round a colony
   alb = mix(alb, white * (0.45 + 0.8 * d1.z), pale * 0.75); alb = mix(alb, white * (0.7 + 1.9 * d1.z), halo * 0.9 * (1.0 - moss));
   // rings where barnacles sat: crowded in some places, absent in others
-  float crowd = smoothstep(0.585, 0.665, 0.55 * var2 + 0.45 * var + 0.10 * smoothstep(320.0, 120.0, a) + 0.05 * smoothstep(0.7, 1.4, at) + 0.12 * halo - 0.14 * smoothstep(0.9, 0.4, at)) * (1.0 - moss) * (1.0 - m.z) * (1.0 - smoothstep(900.0, 1300.0, a)), ring = 0.0;
+  float crowd = smoothstep(0.600, 0.670, 0.55 * var2 + 0.45 * var + 0.10 * smoothstep(320.0, 120.0, a) + 0.05 * smoothstep(0.7, 1.4, at) + 0.12 * halo - 0.14 * smoothstep(0.9, 0.4, at)) * (1.0 - moss) * (1.0 - max(m.z, e.z)) * (1.0 - smoothstep(900.0, 1300.0, a)), ring = 0.0;
   if (crowd > 0.01) { vec3 q = vQ / 24.0, qx = dFdx(q), qy = dFdy(q), k = pow(w, vec3(4.0)); k /= k.x + k.y + k.z; if (k.x > 0.05) ring += k.x * textureGrad(tWater, q.xy, qx.xy, qy.xy).w; if (k.y > 0.05) ring += k.y * textureGrad(tWater, q.xz + 0.4, qx.xz, qy.xz).w; if (k.z > 0.05) ring += k.z * textureGrad(tWater, q.zy + 0.7, qx.zy, qy.zy).w; ring *= crowd; }
   alb *= mix(1.0, 0.65, crease); alb = mix(alb, alb * 0.5, smoothstep(0.75, 0.35, ao) * (1.0 - wound)); alb = mix(alb, vec3(0.022, 0.014, 0.014), 0.45 * e.w);
-  alb = mix(alb, white * (0.65 + 0.7 * d1.z), clamp(scar * (0.70 + 0.5 * d1.z) * 0.48, 0.0, 0.9)); alb = mix(alb, white * 2.3, clamp(ring * (0.55 + 0.9 * d1.z), 0.0, 0.95));
+  alb = mix(alb, white * (0.65 + 0.7 * d1.z), clamp(scar * (0.70 + 0.5 * d1.z) * 0.48, 0.0, 0.9)); alb = mix(alb, white * 2.8, clamp(ring * (0.55 + 0.9 * d1.z), 0.0, 0.95));
   { float lum = smoothstep(0.42, 0.75, d1.z * 0.55 + ao * 0.45) * smoothstep(0.55, 0.95, enc); alb = mix(alb, mix(vec3(0.018, 0.018, 0.018), vec3(0.105, 0.112, 0.124), lum) * (0.6 + 0.7 * d2.z), enc * 0.75); }
   vec3 mc = mix(vec3(0.010, 0.018, 0.005), vec3(0.030, 0.038, 0.010), ms.z); mc = mix(mc, vec3(0.050, 0.034, 0.016), smoothstep(0.52, 0.78, var2 * 0.45 + d0.z * 0.55) * 0.8); mc *= mix(1.0, 0.42, ms.w); alb = mix(alb, mc, smoothstep(0.08, 0.55, moss + 0.35 * (ms.z - 0.5)));
   alb = mix(alb, vec3(0.014, 0.008, 0.009), e.x * 0.85); alb = mix(alb, vec3(0.055, 0.030, 0.030), 0.5 * e.z);
@@ -87,11 +87,11 @@ void main() {
   if (moss > 0.02) col += moss * mc * S * (0.9 * pow(max(dot(-V, uSunDir), 0.0), 4.0) + 0.5 * pow(1.0 - nv, 3.0) * wrap); // lit fuzz
   // Slope lost to distance, and slope that changes from pixel to pixel, both widen the highlight instead of sparkling.
   vec3 nx = dFdx(N), ny = dFdy(N), fx = dFdx(Nf), fy = dFdy(Nf); float vS1 = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25), vS2 = min(0.5 * (dot(fx, fx) + dot(fy, fy)), 0.08);
-  float rough = widen(clamp(0.44 + 0.16 * (d1.z - 0.5) - 0.08 * scar + 0.40 * moss + 0.28 * enc + 0.35 * bone, 0.30, 1.0), vN + vD + vS1), fr = widen(0.12 + 0.08 * d2.z, min(vN, 0.03) + 0.16 * vD + vS2), hz = smoothstep(0.2, 0.9, ao) * (1.0 - 0.5 * crease);
+  float rough = widen(clamp(0.44 + 0.16 * (d1.z - 0.5) - 0.08 * scar + 0.40 * moss + 0.28 * enc + 0.35 * bone, 0.30, 1.0), vN + vD + vS1), fr = widen(0.12 + 0.08 * d2.z, min(vN, 0.03) + 0.16 * vD + vS2), hz = smoothstep(0.2, 0.9, ao) * (1.0 - 0.80 * crease);
   vec3 Rr = reflect(-V, N), Rf = reflect(-V, Nf); float nvf = max(dot(Nf, V), 0.0), open = 0.25 + 0.75 * smoothstep(-0.6, 0.1, dot(Rf, rad)), dull = (1.0 - 0.85 * moss) * (1.0 - 0.6 * enc) * (1.0 - 0.8 * bone);
   // Black skin sends blue back sooner than red, so its dull sheen is slate even beside gold light; clean water mirrors what is there.
-  col += (S * sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44) + mirror(normalize(Rr + N * 0.35), rough) * vec3(0.42, 0.62, 1.16) * (0.095 + 0.60 * pow(1.0 - nv, 3.1)) * hz) * dull * (1.0 - film);
-  if (film > 0.01) col += film * (S * wetSpec(Nf, V, uSunDir, fr) * (1.0 - 0.8 * crease) + mirror(Rf, fr) * mix(vec3(0.38, 0.60, 1.18), vec3(0.84, 0.96, 1.10), smoothstep(-0.25, 0.1, Rf.y)) * (0.080 + 0.74 * pow(1.0 - nvf, 3.4)) * hz * open);
+  col += (S * sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44) + mirror(normalize(Rr + N * 0.35), rough) * mix(vec3(0.42, 0.62, 1.16), vec3(0.88, 0.90, 1.00), smoothstep(-0.3, 0.3, Rr.y)) * (0.140 + 0.70 * pow(1.0 - nv, 2.9)) * hz) * dull * (1.0 - film);
+  if (film > 0.01) col += film * (S * wetSpec(Nf, V, uSunDir, fr) * (1.0 - 0.8 * crease) + mirror(Rf, fr) * mix(vec3(0.38, 0.60, 1.18), vec3(0.96, 0.96, 1.00), smoothstep(-0.25, 0.1, Rf.y)) * (0.120 + 0.78 * pow(1.0 - nvf, 3.1)) * hz * open);
   // a slow heart, seen only through the thin flesh deep in the old wounds
   col += vec3(1.0, 0.13, 0.03) * uHeart * wound * (1.0 - bone) * smoothstep(-1.5, -6.0, nm.z) * (0.25 + 0.75 * smoothstep(0.35, 0.7, d1.z)) * 0.085;
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
