@@ -56,6 +56,8 @@ export class Creature {
   // Signed distance to the skin (negative inside), with where it is on the body.
   project(p) {
     const s = this.spine.nearest(p), f = this.spine.frame(s, this._f), dx = p.x - f.pos.x, dy = p.y - f.pos.y, dz = p.z - f.pos.z, x = dx * f.right.x + dy * f.right.y + dz * f.right.z, y = dx * f.up.x + dy * f.up.y + dz * f.up.z, theta = Math.atan2(x, y), h = this.surface(s, theta), rx = f.up.x * Math.cos(theta) + f.right.x * Math.sin(theta), ry = f.up.y * Math.cos(theta) + f.right.y * Math.sin(theta), rz = f.up.z * Math.cos(theta) + f.right.z * Math.sin(theta);
-    const d = Math.hypot(dx, dy, dz) - this.radius(s, theta) * f.scale, c = Math.max(0.35, h.normal.x * rx + h.normal.y * ry + h.normal.z * rz); return { distance: d * c, s, theta, normal: h.normal, velocity: h.velocity };
+    const side = Math.hypot(x, y) - this.radius(s, theta) * f.scale, z = dx * f.tan.x + dy * f.tan.y + dz * f.tan.z, c = Math.max(0.35, h.normal.x * rx + h.normal.y * ry + h.normal.z * rz);
+    const past = s < 0.002 ? Math.max(0, z) : s > 0.998 ? Math.max(0, -z) : 0, d = side * c; if (past > 0) h.normal.multiplyScalar(Math.max(side, 0)).addScaledVector(f.tan, z).normalize(); // ahead of the nose or behind the tail tip: count that length too
+    return { distance: past > 0 ? Math.hypot(Math.max(d, 0), past) : d, s, theta, normal: h.normal, velocity: h.velocity };
   }
 }
