@@ -44,7 +44,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   vec3 w = abs(vec3(dot(N, X), dot(N, Y), dot(N, T))); w = pow(w, vec3(7.0)); w /= w.x + w.y + w.z; w = max(w - 0.06, 0.0); w /= w.x + w.y + w.z; // rarely more than two projections at once
   float fB = 1.0 - smoothstep(30.0, 130.0, dist), soft = (1.0 - 0.85 * moss) * (1.0 - 0.5 * enc), eyeD = length(vec2(a - EYE_AT.x, (abs(th) - EYE_AT.y) * vS.z)), lids = 1.0 - smoothstep(13.0, 44.0, eyeD); // the lids are the smoothest skin it has
   vec3 G = vec3(0.0), Gm = vec3(0.0); float amp = 0.52 * (1.0 - 0.80 * lids) * fA * soft * (1.0 + 0.2 * squeeze) * mix(1.0, 0.55, smoothstep(0.55, 0.15, abs(dot(N, V)))) * (1.0 - 0.55 * scar) * (1.0 - 0.5 * m.z); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5);
-  G += (A * (d0.x * 2.0 - 1.0) + aro * (d0.y * 2.0 - 1.0)) * 0.22 * soft * (1.0 - 0.7 * lids);
+  G += (A * (d0.x * 2.0 - 1.0) + aro * (d0.y * 2.0 - 1.0)) * mix(0.24, 0.42, smoothstep(0.15, 0.8, px)) * soft * (1.0 - 0.7 * lids);
 #if QUAL > 0
   if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 5.0, A, X, Y, G, fB * soft * (1.0 - 0.6 * lids) * (0.32 + 0.7 * m.z));
 #endif
@@ -71,14 +71,16 @@ vec3 hideShade(vec3 Nl, float limb) {
   alb = grownSkin(alb, vec2(a, th * vS.z), dist, A, aro, N);
   // ---- water: a broken film, and runnels that find their way down between the folds ----
   float age = dryAt(s), fresh = exp(-age / 7.0) * step(age, 90.0), up0 = clamp(1.0 - moss * 1.2, 0.0, 1.0) * (1.0 - 0.6 * enc) * (1.0 - bone), slope = clamp(1.0 - abs(rad.y), 0.0, 1.0); vec3 g = -vec3(A.y, Y.y, X.y);
-  float run = 0.0, lace = 0.0; { float hang = sign(g.y) * max(abs(g.y), 0.30), k = clamp(g.x / hang, -1.6, 1.6); vec2 f1 = vec2(a - vQ.y * k + soft4.x * 9.0 + (d0.x - 0.5) * 16.0, vQ.y * -sign(g.y) * 0.62) / 31.0; float t = uTime * 0.28, on = up0 * max(fresh, smoothstep(0.40, 0.20, px)); vec2 fx = dFdx(f1), fy = dFdy(f1), z = vec2(0.31, 0.23); if (on > 0.02) { vec4 q1 = textureGrad(tWater, f1 + vec2(0.0, -t), fx, fy), q3 = textureGrad(tWater, vec2(f1.x * 0.31 + 0.11, f1.y * 0.23 - t * 0.31), fx * z, fy * z); run = q1.x; lace = q1.y;
+  // Sheets: water hangs in long broken curtains, five metres and more wide, drawn down the flank by gravity. They thin out with the minutes in the air.
+  float run = 0.0, lace = 0.0, hang = sign(g.y) * max(abs(g.y), 0.30), k0 = clamp(g.x / hang, -1.6, 1.6), t = uTime * 0.28; vec2 f1 = vec2(a - vQ.y * k0 + soft4.x * 9.0 + (d0.x - 0.5) * 16.0, vQ.y * -sign(g.y) * 0.62) / 31.0, gx1 = dFdx(f1), gy1 = dFdy(f1), z = vec2(0.31, 0.23); vec4 q3 = textureGrad(tWater, vec2(f1.x * 0.31 + 0.11, f1.y * 0.23 - t * 0.31), gx1 * z, gy1 * z);
+  float on = up0 * max(fresh, smoothstep(0.40, 0.20, px)) * smoothstep(1.6, 0.8, px); if (on > 0.02) { vec4 q1 = textureGrad(tWater, f1 + vec2(0.0, -t), gx1, gy1); run = q1.x; lace = q1.y;
 #if QUAL > 0
-    vec4 q2 = textureGrad(tWater, f1 * 2.3 + vec2(0.4, -t * 1.7), fx * 2.3, fy * 2.3); run = max(run, q2.x * 0.7); lace = lace * 0.6 + q2.y * 0.5;
+    vec4 q2 = textureGrad(tWater, f1 * 2.3 + vec2(0.4, -t * 1.7), gx1 * 2.3, gy1 * 2.3); run = max(run, q2.x * 0.7); lace = lace * 0.6 + q2.y * 0.5;
 #endif
-    run *= on * smoothstep(0.38, 0.66, q3.z) * smoothstep(0.02, 0.4, slope); lace *= smoothstep(0.30, 0.62, q3.x * 0.5 + q3.z * 0.5); } }
-  float edge = 0.045 + 0.16 * smoothstep(0.1, 1.5, px), film = up0 * smoothstep(0.485 - edge, 0.485 + edge, 0.38 * d0.z + 0.33 * var2 + 0.30 * d1.z + 0.10 * fresh + 0.08 * run * (0.4 + fresh) - 0.05 * (1.0 - ao)) * (1.0 - 0.6 * max(wound, raw)), foam = clamp(up0 * lace * fresh * 0.20 * smoothstep(0.12, 0.6, slope) * smoothstep(0.35, 0.8, run), 0.0, 0.14);
+    run *= on * smoothstep(0.38, 0.66, q3.z) * smoothstep(0.02, 0.4, slope); lace *= smoothstep(0.30, 0.62, q3.x * 0.5 + q3.z * 0.5); }
+  float edge = 0.045 + 0.12 * smoothstep(0.1, 1.5, px), film = up0 * smoothstep(0.42 - edge, 0.42 + edge, 0.22 * q3.z + 0.26 * d0.z + 0.20 * var2 + 0.32 * d1.z + 0.10 * fresh + 0.12 * run * (0.4 + fresh) - 0.06 * (1.0 - ao)) * (1.0 - 0.6 * max(wound, raw)), foam = clamp(up0 * lace * fresh * 0.20 * smoothstep(0.12, 0.6, slope) * smoothstep(0.35, 0.8, run), 0.0, 0.14);
   alb *= mix(1.0, 0.72, film * (1.0 - moss)); alb = mix(alb, vec3(0.50, 0.55, 0.60), foam);
-  vec3 Nf = normalize(mix(N0, N, 0.95) + aro * (run - 0.3) * 0.05 * fA);
+  vec3 Nf = normalize(mix(N0, N, 0.42) + aro * (run - 0.3) * 0.07 * fA);
   // ---- light ----
   vec3 Lp = vec3(dot(uSunDir, A), dot(uSunDir, aro), dot(uSunDir, rad)); float relief = 1.0;
   float sun = shCloudShadow(vW) * smoothstep(-0.32, -0.10, Lp.z); if (sun > 0.01) sun *= selfShadow(vW, N0);
@@ -89,7 +91,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   if (moss > 0.02) col += moss * mc * S * (0.9 * pow(max(dot(-V, uSunDir), 0.0), 4.0) + 0.5 * pow(1.0 - nv, 3.0) * wrap); // lit fuzz
   // Slope lost to distance, and slope that changes from pixel to pixel, both widen the highlight instead of sparkling.
   vec3 nx = dFdx(N), ny = dFdy(N), fx = dFdx(Nf), fy = dFdy(Nf); float vS1 = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25), vS2 = min(0.5 * (dot(fx, fx) + dot(fy, fy)), 0.08);
-  float rough = widen(clamp(0.44 + 0.16 * (d1.z - 0.5) - 0.08 * scar + 0.40 * moss + 0.28 * enc + 0.35 * bone + 0.28 * raw, 0.30, 1.0), vN + vD + vS1), fr = widen(0.12 + 0.08 * d2.z, min(vN, 0.03) + 0.16 * vD + vS2), hz = smoothstep(0.2, 0.9, ao) * (1.0 - 0.42 * crease) * mix(1.0, 0.45, (1.0 - onBody) * smoothstep(-0.1, -0.8, rad.y));
+  float rough = widen(clamp(0.44 + 0.16 * (d1.z - 0.5) - 0.08 * scar + 0.40 * moss + 0.28 * enc + 0.35 * bone + 0.28 * raw, 0.30, 1.0), vN + vD + vS1), fr = widen(0.10 + 0.07 * d2.z, min(vN, 0.012) + 0.05 * vD + vS2), hz = smoothstep(0.2, 0.9, ao) * (1.0 - 0.42 * crease) * mix(1.0, 0.45, (1.0 - onBody) * smoothstep(-0.1, -0.8, rad.y));
   float open = 0.25 + 0.75 * smoothstep(-0.6, 0.1, dot(reflect(-V, Nf), rad)), dull = (1.0 - 0.85 * moss) * (1.0 - 0.6 * enc) * (1.0 - 0.8 * bone);
   col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), 1.0 - 0.8 * crease);
   // a slow heart, seen only through the thin flesh deep in the old wounds
