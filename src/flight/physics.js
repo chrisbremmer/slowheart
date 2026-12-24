@@ -58,7 +58,7 @@ export class Body {
     // Energy.
     const thrust = v < CRUISE ? Math.min(PULL * (CRUISE * CRUISE - v * v), 11) : -DRAG * (v * v - CRUISE * CRUISE) - 0.006 * Math.max(0, v - 150) ** 2;
     this.power(stick.boost, dt);
-    const bleed = 5.4 * lean * lean * Math.pow(v / CRUISE, 0.8), push = 27 * this.surge + 46 * this.burst;
+    const bleed = 5.4 * lean * lean * Math.pow(v / CRUISE, 0.8), push = 34 * this.surge + 46 * this.burst;
     this.speed = clamp(v + (thrust - FALL * path.y - bleed + push) * dt, 30, 215);
 
     // Air dragged along by the body: lift beside a rising flank, a slipstream beside a swimming one.

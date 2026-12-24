@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth, wrap, ease, softPlus, Spring, noise } from './maths.js';
 
 const DEG = Math.PI / 180, SPAN = 10;
-const LENS = [58, 84], SIZE = [0.086, 0.073];       // field of view, and share of the frame width the span fills, at cruise and flat out
+const LENS = [58, 81], SIZE = [0.086, 0.073];       // field of view, and share of the frame width the span fills, at cruise and flat out
 const TILT = 0.29, LOW = 0.36;                      // the rig looks down on the glider by this much, and holds it this far below centre
 const EYES = 14;                                    // points along the body the operator watches
 
@@ -38,7 +38,7 @@ export class ChaseCamera {
     const b = this.b, G = b.pos, v = b.speed, path = b.path, P = this.pos, d = this.d; this.t += dt;
     const fast = smooth(60, 165, v);
     // Lens first, since the distance hangs on it.
-    const fov = clamp(this.fov.to(lerp(LENS[0], LENS[1], fast) + 5 * this.watch.x * (1 - fast) + 4 * b.surge, 2.7, 0.8, dt), 54, 88);
+    const fov = clamp(this.fov.to(lerp(LENS[0], LENS[1], fast) + 5 * this.watch.x * (1 - fast) + 3 * b.surge, 2.7, 0.8, dt), 54, 86);
     const tanV = Math.tan(fov * DEG / 2), tanH = tanV * this.aspect();
     const dist = this.dist.to(this.reach(fov, lerp(SIZE[0], SIZE[1], fast) - 0.004 * this.watch.x) * (1 + 0.07 * b.surge), 3.2, 1, dt);
 
