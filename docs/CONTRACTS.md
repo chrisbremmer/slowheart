@@ -95,3 +95,6 @@ Known faults seen in the merged version at 7722f5b. Critics: check each one and 
 - Minor: the iris has turned a cloudy tan; it was darker and better on wip/cf-head at ac19202.
 - Minor: small barnacles read as gold beads; some chains stick out in stiff, sharp angles instead of hanging with weight.
 - Lead, before fixing: merge the newest wip/env-final (17ac55f or later). It puts solid cloud where the body dives back in; the sky owner is now adding the hole, rim and shreds round the body. Do not judge the dive on the older sky.
+
+## Timing on a busy computer
+The computer is also in use for other work, so frame times can read too slow. Print the load average (`uptime`) beside every timed result. Above about 10, treat numbers as rough: compare only interleaved A/B runs, never one number against an older one, and never call a target met or missed. The final frame-rate test waits for a quiet computer.
