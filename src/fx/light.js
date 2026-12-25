@@ -1,7 +1,7 @@
 // Light on water in the air: strong forward glow, the shadow of the body, haze, the bow, and the cloud that stands in front.
 import * as THREE from 'three';
 export const BODY_N = 32;
-export const BODY = { uBody: { value: Array.from({ length: BODY_N }, () => new THREE.Vector4(0, -5000, 0, 1)) } };
+export const BODY = { uBody: { value: Array.from({ length: BODY_N }, () => new THREE.Vector4(0, -5000, 0, 1)) }, uSide: { value: new Float32Array(BODY_N).fill(1) } };   // balls along the body; which side of each the eye is on
 // Last frame's cloud rays: what they let through, how far away the cloud was, and from where they were sent.
 const none = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); none.needsUpdate = true;
 export const FRONT = { tFrontT: { value: none }, tFrontD: { value: none }, uFrontVP: { value: new THREE.Matrix4() }, uFront: { value: new THREE.Vector4(1, 1, 0, 0) }, uFrontOn: { value: 0 } };
@@ -13,7 +13,7 @@ export const GLSL_WATER = /* glsl */`
 #ifndef BALLS
 #define BALLS 2
 #endif
-uniform vec4 uBody[${BODY_N}];
+uniform vec4 uBody[${BODY_N}]; uniform float uSide[${BODY_N}];
 float girth(float s) { return uBody[int(clamp(s * 32.6, 0.0, 31.0))].w; }   // metres from the centre line to the skin, about
 float hg(float m, float g) { return (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * m, 1e-4), 1.5); }
 // How much of the animal, taken as a string of balls, lies along a line from p: soft towards its outline.

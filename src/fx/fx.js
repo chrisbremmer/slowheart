@@ -51,6 +51,8 @@ export class Fx {
   update(dt) {
     const { creature, camera, time, env } = this.ctx, d = creature.spine.data, b = BODY.uBody.value, N = SPINE_N, h = this.hist, u = this.shared; h.update(dt); updateFront(env);
     for (let i = 0; i < BODY_N; i++) { const f = (i + 0.5) / BODY_N * 0.98 * (N - 1), k = Math.floor(f), g = f - k, o = k * 4; b[i].set(d[o] + (d[o + 4] - d[o]) * g, d[o + 1] + (d[o + 5] - d[o + 1]) * g, d[o + 2] + (d[o + 6] - d[o + 2]) * g, this.radii[i] * d[o + 3]); }
+    // Which side of each stretch the eye is on, with the body's own right as the water's programs build it: tangent from one sample to the one before it, crossed with up.
+    const side = BODY.uSide.value, eye = camera.position; for (let i = 0; i < BODY_N; i++) { const o = Math.min(Math.floor((i + 0.5) / BODY_N * 0.98 * (N - 1)), N - 2) * 4, q = N * 8 + o, tx = d[o] - d[o + 4], ty = d[o + 1] - d[o + 5], tz = d[o + 2] - d[o + 6]; side[i] = (eye.x - d[o]) * (ty * d[q + 2] - tz * d[q + 1]) + (eye.y - d[o + 1]) * (tz * d[q] - tx * d[q + 2]) + (eye.z - d[o + 2]) * (tx * d[q + 1] - ty * d[q]) < 0 ? -1 : 1; }
     // It breathes out once, when the head is clear of the cloud and its climb is nearly spent.
     const i = Math.round(this.blowS * (N - 1)), dry = h.dry[i], v = N * 12 + i * 4, climb = d[v + 1] / Math.max(Math.hypot(d[v], d[v + 1], d[v + 2]), 1); if (dry < 0) this.blown = false;
     if (!this.blown && dry > 1.5 && climb < 0.42) { this.blown = true; u.uBlow.value.x = time; u.uBlow.value.w = 1; }

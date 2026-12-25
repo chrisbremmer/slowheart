@@ -24,7 +24,7 @@ void main() {
   else { p = l.p + fell(v0, k, l.h, age, v) + eddy(kind, at, tb, age); way = v - l.from + l.out_ * 0.5; }
   vec3 eye = p - uCamPos; float d = length(eye), px = uRes.y * 0.5 * projectionMatrix[1][1] / d; vec4 e = projectionMatrix * viewMatrix * vec4(p, 1.0); if (e.w < 2.0) return; vec4 f = projectionMatrix * viewMatrix * vec4(p + way * 0.05, 1.0);
   vec2 dir = (f.xy / f.w - e.xy / e.w) * uRes; float run = length(dir) * 10.0; dir = run > 1e-2 ? normalize(dir) : vec2(0.0, 1.0);   // run: pixels that a second of water, or a whole jet, takes up
-  float born = !jet ? 1.3 + 3.6 * c * c : kind > 4.5 ? 2.0 + 3.0 * c : 3.0 + 6.0 * c, grown = (born + (jet ? 1.2 + 1.8 * b : 0.6 + 1.5 * b) * age) * (jet ? 1.0 - 0.5 * u : 1.0);
+  float born = !jet ? 1.3 + 3.6 * c * c : kind > 4.5 ? 2.0 + 3.0 * c : 4.5 + 9.0 * c, grown = (born + (jet ? 1.2 + 1.8 * b : 0.6 + 1.5 * b) * age) * (jet ? 1.0 - 0.5 * u : 1.0);
   float thread = (0.34 + 0.55 * c * c * c) * pow(500.0 / clamp(d, 80.0, 1500.0), 0.3) * uRes.y / 1080.0, wide = mix(thread, grown * px, veil), half_ = max(wide, mix(0.55, 2.0, veil)), x = sign(aB.w);
   float amount = clamp(l.amount * 1.6 - 0.5 * a, 0.0, 1.0) * smoothstep(l.top - (jet ? 90.0 : 40.0), l.top + 5.0, p.y) * min(wide / half_, 1.0) * unhidden(uFrontVP * vec4(p, 1.0), d);
   amount *= jet ? smoothstep(0.0, 0.10, u) * pow(1.0 - u, 0.8) * smoothstep(0.0, 0.4, au) * smoothstep(life, life * 0.45, age) : smoothstep(0.0, 0.15 + 0.35 * veil, age) * smoothstep(1.0, 0.4, u);
@@ -36,7 +36,7 @@ void main() {
     amount *= smoothstep(110.0, 380.0, d) * smoothstep(jet ? 0.8 : 0.35, jet ? 3.0 : 1.7, run / half_) * (!jet ? 0.80 * pow(born / grown, 0.5) : kind > 4.5 ? 0.62 : kind < 3.5 ? 0.80 : 1.0);
   }
   Lit s = lightWater(p, mix(1.1, 0.8, veil)); float high = !jet || kind > 4.5 ? 1.0 : 0.40 + 0.60 * smoothstep(0.0, 130.0, p.y - l.top); vCol = vec4((s.sun * mix(1.15, 0.80, veil) * high + s.amb * 1.1) * s.thru + s.haze, amount);
-  half_ += 1.0; vT = vec4(x * half_, half_, jet ? 2.0 - 2.4 * u : tb, age); vW = vec4(r * 11.7, x * born / 96.0, veil, jet ? 0.45 : 0.20); e.xy += vec2(-dir.y, dir.x) * x * half_ * 2.0 / uRes * e.w; gl_Position = e;
+  half_ += 1.0; vT = vec4(x * half_, half_, jet ? 2.0 - 2.4 * u : tb, age); vW = vec4(r * 11.7, x * born / 96.0, veil, jet ? 0.45 : 0.30); e.xy += vec2(-dir.y, dir.x) * x * half_ * 2.0 / uRes * e.w; gl_Position = e;
 }`;
 const FRAG = /* glsl */`uniform sampler2D tFall; varying vec4 vCol, vT, vW;
 void main() {

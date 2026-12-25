@@ -87,6 +87,8 @@ Birth birthAt(float s, float tb) {
 // so that a jet thins out towards its tip instead of folding back to the ground.
 float began(int which) { return which == 0 ? uBegan.x : uBegan.y; }
 vec4 crossAt(int which, float tb) { float e, t0 = began(which); ivec2 y = hrow(max(tb, max(uSince, t0 + 0.06)), e); vec4 x = hx(${COL_X} + which, y, e); x.y *= smoothstep(t0, t0 + 0.45, tb); return x; }
+// The same dryness as birthAt gives, for a fraction of its cost.
+float dryBetween(float s, float tb) { if (tb < uSince) return -1.0; float e; ivec2 y = hrow(tb, e); float f = clamp(s, 0.0, 1.0) * ${(N - 1).toFixed(1)}; int i = int(min(floor(f), ${(N - 2).toFixed(1)})); return mix(hx(i, y, e).w, hx(i + 1, y, e).w, f - float(i)); }
 float dryAt(float s, float tb) { float e; ivec2 y = hrow(max(tb, uSince), e); return tb < uSince ? -1.0 : hx(int(clamp(s, 0.0, 1.0) * ${(N - 1).toFixed(1)}), y, e).w; }
 vec4 finAt(float fin, float u, float tb, out vec3 vel) { float e; ivec2 y = hrow(max(tb, uSince), e); float f = clamp(u, 0.0, 0.999) * ${(FIN_PTS - 1).toFixed(1)}; int j = int(f), c = ${COL_F} + (int(fin) * ${FIN_PTS} + j) * 2; f -= float(j); vel = mix(hx(c + 1, y, e), hx(c + 3, y, e), f).xyz; vec4 p = mix(hx(c, y, e), hx(c + 2, y, e), f); if (tb < uSince) p.w = -1.0; return p; }
 // How hard it pours, by seconds since that part came out of the cloud.

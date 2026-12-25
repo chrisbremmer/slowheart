@@ -9,7 +9,7 @@ uniform sampler2D tFall; uniform vec4 uBlow, uBlowAt;
 struct Leave { vec3 p, v, from, along, out_; float amount, k, h, top, steep; bool gone; };   // place, speed, speed of the skin there, direction of the edge, outward, drag, share of it along the flight, cloud top, how upright the body is
 float puff(vec2 q, float l) { return clamp(0.5 + 2.4 * (textureLod(tFall, q, l).a - 0.5), 0.0, 1.0); }
 float bump(float s, float m, float w) { s = (s - m) / w; return exp(-s * s); }
-float eyeSide(float s) { Birth b = birthAt(s, uNow); return sign(dot(uCamPos - b.pos, b.right)); }   // which side of the body the eye is on: +1 right, -1 left
+float eyeSide(float s) { return uSide[int(clamp(s * 32.6, 0.0, 31.0))]; }   // which side of the body the eye is on: +1 right, -1 left (worked out in fx.js, once for each stretch of the body)
 // Air does not fall straight: the older the water, the further eddies have carried it off. Neighbours are carried alike, so curtains stay curtains.
 vec3 eddy(float kind, vec2 at, float tb, float age) { vec2 q = vec2(kind < 1.5 ? at.x * 11.0 + at.y * 0.5 : at.x * 0.9 + at.y * 0.3, tb * 0.21) + kind * 0.23; return (vec3(puff(q, 4.0), puff(q + 0.31, 4.0), puff(q + 0.63, 4.0)) - 0.5) * pow(age, 1.25) * vec3(3.4, 1.4, 3.4); }
 // at: s and angle; angle and shell for the splash and the breath; number and place for a fin. off: skin from the centre line (right, up, tangent). nrm: outward (right, up).
@@ -30,7 +30,7 @@ Leave leave(float kind, vec2 at, vec3 off, vec2 nrm, float seed, float tb) {
     o.p = b.pos + N * (girth(s) + 1.0 + wide + (up ? 42.0 : 24.0) * at.y * at.y); if (abs(b.tan.y) > 0.2) o.p += b.tan * clamp((level - o.p.y) / b.tan.y, -150.0, 150.0); o.p.y = mix(o.p.y, level, 0.8);
     vec3 H = normalize(vec3(o.p.x - b.pos.x, 0.0, o.p.z - b.pos.z) + vec3(1e-3, 0.0, 0.0)); H = normalize(H + 0.6 * vec3(N.x, 0.0, N.z)); float a = puff(vec2(u * 2.0, tb * 0.11) + kind * 0.37 + at.y * 0.21, 5.0), c = puff(vec2(u * 5.0, tb * 0.19) + kind * 0.19 + 0.5, 5.2), J = a * 0.62 + c * 0.38;
     float force = smoothstep(12.0, 80.0, x.w) * (up ? 0.80 + 0.35 * smoothstep(0.16, 0.02, s) : 0.62 + 0.70 * smoothstep(0.24, 0.06, s) + 0.25 * bump(s, 0.56, 0.05) + 0.65 * smoothstep(0.92, 0.965, s));
-    o.out_ = H; o.along = cross(vec3(0.0, 1.0, 0.0), H); o.from = vec3(0.0); o.v = b.vel * (up ? 0.08 + 0.20 * J * J : 0.0) + (H * (up ? 5.0 + 20.0 * J * (0.35 + at.y) : 9.0 + 46.0 * J * (0.30 + at.y)) + vec3(0.0, (up ? 16.0 + 46.0 * J * J * (1.0 - 0.3 * at.y) : 46.0 + 125.0 * J * J * (1.0 - 0.45 * at.y)) * (0.60 + 0.65 * fract(seed * 41.3)), 0.0)) * force;
+    o.out_ = H; o.along = cross(vec3(0.0, 1.0, 0.0), H); o.from = vec3(0.0); o.v = b.vel * (up ? 0.08 + 0.20 * J * J : 0.0) + (H * (up ? 5.0 + 20.0 * J * (0.35 + at.y) : 9.0 + 46.0 * J * (0.30 + at.y)) + vec3(0.0, (up ? 16.0 + 46.0 * J * J * (1.0 - 0.3 * at.y) : 42.0 + 70.0 * J * J * (1.0 - 0.45 * at.y)) * (0.60 + 0.65 * fract(seed * 41.3)), 0.0)) * force;
     o.k = (up ? 0.17 : 0.12) + 0.13 * (1.0 - J); o.h = 0.8; o.top = x.z - 25.0; o.amount = x.y * smoothstep(0.0, 0.5, force) * smoothstep(0.16, 0.55, J); o.gone = tb < began(w) - 1.2;
   } else {
     Birth b = birthAt(uBlow.z, tb); float f = (tb - uBlow.x) / uBlow.y, th = at.x, g = puff(vec2(th / 6.2831853 * 2.0, tb * 0.9) + at.y, 4.0); vec3 S = b.right * cos(th) + b.tan * sin(th), N = normalize(b.up + S * at.y * (0.75 + 0.5 * g) - b.tan * 0.10);
