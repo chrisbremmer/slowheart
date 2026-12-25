@@ -142,7 +142,7 @@ export class Motion {
   // Seconds until the nose of the leap already laid is out.
   toBurst() { return Math.max(0, (this.arch.E - this.h) * DS / Math.max(this.speed, 90)); }
   // How much less it asks for by now.
-  less() { return GIVE * Math.max(0, this.late - 0.3); }
+  less() { const l = GIVE * Math.max(0, this.late - 0.3); return this.late < 7 ? Math.min(l, 0.4) : l - 1; } // not below a place that is seen: for 7 s it holds out for one, then gives way again
   // Will the player still see the leap already laid, and does it still keep clear of them?
   holds() { if (this.late > 9) return true; this.foresee(); return (this.stage.worth(this.arch.place, this.toBurst()) > KEEP - this.less()) && this.passes(); } // by the likeliest future alone: the others are 15 s of guessing, and giving up costs the player 5 s of waiting
   // Would the leap already laid keep clear for the next 12 seconds, or 7 when it is all but out, leaning off the player if it must? What comes later it can still lean away from.
@@ -188,7 +188,7 @@ export class Motion {
       const b = this._g ||= [0, 0, 0]; this.ask++; if (!n && v >= 99.5) { this.ask = 0; this.rest = 0.2; w[0] = w[1] = w[2] = 0; } // clear without leaning: look again in a moment
       if (v > this._top) { this._top = v; b[0] = x; b[1] = y; b[2] = z; } if (n === LEAN.length - 1) for (let i = 0; i < 3; i++) w[i] = b[i];
     }
-    for (let i = 0; i < 3; i++) { this.agive[i] += clamp(clamp(1.1 * (w[i] - this.give[i]) - 2.1 * this.vgive[i], -24, 24) - this.agive[i], -75 * dt, 75 * dt); this.vgive[i] += this.agive[i] * dt; this.give[i] += this.vgive[i] * dt; }
+    for (let i = 0; i < 3; i++) { const most = w[i] * this.give[i] >= 0 && Math.abs(w[i]) < Math.abs(this.give[i]) ? 18 : 24; this.agive[i] += clamp(clamp(1.1 * (w[i] - this.give[i]) - 2.1 * this.vgive[i], -most, most) - this.agive[i], -75 * dt, 75 * dt); this.vgive[i] += this.agive[i] * dt; this.give[i] += this.vgive[i] * dt; } // it leans off as hard as before and comes back more gently: the release, all along the body at once, was the largest jump of the whole leap
   }
   // How far a place on its way takes part in that, and how soon after the nose: over several hundred metres, or its neck would bend like a tap.
   loose(c, k, age) { return smooth((k - c.E + 90) / 130) * (1 - smooth((k - c.D - 40) / 260)) * smooth(age / 11); }
@@ -196,7 +196,7 @@ export class Motion {
   // Gather, launch, hang, fall, coast: speed wanted when the nose is at k.
   pace(c, k) {
     const m = (k - c.E) * DS, top = (c.A - c.E) * DS, end = (c.D - c.E) * DS, K = this._K ||= Array.from({ length: 10 }, () => [0, 0]), set = (i, a, b) => { K[i][0] = a; K[i][1] = b; };
-    set(0, -380, 112); set(1, -60, 142); set(2, top * 0.5, 134); set(3, top + 60, 92); set(4, top + 330, 88); set(5, end + 60, 116); set(6, end + 420, 134); set(7, end + 1000, 134); set(8, end + 1550, 116); set(9, end + 2100, 66);
+    set(0, -380, 112); set(1, -60, 142); set(2, top * 0.5, 134); set(3, top + 60, 92); set(4, top + 330, 88); set(5, end + 60, 108); set(6, end + 560, 134); set(7, end + 1000, 134); set(8, end + 1550, 116); set(9, end + 2100, 66);
     let w = K[0][1]; for (let i = 1; i < 10; i++) if (m > K[i - 1][0]) w = mix(K[i - 1][1], K[i][1], smooth((m - K[i - 1][0]) / (K[i][0] - K[i - 1][0]))); return w;
   }
   // How fast the back is rolling at a path point, radians a step: what is left of its turn once the bend is taken out.
