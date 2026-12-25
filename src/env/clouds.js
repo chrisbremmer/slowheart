@@ -361,6 +361,8 @@ export class Clouds {
     const r = this.ctx.renderer, i = this.frame++ % 16 + 1, u = this.march.uniforms;
     let a = 0, b = 0, f = 0.5, k = i; while (k) { a += f * (k % 2); k >>= 1; f /= 2; } f = 1 / 3; k = i; while (k) { b += f * (k % 3); k = Math.floor(k / 3); f /= 3; }
     this.jit.set(a - 0.5, b - 0.5);
+    // While the creature is up it takes the eye and most of the frame: a tenth fewer rays each way then, eased in and out. The frames that are joined over time hide the step.
+    const part = this.scale * (1 - 0.1 * (1 - WAKE_UNIFORMS.uShape.value)); this.low.set(Math.max(2, Math.ceil(this.res.x * part)), Math.max(2, Math.ceil(this.res.y * part))); this.lowRt.viewport.set(0, 0, this.low.x, this.low.y);
     u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
     if (this.off) return null;   // ?q=noclouds: for measuring what the clouds cost
     draw(r, this.cone, this.coneRt); 
