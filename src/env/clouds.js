@@ -88,7 +88,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   float v = mix(n.r - 0.64, (n.g - 0.5) * 1.1, puff * 0.8);
   float d = D - amp * v; crease = clamp(n.r * 1.25, 0.0, 1.0);
   // A lobe that stands off the deck must rest on cloud: alone in the air it would glare against the sun. So look half way down to the deck too.
-  if (detail == 0 && D > 14.0 && d < 3.0 && t < 1900.0 && p.y < 200.0 && k.w > 150.0) { vec3 e = textureLod(tLobe, (r - LR * vec3(0.0, 0.55 * D, 0.0)) / 470.0, max(0.0, lod - 0.3)).rgb; d = mix(d, max(d, 0.45 * D - amp * mix(e.r - 0.64, (e.g - 0.5) * 1.1, soft * 0.8)), smoothstep(1900.0, 1500.0, t) * smoothstep(200.0, 120.0, p.y) * smoothstep(150.0, 220.0, k.w)); }
+  if (detail == 0 && D > 14.0 && d < 3.0 && t < 4000.0 && p.y < 200.0 && k.w > 150.0) { vec3 e = textureLod(tLobe, (r - LR * vec3(0.0, 0.55 * D, 0.0)) / 470.0, max(0.0, lod - 0.3)).rgb; d = mix(d, max(d, 0.45 * D - amp * mix(e.r - 0.64, (e.g - 0.5) * 1.1, soft * 0.8)), smoothstep(4000.0, 3200.0, t) * smoothstep(200.0, 120.0, p.y) * smoothstep(150.0, 220.0, k.w)); }
   float nearFade = 1.0 - smoothstep(1200.0, 5600.0, t);
   if (nearFade > 0.0 && d < 20.0 && (detail == 0 || (detail == 1 && FINE > 0 && t < 2600.0))) {
     float lod2 = max(0.0, log2(t * uPix / 0.45) - 0.6);
@@ -153,7 +153,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float airy = smoothstep(480.0, 90.0, p.y) * smoothstep(0.26, 0.50, phases2.x) * smoothstep(1.6, 5.0, tau) * smoothstep(-330.0, -120.0, p.y);
   if (airy > 0.0) {   // one hue, or the shade looks like marble: only its brightness follows the cloud
     const vec3 W = vec3(0.25, 0.55, 0.20); vec3 tint = (uSH[0] + 0.95 * uSH[2]) * vec3(0.62, 0.76, 0.94); float want = mix(0.52, 1.0, smoothstep(0.25, 0.80, crease)) * mix(0.80, 1.12, smoothstep(-0.5, 0.9, facing)) * (0.40 + 0.60 * open); amb = mix(amb, tint * max(want, dot(amb, W) / dot(tint, W)), 0.95 * airy); }
-  amb *= 1.0 + 1.8 * lift * smoothstep(0.02, 0.20, phases2.x);   // the sky lights the top of every lobe: that is what draws a cloud in the shade
+  amb *= 1.0 + mix(0.5, 1.8, smoothstep(0.8, 4.0, tau)) * (1.0 - taut) * lift * smoothstep(0.02, 0.20, phases2.x);   // the sky lights the top of every dome: that is what draws a cloud in the shade
   vec3 bounce = uSunCol * vec3(0.012, 0.011, 0.012) * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.006) * (1.15 * smoothstep(-52.0, -70.0, max(stand, 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
@@ -275,7 +275,8 @@ void main() {
   if (!hid) for (int i = 0; i < RAINS; i++) { float at; vec4 r = curtain(uRain[i], ro, rd, T > 0.0 ? 1e9 : tm, at);   // none of it shows behind solid cloud or a big object
     if (r.a > 0.998) continue; if (at < tm) S = S * r.a + r.rgb; else S += T * r.rgb; T *= r.a; }
   if (rd.y < 0.0 && T > 0.0 && !hid) {
-    float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 th, hz = shHaze(p, th), deep = uSH[0] * vec3(0.10, 0.20, 0.34); float down = smoothstep(0.02, 0.16, -rd.y); vec3 sea = rain(ocean(p, rd), rd, to); sea = sea * th + mix(hz, deep * (1.0 - th), down);
+    float to = (-1400.0 - ro.y) / rd.y; vec3 p = ro + rd * min(to, 300000.0); vec3 th, hz = shHaze(p, th), t1, h1 = shHaze(ro + rd * clamp((-40.0 - ro.y) / rd.y, 1.0, min(to, 300000.0)), t1); hz = h1 + max(t1 - th, 0.0) * uSH[0] * vec3(0.30, 0.42, 0.62);   // the sun lights only the air above the deck: far water under a shelf is not orange
+    vec3 deep = uSH[0] * vec3(0.10, 0.20, 0.34); float down = smoothstep(0.02, 0.16, -rd.y); vec3 sea = rain(ocean(p, rd), rd, to); sea = sea * th + mix(hz, deep * (1.0 - th), down);
     S += T * sea; if (T > 0.5) tm = to; T = 0.0;
   }
   if (T > 0.0 && rd.y > 0.0 && !hid) { float tv; vec4 v = veil(ro, rd, mu, tv); S += T * v.rgb; if (T > 0.5 && v.a < 0.9) tm = tv; T *= v.a; }
@@ -295,12 +296,23 @@ void main() {
   }
   o = vec4(a / max(w, 1e-5));
 }`;
+// What every pixel must know about the rays around it, worked out once per ray: their mean and spread, compressed as in the pass below, the depth to follow, and the bare sky.
+const STAT = /* glsl */`
+precision highp float; layout(location=0) out vec4 oMean; layout(location=1) out vec4 oDev; layout(location=2) out vec4 oDep; uniform sampler2D tFar, tMeta; uniform vec2 uLow;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), mx = ivec2(uLow) - 1; float K = texelFetch(tMeta, p, 0).b, w = 0.0, w2 = 0.0, tm = 1e9, ta = 0.0; vec4 a = vec4(0.0), b = vec4(0.0), q = vec4(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 c = clamp(p + ivec2(x, y), ivec2(0), mx); vec4 v = texelFetch(tFar, c, 0); v /= 1.0 + max(v.r, max(v.g, v.b)) + K * v.a; int n = abs(x) + abs(y); float k = n == 0 ? 1.0 : n == 1 ? 0.05 : 0.0025, k2 = n == 0 ? 1.0 : n == 1 ? 0.25 : 0.06;
+    a += v * k; w += k; b += v * k2; q += v * v * k2; w2 += k2; if (n < 2) { float z = texelFetch(tMeta, c, 0).r; tm = min(tm, z); ta += z * (n == 0 ? 0.72 : 0.07); }
+  }
+  a /= w; oMean = a; oDev = sqrt(max(q / w2 - 2.0 * a * b / w2 + a * a, 0.0)); oDep = vec4(tm > ta * 0.85 ? ta : tm, K, 0.0, 1.0);   // the nearest depth only where there is a real step
+}`;
 // One pass over the full picture: the new cloud rays joined with the last frames, then objects over clouds over sky.
 // Weights keep very bright samples from sparkling; the clamp keeps history from trailing.
 const RESOLVE = /* glsl */`
 precision highp float; precision highp sampler3D; layout(location=0) out vec4 o; layout(location=1) out vec4 oN; layout(location=2) out vec4 oScene;
 ${GLSL_LIGHT}${GLSL_COMPOSE}
-uniform sampler2D tFar, tMeta, tHist, tHistN, tNear, tDepth; uniform vec2 uJit, uLow, uRes; uniform mat4 uInvVP, uPrevVP; uniform float uValid;
+uniform sampler2D tFar, tMeta, tHist, tHistN, tNear, tDepth, tMean, tDev, tDep; uniform vec2 uJit, uLow, uRes; uniform mat4 uInvVP, uPrevVP; uniform float uValid;
 // Colour and transparency are compressed together, counting the sky behind (K). Compressing colour alone darkens every cloud edge.
 float K = 1.0;
 vec4 enc(vec4 c) { return c / (1.0 + max(c.r, max(c.g, c.b)) + K * c.a); }
@@ -348,14 +360,10 @@ vec4 nearCloud(float z) {
 }
 void main() {
   vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec4 obj = texelFetch(tObj, ivec2(gl_FragCoord.xy), 0); float z = texelFetch(tDepth, ivec2(gl_FragCoord.xy), 0).r;
-  oN = obj.a > 0.0 || z < 1.0 ? nearCloud(z) : vec4(0.0, 0.0, 0.0, 1.0); K = texelFetch(tMeta, clamp(ivec2(vUv * uLow), ivec2(0), ivec2(uLow) - 1), 0).b;
-  vec2 q = vUv * uLow - uJit, ip = floor(q), sc = uRes / uLow; vec4 sum = vec4(0.0), wide = vec4(0.0), m2 = vec4(0.0); float ws = 0.0, ww = 0.0, wm = 0.0, tm = 1e9, ta = 0.0, ka = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    ivec2 c = clamp(ivec2(ip) + ivec2(x, y), ivec2(0), ivec2(uLow) - 1); vec4 v = enc(texelFetch(tFar, c, 0)); vec2 d = (vec2(ip) + vec2(x, y) + 0.5 - q); float r2 = dot(d * sc, d * sc);
-    float w = exp(-r2 * 0.95), b = exp(-dot(d, d) * 2.3); sum += v * w; ws += w; wide += v * b; ww += b; wm = max(wm, w); m2 += v * v * b; if (x == 0 || y == 0) { float z = texelFetch(tMeta, c, 0).r; tm = min(tm, z); ta += z * b; ka += b; }
-  }
-  ta /= ka; if (tm > ta * 0.85) tm = ta;   // the nearest depth only where there is a real step
-  wide /= ww; vec4 sd = sqrt(max(m2 / ww - wide * wide, 0.0));   // weighted, so the clamp box slides smoothly instead of jumping per low-res cell
+  oN = obj.a > 0.0 || z < 1.0 ? nearCloud(z) : vec4(0.0, 0.0, 0.0, 1.0);
+  vec2 q = vUv * uLow - uJit, ip = floor(q), at = clamp(q, vec2(0.5), uLow - 0.5) / vec2(textureSize(tMean, 0)), d = (ip + 0.5 - q) * uRes / uLow; ivec2 ic = clamp(ivec2(ip), ivec2(0), ivec2(uLow) - 1);
+  vec4 wide = textureLod(tMean, at, 0.0), sd = textureLod(tDev, at, 0.0), dk = texelFetch(tDep, ic, 0); float wm = exp(-dot(d, d) * 0.95), tm = dk.r; K = dk.g;
+  if (max(sd.r, max(sd.b, sd.a)) < 1e-4 && max(wide.r, wide.b) < 1e-4) { o = vec4(0.0, 0.0, 0.0, 1.0); oScene = compose(o, oN, obj, z, rd); return; }   // open sky
   vec4 pc = uPrevVP * vec4(uCamPos + rd * tm, 1.0); vec2 pv = pc.xy / pc.w * 0.5 + 0.5;
   bool ok = uValid > 0.5 && pc.w > 0.0 && all(greaterThan(pv, vec2(0.0))) && all(lessThan(pv, vec2(1.0)));
   vec4 r = wide;
@@ -364,7 +372,7 @@ void main() {
     vec4 box = g * sd + 0.012 * (1.0 - move), cl = clamp(hist, wide - box, wide + box);
     float gone = clamp(length(hist - cl) * 3.0, 0.0, 1.0);
     float al = clamp(wm, 0.0, 1.0) * 0.105 + 0.006; al = mix(al, 0.42, smoothstep(0.05, 0.6, gone));
-    vec4 cur = mix(wide, sum / max(ws, 1e-5), smoothstep(0.02, 0.3, wm) * (1.0 - smoothstep(0.03, 0.25, gone))); r = mix(cl, cur, al);
+    vec4 cur = mix(wide, enc(texelFetch(tFar, ic, 0)), smoothstep(0.02, 0.3, wm) * (1.0 - smoothstep(0.03, 0.25, gone))); r = mix(cl, cur, al);
   }
   o = dec(max(r, 0.0)); o.a = min(o.a, 1.0); oScene = compose(o, oN, obj, z, rd);
 }`;
@@ -384,9 +392,10 @@ export class Clouds {
     this.march = pass({ tCone: { value: this.cone2Rt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 }, uRain: { value: RAIN.map(a => new THREE.Vector4(...a)) } }, march(this.Q, true));
     // What clouds need when the sun is behind us costs every ray, even where it adds nothing: when no ray looks that way, a leaner copy draws the same picture.
     this.lean = pass(this.march.uniforms, march(this.Q, false)); this.dir = new THREE.Vector3();
-    this.resolve = pass({ ...LIGHT_UNIFORMS, tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, tHistN: { value: null }, tNear: { value: this.lowRt.textures[2] }, tDepth: { value: depthTexture }, tObj: { value: rt.texture }, tCirrus: { value: cirrus }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uValid: { value: 0 } }, RESOLVE);
+    this.statRt = target(4, 4, { count: 3 }); this.stat = pass({ tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, uLow: { value: this.low } }, STAT);
+    this.resolve = pass({ ...LIGHT_UNIFORMS, tMean: { value: this.statRt.textures[0] }, tDev: { value: this.statRt.textures[1] }, tDep: { value: this.statRt.textures[2] }, tFar: { value: this.lowRt.textures[0] }, tMeta: { value: this.lowRt.textures[1] }, tHist: { value: null }, tHistN: { value: null }, tNear: { value: this.lowRt.textures[2] }, tDepth: { value: depthTexture }, tObj: { value: rt.texture }, tCirrus: { value: cirrus }, uJit: { value: this.jit }, uLow: { value: this.low }, uRes: { value: this.res }, uInvVP: { value: this.invVP }, uPrevVP: { value: this.prevVP }, uValid: { value: 0 } }, RESOLVE);
   }
-  resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.coneSize.set(Math.ceil(this.low.x / 8), Math.ceil(this.low.y / 8)); this.coneRt.setSize(this.coneSize.x, this.coneSize.y); this.cone2Rt.setSize(Math.ceil(this.low.x / 2), Math.ceil(this.low.y / 2)); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
+  resize(w, h) { this.res.set(w, h); this.low.set(Math.max(2, Math.ceil(w * this.scale)), Math.max(2, Math.ceil(h * this.scale))); this.lowRt.setSize(this.low.x, this.low.y); this.statRt.setSize(this.low.x, this.low.y); this.coneSize.set(Math.ceil(this.low.x / 8), Math.ceil(this.low.y / 8)); this.coneRt.setSize(this.coneSize.x, this.coneSize.y); this.cone2Rt.setSize(Math.ceil(this.low.x / 2), Math.ceil(this.low.y / 2)); this.hist.forEach(t => t.setSize(w, h)); this.valid = 0; }
   reset() { this.valid = 0; this.frame = 0; }
   // Before the scene is drawn: this frame's matrices, and the haze the materials will read.
   prepare(camera) {
@@ -399,7 +408,7 @@ export class Clouds {
     let a = 0, b = 0, f = 0.5, k = i; while (k) { a += f * (k % 2); k >>= 1; f /= 2; } f = 1 / 3; k = i; while (k) { b += f * (k % 3); k = Math.floor(k / 3); f /= 3; }
     this.jit.set(a - 0.5, b - 0.5);
     // While the creature is up it takes the eye and most of the frame: a tenth fewer rays each way then, eased in and out. The frames that are joined over time hide the step.
-    const part = this.scale * (1 - 0.1 * (1 - WAKE_UNIFORMS.uShape.value)); this.low.set(Math.max(2, Math.ceil(this.res.x * part)), Math.max(2, Math.ceil(this.res.y * part))); this.lowRt.viewport.set(0, 0, this.low.x, this.low.y); this.cone2Rt.viewport.set(0, 0, Math.ceil(this.low.x / 2), Math.ceil(this.low.y / 2));
+    const part = this.scale * (1 - 0.1 * (1 - WAKE_UNIFORMS.uShape.value)); this.low.set(Math.max(2, Math.ceil(this.res.x * part)), Math.max(2, Math.ceil(this.res.y * part))); this.lowRt.viewport.set(0, 0, this.low.x, this.low.y); this.statRt.viewport.copy(this.lowRt.viewport); this.cone2Rt.viewport.set(0, 0, Math.ceil(this.low.x / 2), Math.ceil(this.low.y / 2));
     u.uPix.value = 2 * Math.tan(camera.fov * Math.PI / 360) / this.low.y;
     if (this.off) return null;   // ?q=noclouds: for measuring what the clouds cost
     draw(r, this.cone, this.coneRt); draw(r, this.cone2, this.cone2Rt);
@@ -407,6 +416,6 @@ export class Clouds {
     if (!this.both) { this.both = true; draw(r, sunward ? this.march : this.lean, this.lowRt); }   // compile both before play
     draw(r, sunward ? this.lean : this.march, this.lowRt);
     const cur = this.hist[this.frame & 1], old = this.hist[(this.frame + 1) & 1], q = this.resolve.uniforms; q.tHist.value = old.textures[0]; q.tHistN.value = old.textures[1]; q.uValid.value = this.valid;
-    draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures[2];
+    draw(r, this.stat, this.statRt); draw(r, this.resolve, cur); this.prevVP.copy(this.vp); this.valid = 1; return cur.textures[2];
   }
 }
