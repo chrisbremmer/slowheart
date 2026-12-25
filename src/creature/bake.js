@@ -74,6 +74,8 @@ export class Baker {
       layout(location = 0) out vec4 o0; uniform int uMode; uniform vec2 uSize; uniform float uTile;
       float h1(vec2 p, vec2 per) { return shHash(mod(p, per) + 0.5); }
       float pn(vec2 p, vec2 per) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(h1(i, per), h1(i + vec2(1, 0), per), f.x), mix(h1(i + vec2(0, 1), per), h1(i + vec2(1, 1), per), f.x), f.y) * 2.0 - 1.0; }
+      vec2 g2(vec2 p, vec2 per) { float t = 6.2831853 * shHash(mod(p, per) + 0.5); return vec2(cos(t), sin(t)); }
+      float gn(vec2 p, vec2 per) { vec2 i = floor(p), f = fract(p), e = vec2(1, 0), s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return 1.4 * mix(mix(dot(g2(i, per), f), dot(g2(i + e, per), f - e), s.x), mix(dot(g2(i + e.yx, per), f - e.yx), dot(g2(i + 1.0, per), f - 1.0), s.x), s.y); } // like pn, but its bumps are nearly all of one size
       float pf(vec2 u, vec2 per) { float r = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { r += a * pn(u * per + float(i) * 13.0, per); per *= 2.0; a *= 0.5; } return r; }
       vec3 vor(vec2 p, vec2 per) { vec2 i = floor(p); float a = 9.0, b = 9.0, id = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = i + vec2(x, y), o = c + 0.5 + 0.42 * (vec2(h1(c, per), h1(c + 71.0, per)) * 2.0 - 1.0); float d = length(p - o); if (d < a) { b = a; a = d; id = h1(c + 33.0, per); } else b = min(b, d); } return vec3(a, b - a, id); }
       void main() {

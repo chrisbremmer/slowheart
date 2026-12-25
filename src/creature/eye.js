@@ -30,7 +30,7 @@ void main() {
   // the lids meet over it now and then, slowly
   float xx = dot(d, fw) * EYE_R, y = dot(d, uu) * EYE_R + 0.030 * xx * xx, up = mix(5.2, -1.7, uLid), lo = mix(-5.4, -1.7, uLid * uLid), sh = max(y - up, lo - y), lid = smoothstep(-0.06, 0.06, sh); c *= 1.0 - 0.7 * smoothstep(-1.6, 0.0, sh) * step(0.02, uLid);
   if (lid > 0.0) { float gr = shNoise(d * vec3(70.0)) + 0.6 * shNoise(d * 150.0) - 0.8, ln = sin(sh * 7.0 + 5.0 * shNoise(d * 7.0)) * smoothstep(0.25, 0.7, shNoise(d * 5.0 + 4.0)) * fine; vec3 nn = normalize(uHead * normalize(d + uu * (0.13 * ln + 0.30 * gr * fine - 0.8 * exp(-sh * 2.5) * sign(y - up)))); float open = max(ao, 0.2);
-    vec3 lc = skinAlbedo(0.2 + 0.4 * shNoise(d * 16.0)) * (S * max(dot(nn, uSunDir), 0.0) * under + shAmbient(nn) * max(ao, 0.25)) + shine(nn, nn, V, S * under, 0.40, 0.2, 0.0, open); c = mix(c, lc, lid); }
+    vec3 lc = skinAlbedo(0.2 + 0.4 * shNoise(d * 16.0)) * (S * max(dot(nn, uSunDir), 0.0) * under + shAmbient(nn) * max(ao, 0.25)) + shine(nn, nn, V, S * under, 0.40, 0.2, 0.0, open, 0.40); c = mix(c, lc, lid); }
   gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), 1.0);
 }`;
 const LIMIT = 0.42;

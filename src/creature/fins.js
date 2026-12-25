@@ -91,13 +91,14 @@ void main() {
   float var = hb.z, var2 = texture(tHide, q / 640.0 + 0.3).z; vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (h1.z - 0.5)); alb = mix(alb, vec3(0.014, 0.012, 0.016) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.65, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
-  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * vF.x + 1.5 * pow(max(vF.x - 1.1, 0.0), 1.5) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
+  vec4 st = texture(tHide, vec2(q.y / 118.0, q.x / 420.0) + 0.41); float flesh = vF.x * exp(3.4 * (st.z - 0.5) + 1.3 * (h1.z - 0.5) + 1.2 * (st.w - 0.35) + 1.6 * t.z * (1.0 - meat)); // muscle runs out into the sheet in tongues and strands
+  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.34 * (h1.z - 0.5) + 0.30 * (h2.w - 0.3) + 0.45 * (st.w - 0.35) + 0.16 * flesh + 1.5 * pow(max(flesh - 1.1, 0.0), 1.5) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
   vec3 T = vec3(0.80, 0.47, 0.26) * exp(-od * vec3(0.52, 0.78, 0.92)); /* one amber that only gets darker with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
   float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.045 + 0.16 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); film = mix(film, 0.45, 0.6 * meat); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
-  col += shine(N, Nf, V, S, widen(clamp(0.40 + 0.16 * (h1.z - 0.5), 0.26, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), film, (1.0 - 0.5 * T.r) * mix(0.55, 1.0, meat));
+  col += shine(N, Nf, V, S, widen(clamp(0.40 + 0.16 * (h1.z - 0.5), 0.26, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), film, (1.0 - 0.5 * T.r) * mix(0.55, 1.0, meat), 0.36);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
   float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), max(smoothstep(0.12, 0.60, vF.y), 1.0 - up));
