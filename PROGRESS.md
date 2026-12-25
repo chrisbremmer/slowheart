@@ -1,6 +1,6 @@
 # Progress
 
-This page says where the work stands, so that anyone can pick it up. Read [docs/CONTRACTS.md](docs/CONTRACTS.md) first. Written on 24 December 2026 at about 21:00, while the second round was running. The table of branches will be out of date first.
+This page says where the work stands, so that anyone can pick it up. Read [docs/CONTRACTS.md](docs/CONTRACTS.md) first. Written on 24 December 2026 at about 22:15, while the second round was running. The table of branches will be out of date first.
 
 ## In short
 - **Stage 1 is the opening:** sky, clouds, the creature's leap beside the player, and the glider. It plays from start to end on the branch `wip/opening`.
@@ -23,24 +23,32 @@ This page says where the work stands, so that anyone can pick it up. Read [docs/
 - [ ] The finished opening published, and the published page checked. A private test page holds 223acb5
 
 ### Running now: the second round
-| Branch | Part | Committed so far |
-|---|---|---|
-| `wip/env-final` | Sky and clouds | About 1.5 ms faster, a calmer blue on the shaded deck |
-| `wip/r2-skin`, `wip/r2-skin-b`, `wip/r2-skin-c` | Three rival skins | The first has new skin tones, water sheets and throat grooves. Nothing yet on the other two |
-| `wip/r2-fx`, `wip/r2-fx-b` | Two rival waters for the leap | The first throws torn sheets instead of balls of vapor. Nothing yet on the other |
-| `wip/creature-final`, `wip/r2-motion-b` | Two rival leaps | Nothing yet |
-| `wip/r2-growth` | Barnacles, harpoons, chains | Chains that hang with weight, rust, cheaper iron far away |
-| `wip/r2-glider` | Glider | Softer bars, wings that swing with weight, no trails behind the wing tips |
-| `wip/r2-flight` | Flight and camera | Flies round towers, keeps the tail in the picture, boost trickles back |
-| `wip/r2-ui` | Interface and loading | A hint that says how the boost fills, and a new way of preparing the shaders while loading |
-| `wip/r2-audio` | Sound | Nothing yet |
-| `wip/r2-tests` | Test tools | `tools/play.mjs`: flies the live page with real keys and saves pictures and numbers |
-| `wip/r2-docs` | README, this page, how it was made | |
+At about 22:00 on 24 December every part changed hands. Each agent committed and pushed its work and wrote a handover note (done, in the middle of, dead ends, next steps), and a new agent took over from that note. The notes, the shared brief and the role of each part are the lead's working notes. They name local folders, so they are kept outside this repository.
 
-Rivals do not look at each other's work, and the judges are not told whose is whose.
+| Branch | Part | State at the handover |
+|---|---|---|
+| `wip/env-final` | Sky and clouds, one owner | f74013b is the last state with no known loss. 223684f is 1.4 to 2.8 ms faster than the published version (busy computer, old and new by turns) and cures lit towers that came out too narrow. The two newest commits are marked WIP |
+| `wip/r2-skin` | Skin, rival A | 3644b8e: the hose-like bands round the throat are gone, two views meet most photo targets. A pale pleated throat was added and still needs a decision |
+| `wip/r2-skin-b` | Skin, rival B, light first | 17b19b9: from afar it still reads as brown fur. Its e7046d2 paints the fin maps about twenty times faster |
+| `wip/r2-skin-c` | Skin, rival C, real relief | 5a3fb9a: 9 of 26 photo measurements in range, up from 1. Folds round the eye flash like foil |
+| `wip/r2-fx` | Water, rival A | 1d966ec: separate drops, 205 to 295 in a patch of 100 x 100 px where photos show 130 to 160 and the old water 13. Costs more than twice its budget |
+| `wip/r2-fx-b` | Water, rival B, torn sheets | 4a3f5f8: no round puffs, falls from the belly read as waterfalls. Weak splash at 37 to 41 s. Never timed |
+| `wip/creature-final` | Leap, rival A | 8013f13 is WIP: a leap that runs beside the player, not working yet. e65294e is the last sound commit |
+| `wip/r2-motion-b` | Leap, rival B, weight and momentum | d45b650 is WIP. cc523ff meets the old distance limits (795 m and 830 m) in simulation, but has never run in the real game |
+| `wip/r2-growth` | Barnacles, harpoons, chains | 6018f68: chains that hang with weight, rust per link, cheaper iron far away. Never timed |
+| `wip/r2-glider` | Glider | 68e2354 is accepted: soft bars, wings that swing with weight, no trails. A second pass on pilot and cloth is in e8eb54e, and b416d2a after it is unmeasured |
+| `wip/r2-flight` | Flight and camera | 73f6e2a: flies round towers, finds the way out of deep cloud in 5.6 s where it took 37, fuller boost. Simulated players see less of the first leap than before (head in view 79 % of the time, down from 89) |
+| `wip/r2-ui` | Interface and loading | a5b7d6f: a first visit loads in about 17 s where it took 23 on a busy computer, about 13 s once other parts take their patches |
+| `wip/r2-audio` | Sound | f5117ec: sounds follow what the body does. Nobody has listened to it yet |
+| `wip/r2-tests` | Test tools | 47c4a9c: `tools/play.mjs` flies the page with real keys, `tools/blind.mjs` makes sheets for blind judges, and test browsers queue for the graphics card. Newer commits are WIP |
+| `wip/r2-docs` | README, this page, how it was made | Merged into `main` |
+
+A commit whose message begins with "WIP" is unfinished and must not be merged. Rivals do not look at each other's work, and the judges are not told whose is whose.
+
+Readers who never edit code check the work and write advice: where the sky's frame time goes, what everything else costs and why loading is slow, how the clouds differ from real photos, measured gaps between our pictures and the photos, what simulated first-time players run into, what breaks in other browsers, and bugs in the merged code. A second reader checks each first reader's points.
 
 ### What comes next
-1. Judge the rival skins, waters and leaps beside real photos. The best one wins and takes over good ideas from the others.
+1. Judge the rival skins, waters and leaps beside real photos, planned for 23:15 on 24 December. Each judged build is the published version (223acb5) plus only that rival's own files from its newest commit that is not marked WIP, so that camera and motion are the same in every version. `tools/blind.mjs` on `wip/r2-tests` makes the sheets, with the versions under letters, for three judges per group. The best one wins and takes over good ideas from the others.
 2. Merge the winners and the other branches into `wip/opening`, one at a time, and run the checks after each. In a trial merge only two branches clashed: `wip/r2-fx` and `wip/r2-flight`, in `src/fx/fx.js` and `src/fx/mist.js`.
 3. Measure the speed on a quiet computer.
 4. Make the loading picture again (`node src/ui/cover.mjs`, which also needs cwebp), replace the README picture (see below), and bring this page, the README and the list of what still looks fake up to date.
@@ -65,6 +73,14 @@ At the start of this round two checks failed by a hair on `wip/opening`: flicker
 - A new player hardly finds out how to fill the boost bar, so it stays empty.
 - Little happens between the first leap and the second.
 - On `wip/r2-flight` the boost also comes back slowly in clear air. Once that is merged, the sentence about the boost bar in README.md needs a word about it.
+
+Reported by readers at the handover, each still to be confirmed by a second reader:
+- The words that say on which side the creature is rising named the wrong side in about 1 of 5 calls on 223acb5.
+- After a hard right turn at 4 to 7 s the first leap can happen out of sight.
+- A run cannot be replayed from its keys, because the length of a step follows the frame time. The full game needs replays for its challenge codes.
+- In the engine of Safari the untouched title screen drew at 22 frames a second, so the automatic quality lowered the resolution for the whole visit. A first visit took 37 s to reach the title there and 100 s in the engine of Firefox. Both were test builds on a Mac. No Windows computer and no phone has been tried.
+- The slowest frame of a minute comes at 13.3 s, when the leap is laid out.
+- A pale see-through strip down the left edge of the body at 29 s may not come from the water at all.
 
 docs/CONTRACTS.md lists older faults with their times. Some of them have been fixed since, so check each one before working on it.
 
