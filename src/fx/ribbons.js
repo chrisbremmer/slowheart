@@ -18,14 +18,16 @@ void main() {
   if (kind < 1.5 && fract(sd * 37.0) < 0.75 && eyeSide(at.x) * off.x < 0.0) { off.x = -off.x; nrm.x = -nrm.x; at.y = -at.y; }
   Leave l = leave(kind, at, off, nrm, r, tb); if (l.gone || (jet && l.amount < 0.01)) return;
   float a = fract(r * 57.31), b = fract(r * 91.7), c = fract(r * 173.3), k = l.k * (jet ? 0.85 + 0.6 * a : 0.92 + 0.25 * a) * (1.0 + 0.35 * veil); vec3 v0 = l.v + l.out_ * (jet ? 6.0 * (b - 0.5) : 5.0 * b * b * b) + (vec3(a, b, c) - 0.5) * (jet ? 8.0 : 1.2), v, p, way;
-  if (jet) { vec3 w = kind > 4.5 ? l.from * 0.93 : vec3(0.0); k *= 1.0 + 0.4 * u; p = l.p + fell(w + (v0 - w) * mix(0.1, 1.0, u), k, l.h, age, v); way = (l.p + fell(w + (v0 - w) * mix(0.1, 1.0, u + 0.05), k * (1.0 + 0.02 / (1.0 + 0.4 * u)), l.h, age, v) - p) * 20.0; p += eddy(kind, at + vec2(0.35 * u, 0.0), tb, age); }
+  // In a jet the fastest water leaves first and slower water follows for a second or two, so the tip has fallen longer than the root: the jet bows over instead of standing as a straight ray.
+  float lag = jet ? (kind > 4.5 ? 0.5 : 1.0 + 1.6 * b) : 0.0, au = max(age - (1.0 - u) * lag, 0.0);
+  if (jet) { vec3 w = kind > 4.5 ? l.from * 0.93 : vec3(0.0); k *= 1.0 + 0.4 * u; p = l.p + fell(w + (v0 - w) * mix(0.1, 1.0, u), k, l.h, au, v); way = (l.p + fell(w + (v0 - w) * mix(0.1, 1.0, u + 0.05), k * (1.0 + 0.02 / (1.0 + 0.4 * u)), l.h, max(age - (0.95 - u) * lag, 0.0), v) - p) * 20.0; p += eddy(kind, at + vec2(0.35 * u, 0.0), tb, au); }
   else { p = l.p + fell(v0, k, l.h, age, v) + eddy(kind, at, tb, age); way = v - l.from + l.out_ * 0.5; }
   vec3 eye = p - uCamPos; float d = length(eye), px = uRes.y * 0.5 * projectionMatrix[1][1] / d; vec4 e = projectionMatrix * viewMatrix * vec4(p, 1.0); if (e.w < 2.0) return; vec4 f = projectionMatrix * viewMatrix * vec4(p + way * 0.05, 1.0);
   vec2 dir = (f.xy / f.w - e.xy / e.w) * uRes; float run = length(dir) * 10.0; dir = run > 1e-2 ? normalize(dir) : vec2(0.0, 1.0);   // run: pixels that a second of water, or a whole jet, takes up
   float born = !jet ? 1.3 + 3.6 * c * c : kind > 4.5 ? 2.0 + 3.0 * c : 3.0 + 6.0 * c, grown = (born + (jet ? 1.2 + 1.8 * b : 0.6 + 1.5 * b) * age) * (jet ? 1.0 - 0.5 * u : 1.0);
   float thread = (0.34 + 0.55 * c * c * c) * pow(500.0 / clamp(d, 80.0, 1500.0), 0.3) * uRes.y / 1080.0, wide = mix(thread, grown * px, veil), half_ = max(wide, mix(0.55, 2.0, veil)), x = sign(aB.w);
   float amount = clamp(l.amount * 1.6 - 0.5 * a, 0.0, 1.0) * smoothstep(l.top - (jet ? 90.0 : 40.0), l.top + 5.0, p.y) * min(wide / half_, 1.0) * unhidden(uFrontVP * vec4(p, 1.0), d);
-  amount *= jet ? smoothstep(0.0, 0.10, u) * pow(1.0 - u, 0.8) * smoothstep(0.0, 0.5, age) * smoothstep(life, life * 0.45, age) : smoothstep(0.0, 0.15 + 0.35 * veil, age) * smoothstep(1.0, 0.4, u);
+  amount *= jet ? smoothstep(0.0, 0.10, u) * pow(1.0 - u, 0.8) * smoothstep(0.0, 0.4, au) * smoothstep(life, life * 0.45, age) : smoothstep(0.0, 0.15 + 0.35 * veil, age) * smoothstep(1.0, 0.4, u);
   if (veil < 0.5) amount *= smoothstep(25.0, 90.0, d) * exp(-age * (0.10 + 0.4 * a)) * 0.45;
   else {
     // A flat ribbon must not be cut by the round body: it fades by the room it has, at its middle and at either edge. In front of dark skin it stays thin, or the animal would look like glass.

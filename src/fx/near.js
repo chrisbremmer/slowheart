@@ -37,7 +37,7 @@ export class Near {
     // Places on the falls to feel for: is the player in the water?
     this.feel = []; for (let i = 0; i < 24; i++) for (const th of [2.1, -2.1, Math.PI]) { const s = 0.01 + 0.032 * i, k = skin.at(s, th), f = flow(s, th); if (f > 0.15) this.feel.push({ s, x: k[0], y: k[1], nx: k[3], ny: k[4], f }); } this.reset();
   }
-  reset() { this.part = 0; (this.felt ||= [0, 0, 0]).fill(0); this.wet = 0; this.cloud = 0; this.debt = 0; this.slot = 0; this.count = 0; this.u.uNear.value.set(0, 0, 0, 0); const b = this.glass?.geometry.attributes.iB; if (b) { b.array.fill(-100); b.needsUpdate = true; } }
+  reset() { this.part = 0; (this.felt ||= [0, 0, 0]).fill(0); this.wet = 0; this.cloud = 0; this.debt = 0; this.slot = 0; this.count = 0; this.lastDrop = -100; this.breeze = 0; this.u.uNear.value.set(0, 0, 0, 0); const b = this.glass?.geometry.attributes.iB; if (b) { b.array.fill(-100); b.needsUpdate = true; } }
   rnd() { let a = (this.count++ * 0x6D2B79F5 + 977) | 0; a = Math.imul(a ^ (a >>> 15), 1 | a); a = (a + Math.imul(a ^ (a >>> 7), 61 | a)) ^ a; return ((a ^ (a >>> 14)) >>> 0) / 4294967296; }
   update(dt, on) {
     const { time, camera, flight, env, creature } = this.ctx, c = camera.position, o = this.o; let want = 0;
@@ -50,11 +50,12 @@ export class Near {
       for (const x of this.hist.cross) if (x.on > 0.1) { const f = this.hist.at(x.s, time, o); want = Math.max(want, 0.7 * x.on * smooth(150, 75, Math.hypot(f[0] - c.x, x.y + 15 - c.y, f[2] - c.z))); }
     }
     this.wet += (want - this.wet) * Math.min(1, dt * (want > this.wet ? 5 : 2)); const top = env.cloudHeight(c.x, c.z), damp = env.cloudDensity(c); this.cloud += (damp - this.cloud) * Math.min(1, dt * 3);
-    const quick = smooth(75, 135, flight.speed), n = this.u.uNear.value; n.set(this.wet, 0.35 + 0.65 * quick, 0, (n.w || top) + (clamp(top, -150, 400) - (n.w || top)) * Math.min(1, dt * 2)); this.u.uT.value = time;
+    const quick = smooth(75, 135, flight.speed), n = this.u.uNear.value; this.breeze += ((on && time >= 0.1 ? 1 : 0) - this.breeze) * Math.min(1, dt * 1.5); n.set(this.wet, (0.35 + 0.65 * quick) * this.breeze, 0, (n.w || top) + (clamp(top, -150, 400) - (n.w || top)) * Math.min(1, dt * 2)); this.u.uT.value = time;
     this.u.uInvVP.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     // Drops land on the glass while it is wet, a little also in thick cloud.
     this.debt += dt * (11 * smooth(0.25, 0.8, this.wet) + 1.2 * smooth(0.6, 1, this.cloud)); const A = this.glass.geometry.attributes.iA, B = this.glass.geometry.attributes.iB;
-    while (this.debt > 1) { this.debt -= 1; const i = this.slot++ % SLOTS, z = this.rnd(); A.setXYZW(i, this.rnd() * 1.9 - 0.95, this.rnd() * 1.8 - 0.9, 0.007 + 0.034 * z * z * z, 0); B.setXYZW(i, time, 1.1 + 1.5 * this.rnd(), this.rnd(), 0.05 + 0.5 * this.rnd() * (0.4 + z)); A.needsUpdate = B.needsUpdate = true; }
-    this.glass.visible = time < 0.1 || this.wet > 0.02 || this.cloud > 0.3 || this.slot > 0; this.air.visible = time < 0.1 || this.wet > 0.004 || c.y - n.w < 90;
+    while (this.debt > 1) { this.debt -= 1; const i = this.slot++ % SLOTS, z = this.rnd(); A.setXYZW(i, this.rnd() * 1.9 - 0.95, this.rnd() * 1.8 - 0.9, 0.007 + 0.034 * z * z * z, 0); B.setXYZW(i, time, 1.1 + 1.5 * this.rnd(), this.rnd(), 0.05 + 0.5 * this.rnd() * (0.4 + z)); A.needsUpdate = B.needsUpdate = true; this.lastDrop = time; }
+    this.glass.visible = time < 0.1 || time - this.lastDrop < 2.7;   // 2.7 s: the longest a drop stays on the glass
+    this.air.visible = time < 0.1 || this.wet > 0.004 || (this.breeze > 0.02 && c.y - n.w < 172);   // wisps only while the animal's water is in the air: nothing is drawn in the dry glide
   }
 }
