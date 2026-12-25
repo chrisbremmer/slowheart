@@ -281,7 +281,7 @@ export class Audio {
   // i: the place on the body it comes off, or -1 for the hole where the body goes in.
   mass(i, gain) {
     if (this.still) return; const n = this.masses++, d = this.ctx.creature.spine.data, a = i * 4, e = this.em.entry, name = 'mass' + MASS_ORDER[n & 7] % this.count.mass, q = this.r();
-    if (i >= 0) this.drop(name, d[a], d[a + 1] - 45, d[a + 2], gain, 0.84 + 0.3 * q); else if (e.x !== undefined) this.drop(name, e.x + 160 * (q - 0.5), e.y, e.z + 160 * (this.r() - 0.5), gain, 0.72 + 0.2 * q);
+    if (i >= 0) this.drop(name, d[a], d[a + 1] - 45, d[a + 2], gain, 0.84 + 0.3 * q); else if (e.x !== undefined) this.drop(name, e.x + 160 * (q - 0.5), e.y, e.z + 160 * (this.r() - 0.5), gain * this.spare(e.x, e.y, e.z, 0.45, 700), 0.72 + 0.2 * q);
   }
   // For each frame of a jump, in place of update(): makes no sound, but the burst, the cry and the falling water keep their times.
   follow(dt) { if (!this.dead) this.track(dt, this.ctx.time); }
@@ -302,7 +302,7 @@ export class Audio {
   wind(dt, T, t) {
     const f = this.ctx.flight, env = this.ctx.env, w = this.w, k = 1 - Math.exp(-dt * 6); this.speed += ((f.speed || 60) - this.speed) * k;
     const e0 = mix(this.speed, this.rel ?? this.speed, 0.55 * smooth(70, 12, this.gap)) / 62, v0 = Math.min(e0, 2.6), // beside the body the air is dragged along with the hide: a lee
-      v = v0 < 1 ? v0 : 1 + 0.65 * (1 - Math.exp((1 - v0) / 0.75)), // steep around cruising speed, then the ear is spared
+      v = v0 < 1 ? v0 : 1 + 0.76 * (1 - Math.exp((1 - v0) / 0.86)), // steep around cruising speed, then the ear is spared
       v2 = v * v, sink = -(f.vel?.y || 0) / Math.max(f.speed || 60, 1), near = smooth(60, 3, this.gap) * mix(1, 0.4, this.dwell); this.dive += (clamp(sink * 1.7, 0, 1) - this.dive) * k; this.boost += ((f.boosting ? 1 : 0) - this.boost) * (1 - Math.exp(-dt * (f.boosting ? 5 : 2)));
     // Gusts: slow swells, then buffets on top that grow with speed, load and closeness.
     const swell = 1 + 0.26 * gust(T * 0.31, 0) + 0.16 * gust(T * 0.93, 1), rough = 0.10 + 0.10 * this.dive + 0.10 * near + 0.12 * this.boost + 0.2 * clamp(f.buffet || 0, 0, 1), buffet = 1 + rough * (gust(T * 5.3, 2) + 0.7 * gust(T * 11.7, 3)), a = Math.max(0.1, swell * buffet), d = this.dive, b = this.boost;
