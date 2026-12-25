@@ -285,7 +285,7 @@ layout(location = 0) out vec4 o0; uniform vec2 uSize; uniform vec4 uRect; unifor
 float wob(float x, float s) { return shNoise(vec2(x, s)) * 2.0 - 1.0; }
 float bell(float x) { return exp(-x * x); }
 void main() {
-  vec2 q = gl_FragCoord.xy / uSize; float a, th, cell; if (uWin > 0.5) { a = mix(uRect.x, uRect.z, q.x); th = mix(uRect.y, uRect.w, q.y); cell = (uRect.z - uRect.x) / uSize.x; } else { a = ${f(L)} * shUnwarpU(q.x); th = q.y * 6.28318531 - 3.14159265; cell = max(${f(L)} * (${f(WK)} + ${f(2 * (1 - WK))} * q.x) / uSize.x, 6.28318531 * fP.z / uSize.y); }
+  vec2 q = gl_FragCoord.xy / uSize; float a, th, cell, ca, cr; if (uWin > 0.5) { a = mix(uRect.x, uRect.z, q.x); th = mix(uRect.y, uRect.w, q.y); cell = ca = cr = (uRect.z - uRect.x) / uSize.x; } else { a = ${f(L)} * shUnwarpU(q.x); th = q.y * 6.28318531 - 3.14159265; ca = ${f(L)} * (${f(WK)} + ${f(2 * (1 - WK))} * q.x) / uSize.x; cr = 6.28318531 * fP.z / uSize.y; cell = max(ca, cr); } // metres a texel: along the body, round it, the larger
   float c = cos(fP.w), s = sin(fP.w), L0 = fS.x, W0 = fS.y, k0 = fS.w, sd = fT.y, P = fT.z, D = fT.w, h = 0.0, pale = 0.0; vec2 d = vec2(a - fP.x, (th - fP.y) * fP.z), l = vec2(d.x * c + d.y * s, d.y * c - d.x * s); int k = int(fT.x + 0.5);
   if (k == 2 || k == 3 || k == 6) { // round marks
     float an = atan(l.y, l.x), r = length(l / vec2(L0, W0)) * (1.0 + 0.05 * wob(an * 1.6 + 9.0, sd) * (k == 6 ? 2.5 : 1.0)), px = cell / W0;
@@ -296,8 +296,8 @@ void main() {
   } else { // strokes
     float t = clamp(l.x / L0, -1.0, 1.0), end = sqrt(max(0.0, 1.0 - t * t)), y = l.y - fS.z * l.x * l.x, x = l.x;
     if (k == 1) { float id = floor(y / k0 + 0.5), n = floor(W0 / k0); y += 0.18 * k0 * wob(x * 0.35 + id * 3.0, sd); if (abs(id) <= n) { float len = L0 * (0.45 + 0.55 * shHash(vec2(id, sd))), x0 = 0.35 * (L0 - len) * wob(id * 7.7, sd + 1.0), w = max(0.17, 0.55 * cell), g = bell((y - id * k0) / w) * smoothstep(1.0, 0.75, abs(x - x0) / len) * 0.17 / w * (0.35 + 0.65 * smoothstep(-0.4, 0.3, wob(x * 0.5, sd + id * 11.0))); h = -D * g; pale = P * g; } }
-    else if (k == 7) { // a fold: a narrow cleft with a sharp floor between two round rolls that are not alike
-      y += 0.9 * wob(x * 0.16, sd) + 0.28 * wob(x * 0.6, sd + 4.0); float e = smoothstep(1.0, 0.35, abs(t)) * (0.7 + 0.3 * wob(x * 0.12, sd + 8.0)), w = max(W0, 0.55 * cell), roll = 3.0 + 2.6 * fract(sd * 3.7), rl = y > 0.0 ? roll : 0.62 * roll;
+    else if (k == 7) { // a fold: a narrow cleft with a sharp floor between two round rolls that are not alike. It lies across the body, so the texels along the body bound how narrow the cleft may be
+      y += 0.9 * wob(x * 0.16, sd) + 0.28 * wob(x * 0.6, sd + 4.0); float e = smoothstep(1.0, 0.35, abs(t)) * (0.7 + 0.3 * wob(x * 0.12, sd + 8.0)), w = max(W0, 0.55 * max(ca, cr * abs(c))), roll = 3.0 + 2.6 * fract(sd * 3.7), rl = y > 0.0 ? roll : 0.62 * roll;
       h = D * e * (0.62 * exp(-pow(abs(y) / rl, 1.7)) - 1.12 * exp(-abs(y) / w)); }
     else { float len = k == 0 ? 0.40 + 0.60 * end : smoothstep(1.0, 0.5, abs(t)), w1 = W0 * len * (0.72 + 0.56 * shNoise(vec2(x * 0.45, sd))), w = max(w1, 0.55 * cell), kk = min(w1 / w, 1.0), lost = smoothstep(0.22, 0.50, shNoise(vec2(x * (k == 0 ? 0.20 : 0.45), sd + 2.0))); y += (k == 4 ? 0.55 : 0.30) * wob(x * 0.33, sd + 6.0) + 0.10 * wob(x * 1.3, sd + 7.0);
       if (k == 4) { h = D * kk * len * (0.35 * bell((y - 2.4 * w) / (1.7 * w)) - (0.4 + 0.6 * lost) * exp(-abs(y) / w)); pale = P * kk * len * exp(-abs(y) / w); }
