@@ -5,6 +5,8 @@ import { CU, LIT_UNIFORMS, GLSL_ATTACH, GLSL_LIT, GLSL_SKIN } from './common.js'
 import { GROWN, GLSL_GROWN } from './growth.js';
 
 export const S = 1200, T = 224, CH = 40; const W = T + 1;
+// The one switch for the pale pleated underside. false, or `throat=plain` in the address for one visit, leaves throat and belly as dark as the back; the grooves stay.
+export const PALE_THROAT = !(typeof location !== 'undefined' && /[?&]throat=plain\b/.test(location.search));
 // Window of close detail round an eye. It starts and ends on every fourth line of the body mesh, so it fits the hole at each level of detail.
 export const EYE_WIN = side => { const h = 30 / sectionRadius(EYE.a, EYE.theta), t = side * EYE.theta, A = a => unwarpU(Math.round(warpU(a / L) * S / 4) * 4 / S) * L, H = x => (Math.round((x / (Math.PI * 2) + 0.5) * T / 4) * 4 / T - 0.5) * Math.PI * 2; return [A(EYE.a - 32), H(t - h), A(EYE.a + 38), H(t + h)]; };
 
@@ -48,7 +50,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   vec3 G = vec3(0.0), Gm = vec3(0.0); float amp = 0.85 * (1.0 - 0.80 * lids) * fA * soft * (1.0 + 0.2 * squeeze) * mix(1.0, 0.55, smoothstep(0.55, 0.15, abs(dot(N, V)))) * (1.0 - 0.55 * scar) * (1.0 - 0.5 * m.z); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5);
   G += (A * (d0.x * 2.0 - 1.0) + aro * (d0.y * 2.0 - 1.0)) * mix(0.30, 0.55, smoothstep(0.10, 0.6, px)) * soft * (1.0 - 0.7 * lids);
 #if QUAL > 0
-  if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 5.0, A, X, Y, G, fB * soft * (1.0 - 0.6 * lids) * (0.75 + 0.3 * m.z));
+  if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 8.0, A, X, Y, G, fB * soft * (1.0 - 0.6 * lids) * (1.15 + 0.45 * m.z));
 #endif
   float bald = 1.0 - onBody, blot = 0.5; if (bald > 0.01) { vec4 b1 = tri(tHide, vQ + 31.0, w, 1.0 / 92.0, A, X, Y, G, 0.75 * bald * fA), b2 = tri(tHide, vQ + 7.0, w, 1.0 / 17.0, A, X, Y, G, 0.40 * bald * fA); blot = 0.62 * b1.z + 0.38 * b2.z; ao *= 1.0 - 0.45 * bald * b1.w; }
   float vD = 0.060 * soft * soft * smoothstep(0.03, 0.40, px) + 0.012 * (1.0 - fB);
@@ -58,12 +60,19 @@ vec3 hideShade(vec3 Nl, float limb) {
   // ---- colour of the skin itself ----
   // Marks crisp enough for a close look: rings where barnacles sat, scratches, specks and smoky pigment, taken from the side the skin faces most.
   float close = smoothstep(0.36, 0.10, px), flank = smoothstep(0.55, 1.75, at + 0.9 * (var - 0.5)); vec4 mk = vec4(0.0, 0.0, 0.0, 0.5);
+#ifndef LIMB
+  // (a shoulder goes without these marks: with them it would need a seventeenth texture)
   if (close > 0.0) { bvec2 k = bvec2(w.x > w.y && w.x > w.z, w.y > w.z); mk = k.x ? textureGrad(tMark, vQ.xy / 30.0, qx.xy / 30.0, qy.xy / 30.0) : k.y ? textureGrad(tMark, vQ.xz / 30.0 + 0.4, qx.xz / 30.0, qy.xz / 30.0) : textureGrad(tMark, vQ.zy / 30.0 + 0.7, qx.zy / 30.0, qy.zy / 30.0);
     float one = close * smoothstep(0.52, 0.72, max(w.x, max(w.y, w.z))); mk = mk.wxyz; /* the tile holds scratches, specks, smoke, rings */ mk.xyz *= one * (1.0 - moss) * (1.0 - max(m.z, e.z)); mk.w = mix(0.5, mk.w, one); }
+#endif
   float halo = gwn.y * smoothstep(0.34, 0.60, 0.55 * d1.z + 0.45 * d0.z + 0.16 * (d2.z - 0.5) + 0.05), pg = max(tn.x, 0.40 * halo); pg = clamp(pg + (0.80 * (mk.w - 0.5) + 0.26 * (d0.z - 0.5) + 0.34 * (d2.z - 0.5) * fB) * (0.30 + 3.4 * pg * (1.0 - pg)), 0.0, 1.0) * (1.0 - moss);
-  float smoke = smoothstep(0.02, 0.46, pg), pale = smoothstep(0.40, 0.92, pg); vec3 ink = mix(vec3(0.27, 0.30, 0.34), vec3(0.050, 0.056, 0.066), pale); // a mark is light on black skin and dark on white
+#ifdef PLAIN_THROAT
+  pg = min(pg, 0.42);
+#endif
+  // The pale underside is a muted grey white, never paint: strongest under throat and belly, and up the flank its tongues fade into the dark skin.
+  float smoke = smoothstep(0.02, 0.46, pg), pale = smoothstep(0.40, 0.92, pg) * mix(1.0, 0.32, smoothstep(0.60, 1.10, 3.14159265 - at)); vec3 ink = mix(vec3(0.27, 0.30, 0.34), vec3(0.050, 0.056, 0.066), pale); // a mark is light on black skin and dark on white
   vec3 alb = skinAlbedo(var * var * 1.3 + 0.25 * (d0.z - 0.5)) * mix(0.42, 0.62, flank);
-  alb = mix(alb, vec3(0.0145, 0.0195, 0.0290) * (0.45 + 1.0 * mk.w), 0.60 * smoke); alb = mix(alb, vec3(0.43, 0.51, 0.60) * (0.70 + 0.30 * d0.z + 0.30 * mk.w), pale);
+  alb = mix(alb, vec3(0.0145, 0.0195, 0.0290) * (0.45 + 1.0 * mk.w), 0.60 * smoke); alb = mix(alb, vec3(0.135, 0.158, 0.185) * (0.70 + 0.30 * d0.z + 0.30 * mk.w), pale);
   alb *= mix(1.0, 0.35 + 1.1 * smoothstep(0.36, 0.66, blot), 0.85 * bald); alb *= mix(1.0, 0.80, crease); alb = mix(alb, alb * 0.5, smoothstep(0.75, 0.35, ao) * (1.0 - wound));
   // crowded in some places, absent in others
   float rings = smoothstep(0.66, 0.78, 0.55 * tn.y + 0.45 * var + 0.20 * halo + 0.10 * smoothstep(300.0, 60.0, a)) * (1.0 - smoothstep(900.0, 1300.0, a)), many = smoothstep(0.40, 0.62, d0.z + 0.35 * (var - 0.5));
@@ -81,11 +90,11 @@ vec3 hideShade(vec3 Nl, float limb) {
   float run = 0.0; float on = up0 * smoothstep(0.03, 0.25, fresh) * smoothstep(0.40, 0.16, px); if (on > 0.02) { float hang = sign(g.y) * max(abs(g.y), 0.30), k0 = clamp(g.x / hang, -1.6, 1.6), t = uTime * 0.28; vec2 f1 = vec2(a - yy * k0 + soft4.x * 9.0 + (d0.x - 0.5) * 16.0, yy * -sign(g.y) * 0.62) / 31.0; float lw = log2(max(px, 0.002) * 1024.0 / 31.0) - 0.3; vec4 q3 = textureLod(tWater, vec2(f1.x * 0.31 + 0.11, f1.y * 0.23 - t * 0.31), lw - 1.9);
     run = textureLod(tWater, f1 + vec2(0.0, -t), lw).x * on * smoothstep(0.38, 0.66, q3.z) * smoothstep(0.02, 0.4, slope); /* a chosen mip costs far less than gradients */ }
   // All of it is wet. Where water lies thicker it smooths the fine ripples over and mirrors sharply; elsewhere they show through and spread the light. Never an edge.
-  float sheet = smoothstep(0.28, 0.72, tn.y + 0.30 * (mk.w - 0.5) + 0.20 * (d0.z - 0.5) + 0.12 * fresh + 0.25 * run - 0.26 * smoke - 0.10 * (1.0 - ao)), film = up0 * mix(0.40, 1.0, sheet) * (1.0 - 0.45 * lids) * (1.0 - 0.6 * max(wound, raw));
+  float sheet = smoothstep(0.28, 0.72, tn.y + 0.30 * (mk.w - 0.5) + 0.20 * (d0.z - 0.5) + 0.40 * (d1.z - 0.5) + 0.12 * fresh + 0.25 * run - 0.26 * smoke - 0.10 * (1.0 - ao)), film = up0 * mix(0.40, 1.0, sheet) * (1.0 - 0.45 * lids) * (1.0 - 0.6 * max(wound, raw));
   alb *= mix(1.0, 0.70, film * (1.0 - moss)); vec3 Nf = normalize(mix(N0, N, mix(1.0, 0.70, sheet)) + aro * (run - 0.3) * 0.045 * fA);
   // Drops stand on it wherever it is wet, and a drop shows the sun whichever way the skin faces. There are drops and splashes of every size, so each distance has its own, a pixel or two across.
   float drops = 0.0; if (up0 > 0.05) { float lv = log2(max(sqrt(length(cross(qx, qy))), 0.01) * 18.0), l0 = floor(lv), f = lv - l0; vec2 dq = vec2(a, y1 + 0.6 * uTime) / 30.0;
-    drops = mix(textureLod(tMark, dq * exp2(-l0) + 0.37 * l0, 0.7 + f).y, textureLod(tMark, dq * exp2(-l0 - 1.0) + 0.37 * (l0 + 1.0), max(f - 0.3, 0.0)).y, f); drops = clamp((drops - 0.05) * mix(1.6, 2.4, smoothstep(0.3, 0.9, px)), 0.0, 1.2) * up0 * (1.0 - 0.7 * lids) * (0.35 + 0.65 * max(fresh, 0.6 * sheet)); }
+    drops = mix(textureLod(tWater, dq * exp2(-l0) + 0.37 * l0, 0.7 + f).w, textureLod(tWater, dq * exp2(-l0 - 1.0) + 0.37 * (l0 + 1.0), max(f - 0.3, 0.0)).w, f); drops = clamp((drops - 0.05) * mix(1.6, 2.4, smoothstep(0.3, 0.9, px)), 0.0, 1.2) * up0 * (1.0 - 0.7 * lids) * (0.35 + 0.65 * max(fresh, 0.6 * sheet)); }
   // ---- light ----
   vec3 Lp = vec3(dot(uSunDir, A), dot(uSunDir, aro), dot(uSunDir, rad)); float relief = 1.0;
   float sun = shCloudShadow(vW) * smoothstep(-0.32, -0.10, Lp.z); if (sun > 0.01) sun *= selfShadow(vW, N0);
@@ -93,22 +102,23 @@ vec3 hideShade(vec3 Nl, float limb) {
   sun *= mix(1.0, relief, onBody); float nl = dot(N, uSunDir), wrap = max(0.0, (nl + 0.22) / 1.22); vec3 S = shSunColor() * sun, amb = shAmbient(N) * ao;
   vec3 dif = mix(vec3(max(nl, 0.0)), vec3(wrap, max(nl, 0.0), max(nl, 0.0)), 0.35 * (1.0 - moss)); // red travels a little way under the skin
   vec3 col = alb * (S * dif + amb);
-  if (moss > 0.02) col += moss * mc * S * (1.3 * pow(max(dot(-V, uSunDir), 0.0), 3.0) + 0.9 * pow(1.0 - nv, 3.0)) * wrap; // lit fuzz
+  if (moss > 0.02) col += moss * mc * S * (1.3 * pow(max(dot(-V, uSunDir), 0.0), 3.0) + 0.9 * pow(max(1.0 - nv, 0.0), 3.0)) * wrap; // lit fuzz
   // Slope lost to distance, and slope that changes from pixel to pixel, both widen the highlight instead of sparkling.
   vec3 nx = dFdx(N), ny = dFdy(N), fx = dFdx(Nf), fy = dFdy(Nf); float vS1 = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25), vS2 = min(0.5 * (dot(fx, fx) + dot(fy, fy)), 0.08);
   float rough = widen(clamp(0.44 + 0.16 * (d1.z - 0.5) - 0.08 * scar + 0.40 * moss + 0.28 * enc + 0.35 * bone + 0.28 * raw, 0.30, 1.0), vN + vD + vS1), fr = widen(mix(0.24, 0.09, sheet) * (0.75 + 0.5 * d2.z) + 0.20 * lids, min(vN, 0.012) + 0.05 * vD + 0.30 * vS2), hz = smoothstep(0.2, 0.9, ao) * (1.0 - 0.70 * crease) * (1.0 - 0.45 * d0.w * (1.0 - lids)) * mix(1.0, 0.45, (1.0 - onBody) * smoothstep(-0.1, -0.8, rad.y));
   float open = 0.25 + 0.75 * smoothstep(-0.6, 0.1, dot(reflect(-V, Nf), rad)), dull = (1.0 - 0.62 * moss) * (1.0 - 0.6 * enc) * (1.0 - 0.8 * bone);
-  col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), 1.0 - 0.8 * crease);
-  col += drops * (S * 0.22 * smoothstep(-0.30, 0.20, Lp.z) + (0.30 + 0.45 * smoothstep(0.2, 0.9, px)) * amb);
+  // The sun on wet skin is a scatter of points, each a drop or a bead of the film, not one broad gold sheen: that is polished metal. Far off, where a pixel holds many, they add up to a sheen again.
+  col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), (1.0 - 0.8 * crease) * (mix(0.07, 0.30, smoothstep(0.25, 0.90, px)) + 3.0 * smoothstep(0.04, 0.32, drops)));
+  col += drops * (S * 0.22 * smoothstep(-0.30, 0.20, Lp.z) + (0.60 + 0.45 * smoothstep(0.2, 0.9, px)) * amb);
   // Against the light the film of water along the edge catches fire: a thin line of sun wherever the hide turns away from us and toward it.
-  float back = max(dot(-V, uSunDir), 0.0); col += S * vec3(0.92, 0.78, 0.60) * film * pow(1.0 - max(dot(Nf, V), 0.0), 5.0) * smoothstep(-0.30, 0.12, nl) * back * back * back * 0.50;
+  float back = max(dot(-V, uSunDir), 0.0); col += S * vec3(0.92, 0.78, 0.60) * film * pow(clamp(1.0 - dot(Nf, V), 0.0, 1.0), 5.0) * smoothstep(-0.30, 0.12, nl) * back * back * back * 0.50;
   // a slow heart, seen only through the thin flesh deep in the old wounds
   col += vec3(1.0, 0.13, 0.03) * uHeart * wound * (1.0 - bone) * smoothstep(-1.5, -6.0, nm.z) * (0.25 + 0.75 * smoothstep(0.35, 0.7, d1.z)) * 0.085;
   return max(col, 0.0);
 }
 `;
 const FRAG = HIDE_SHADE + 'void main() { gl_FragColor = vec4(shAtmosphere(hideShade(vec3(0.0), 0.0), vW), 1.0); }';
-export const hideDefines = () => ({ QUAL: CU.quality === 'low' ? 0 : 1 });
+export const hideDefines = () => ({ QUAL: CU.quality === 'low' ? 0 : 1, ...(PALE_THROAT ? {} : { PLAIN_THROAT: 1 }) });
 export const hideUniforms = (maps, rect = null) => ({ ...LIT_UNIFORMS, ...GROWN, tNrm: { value: maps.nrm }, tMask: { value: maps.mask }, tMore: { value: maps.extra }, tTone: { value: maps.tone }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater, tMark: CU.tMark, tMoss: CU.tMoss, uHeart: CU.uHeart, uRect: { value: new THREE.Vector4(...(rect || [0, 0, 1, 1])) }, uWin: { value: rect ? 1 : 0 } });
 export const hideMaterial = (maps, rect = null) => new THREE.ShaderMaterial({ defines: hideDefines(), uniforms: hideUniforms(maps, rect), vertexShader: HIDE_VERT, fragmentShader: FRAG });
 
@@ -151,7 +161,9 @@ export function buildBody(grid, maps, group) {
 export function eyePatch(grid, w, h, rect, maps) {
   const pos = new Float32Array(w * h * 3), idx = [], ring = (i, n) => crowd(Math.min(Math.max((i - 1) / (n - 3), 0), 1)); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3] = (rect[0] + (rect[2] - rect[0]) * ring(i, w)) / L; pos[k * 3 + 1] = rect[1] + (rect[3] - rect[1]) * ring(j, h); pos[k * 3 + 2] = grid[k * 4]; if (i < w - 1 && j < h - 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const hi = idx.length, next = (i, n) => i === 0 || i === n - 2 ? 1 : Math.min(3, n - 2 - i); for (let j = 0; j < h - 1; j += next(j, h)) for (let i = 0; i < w - 1; i += next(i, w)) { const k = j * w + i, x = next(i, w), y = next(j, h) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); }
-  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const c = g.boundingSphere.center, e = cam.position, n = m.userData.out, far = c.distanceTo(e) > 240 || (n && (e.x - c.x) * n.x + (e.y - c.y) * n.y + (e.z - c.z) * n.z < 0); g.setDrawRange(far ? hi : 0, far ? idx.length - hi : hi); }; return m;
+  // Far off the whole patch is a few dozen pixels wide: every sixth point beyond 520 m and every twelfth beyond 1000 m, with the same rim and skirt.
+  const lv = [[0, hi], [hi, idx.length - hi]]; for (const st of [6, 12]) { const from = idx.length, nx = (i, n) => i === 0 || i === n - 2 ? 1 : Math.min(st, n - 2 - i); for (let j = 0; j < h - 1; j += nx(j, h)) for (let i = 0; i < w - 1; i += nx(i, w)) { const k = j * w + i, x = nx(i, w), y = nx(j, h) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); } lv.push([from, idx.length - from]); }
+  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const c = g.boundingSphere.center, e = cam.position, n = m.userData.out, d = c.distanceTo(e), q = lv[d > 1000 ? 3 : d > 520 ? 2 : d > 240 || (n && (e.x - c.x) * n.x + (e.y - c.y) * n.y + (e.z - c.z) * n.z < 0) ? 1 : 0]; g.setDrawRange(q[0], q[1]); }; return m;
 }
 // Smooth radius lookup from the same numbers the mesh was made of.
 export function radiusFrom(rad) { return (s, th) => { const u = Math.min(Math.max(warpU(s) * S, 0), S - 1e-6), v = ((th / (Math.PI * 2) + 0.5) % 1 + 1) % 1 * T, i = Math.floor(u), j = Math.floor(v), x = u - i, y = v - j, k = i * W + j; return (rad[k] * (1 - y) + rad[k + 1] * y) * (1 - x) + (rad[k + W] * (1 - y) + rad[k + W + 1] * y) * x; }; }
