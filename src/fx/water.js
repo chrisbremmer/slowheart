@@ -3,9 +3,10 @@
 import * as THREE from 'three';
 import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
 import { GLSL_HISTORY } from './history.js';
-import { GLSL_WATER, BODY, PREMUL, NEAREST } from './light.js';
+import { GLSL_COVER } from './cover.js';
+import { GLSL_WATER, BODY, PREMUL } from './light.js';
 
-const LIFE = 5.5, VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_WATER + GLSL_HISTORY + /* glsl */`
+const LIFE = 5.5, VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_WATER + GLSL_HISTORY + GLSL_COVER + /* glsl */`
 attribute vec4 aA, aB; attribute vec3 aC;       // aA: s, age 0..1, along metres, seed.  aB: offset right, up, tan, amount.  aC: normal right, up; ring 0/1
 uniform sampler2D tFall;
 varying vec4 vI; varying vec4 vUv; varying vec3 vSun, vAmb, vHaze, vThru, vN, vP;
@@ -22,9 +23,7 @@ void main() {
   float sway = 0.55 * pow(age, 1.25); p += sway * (vec3(g.r, g.a, h.r) - 0.5) * vec3(3.4, 1.0, 3.4) + n * sway * (h.a - 0.5) * 2.0;
   float low = smoothstep(b.top - 45.0, b.top + 25.0, p.y);
   vI = vec4(amount * low * smoothstep(1.0, 0.72, aA.y) * smoothstep(0.0, aC.z > 0.5 ? 0.9 : 0.25, age), age, length(v - b.vel), aA.w); vUv = vec4(aA.z, tb, distance(p, uCamPos), dot(aC.z > 0.5 && !fin ? cross(b.tan, n) : b.tan, uSunDir)); vec3 along = aC.z > 0.5 && !fin ? cross(b.tan, n) : b.tan, rel = v - b.vel; vN = cross(along, rel) / max(length(rel), 1.0); vN = vec3(dot(normalize(vN + 1e-5), normalize(uCamPos - p)), 0.0, 0.0);
-#ifndef BARE
-  vP = p; Lit l = lightWater(p, 1.0); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru;
-#endif
+  vP = p; Lit l = lightWater(p, 1.0); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru; if (vI.x > 0.004) vI.x *= cover(p);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 const FRAG = GLSL_LIGHT + GLSL_WATER + /* glsl */`
@@ -53,11 +52,8 @@ void main() {
   vec3 rd = normalize(vP - uCamPos), arc = dot(rd, uSunDir) < -0.55 ? 1.5 * mid * bow(rd) : vec3(0.0);
   vec3 col = vSun * (shade + 0.9 * glint + arc) + vAmb * (0.7 + 0.3 * shade); gl_FragColor = vec4((col * vThru + vHaze) * al, al);
 }`;
-// Distance only, for the stamp that tells the clouds where the water is (see mist.js).
-const FLAT = 'varying vec4 vI; varying vec4 vUv; void main() { if (vI.x < 0.05) discard; gl_FragColor = vec4(vUv.z * 0.999); }';
-export function buildWater(skin, flow, tex, hist, fins) {
-  const A = [], B = [], C = [], I = [], J = [], add = (nx, ny, f) => { const o = A.length / 4; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) f(i / nx, j / ny); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = o + i * (ny + 1) + j, b = a + ny + 1; I.push(a, b, a + 1, b, b + 1, a + 1); } // J: the same sheet in coarse steps, for distances only
-    for (let i = 0; i < nx; i += 4) for (let j = 0; j < ny; j += 2) { const a = o + i * (ny + 1) + j, b = a + 4 * (ny + 1); J.push(a, b, a + 2, b, b + 2, a + 2); } };
+export function buildWater(skin, flow, tex, hist, fins, cover) {
+  const A = [], B = [], C = [], I = [], add = (nx, ny, f) => { const o = A.length / 4; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) f(i / nx, j / ny); for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const a = o + i * (ny + 1) + j, b = a + ny + 1; I.push(a, b, a + 1, b, b + 1, a + 1); } };
   const L = 1609, put = (s, th, v, along, seed, amount, ring) => { const k = skin.at(s, th); A.push(s, v, along, seed); B.push(k[0], k[1], k[2], amount); C.push(k[3], k[4], ring); };
   // Lines along the body: three heights on each side and the keel.
   [[2.15, 0.30], [2.6, 1], [-2.15, 0.30], [-2.6, 1], [Math.PI, 0.9]].forEach(([th, w], q) => add(120, 22, (u, v) => {
@@ -67,8 +63,7 @@ export function buildWater(skin, flow, tex, hist, fins) {
   // Trailing edges of the fins, where the creature tells us where they are.
   if (fins) for (let f = 0; f < 6; f++) { const len = [230, 230, 80, 80, 130, 130][f]; add(32, 18, (u, v) => { A.push(u * 0.98, v * 0.9, u * len, f * 0.31 + 0.17); B.push(f, 0, 0, (0.5 + 0.35 * Math.sin(u * 23 + f)) * Math.min(1, u * 9, (1 - u) * 16)); C.push(0, 0, 2); }); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3), 3));
-  g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(A), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(B), 4)); g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(C), 3)); g.setIndex(I); const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(J);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...PREMUL, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, tFall: { value: tex.fall } }, vertexShader: VERT, fragmentShader: FRAG }));
-  const f = new THREE.Mesh(h, new THREE.ShaderMaterial({ ...NEAREST, defines: { BARE: 1 }, uniforms: m.material.uniforms, vertexShader: VERT, fragmentShader: FLAT }));
-  m.frustumCulled = f.frustumCulled = false; m.renderOrder = 21; return [m, f];
+  g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(A), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(B), 4)); g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(C), 3)); g.setIndex(I);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...PREMUL, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, ...cover.u, tFall: { value: tex.fall } }, vertexShader: VERT, fragmentShader: FRAG }));
+  m.frustumCulled = false; m.renderOrder = 21; return m;
 }

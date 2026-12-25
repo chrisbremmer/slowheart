@@ -1,109 +1,54 @@
-// Vapour: soft balls of turbulence with real thickness, marched in a few steps at reduced size and laid over the picture.
-// They end smoothly where they meet a solid, because each ray stops at the scene depth of the frame before, moved to this camera.
+// Torn water: the sheets, streaks and fine spray that a body of this size throws out of the clouds and drags after it, and its breath.
+// One quad is one sheet. All of a sheet starts at one place, but each part of it at its own speed, so in the air it stretches along its
+// flight, opens like a fan, tears and falls back: every point of the quad flies its own path, the picture on it is a real cast of drops (bake.js).
+// They are drawn into the scene like any solid: whatever stands before them covers them, with clean edges.
 import * as THREE from 'three';
 import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
 import { GLSL_NOISE } from '../core/shared.js';
 import { GLSL_HISTORY } from './history.js';
-import { GLSL_WATER, BODY, PREMUL, NEAREST } from './light.js';
+import { GLSL_WATER, BODY, PREMUL } from './light.js';
+import { GLSL_COVER } from './cover.js';
 
-const VERT = GLSL_LIGHT + GLSL_NOISE + GLSL_WATER + GLSL_HISTORY + /* glsl */`
+const VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_NOISE + GLSL_WATER + GLSL_HISTORY + /* glsl */`
 in vec4 iA, iB; in vec3 iC;                       // as in spray.js
-uniform vec4 uBlow, uBlowAt; uniform vec3 uRt, uUp;
-flat out vec4 vBall; flat out vec4 vP; flat out vec3 vSun, vAmb, vHaze, vThru; out vec3 vW;
+uniform vec4 uBlow, uBlowAt;
+flat out vec4 vP; flat out vec3 vL; out vec4 vT; out vec3 vSun, vAmb, vHaze, vThru, vW;
 void main() {
   float P = iC.z, n = floor(uNow / P + iA.w), age = (uNow / P + iA.w - n) * P, tb = uNow - age, kind = iA.z; vec3 r = shHash3(vec3(n * 1.3 + 7.0, iA.w * 733.0, iA.x * 77.0 + kind)), r2 = shHash3(r * 63.0 + 2.0) - 0.5;
-  vec3 p, v0, v; float amount, k, R, top, fade = smoothstep(0.0, 0.7, age) * smoothstep(P, P * 0.35, age);
-  if (kind < 0.5) { Birth b = birthAt(iA.x, tb); vec3 N = b.right * iC.x + b.up * iC.y; amount = iB.w * pour(b.dry) * 0.42; p = b.pos + (b.right * iB.x + b.up * iB.y) * b.scale; v0 = b.vel * 0.8 + N * (4.0 + 6.0 * r.x); k = 0.55 + 0.5 * r.z; R = 13.0 + 13.0 * r.y + 8.0 * age; top = b.top; amount *= 0.56; fade = smoothstep(2.4, 5.0, age) * smoothstep(P, P * 0.6, age); }
-  else if (kind < 2.5) { bool up = kind < 1.5; vec4 x = crossAt(up ? 0 : 1, tb); Birth b = birthAt(x.x + (r.x - 0.5) * 0.02, tb); float th = iA.y + r2.y; vec3 N = b.up * cos(th) + b.right * sin(th); amount = x.y * smoothstep(15.0, 60.0, x.w) * (0.55 + 0.55 * r.z);
-    p = b.pos + N * (girth(x.x) + (iB.x - 46.0) + (up ? 62.0 : 50.0) * r.z * r.z); p.y = mix(p.y, x.z + (up ? 14.0 : 4.0 + 30.0 * r.x), 0.85);   // the cloud heaps up round the entry: born lower, the splash would stay buried in it
-     v0 = b.vel * (up ? 0.12 + 0.75 * r.y * r.y : 0.0) + N * (up ? 4.0 + 16.0 * r.x : 8.0 + 58.0 * r.x * r.x) + vec3(0.0, up ? 10.0 + 42.0 * r.y * r.y : 26.0 + 84.0 * r.y * r.y, 0.0); k = 0.85 + 0.6 * r.z; R = 13.0 + 20.0 * r.y + 7.5 * age; top = x.z - 25.0; }
-  else { tb = uBlow.x + r.x * uBlow.y; age = uNow - tb; Birth b = birthAt(uBlow.z, tb); amount = step(0.0, age) * uBlow.w * 0.72; vec3 N = normalize(b.up + r2.x * 0.24 * b.right + r2.y * 0.15 * b.tan); p = b.pos + b.up * uBlowAt.y + b.right * uBlowAt.x; v0 = b.vel * 0.92 + N * (45.0 + 105.0 * r.y); k = 0.95 + 0.5 * r.z; R = 4.0 + 15.0 * sqrt(max(age, 0.0)) * (0.65 + 0.6 * r.z); top = -500.0; fade = smoothstep(0.0, 0.15, age) * smoothstep(6.0, 30.0, R) * exp(-age * 0.55) * smoothstep(6.0, 4.0, age); } // thin while small: many small balls on one spot would make a hard egg
-  vec3 c = p + fell(v0, k, kind < 0.5 ? 0.6 : 1.0, age, v); if (kind > 0.5 && kind < 2.5) c.y += 9.81 / k * (age - (1.0 - exp(-k * age)) / k) * 0.8;   // vapour hangs, water does not
-  float d = distance(c, uCamPos); amount *= fade * smoothstep(top - 30.0, top + 10.0, c.y) * smoothstep(R * 0.5, R * 1.6, d); if (kind > 0.5 && kind < 2.5) amount *= mix(0.12, 1.0, smoothstep(90.0, 420.0, d));   // the splash close by is thin: it must not hide the glider or the leap
+  vec3 p, v0, v; float amount, top, fade, w0, w1; vec2 k, g = vec2(1.0); float h = 1.0;      // k: drag at the root and at the tip of the sheet.  g: their share of the speed.  w0, w1: half width at birth, and how fast it opens
+  if (kind < 0.5) { Birth b = birthAt(iA.x, tb); vec3 N = b.right * iC.x + b.up * iC.y; amount = iB.w * pour(b.dry) * 0.60; p = b.pos + (b.right * iB.x + b.up * iB.y) * b.scale; v0 = b.vel * 0.85 + N * (3.0 + 9.0 * r.x); k = vec2(1.3 + r.z, 0.34); h = 0.55; w0 = 5.0 + 9.0 * r.y; w1 = 3.0 + 4.0 * r.x; top = b.top; fade = smoothstep(0.1, 0.9, age) * smoothstep(P, P * 0.4, age); }
+  else if (kind < 2.5) { vec4 x = crossAt(0, tb), x1 = crossAt(1, tb); bool up = x.y > (x.y + x1.y) * r2.z + 0.5 * (x.y + x1.y); if (x.y + x1.y < 0.02) up = true; if (!up) x = x1; Birth b = birthAt(x.x, tb); float th = iA.y + r2.y * 0.6; vec3 out_ = vec3(cos(th), 0.0, sin(th));
+    float burst = smoothstep(0.30, 0.68, shNoise(vec2(tb * 0.55 + (up ? 9.0 : 18.0), th * 1.1))), tall = (0.25 + 0.75 * r.y) * (0.45 + 0.75 * burst); amount = x.y * smoothstep(15.0, 60.0, x.w) * (0.45 + 0.75 * burst);   // it goes in unevenly: here it slaps, there it slides
+    p = b.pos + out_ * (cut(bulge(x.x), b.tan, out_) + 1.0 + 12.0 * r.z * r.z); p.y = x.z + 4.0;   // the cloud heaps up round the entry: born lower, the splash would stay buried in it
+    v0 = b.vel * (up ? 0.10 + 0.22 * tall : 0.0) + out_ * (up ? 8.0 + 22.0 * r.x : 16.0 + 60.0 * r.x) + vec3(0.0, up ? 20.0 + 55.0 * tall : 34.0 + 92.0 * tall, 0.0); k = vec2(0.36 + 0.24 * r.z); g = vec2(0.06, 1.0); w0 = 13.0 + 11.0 * r.x; w1 = 5.0 + 6.0 * r.z; top = x.z; fade = smoothstep(0.0, 0.30, age) * smoothstep(P, P * 0.55, age); }
+  else { tb = uBlow.x + r.x * uBlow.y; age = uNow - tb; Birth b = birthAt(uBlow.z, tb); amount = step(0.0, age) * uBlow.w * 0.50; vec3 N = normalize(b.up + r2.x * 0.30 * b.right + r2.y * 0.20 * b.tan); p = b.pos + b.up * uBlowAt.y + b.right * uBlowAt.x; v0 = b.vel * 0.92 + N * (45.0 + 105.0 * r.y); k = vec2(1.5, 0.85 + 0.4 * r.z); g = vec2(1.0); w0 = 1.5; w1 = 5.0 + 6.0 * r.z; top = -500.0; fade = smoothstep(0.0, 0.2, age) * exp(-age * 0.6) * smoothstep(6.0, 4.0, age); }
+  float y = position.y; vec3 a0 = p + fell(v0 * g.x, k.x, h, age, v), a1 = p + fell(v0 * g.y, k.y, h, age, v), c = p + fell(v0 * mix(g.x, g.y, y), mix(k.x, k.y, y), h, age, v), mid = (a0 + a1) * 0.5;
+  float d = distance(mid, uCamPos), len = length(a1 - a0), wide = (w0 + w1 * age * (kind > 2.5 ? 1.0 / (1.0 + 0.25 * age) : 1.0)); vec3 z = (uCamPos - mid) / d, ax = (a1 - a0) / max(len, 0.1), side = cross(ax, z); float turn = length(side); side /= max(turn, 1e-3);
+  amount *= fade * smoothstep(0.10, 0.40, turn) * smoothstep(70.0, 190.0, d); if (kind < 2.5) amount *= mix(0.35, 1.0, smoothstep(140.0, 420.0, d));   // close by it is thin: it must not hide the glider or the leap
   if (amount < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  vBall = vec4(c, R); vP = vec4(amount, age, r.x * 13.0 + iA.w * 7.0, kind);
-#ifndef BARE
-  Lit l = lightWater(c + uSunDir * R * 0.3, 0.8); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru;
-  // A splash is wider than one ball: at the edge of a shadow the whole of it dims together, or one lump glows alone. Torn vapour is thick and pale, also in shade.
-  if (kind > 0.5 && kind < 2.5) { vec3 w = normalize(vec3(uSunDir.z, 0.0, -uSunDir.x)) * 110.0; vSun *= 0.2 + 0.8 * min(shCloudShadow(c + w), shCloudShadow(c - w)) * (kind > 1.5 ? 0.6 : 1.0); vAmb *= 1.3; }
-#endif
-  vec3 z = (uCamPos - c) / d, a = normalize(cross(vec3(0, 1, 0), z)), u = cross(z, a); vW = c + (a * position.x + u * position.y) * R * min(d / sqrt(max(d * d - R * R, 1.0)), 3.0) * 1.02; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+  vW = c + side * position.x * wide * mix(0.75, 1.25, y); float tile = floor(r2.z * 4.0 + 2.0);
+  vP = vec4(tile, clamp(age / P, 0.0, 1.0), r.x * 13.0 + iA.w * 7.0, kind); float flip = r2.x > 0.0 ? 1.0 : -1.0; vT = vec4(position.x * flip, y, amount * smoothstep(top - 16.0, top + 10.0, vW.y), wide); vL = vec3(dot(uSunDir, side) * flip, dot(uSunDir, ax) * (kind < 0.5 ? -1.0 : 1.0), kind > 0.5 && kind < 2.5 ? 16.0 : 60.0);
+  Lit l = lightWater(vW, 1.1); vSun = l.sun; vAmb = l.amb; vHaze = l.haze; vThru = l.thru; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
-const FRAG = /* glsl */`
-precision highp sampler3D; uniform sampler3D tPuff; uniform sampler2D tSolid; uniform vec3 uCamPos, uSunDir, uFwd;
-flat in vec4 vBall; flat in vec4 vP; flat in vec3 vSun, vAmb, vHaze, vThru; in vec3 vW; layout(location = 0) out vec4 o;
-float cut; float thick(vec3 q) { float r2 = dot(q, q); if (r2 > 1.0) return 0.0; vec2 n = texture(tPuff, q * 0.42 + vP.z + vec3(0.0, vP.y * 0.012, 0.0)).rg; return smoothstep(0.0, 0.5, (1.0 - r2) * 0.62 + 1.75 * (n.r * 0.72 + n.g * 0.28 - cut)); } // coarse, for shade
-float dens(vec3 q) { // q in ball radii
-  float r2 = dot(q, q); if (r2 > 1.0) return 0.0; vec3 w = q * 0.42 + vP.z; vec2 n = texture(tPuff, w + vec3(0.0, vP.y * 0.012, 0.0)).rg, m = texture(tPuff, w * 2.7 + 0.3).rg; float e = n.r * 0.55 + n.g * 0.18 + m.r * 0.17 + m.g * 0.10;
-  return smoothstep(0.0, 0.5, (1.0 - r2) * 0.62 + 1.75 * (e - cut)) * smoothstep(1.0, 0.72, r2); } // the noise eats deep into the ball: torn vapour, no round outline
+const FRAG = GLSL_COVER + /* glsl */`
+uniform sampler2D tTorn, tFall; flat in vec4 vP; flat in vec3 vL; in vec4 vT; in vec3 vSun, vAmb, vHaze, vThru, vW; layout(location = 0) out vec4 o;
 void main() {
-  vec3 rd = normalize(vW - uCamPos), oc = vBall.xyz - uCamPos; float R = vBall.w, m = dot(oc, rd), h2 = R * R - dot(oc, oc) + m * m; if (h2 <= 0.0) discard;
-  float h = sqrt(h2), wall = texelFetch(tSolid, ivec2(gl_FragCoord.xy), 0).r / max(dot(rd, uFwd), 0.2), t0 = max(m - h, 0.0), t1 = min(m + h, wall); if (t1 <= t0) discard;
-  bool burst = vP.w > 0.5 && vP.w < 2.5; cut = (vP.w > 2.5 ? 0.70 : vP.w > 1.5 ? 0.66 : burst ? 0.58 : 0.76) + 0.03 * vP.y; float ds = (t1 - t0) / 3.0, T = 1.0, S = 0.0, den = (burst ? 2.8 : 1.6) / R * vP.x;
-  for (int i = 0; i < 3; i++) { vec3 q = (uCamPos + rd * (t0 + (float(i) + 0.5) * ds) - vBall.xyz) / R; float d = dens(q); if (d < 0.004) continue; float s = thick(q + uSunDir * 0.34), a = 1.0 - exp(-d * den * ds); S += T * a * exp((burst ? -2.8 : -2.3) * s) * (0.75 + 0.5 * d); T *= 1.0 - a; }
-  float al = 1.0 - T; if (al < 0.003) discard; vec3 sun = mix(vSun, vec3(dot(vSun, vec3(0.333))), 0.22), col = sun * S * 1.5 + vAmb * al * (burst ? 0.55 + 0.95 * S / al : 0.72 + 0.5 * S / al); o = vec4(col * vThru + vHaze * al, al);
+  if (vT.z < 0.01) discard; vec2 q = clamp(vec2(vT.x * 0.5 + 0.5, vP.w < 0.5 ? 1.0 - vT.y : vT.y), 0.004, 0.996), at = (vec2(mod(vP.x, 2.0), floor(vP.x / 2.0)) + q) * 0.5; float old = vP.y;   // off the flank the heavy end flies ahead and the torn end trails
+  vec4 t = texture(tTorn, at); if (t.r + t.g + t.b < 0.008) discard;
+  float n = texture(tFall, vec2(q.x * 0.21, q.y * 0.13) + vP.z).a, e = old * 0.80, open = smoothstep(e - 0.10, e + 0.22, t.b * 0.75 + (n - 0.5) * 0.9 + 0.12);   // the older, the more of it is torn away
+  if (vP.w < 0.5) t.rb *= 0.55 * smoothstep(0.02, 0.34, q.y);   // off the flank only rags: a blunt end would look like paper
+  float tau = vT.z * (t.r * open * 2.4 + t.g * mix(0.8, 2.6, old) + t.b * open * mix(0.45, 0.22, old)); if (tau < 0.004) discard;
+  float solid, touch = contact(vW, vL.z, solid); tau *= touch * cover(vW); float al = (1.0 - exp(-tau)) * mix(1.0, vP.w < 0.5 ? 0.5 : 0.85, solid); if (al < 0.004) discard;
+  float thick = textureLod(tTorn, (floor(at * 2.0) + clamp(q + vL.xy * vec2(0.10, 0.06), 0.02, 0.98)) * 0.5, 3.5).b * vT.z * open, lit = exp(-1.3 * thick) * 0.85 + 0.15; vec3 col = vSun * lit * 1.5 + vAmb * (0.60 + 0.45 * lit); o = vec4((col * vThru + vHaze) * al, al);
 }`;
-// Clouds are drawn after everything else and need to know how far away water and vapour are, or they would cover it wrongly. So the
-// nearest distance goes into a small picture, and from there into the depth buffer, but only where there is no solid behind.
-// What to stamp is worked out at reduced size (MARK). Beside a solid the stamp goes just behind that solid, so the solid always wins and no
-// seam shows. One pixel in five is never stamped. There the true depth of solids stays readable for the next frame (SOLID), and a sky that
-// skips the cloud behind filled depth (it looks 16 px away on both diagonals) always finds a gap. Near a solid, which fills some of those four
-// places itself, and at the border of the picture, a chequered pattern that swaps every 16 px keeps all of them open; MARK flags that zone with a minus sign.
-// There the pixel left of each unstamped one is always stamped: the sky fills a gap from its four neighbours, and in a bare chequer it would find none and print dots.
-const FLAT = 'flat in vec4 vBall; flat in vec4 vP; in vec3 vW; uniform vec3 uCamPos, uFwd; layout(location = 0) out vec4 o; void main() { if (vP.x < 0.05) discard; vec3 rd = normalize(vW - uCamPos), oc = vBall.xyz - uCamPos; float m = dot(oc, rd), h2 = vBall.w * vBall.w * 0.62 - dot(oc, oc) + m * m; if (h2 <= 0.0 || m < 1.0) discard; o = vec4(m * dot(rd, uFwd)); }';
-const MARK = /* glsl */`uniform sampler2D tSolid, tFlat; uniform vec2 uLow; layout(location = 0) out vec4 o;
-void main() { ivec2 p = ivec2(gl_FragCoord.xy), hi = ivec2(uLow) - 1; float d = texelFetch(tFlat, p, 0).r; o = vec4(60000.0); if (d > 30000.0 || texelFetch(tSolid, p, 0).r < 50000.0) return;
-  float z = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { float s = texelFetch(tSolid, clamp(p + ivec2(x, y), ivec2(0), hi), 0).r; if (s < 50000.0) z = max(z, s); }
-  float near = any(lessThan(p, ivec2(9))) || any(greaterThan(p, hi - 9)) ? -1.0 : 1.0; for (int k = 0; k < 8 && near > 0.0; k++) if (texelFetch(tSolid, clamp(p + (ivec2(k & 1, k >> 1 & 1) * 2 - 1) * (k < 4 ? 8 : 10), ivec2(0), hi), 0).r < 50000.0) near = -1.0;
-  o = vec4(max(d, z * 1.03) * near); }`;
-const STAMP = 'uniform sampler2D tMark; uniform vec4 uNF; uniform vec2 uLow; in vec2 vUv; layout(location = 0) out vec4 o; void main() { ivec2 q = ivec2(gl_FragCoord.xy); int five = (q.x + 2 * q.y) % 5; if (five == 0) discard; float d = texelFetch(tMark, min(q / 2, ivec2(uLow) - 1), 0).r; if (d > 30000.0 || (d < 0.0 && five != 4 && ((q.x + q.y + (q.x >> 4)) & 1) == 1)) discard; d = abs(d); o = vec4(0.0); gl_FragDepth = uNF.y / (uNF.y - uNF.x) * (1.0 - uNF.x / d); }';
-// Depth of solids at reduced size, from last frame's depth, seen from where the camera is now.
-const SOLID = /* glsl */`uniform highp sampler2D tDepth; uniform mat4 uInvVP, uPrevVP; uniform vec4 uNF; uniform vec2 uFull; in vec2 vUv; layout(location = 0) out vec4 o;
-float eye(float z) { return z >= 1.0 ? 60000.0 : uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }
-void main() { float z = textureLod(tDepth, vUv, 0.0).r; vec4 w = uInvVP * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0), c = uPrevVP * vec4(w.xyz / w.w, 1.0); vec2 u = c.xy / c.w * 0.5 + 0.5; if (any(lessThan(u, vec2(0))) || any(greaterThan(u, vec2(1)))) u = vUv;
-  ivec2 q = ivec2(u * uFull) / 2 * 2; int k = (5 - (q.x + 2 * q.y) % 5) % 5; q += k < 4 ? ivec2(k & 1, k >> 1) : q.x > 0 ? ivec2(-1, 0) : ivec2(2, 1);   // the unstamped pixel of this block, or the nearest one beside it
-  float d = eye(texelFetch(tDepth, clamp(q, ivec2(0), ivec2(uFull) - 1), 0).r); o = vec4(uNF.z > 0.5 ? d : 60000.0); }`;
-const RECTV = 'uniform vec4 uRect; out vec2 vUv; void main(){ vUv = mix(uRect.xy, uRect.zw, uv); gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0); }';
-const FULLV = 'out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-const OVER = /* glsl */`uniform sampler2D tMist, tSolid; uniform highp sampler2D tDepth; uniform vec2 uLow; uniform vec4 uNF; in vec2 vUv; layout(location = 0) out vec4 o;
-float eye(float z) { return z >= 1.0 ? 60000.0 : uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }
-void main() { // WebGL2 has no gather: read the four nearest texels one by one
-  vec2 p = vUv * uLow - 0.5, f = fract(p); ivec2 i = ivec2(floor(p)), hi = ivec2(uLow) - 1; vec4 m[4]; float z[4], b[4], zl = 1e9, zh = 0.0, any = 0.0; vec4 g = vec4(0.0);
-  for (int k = 0; k < 4; k++) { ivec2 e = ivec2(k & 1, k >> 1); m[k] = texelFetch(tMist, clamp(i + e, ivec2(0), hi), 0); vec2 q = mix(1.0 - f, f, vec2(e)); b[k] = q.x * q.y; g += m[k] * b[k]; any = max(any, m[k].a); } if (any < 0.003) discard;
-  for (int k = 0; k < 4; k++) { z[k] = texelFetch(tSolid, clamp(i + ivec2(k & 1, k >> 1), ivec2(0), hi), 0).r; zl = min(zl, z[k]); zh = max(zh, z[k]); }
-  if (zh > zl * 1.12) { float d = eye(textureLod(tDepth, vUv, 0.0).r), w = 0.0, zs = 0.0; for (int k = 0; k < 4; k++) if (z[k] < 50000.0) zs = max(zs, z[k]); if (zh > 50000.0 && d > zs * 1.015) d = 60000.0; // a stamp just behind a solid is still air
-    g = vec4(0.0); for (int k = 0; k < 4; k++) { float q = (b[k] + 0.02) / (0.02 + abs(log(z[k] / d))); g += m[k] * q; w += q; } g /= w; }
-  o = g; }`;
 export class Mist {
-  constructor(ctx, skin, flow, tex, hist, rnd, shared, waterFlat) {
-    this.ctx = ctx; const A = [], B = [], C = [], one = (s, th, kind, x, amount, life) => { A.push(s, th, kind, rnd()); B.push(x[0], x[1], x[2], amount); C.push(x[3], x[4], life); };
-    for (let n = 0, i = 0; n < 84 && i < 20000; i++) { const s = 0.01 + 0.9 * rnd() ** 1.15, th = (rnd() < 0.5 ? -1 : 1) * (1.6 + 1.5 * rnd()); if (rnd() > flow(s, th)) continue; n++; one(s, th, 0, skin.at(s, th), 1, 7 + 3 * rnd()); }
-    for (let i = 0; i < 160; i++) one(0, (rnd() * 2 - 1) * Math.PI, i % 5 < 2 ? 1 : 2, [44 + 14 * rnd(), 0, 0, 0, 0], 1, 4.5 + 3 * rnd());
-    for (let i = 0; i < 64; i++) one(rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
-    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  constructor(ctx, skin, flow, tex, hist, rnd, shared, cover) {
+    const A = [], B = [], C = [], K = ctx.quality === 'low' ? 0.6 : 1, one = (s, th, kind, x, amount, life) => { A.push(s, th, kind, rnd()); B.push(x[0], x[1], x[2], amount); C.push(x[3], x[4], life); };
+    for (let n = 0, i = 0; n < 90 * K && i < 20000; i++) { const s = 0.01 + 0.9 * rnd() ** 1.15, th = (rnd() < 0.5 ? -1 : 1) * (1.6 + 1.5 * rnd()); if (rnd() > flow(s, th)) continue; n++; one(s, th, 0, skin.at(s, th), 1, 3.5 + 2 * rnd()); }
+    for (let i = 0; i < 180 * K; i++) one(0, (rnd() * 2 - 1) * Math.PI, 1, [0, 0, 0, 0, 0], 1, 3.2 + 2.2 * rnd());   // each serves the crossing that is under way
+    for (let i = 0; i < 46 * K; i++) one(rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
+    const S = 5, V = [], I = [], g = new THREE.InstancedBufferGeometry(); for (let j = 0; j <= S; j++) V.push(-1, j / S, 0, 1, j / S, 0); for (let j = 0; j < S; j++) { const a = j * 2; I.push(a, a + 1, a + 3, a, a + 3, a + 2); } g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setIndex(I);
     for (const [k, a, n] of [['iA', A, 4], ['iB', B, 4], ['iC', C, 3]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), n)); g.instanceCount = A.length / 4;
-    const rt = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); this.rt = rt(); const one1 = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.solid = one1(); this.flat = one1(); this.mark = one1();
-    const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); blank.needsUpdate = true;
-    this.u = { tDepth: { value: blank }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uNF: { value: new THREE.Vector4(1, 40000, 0, 0) }, tSolid: { value: this.solid.texture }, tFlat: { value: this.flat.texture }, tMark: { value: this.mark.texture }, uFull: { value: new THREE.Vector2(4, 4) }, tMist: { value: this.rt.texture }, uLow: { value: new THREE.Vector2(4, 4) }, uFwd: { value: new THREE.Vector3(0, 0, -1) }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) } }; this.p = new THREE.Vector4(); this.vp = new THREE.Matrix4(); this.valid = false;
-    const G = { glslVersion: THREE.GLSL3 }, quad = m => { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; return q; };
-    this.puffs = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...G, ...PREMUL, depthTest: false, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, ...shared, ...this.u, tPuff: { value: tex.puff } }, vertexShader: VERT, fragmentShader: FRAG })); this.puffs.frustumCulled = false;
-    this.scene = new THREE.Scene(); this.scene.add(this.puffs); this.pre = new THREE.Scene(); this.pre.add(quad(new THREE.ShaderMaterial({ ...G, uniforms: this.u, vertexShader: FULLV, fragmentShader: SOLID, depthTest: false, depthWrite: false, blending: THREE.NoBlending })));
-    this.marks = new THREE.Scene(); this.marks.add(quad(new THREE.ShaderMaterial({ ...G, uniforms: this.u, vertexShader: FULLV, fragmentShader: MARK, depthTest: false, depthWrite: false, blending: THREE.NoBlending }))); this.over = quad(new THREE.ShaderMaterial({ ...G, ...PREMUL, uniforms: this.u, vertexShader: RECTV, fragmentShader: OVER, depthTest: false })); this.over.renderOrder = 20; this.on = true;
-    const ball = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...G, ...NEAREST, uniforms: this.puffs.material.uniforms, defines: { BARE: 1 }, vertexShader: VERT, fragmentShader: FLAT })); ball.frustumCulled = false; this.flats = new THREE.Scene(); this.flats.add(ball, waterFlat);
-    this.stamp = quad(new THREE.ShaderMaterial({ ...G, uniforms: this.u, vertexShader: RECTV, fragmentShader: STAMP, transparent: true, colorWrite: false, depthWrite: true, depthTest: true, depthFunc: THREE.LessDepth })); this.stamp.renderOrder = 30; this.stamped = false; this.none1 = blank; this.far = new THREE.Color(60000, 60000, 60000); this.none = new THREE.Color(0, 0, 0);
-  }
-  reset() { this.valid = false; this.stamped = false; }
-  // The part of the picture where water can be: round everything of the body that is near or above the clouds.
-  frame() {
-    const R = this.u.uRect.value, b = BODY.uBody.value, p = this.p; let x0 = 1, y0 = 1, x1 = 0, y1 = 0, n = 0; R.set(0, 0, 1, 1); if (b[b.length - 1].y > -200) return;
-    for (const q of b) { if (q.y < -200) continue; n++; p.set(q.x, q.y, q.z, 1).applyMatrix4(this.vp); const r = 240; if (p.w < r) return; const e = this.vp.elements, sx = r * Math.hypot(e[0], e[4], e[8]) / p.w * 0.55, sy = r * Math.hypot(e[1], e[5], e[9]) / p.w * 0.55, x = p.x / p.w * 0.5 + 0.5, y = p.y / p.w * 0.5 + 0.5; x0 = Math.min(x0, x - sx); x1 = Math.max(x1, x + sx); y0 = Math.min(y0, y - sy); y1 = Math.max(y1, y + sy); }
-    if (n) R.set(Math.max(0, x0), Math.max(0, y0), Math.max(0, Math.min(1, x1)), Math.max(0, Math.min(1, y1)));
-  }
-  // Called once a frame with the final camera, best before the main picture is begun: changing targets in its middle is dear.
-  draw(r, camera) {
-    const u = this.u, res = this.ctx.U.uRes.value, w = Math.max(4, Math.ceil(res.x / 2)), h = Math.max(4, Math.ceil(res.y / 2)); if (this.rt.width !== w || this.rt.height !== h) { this.rt.setSize(w, h); this.solid.setSize(w, h); this.flat.setSize(w, h); this.mark.setSize(w, h); u.uFull.value.copy(res); u.uLow.value.set(w, h); this.valid = this.stamped = false; }
-    let dt = this.ctx.env.depthTexture; if (dt && (dt.image.width !== res.x || dt.image.height !== res.y)) { dt = null; this.valid = false; } u.tDepth.value = dt || this.none1; // after a resize the sky must remake it first: read now, it would be made at the old size and stay so
-    u.uNF.value.set(camera.near, camera.far, dt && this.valid ? 1 : 0, this.stamped ? 1 : 0); this.valid = !!dt; u.uPrevVP.value.copy(this.vp); this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); u.uInvVP.value.copy(this.vp).invert(); camera.getWorldDirection(u.uFwd.value); this.frame();
-    this.stamped = this.on; if (!this.on) return; u.tSolid.value = this.none1; const was = r.getRenderTarget(), a = r.autoClear, R = u.uRect.value, x = Math.floor(R.x * w), y = Math.floor(R.y * h), W = Math.max(1, Math.ceil(R.z * w) - x), H = Math.max(1, Math.ceil(R.w * h) - y); for (const t of [this.solid, this.flat, this.mark, this.rt]) { t.scissorTest = true; t.scissor.set(x, y, W, H); } r.autoClear = false; r.setRenderTarget(this.solid); r.render(this.pre, camera); u.tSolid.value = this.solid.texture; r.setRenderTarget(this.flat); r.setClearColor(this.far, 1); r.clear(true, false, false); r.render(this.flats, camera); r.setRenderTarget(this.mark); r.render(this.marks, camera); r.setRenderTarget(this.rt); r.setClearColor(this.none, 0); r.clear(true, false, false); r.render(this.scene, camera); r.setRenderTarget(was); r.autoClear = a;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...PREMUL, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, ...shared, ...cover.u, tTorn: { value: tex.torn }, tFall: { value: tex.fall } }, vertexShader: VERT, fragmentShader: FRAG })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20;
   }
 }
