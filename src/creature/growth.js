@@ -66,11 +66,13 @@ function placeTrees(radius) {
 
 // ---- the painted map --------------------------------------------------------------------------------------------
 // r contact darkness, g pale scarred skin, b moss, a crust. Same warp along the body as the hide's own maps.
-export const GROWN = { tGrown: { value: null }, tCrust: { value: null } };
+// Two layers in one picture: what grows where on the body, and a tile of small barnacles. A shader may read 16 pictures at most and the fins already need 15, so this takes only one place.
+export const GROWN = { tGrown: { value: null } };
 export const GLSL_GROWN = /* glsl */`
-uniform sampler2D tGrown, tMoss, tCrust; vec4 gwn = vec4(0.0);
+uniform highp sampler2DArray tGrown; uniform sampler2D tMoss; vec4 gwn = vec4(0.0);
+vec4 smallShells(vec2 tiles) { return texture(tGrown, vec3(tiles * 512.0 / vec2(textureSize(tGrown, 0).xy), 1.0)); }
 void grown(float s, float th, float a, float dist, inout vec4 m, inout float ao) {
-  vec4 g = texture(tGrown, vec2(shWarpU(s), th / 6.28318531 + 0.5)); ao *= 1.0 - mix(0.82, 0.46, smoothstep(120.0, 700.0, dist)) * g.x;
+  vec4 g = texture(tGrown, vec3(shWarpU(s), th / 6.28318531 + 0.5, 0.0)); ao *= 1.0 - mix(0.82, 0.46, smoothstep(120.0, 700.0, dist)) * g.x;
   m.x = max(m.x * (1.0 - g.w), 0.5 * g.y); m.y *= smoothstep(0.02, 0.75, g.z) * 0.92; m.w = g.w; gwn = g;
 }
 // Moss: cushions a stride wide with dark gaps between them, tussocks combed down the wind, patches of dry grass and grey lichen. The colours are its own, whatever skin lies under it.
@@ -82,7 +84,7 @@ vec3 grownSkin(vec3 alb, vec2 p, float dist, vec3 A, vec3 B, inout vec3 N) {
     vec3 m = mix(vec3(0.090, 0.148, 0.060), vec3(0.220, 0.318, 0.124), tone); m = mix(m, vec3(0.330, 0.272, 0.150) * (0.65 + 0.7 * g.z), 0.75 * dry); m = mix(m, vec3(0.310, 0.350, 0.276), 0.55 * grey);
     alb = mix(alb, m * mix(0.66, 1.0, t.w) * (1.0 - 0.35 * g.w), k); N = normalize(N - k * (0.50 * ((g.x - 0.5) * A + (g.y - 0.5) * B) + 0.40 * (1.0 - far) * ((t.x - 0.5) * A + (t.y - 0.5) * B)));
   }
-  if (gwn.y + gwn.w < 0.01) return alb; vec4 c = texture(tCrust, p / 11.0), o = texture(tCrust, p.yx / 23.0 + 0.37); float nigh = 1.0 - far;
+  if (gwn.y + gwn.w < 0.01) return alb; vec4 c = smallShells(p / 11.0), o = smallShells(p.yx / 23.0 + 0.37); float nigh = 1.0 - far;
   float halo = gwn.y * smoothstep(0.28, 0.62, f.z), e = gwn.w * (0.80 + 0.50 * (f.z - 0.5)) + 0.55 * (c.w - 0.72) * (1.0 - 0.7 * far), crust = smoothstep(0.34, 0.42 + 0.12 * far, e);
   float ring = smoothstep(0.07, 0.24, length(o.xy - 0.5)) * smoothstep(0.72, 0.80, o.w) * smoothstep(0.10, 0.45, gwn.y) * (1.0 - crust) * nigh, gap = smoothstep(0.42, 0.12, c.w) * smoothstep(0.25, 0.55, gwn.w) * nigh;
   alb = mix(alb, vec3(0.120, 0.138, 0.172) * (0.5 + 1.2 * f.z), halo * 0.62); alb = mix(alb, vec3(0.250, 0.262, 0.285), 0.42 * ring); alb *= 1.0 - 0.72 * gap;
@@ -99,10 +101,10 @@ function crustMap(n = 512, m = 11) {
     const e = clamp((l - 0.40) / 0.60, 0, 0.94), h = Math.sqrt(1 - e * e), dip = smooth(0.42, 0.30, l2); if (h <= top[o]) continue; top[o] = h;
     const steep = -e / h * 1.25 * (1 - dip) + 1.1 * dip * smooth(0.16, 0.28, l2), rib = 0.5 - 0.5 * Math.cos(a * 11 + q.turn), shade = q.tone * (1 - 0.42 * rib * rib * smooth(0.46, 0.66, l)) * (1 - 0.60 * smooth(0.78, 1, l)) * (1 - 0.55 * smooth(0.50, 0.42, l2)), s = shade * (1 - dip) + dip * (0.36 + 0.16 * smooth(0.18, 0.08, l2));
     d[o * 4] = clamp(0.5 + 0.2 * steep * u / (l || 1), 0, 1) * 255; d[o * 4 + 1] = clamp(0.5 + 0.2 * steep * v / (l || 1), 0, 1) * 255; d[o * 4 + 2] = s * 255; d[o * 4 + 3] = (0.5 + 0.5 * q.id) * 255; } }
-  const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
+  return d;
 }
 function paint({ shells, mats }, trees, w, h) {
-  const d = new Uint8Array(w * h * 4), put = (i, j, c, v) => { const o = (((j % h) + h) % h * w + i) * 4 + c; if (v * 255 > d[o]) d[o] = v * 255; };
+  const d = new Uint8Array(w * h * 8), put = (i, j, c, v) => { const o = (((j % h) + h) % h * w + i) * 4 + c; if (v * 255 > d[o]) d[o] = v * 255; };
   const splat = (a, t, reach, f) => { const R = Math.max(profile(a)[0], 3), i0 = Math.max(0, Math.floor(warpU((a - reach) / L) * w)), i1 = Math.min(w - 1, Math.ceil(warpU((a + reach) / L) * w)), dj = reach / R / TAU * h, jc = (t / TAU + 0.5) * h; for (let i = i0; i <= i1; i++) { const u = unwarpU((i + 0.5) / w) * L - a; for (let j = Math.floor(jc - dj); j <= jc + dj; j++) { const v = ((j + 0.5) / h - 0.5) * TAU * R - t * R, q = Math.hypot(u, v); if (q < reach) f(i, j, q, a + u, t * R + v); } } };
   // mats of crust follow the same ragged field as the shells; bleached skin frays out round them and trails toward the tail
   for (const c of mats) { const x0 = c.t * Math.max(profile(c.a)[0], 6); splat(c.a, c.t, c.reach, (i, j, q, a, x) => { const u = a - c.a, v = x - x0, f = c.field(u, v), n = noise(a / 1.6, x / 1.6, 7), b = noise(a / 6, x / 4, 8), fade = 1 - smooth(0.75, 1, q / c.reach);
@@ -110,7 +112,8 @@ function paint({ shells, mats }, trees, w, h) {
   for (const s of shells) { const k = s.size; splat(s.a, s.t, k * 1.3 + 4, (i, j, q, a, x) => { const n = noise(a / 1.7, x / 1.7, 7); put(i, j, 0, 1 - smooth(0.96 * k, 1.05 * k + 0.35, q)); put(i, j, 1, 0.8 * (1 - smooth(1.05 * k + 0.4, 1.2 * k + 0.8 + 2.6 * n, q)) * smooth(0.2, 0.6, n)); put(i, j, 3, 0.75 * (1 - smooth(k + 0.1, k + 0.5 + 1.5 * n, q)) * smooth(-0.35, 0.15, s.f)); }); }
   for (const s of trees) splat(s.a, s.t, s.size * 0.45, (i, j, q) => put(i, j, 0, 0.55 * (1 - smooth(0, s.size * 0.45, q))));
   for (let i = 0; i < w; i += 2) { const a = unwarpU((i + 1) / w) * L; if (a < 60 || a > 1110) continue; const R = profile(a)[0], n = Math.min(h / 2, Math.ceil(44 / R / TAU * h)); for (let j = -n; j < n; j += 2) { const v = mossAt(a, (j + 1) / h * TAU * R); if (v > 0) for (let q = 0; q < 4; q++) put(i + (q & 1), h / 2 + j + (q >> 1), 2, v); } }
-  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const n = 512, tile = crustMap(n); for (let j = 0; j < h; j++) for (let i = 0; i < w; i += n) d.set(tile.subarray((j % n) * n * 4, (j % n + 1) * n * 4), (w * h + j * w + i) * 4);
+  const t = new THREE.DataArrayTexture(d, w, h, 2); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 
 // ---- standing pieces on the skin -----------------------------------------------------------------------------------
@@ -235,7 +238,7 @@ function bush(seed) {
   P.level(() => { for (const c of merge(crown, 1)) P.core(c, 0.92, 0.45, 1); }); return P.geometry();
 }
 function leafMap() { // a twig of small leaves pointing down the wind: r shade, a cover
-  const n = 128, d = new Uint8Array(n * n * 4), r = rng(77); for (let k = 0; k < 86; k++) { const x = 0.08 + r() * 0.84, y = 0.5 + (r() + r() - 1) * 0.44 * Math.sqrt(Math.max(0.05, 1 - (2 * x - 1) ** 2)), t = (r() - 0.5) * 2.2, L1 = 0.045 + r() * 0.045, W1 = L1 * 0.40, sh = 110 + r() * 145; for (let j = -14; j <= 14; j++) for (let i = -14; i <= 14; i++) { const px = Math.floor(x * n) + i, py = Math.floor(y * n) + j; if (px < 1 || py < 1 || px > n - 2 || py > n - 2) continue; const u = i / n, v = j / n, p = (u * Math.cos(t) + v * Math.sin(t)) / L1, q = (-u * Math.sin(t) + v * Math.cos(t)) / W1; if (p * p + Math.abs(q) < 1) { const o = (py * n + px) * 4; d[o] = sh * (0.75 + 0.25 * Math.abs(q)); d[o + 3] = 255; } } }
+  const n = 256, d = new Uint8Array(n * n * 4), r = rng(77); for (let k = 0; k < 270; k++) { const x = 0.08 + r() * 0.84, y = 0.5 + (r() + r() - 1) * 0.44 * Math.sqrt(Math.max(0.05, 1 - (2 * x - 1) ** 2)), t = (r() - 0.5) * 2.2, L1 = 0.026 + r() * 0.026, W1 = L1 * 0.40, sh = 110 + r() * 145; for (let j = -14; j <= 14; j++) for (let i = -14; i <= 14; i++) { const px = Math.floor(x * n) + i, py = Math.floor(y * n) + j; if (px < 1 || py < 1 || px > n - 2 || py > n - 2) continue; const u = i / n, v = j / n, p = (u * Math.cos(t) + v * Math.sin(t)) / L1, q = (-u * Math.sin(t) + v * Math.cos(t)) / W1; if (p * p + Math.abs(q) < 1) { const o = (py * n + px) * 4; d[o] = sh * (0.75 + 0.25 * Math.abs(q)); d[o + 3] = 255; } } }
   const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 // Cloud shadow, the animal's own shadow and the haze change slowly, so they are worked out at the corners and not again for every pixel. vS: kind, open sky, sun, hue.
@@ -300,7 +303,7 @@ export function buildGrowth(radius, shadow, group, pieces, ctx = {}) {
     if (cast) { const g = instances(geo, list), q = lod[lod.length - 1]; g.setDrawRange(q[0], q[1]); shadow.add(g, '#define SHADOW\n' + vert, { ...BASE_UNIFORMS, uTimeV: time, uCamPos: LIT_UNIFORMS.uCamPos }); }
   };
   const grown = placeShells(radius), { shells } = grown, { trees, scrub } = placeTrees(radius), shell = shellGeometry(), SV = GLSL_NOISE + SHELL_V;
-  GROWN.tGrown.value = paint(grown, [...trees, ...scrub], Q ? 4096 : 2048, Q ? 1024 : 512); GROWN.tCrust.value = crustMap(); ctx.renderer?.initTexture(GROWN.tGrown.value); ctx.renderer?.initTexture(GROWN.tCrust.value);
+  GROWN.tGrown.value = paint(grown, [...trees, ...scrub], Q ? 4096 : 2048, Q ? 1024 : 512); if (ctx.renderer) { ctx.renderer.initTexture(GROWN.tGrown.value); GROWN.tGrown.value.image.data = null; } // the graphics card has it now: no second 33 MB here
   const q = [0.3, 0.6, 1][Q], patch = v => v.c, specks = [3, SHELL_FAR_F, SHELL_FAR_V], size = (lo, hi) => shells.filter(v => v.size > lo && v.size <= hi);
   plant(shell, size(1.7, 99), SV, SHELL_F, { key: patch, steps: [26 * q, 110 * q, 420 * q], bare: specks }); plant(shell, size(0.8, 1.7), SV, SHELL_F, { key: patch, cast: false, steps: [5 * q, 34 * q, 150 * q], end: 1000 * q, bare: specks }); plant(shell, size(0, 0.8), SV, SHELL_F, { key: patch, cast: false, steps: [-1, 12 * q, 50 * q], end: 380 * q, bare: specks });
   const leaf = { tLeaf: { value: leafMap() } }, bare = [2, PLANT_F(true)], F = PLANT_F(false), far = v => Math.floor(v.a / 64), dead = v => v.seed < 0.06, live = trees.filter(v => !dead(v)), of = [0.40, 0.72, 1].map((e, i, all) => live.filter(v => { const q = (v.seed - 0.06) / 0.94; return q <= e && q > (all[i - 1] ?? -1); }));
