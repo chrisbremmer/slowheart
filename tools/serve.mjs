@@ -11,4 +11,4 @@ export function serve(root, port = 0) {
   });
   return new Promise(ok => s.listen(port, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${s.address().port}/`, close: () => s.close() })));
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) console.log((await serve(process.argv[2] || '.', +(process.argv[3] || 5173))).url);
+if (process.argv[1] === fileURLToPath(import.meta.url)) { (await import('./checks/help.mjs')).help(import.meta.url, 'Prints the address and serves until it is stopped. Default: this folder, port 5173.'); console.log((await serve(process.argv[2] || '.', +(process.argv[3] || 5173))).url); }

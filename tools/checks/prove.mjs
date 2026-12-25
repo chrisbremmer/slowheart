@@ -2,6 +2,7 @@
 // in the unbroken copy. A line that is bad anyway proves nothing and is reported as such.
 //   node tools/checks/prove.mjs --root . --scratch DIR [--only motion,gaps]      (DIR outside the repo; about two minutes for all)
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { parseArgs } from 'node:util';
+import { help } from './help.mjs'; help(import.meta.url);
 const { values: a } = parseArgs({ options: { root: { type: 'string', default: '.' }, scratch: { type: 'string' }, only: { type: 'string' } } }); if (!a.scratch) { console.error('--scratch DIR is required (outside the repo)'); process.exit(2); }
 const wrap = (cls, fn, before, after = '') => `\n{ const own = ${cls}.prototype.${fn}; ${cls}.prototype.${fn} = function (...a) { ${before} const r = own.apply(this, a); ${after} return r; }; }\n`;
 const ENV = 'src/env/env.js', CRE = 'src/creature/creature.js', FLI = 'src/flight/flight.js', shift = code => wrap('Creature', 'step', '', `{ const D = this.spine.data, N = D.length / 16, t = this.ctx.time; for (let i = 0; i < N; i++) { const s = i / (N - 1), k = i * 4; ${code} } this.spine.commit(); }`);
