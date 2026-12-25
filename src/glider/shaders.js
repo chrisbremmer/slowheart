@@ -184,6 +184,13 @@ void main() {
   // Life: wax rubbed thin, water marks with a hard rim, soot and hand marks, streaks blown back from the front edge.
   float str = px < 0.055 ? soft_(vec2(q.x * 11.0, q.y * 1.1)) : 0.5; float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
   alb *= 0.54 + 0.66 * a1 + 0.26 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.07 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 13.0) * 0.55 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
+  // Bracing threads: waxed cord stitched into the cloth, running out from every rib toward the hem and forking on the way, as the veins run out from the fingers of a bat's wing. Against the light they are dark. Their width is spread over the pixel, so from the chase camera they are faint lines and never flash.
+  float bw = max(vB.z, 0.05), hb = rib / (0.5 * bw), vs = 0.30 + 0.16 * fract(sd * 3.3), into = smoothstep(0.04, 0.22, along);
+  float v1 = abs(fract((along - rib * (1.25 + 0.9 * rib / bw)) / vs + (a1 - 0.5) * 0.6 + sd * 7.0 + (vF.x < 0.5 ? 0.0 : 0.37)) - 0.5) * vs, v2 = abs(fract((along - rib * 0.55) / vs + (a2 - 0.5) * 0.5 + sd * 3.0) - 0.5) * vs;
+  float vein = max(line(v1 * 0.62, 0.0080, px) * smoothstep(0.012, 0.05, rib) * (1.0 - smoothstep(0.75, 1.0, hb)), 0.5 * line(v2 * 0.85, 0.0050, px) * smoothstep(0.06, 0.12, rib) * (1.0 - smoothstep(0.45, 0.85, hb))) * into;
+  layers += 1.05 * vein; alb *= 1.0 - 0.24 * vein;
+  // Dope laid on with a brush: thick here, thin there. The thin places are paler and let more light through.
+  float mo = smoothstep(0.36, 0.64, a1 * 0.65 + a2 * 0.35); alb *= 0.95 + 0.10 * mo; tr *= 0.90 + 0.20 * mo;
   tr *= 0.60 + 0.55 * a1 + 0.25 * a2; vec2 warp = vec2(q.x * vG.y - q.y * vG.x, dot(q, vG)) + sd * 9.0; float weave = sin(warp.x * 2600.0) * sin(warp.y * 2600.0) * (1.0 - smoothstep(0.0004, 0.0012, px)); // the yarn runs dead straight, whatever the hem does alb *= 1.0 + 0.10 * weave;
   vec3 yarn = mix(vec3(0.60, 0.44, 0.27), vec3(0.50, 0.30, 0.17), dye); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
   // Tension: creases run from the lacing and fan out of the corners, plus slack puckers beside every seam.
