@@ -60,7 +60,7 @@ vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
 vec3 skin(vec3 p, vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float hz, float px, float film, float keep, float glint) {
   vec3 M = normalize(mix(N, Nf, film)), r = reflect(-V, M), c = vec3(0.0); float g = 1.0 - max(dot(M, V), 0.0);
   if (dot(S, S) > 1e-5) { if (film < 0.99) c = sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44) * (1.0 - film); if (film > 0.01) c += film * glint * wetSpec(Nf, V, uSunDir, fr) * mix(vec3(1.0), vec3(0.20, 0.23, 0.27), smoothstep(0.04, 0.45, px)); }
-  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), mix(rough, fr, film)) * mix(vec3(0.62, 0.72, 1.02), vec3(0.90, 0.92, 1.00), smoothstep(-0.45, 0.60, r.y)) * mix(0.075 + 0.50 * pow(g, 2.6), 0.330 + 0.80 * pow(g, 2.7), film) * hz); // bare skin between the sheets of water is nearly black
+  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), mix(rough, fr, film)) * mix(vec3(0.62, 0.72, 1.02), vec3(0.90, 0.92, 1.00), smoothstep(-0.45, 0.60, r.y)) * mix(0.060 + 0.42 * pow(g, 2.6), 0.400 + 0.85 * pow(g, 2.7), film) * hz); // bare skin between the sheets of water is nearly black
 }
 `;
 
