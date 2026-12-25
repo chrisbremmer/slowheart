@@ -36,7 +36,7 @@ Settings, on the title screen and in the pause menu, has sound, steering sensiti
 To look around: 1 to 6 jump to moments of the flight (4 is the top of the leap), O lets the game fly itself, and F shows the frame rate and other numbers.
 
 ## What it needs
-- **A browser with WebGL 2.** A current Chrome, Edge, Firefox or Safari should do. So far it has only been tested in Chrome on a Mac.
+- **A browser with WebGL 2.** A current Chrome, Edge, Firefox or Safari should do, but the tests so far run only in Chrome on a Mac.
 - **A good graphics card.** On an Apple M1 Pro at 1920 x 1080 and high quality it last ran at about 50 to 60 frames a second, slowest during the leap. A steady 60 is the goal and is not reached yet.
 - **Slower computers.** The game times your graphics card at the start, picks low, medium or high quality, and draws fewer pixels if frames stay slow. You can also choose the quality yourself.
 - **Phones.** Touch controls are built in, but the game itself warns that a phone may run it slowly.

@@ -16,10 +16,10 @@ This page says where the work stands, so that anyone can pick it up. Read [docs/
 - [x] The colours of the view into the sun, approved by the owner
 
 ### Not done
-- [ ] Second round merged (running now)
+- [ ] Second round merged (running now). At most four rounds are planned
 - [ ] Pictures that hold up beside a real photo. See [what still looks fake](docs/how-it-was-made.md#what-still-looks-fake)
-- [ ] A steady 60 frames a second at 1920 x 1080 on high quality, on an M1 Pro. Last measured without a frame limit: half of the frames took under 16.0 ms, 95 % under 19 ms, 99 % under 20.3 ms. The slowest part is 18 to 33 s, the leap. The target is 13.5 ms in the worst second
-- [ ] Other browsers and other computers. Every test so far ran in Chrome on a Mac
+- [ ] A steady 60 frames a second at 1920 x 1080 on high quality, on an M1 Pro, and no console errors. Last measured without a frame limit: half of the frames took under 16.0 ms, 95 % under 19 ms, 99 % under 20.3 ms. The slowest part is 18 to 33 s, the leap. The target is 13.5 ms in the worst second
+- [ ] Other browsers and other computers. The tests run only in Chrome on a Mac
 - [ ] Published, and the published page checked
 
 ### Running now: the second round
@@ -44,13 +44,13 @@ Rivals do not look at each other's work, and the judges are not told whose is wh
 2. Merge the winners and the other branches into `wip/opening`, one at a time, and run the checks after each. In a trial merge only two branches clashed: `wip/r2-fx` and `wip/r2-flight`, in `src/fx/fx.js` and `src/fx/mist.js`.
 3. Measure the speed on a quiet computer.
 4. Make the loading picture again (`node src/ui/cover.mjs`, which also needs cwebp), replace the README picture (see below), and bring this page, the README and the list of what still looks fake up to date.
-5. Merge `wip/opening` into `main`, publish, and check the published page. In `PROGRESS.md` keep this version: it already holds the decisions that were noted on `main`. In `docs/CONTRACTS.md` keep the section "The photo test" from `main`, which `wip/opening` does not have yet.
+5. Merge `wip/opening` into `main`, publish, and check the published page. `PROGRESS.md` will clash: keep this version, which already holds the decisions noted on `main`. Make sure that `docs/CONTRACTS.md` still has the section "The photo test", which so far stands only on `main`.
 
 ## Stage 2: the full hunt
 Waits for the owner. The controls already read a key for a tether (E, the right mouse button, X or the left trigger, a second finger on the right half), but nothing in the game uses it.
 
 ## How to resume
-1. Make a branch and a working copy for one part: `git worktree add -b wip/NAME ../NAME wip/opening`. Change only the files of that part. The table in docs/CONTRACTS.md says who owns what.
+1. Run `git fetch`, then make a branch and a working copy for one part: `git worktree add --no-track -b wip/NAME ../NAME origin/wip/opening`. Change only the files of that part. The table in docs/CONTRACTS.md says who owns what.
 2. Play it: `node tools/serve.mjs . 5173`, then open http://127.0.0.1:5173/. This needs only Node.js.
 3. The tests need `npm install` once. Those that take pictures also need Google Chrome and ffmpeg.
 4. Without a browser: `node src/flight/flight.test.mjs`, `node src/input/hands.test.mjs`, `node tools/checks/core.test.mjs`. For the leap `node src/creature/leap.test.mjs`, which flies some two hundred pilots and takes several minutes.
