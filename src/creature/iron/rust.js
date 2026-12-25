@@ -6,7 +6,7 @@ const FIELD = /* glsl */`
 varying vec2 vUv;
 uint hu(ivec2 p, uint k){ uint h = uint(p.x) * 1597334677u ^ uint(p.y) * 3812015801u ^ k * 2654435769u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; return h ^ (h >> 16); }
 float h1(ivec2 p, uint k){ return float(hu(p, k) >> 8) / 16777216.0; }
-ivec2 wrap(ivec2 i, ivec2 per){ return ((i % per) + per) % per; }
+ivec2 wrap(ivec2 i, ivec2 per){ return i + per * (ivec2(lessThan(i, ivec2(0))) - ivec2(greaterThanEqual(i, per))); } // i never lies further out than one period, and % of a negative number is not defined
 float gn(vec2 p, ivec2 per, uint k){ // tiling gradient noise, about -1..1
   vec2 i = floor(p), f = p - i, w = f*f*f*(f*(f*6.-15.)+10.); ivec2 b = ivec2(i); float v[4];
   for (int c = 0; c < 4; c++) { ivec2 o = ivec2(c & 1, c >> 1); float a = h1(wrap(b + o, per), k) * 6.2831853; v[c] = dot(vec2(cos(a), sin(a)), f - vec2(o)); }
@@ -33,14 +33,17 @@ Rust rust(vec2 p) {
   return o; }`;
 
 // Two tiling maps with mips. A: scale plates, orange flake, pits, grain. B: slope along u and v, height, streaks.
-export function makeRustMaps(renderer, w = 2048) {
+export function makeRustMaps(renderer, w = 2048, strips = 8) {
   const make = () => { const t = new THREE.WebGLRenderTarget(w, w / 2, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 }); return t; };
   const vert = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', scene = new THREE.Scene(), cam = new THREE.Camera(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; scene.add(quad);
   const old = renderer.getRenderTarget(), out = [
     'Rust r = rust(vUv); gl_FragColor = vec4(r.scale, r.flake, r.pit, r.grain);',
     // Heights are about 5 cm on a tile 6.3 m long.
     'float e = 1.0 / 2048.0; Rust r = rust(vUv); float a = rust(vUv + vec2(e, 0)).height, b = rust(vUv + vec2(0, 2.0 * e)).height; vec2 g = vec2(a - r.height, b - r.height) * 0.05 / (6.28 * e); gl_FragColor = vec4(clamp(g * 0.45, -0.5, 0.5) + 0.5, clamp(r.height * 0.7 + 0.45, 0.0, 1.0), r.streak);',
-  ].map(body => { const t = make(), m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: FIELD + 'void main(){ ' + body + ' }', depthTest: false, depthWrite: false }); quad.material = m; renderer.setRenderTarget(t); renderer.render(scene, cam); m.dispose(); return t.texture; });
+  ].map(body => { const t = make(), m = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: FIELD + 'void main(){ ' + body + ' }', depthTest: false, depthWrite: false }); quad.material = m;
+    // In strips, handed to the card one by one: drawn in one piece a map takes a weak card seconds, and Windows takes the card away from a page after two.
+    t.scissorTest = true; for (let i = 0; i < strips; i++) { t.scissor.set(0, i * w / 2 / strips, w, w / 2 / strips); t.texture.generateMipmaps = i === strips - 1; renderer.setRenderTarget(t); renderer.render(scene, cam); renderer.getContext?.().flush(); } // tests without a browser hand in a renderer with no context
+    m.dispose(); return t.texture; });
   renderer.setRenderTarget(old); quad.geometry.dispose(); return out;
 }
 
@@ -84,12 +87,12 @@ Iron iron(vec2 uv, vec3 o, vec3 T, vec3 B, vec3 N, float wear, float crev, float
 float ggx(float nh, float a){ a *= a; float d = nh * nh * (a - 1.0) + 1.0; return a / (d * d); } // times PI: sun colour is irradiance over PI
 // hn: outward normal of the hide nearby; near: 1 on the hide .. 0 far from it. vis: direct sun. ao: open sky.
 vec3 lightIron(Iron m, vec3 N, vec3 v, vec3 p, float vis, float ao, vec3 hn, float near) {
-  vec3 n = m.n; float nl = max(dot(n, uSunDir), 0.0), nv = max(dot(n, v), 0.02); vec3 sun = shSunColor() * vis * shCloudShadow(p);
+  vec3 n = m.n; float nl = max(dot(n, uSunDir), 0.0), nv = clamp(dot(n, v), 0.02, 1.0); vec3 sun = shSunColor() * vis * shCloudShadow(p); // dots are held to 1 here and below: pow of a negative number is not defined
   // The body fills half the sky for iron lying on it.
   float hide = near * smoothstep(0.55, -0.75, dot(n, hn)); vec3 dark = vec3(0.05, 0.055, 0.065);
   vec3 amb = shAmbient(n) * mix(1.0, 0.16, hide) * ao;
   vec3 c = m.alb * (1.0 - m.metal) * (sun * nl + amb);
-  vec3 h = normalize(uSunDir + v), F0 = mix(vec3(0.035), m.alb * 1.7, m.metal); float vh = max(dot(v, h), 0.0), a = m.rough * m.rough;
+  vec3 h = normalize(uSunDir + v), F0 = mix(vec3(0.035), m.alb * 1.7, m.metal); float vh = clamp(dot(v, h), 0.0, 1.0), a = m.rough * m.rough;
   // Links too small to resolve scatter the sun, they do not sparkle.
   vec3 qx = dFdx(N), qy = dFdy(N); float spread = min(0.5 * (dot(qx, qx) + dot(qy, qy)), 1.0); a = sqrt(min(a * a + spread, 1.0));
   vec3 F = F0 + (1.0 - F0) * pow(1.0 - vh, 5.0); float k = a * 0.5 + 0.04;
@@ -99,7 +102,7 @@ vec3 lightIron(Iron m, vec3 N, vec3 v, vec3 p, float vis, float ao, vec3 hn, flo
   vec3 env = mix(mix(shSky(re), shAmbient(n), m.rough * m.rough), shAmbient(hn) * dark, rh) * so;
   c += env * (F0 + (max(vec3(1.0 - m.rough), F0) - F0) * pow(1.0 - nv, 5.0)) * (1.0 - 0.55 * m.rough);
   // Water film: a second, tight highlight on a smoother normal.
-  vec3 wn = normalize(mix(n, N, 0.62)), wr = reflect(-v, wn); float wv = max(dot(wn, v), 0.0), f = 0.022 + 0.978 * pow(1.0 - wv, 5.0), wh = near * smoothstep(0.2, -0.25, dot(wr, hn));
+  vec3 wn = normalize(mix(n, N, 0.62)), wr = reflect(-v, wn); float wv = clamp(dot(wn, v), 0.0, 1.0), f = 0.022 + 0.978 * pow(1.0 - wv, 5.0), wh = near * smoothstep(0.2, -0.25, dot(wr, hn));
   c = c * (1.0 - f * m.coat) + m.coat * f * mix(shSky(wr), shAmbient(hn) * dark, wh) * so;
   float wl = max(dot(wn, uSunDir), 0.0); c += m.coat * sun * smoothstep(0.0, 0.1, wl) * (0.022 + 0.978 * pow(1.0 - vh, 5.0)) * ggx(max(dot(wn, h), 0.0), sqrt(0.010 + spread)) * 0.25;
   return c; }
