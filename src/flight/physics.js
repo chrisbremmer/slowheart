@@ -10,9 +10,10 @@ const DEG = Math.PI / 180;
 export const T = {
   cruise: 62, minSpeed: 38, diveG: 28, climbG: 13,              // a real dive pays more than climbing costs
   dragLin: 0.085, dragQuad: 0.0008, recover: 0.55,              // extra speed lingers; lost speed comes back quickly
+  dragOpen: 0.22, openNear: 40, openFar: 110,                   // but only where flying is close or earned: high, level and far from everything it is gone in a few seconds
   bankSlow: 60 * DEG, bankFast: 74 * DEG, rollW: 6.4, rollZ: 0.80, rudder: 0.32, pullInTurn: 0.25, turnBleed: 5, turnBleedFast: 0.16,
   climb: 38 * DEG, dive: 55 * DEG, pitchW: 3.5, pitchWFast: 2.7, pitchZ: 0.9, gripSlow: 5.2, gripFast: 3.4, hands: 26,
-  shove: 15, thrust: 36, thrustTop: 205, drain: 0.28, start: 0.6, light: 0.2, cost: 0.06, rest: 0.7, minBurn: 0.35,
+  shove: 15, thrust: 36, thrustTop: 205, drain: 0.28, start: 0.6, light: 0.2, cost: 0.06, rest: 0.7, minBurn: 0.35, fullAt: 0.55,
   skimFar: 45, skimNear: 4, skimRate: 0.42, cloudFar: 26, cloudRate: 0.32, skimPower: 1.7, cloudPower: 3, draftFar: 115, draftNear: 25,
   skin: 3.2, wallRate: 1.6, deckGap: 15, deckDip: 13.5, dipTime: 1.9, deckLook: 0.9, deckLow: -70, ceiling: 620, ceilingTop: 860,
   airRate: 0.052, airSlow: 0.018, airTop: 0.6, airWait: 1.2, spill: 0.45, bump: 42, upTime: 2.6, upSpeed: 30,
@@ -36,7 +37,7 @@ export class Body {
     for (const s of [this.sx, this.sy, this.rollS, this.nose]) s.set(0);
     this.yaw = this.pitch = this.roll = this.pathYaw = this.pathPitch = this.turn = this.pitchRate = 0;
     this.speed = T.cruise; this.pull = 0; this.load = 1; this.buffet = 0; this.idle = 0;
-    this.boost = T.start; this.boosting = false; this.burn = 0; this.rest = 9; this.air = 0; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false;
+    this.boost = T.start; this.boosting = false; this.burn = 0; this.rest = 9; this.air = 0; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false; this.full = 1;
     this.skim = Infinity; this.skimKind = null; this.hide = FAR; this.gap = Infinity; this.draft = 0; this.contact = 0; this.sinceTouch = 9; this.touches = 0; this.kickOut = 0;
     this.spills = 0; this.dip = 0; this.gapDeck = 99; this.brunt = 0; this.sting = 0; this.stingB = 0; this.updraft = 0; this.fins.reset(); this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.round = 0; this.force = 0; this.attitude();
   }
@@ -87,9 +88,10 @@ export class Body {
 
     // Speed: slopes, drag, turn bleed, boost.
     const over = this.speed - cruise; const down = -Math.sin(this.pathPitch); let a = down * (down > 0 ? lerp(T.climbG, T.diveG, smooth(0.1, 0.6, down)) : T.climbG);
-    a -= over > 0 ? (over * T.dragLin + over * over * T.dragQuad) * (1 + (1 - this.surge) * 1.6 * behind) : over * T.recover;
+    const lost = 1 + (1 - this.surge) * 1.6 * behind, open = smooth(T.openNear, T.openFar, this.skim) * (1 - smooth(0.06, 0.3, Math.abs(down))) * (1 - this.surge); // safe flying is slow: low over the tops, close by the hide, in a dive or a climb the speed stays
+    a -= over > 0 ? over * Math.max(T.dragLin * lost, lerp(T.dragLin, T.dragOpen, open)) + over * over * T.dragQuad * lost : over * T.recover;
     a -= Math.abs(lean) ** 3 * (T.turnBleed + T.turnBleedFast * Math.max(0, this.speed - T.cruise)) + 0.5 * this.contact * Math.max(0, this.speed - 45);
-    const shove = this.power(!!i.boost, h); a += this.surge * T.thrust * clamp((T.thrustTop - this.speed) / 90, 0, 1);
+    const shove = this.power(!!i.boost, h); a += this.surge * T.thrust * (0.4 + 0.6 * this.full) * clamp((T.thrustTop - this.speed) / 90, 0, 1);
     this.pull += (a + shove / h - this.pull) * ease(9, h); this.speed = clamp(this.speed + a * h + shove, T.minSpeed, 230);
 
     main.copy(path).multiplyScalar(this.speed); this.wall(h, skin, fin, comb); this.wallCloud(h); this.thermal(h);
@@ -114,9 +116,11 @@ export class Body {
 
   // Boost: a shove spread over a fifth of a second that settles into a steady pull and lets go softly. Lighting it costs a
   // little, it never charges while it burns, and it needs a short rest, so it cannot be kept alight by skimming.
+  // What the air alone gives back lights it again, but weakly (full, from fullAt of a bar on in full): the hard shove is for a bar that
+  // was earned, or the free relights every few seconds carry a player past the creature they came to see.
   power(held, h) {
     this.lit = false;
-    if (held && !this.boosting && !this.spent && this.boost > T.light && this.rest > T.rest) { this.boosting = this.lit = true; this.burn = 0; this.boost -= T.cost; this.shoveA += T.shove; this.kickOut = 0.4; }
+    if (held && !this.boosting && !this.spent && this.boost > T.light && this.rest > T.rest) { this.boosting = this.lit = true; this.burn = 0; this.full = smooth(T.light, T.fullAt, this.boost); this.boost -= T.cost; this.shoveA += T.shove * this.full; this.kickOut = 0.4; }
     this.rest = this.boosting ? 0 : this.rest + h;
     if (this.boosting) { this.burn += h; this.boost = Math.max(0, this.boost - T.drain * h); if (this.boost <= 0 || (!held && this.burn > T.minBurn)) { this.boosting = false; this.spent = held; } }
     if (!held) this.spent = false;
