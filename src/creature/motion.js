@@ -54,7 +54,7 @@ const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wa
 const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
 const REACH = GIRTH.map((r, i) => r + RIB_H(i / 40) + 40 * (i / 40) ** 1.7), BELOW = GIRTH.map((r, i) => r + 0.8 * RIB_H(i / 40) + 40 * (i / 40) ** 1.7); // hide, ribbon and how far it may swim off its path, for a player above and below it
 const EASE = 58;                                           // metres: nearer than this to the player, what hangs in the air leans away
-const NOW = 24; // path steps before the surface from which there is no turning back
+const NOW = 24, HOLD = 3.5, SEEK = 64; // path steps before the surface from which there is no turning back; seconds before the burst from which it is given up only when it would hit them, since giving up then costs them six seconds of waiting; clearance a leap laid from the deep must keep
 const FINE = 0.62, GOOD = 0.40, FAIR = 0.25, KEEP = 0.20, GIVE = 0.15; // what a leap must be worth to be laid early, to be laid when it is time, to be laid rather than go deep and look for another, and to be kept. Every second after the call all give way by so much: a player who goes on turning sees a fair leap now better than a fine one later
 const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
 
@@ -196,7 +196,7 @@ export class Motion {
     if (!a && !(tb < WINDUP_T && tb > 0.5)) return; if (a && this.h > a.E - NOW) return;
     if (a && !this.bad) { // is it still worth it?
       if (this.ask) { if (this.passes() === false) this.bad = true; return; } if ((this.look -= dt) > 0 || this.late > 9) return; this.look = 0.3; this.foresee();
-      if (this.stage.worth(a.place, this.toBurst()) < this.keep() || this.passes() === false) this.bad = true; if (this.bad) this.list = null; return; // by the likeliest futures alone: giving up costs the player some seconds of waiting
+      const left = this.toBurst(); if ((left > HOLD && this.stage.worth(a.place, left) < this.keep()) || this.passes() === false) this.bad = true; if (this.bad) this.list = null; return; // by the likeliest futures alone: giving up costs the player some seconds of waiting
     }
     const left = a ? this.toBurst() : tb + 2; if (a && (left < 2.4 || this.h > a.E - 60)) return this.giveUp();
     if (!this.list) { this.list = this.judge(left - 2, true); return; } // choose among those it can still swim to
@@ -306,7 +306,7 @@ export class Motion {
     // Behind the burst, on the way the arch sets off, as far back as it needs to be there in time.
     const q = best[1], P = this.arc(q), sn = Math.sin(q.yaw), cs = Math.cos(q.yaw), d = 330 + (this.round.call - 1.75) * 100, r = (P[0][0] - P.vr * d) * q.side, f = P[0][1] - P.vf * d, x = q.x - sn * f + cs * r, z = q.z - cs * f - sn * r, yaw = q.yaw - Math.atan2(P.vr, P.vf) * q.side, y = this.coveredAt(x, z, yaw, -264) ? -264 : -345;
     if (y < -300 && this.late < 9 && !this.coveredAt(x, z, yaw, y)) return; this.relocate(x, z, yaw, y, 1.2); this.speed = 118; this.acc = 0;
-    const c = this.draft(q); c.clear = this.room(c); if (c.clear > SAFE - 85 * smooth(this.late / 5) || this.late > 9) { this.list = this.pending = null; this.take(c); }
+    const c = this.draft(q); c.clear = this.room(c); if (c.clear > SEEK - 85 * smooth(this.late / 5) || this.late > 9) { this.list = this.pending = null; this.take(c); }
   }
 
   // ---- one step ----
