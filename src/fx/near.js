@@ -32,7 +32,8 @@ export class Near {
     const A = [], B = []; for (let i = 0; i < 1500; i++) { A.push(rnd(), rnd(), rnd(), rnd()); B.push(0, rnd()); } for (let i = 0; i < 70; i++) { A.push(rnd(), rnd(), rnd(), rnd()); B.push(1, rnd()); }
     this.air = new THREE.Mesh(quad(A, B, 4, 2), new THREE.ShaderMaterial({ ...PREMUL, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...shared, ...this.u, tFall: { value: tex.fall } }, vertexShader: VERT, fragmentShader: FRAG }));
     this.glass = new THREE.Mesh(quad(new Float32Array(SLOTS * 4), new Float32Array(SLOTS * 4), 4, 4), new THREE.ShaderMaterial({ ...PREMUL, depthTest: false, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, uRes: ctx.U.uRes, ...this.u }, vertexShader: LENS_V, fragmentShader: LENS_F }));
-    this.air.frustumCulled = this.glass.frustumCulled = false; this.air.renderOrder = 23; this.glass.renderOrder = 40; this.meshes = [this.air, this.glass];
+    // The glider's thin bars are drawn at 22.5, over whatever lies behind them: so all water in the air comes before that, and only the drops on the glass come last.
+    this.air.frustumCulled = this.glass.frustumCulled = false; this.air.renderOrder = 22.3; this.glass.renderOrder = 40; this.meshes = [this.air, this.glass];
     // Places on the falls to feel for: is the player in the water?
     this.feel = []; for (let i = 0; i < 24; i++) for (const th of [2.1, -2.1, Math.PI]) { const s = 0.01 + 0.032 * i, k = skin.at(s, th), f = flow(s, th); if (f > 0.15) this.feel.push({ s, x: k[0], y: k[1], nx: k[3], ny: k[4], f }); } this.reset();
   }
