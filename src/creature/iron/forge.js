@@ -62,8 +62,11 @@ function linkAo(p, n, rnd, ring) {
 }
 export function linkGeometry(na, nb, { ring = 0, broken = false, ao = true, seed = 1 } = {}) {
   const g = new Forge(), rnd = mulberry(seed), H = ring ? 0 : LINK.half, R = ring || LINK.rad, arc = Math.PI * R, total = 4 * H + 2 * arc;
+  // Few-sided links spend their corners where the bar bends: the straight sides need none. Fine ones are cut evenly, for the hammer marks.
+  const n4 = na / 4, curve = arc / 2, cut = na > 30 || broken || ring ? t => t : t => {
+    const k0 = t * na + 1e-6, q = Math.floor(k0 / n4), k = k0 - q * n4, l = q % 2 ? (k < n4 - 1 ? k / (n4 - 1) * curve : curve + (k - n4 + 1) * H) : k < 1 ? k * H : H + (k - 1) / (n4 - 1) * curve; return (q * (H + curve) + l) / total; };
   const path = t => { // t from the middle of the lower side, round the +X end
-    if (broken) t = 0.055 + t * 0.80; let l = (t * total + 0) % total, x, y, tx, ty;
+    if (broken) t = 0.055 + t * 0.80; let l = (cut(t) * total + 0) % total, x, y, tx, ty;
     if (l < H) { x = l; y = -R; tx = 1; ty = 0; } else if ((l -= H) < arc) { const a = l / R - Math.PI / 2; x = H + Math.cos(a) * R; y = Math.sin(a) * R; tx = -Math.sin(a); ty = Math.cos(a); }
     else if ((l -= arc) < 2 * H) { x = H - l; y = R; tx = -1; ty = 0; } else if ((l -= 2 * H) < arc) { const a = l / R + Math.PI / 2; x = -H + Math.cos(a) * R; y = Math.sin(a) * R; tx = -Math.sin(a); ty = Math.cos(a); } else { x = -H + l - arc; y = -R; tx = 1; ty = 0; }
     return { c: V(x, y, 0), T: V(tx, ty, 0) }; };
@@ -87,7 +90,7 @@ export function harpoonGeometry(o, low = false) {
   const T = y => line(y + 0.05).sub(line(y - 0.05)).normalize(), S = (y, f) => { const t = T(y), s = V(0, 0, 1).addScaledVector(t, -t.z).normalize(), u = V().crossVectors(t, s); return s.multiplyScalar(Math.cos(f)).addScaledVector(u, Math.sin(f)); };
   const sock = o.socket, bands = [[sock + 0.6, 1.0, 0.13], [sock + 5.6, 0.62, 0.11], [top - 6.4, 0.7, 0.12], [top - 1.7, 0.85, 0.14]];
   // Slim square-ish shank below, a cone where it is welded into the socket, then the heavy eight-sided shaft.
-  const shank = y => r * (0.52 + 0.48 * sm(sock - 2.4, sock + 0.1, y)) * (1 - 0.13 * sm(sock + 6, top, y));
+  const shank = y => r * (0.74 + 0.26 * sm(sock - 2.0, sock + 0.1, y)) * (1 - 0.13 * sm(sock + 6, top, y));
   const flat = f => { const q = ((f / TAU * 8) % 1 + 1) % 1 - 0.5; return 0.12 + 0.88 * Math.cos(Math.PI / 8) / Math.cos(q * TAU / 8); };
   const forged = (y, f) => 1 + 0.016 * noise3(Math.cos(f) * 1.6, y * 0.8, Math.sin(f) * 1.6, k) - 0.05 * Math.max(0, noise3(Math.cos(f) * 2.2, y * 0.7, Math.sin(f) * 2.2, k + 9) - 0.45);
   const below = y => { let j = 0, run = 0.3 * sm(5, 0, y); for (const [c, w] of bands) { const d = Math.abs(y - c) - w * 0.5; j = Math.max(j, sm(0.28, 0.0, d)); if (y < c) run = Math.max(run, sm(6.5, 0.2, c - y)); } return [j, run]; };
@@ -129,20 +132,21 @@ export function harpoonGeometry(o, low = false) {
 // ---- Puckered hide round an entry: a collar in resting (s, theta) space, so it bends with the body.
 // Attributes: aRest (s, theta, radius, height), normal (along, out, round), aMat (ridge, raw flesh, cover, ambient), uv in metres.
 export function woundGeometry(o, hide, bodyLen) {
-  const na = 144, nr = 24, seed = o.seed, P = [], r0 = o.r * 0.55, big = o.size; hide.at(o.s, o.theta); const R0 = hide.R;
+  const na = 144, nr = 24, seed = o.seed, P = [], r0 = o.r * 0.78, big = o.size; hide.at(o.s, o.theta); const R0 = hide.R;
   const H = (x, z) => { // height over the hide at x along the body, z round it
     const a = Math.atan2(z, x * 0.72), d = Math.hypot(x * 0.72, z), ca = Math.cos(a), sa = Math.sin(a), n = noise3(ca * 2.2, sa * 2.2, 1.5, seed);
     // Fine drawn-in wrinkles that merge outward, over one low swollen mound.
     const wr = (f, w, kk) => { const q = 0.5 + 0.5 * Math.sin(a * f + w * noise3(ca * 1.6, sa * 1.6, d * 0.16, seed + kk)); return 1 - Math.pow(q, 2.2); }, f1 = wr(11, 5.2, 2), f2 = wr(27, 7.5, 3), far = sm(2.0, 5.5, d);
-    const lip = r0 + 0.55 + 0.5 * n, up = (0.85 + 0.6 * n) * o.lift, torn = 0.7 * Math.max(0, noise3(ca * 4, sa * 4, 4, seed + 4) - 0.1);
-    const rim = up + 0.75; let h = d < lip ? rim - (rim - 0.3) * Math.pow(1 - Math.max(0, d - r0 * 0.3) / (lip - r0 * 0.3), 1.5) : rim * (0.5 * Math.exp(-(d - lip) / 0.8) + 0.5 * Math.exp(-(d - lip) / 3.2)); h -= torn * sm(1.3, 0, Math.abs(d - lip));
+    // A thick, rounded lip of flesh that has swollen round the iron: level at its crest, falling away slowly outside and steeply into the hole.
+    const lip = r0 + 0.95 + 0.35 * n, up = (0.85 + 0.6 * n) * o.lift, torn = 0.55 * sm(0.05, 0.6, noise3(ca * 1.9, sa * 1.9, 4, seed + 4)), rim = up + 0.75, out = Math.max(d - lip, 0);
+    let h = d < lip ? 0.25 + (rim - 0.25) * sm(r0 * 0.55, lip, d) : rim * (0.55 * Math.exp(-((out / 1.5) ** 2)) + 0.45 / (1 + (out / 2.8) ** 2)); h -= torn * rim * Math.exp(-(((d - lip) / 1.2) ** 2));
     const some = 0.22 + 0.78 * sm(-0.05, 0.45, noise3(ca * 1.4, sa * 1.4, 7, seed + 9)), reach = some * sm(lip * 0.8, lip + 0.35, d) * Math.exp(-Math.max(0, d - lip) / (big * (0.10 + 0.12 * some))), fold = f1 * 0.7 + f2 * 0.3; h += (f1 - 0.6) * (0.30 + 0.20 * n) * reach + (f2 - 0.6) * 0.16 * reach * (0.4 + 0.6 * far); h += 0.05 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach;
     return { h, d, fold, lip, reach, torn }; };
   const g = new THREE.BufferGeometry(), rest = [], nrm = [], mat = [], uv = [], idx = [];
   for (let i = 0; i <= nr; i++) for (let j = 0; j <= na; j++) {
     const a = j / na * TAU, q = i / nr, d = r0 * 0.45 + (big - r0 * 0.45) * Math.pow(q, 1.75), wob = 1 + 0.16 * noise3(Math.cos(a) * 1.7, Math.sin(a) * 1.7, 9, seed) * q, x = Math.cos(a) * d * wob / 0.72, z = Math.sin(a) * d * wob, c = H(x, z), e = 0.06, hx = (H(x + e, z).h - H(x - e, z).h) / (2 * e), hz = (H(x, z + e).h - H(x, z - e).h) / (2 * e), l = Math.hypot(hx, hz, 1);
     const s = o.s - x / bodyLen, th = o.theta + z / R0; hide.at(s, th); rest.push(s, th, hide.R, c.h * sm(1, 0.8, q)); nrm.push(-hx / l, 1 / l, -hz / l); uv.push(x, z);
-    const inside = sm(c.lip + 0.35, c.lip - 0.5, c.d); mat.push(c.fold * c.reach, Math.max(inside, c.torn * 1.2 * sm(1.3, 0, Math.abs(c.d - c.lip))), sm(1, 0.42, q), (1 - 0.85 * inside) * (1 - 0.6 * c.reach * (1 - c.fold)));
+    const inside = sm(c.lip + 0.25, c.lip - 0.55, c.d); mat.push(c.fold * c.reach, Math.max(inside, c.torn * 1.3 * sm(1.5, 0, Math.abs(c.d - c.lip))), sm(1, 0.42, q), (1 - 0.85 * inside) * (1 - 0.6 * c.reach * (1 - c.fold)));
   }
   for (let i = 0; i < nr; i++) for (let j = 0; j < na; j++) { const k = i * (na + 1) + j, l = k + na + 1; idx.push(k, k + 1, l, l, k + 1, l + 1); }
   g.setAttribute('position', new THREE.Float32BufferAttribute(rest.filter((_, i) => i % 4 < 3), 3)); g.setAttribute('aRest', new THREE.Float32BufferAttribute(rest, 4)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aMat', new THREE.Float32BufferAttribute(mat, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;

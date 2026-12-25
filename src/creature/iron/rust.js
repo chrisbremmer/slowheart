@@ -56,27 +56,27 @@ Iron iron(vec2 uv, vec3 o, vec3 T, vec3 B, vec3 N, float wear, float crev, float
   float big = shNoise(o * 0.55 + seed * 91.0), big2 = shNoise(o * 1.7 + seed * 37.0 + 9.0);
   wear = clamp(wear * 1.5 - 0.35 * a.z + 0.5 * (big2 - 0.5), 0.0, 1.0) * step(0.02, wear);
   // How far gone this part is: mostly dark, tight patina, or mostly open rust.
-  float open = clamp(-0.04 + 1.10 * smoothstep(0.62, 0.95, seed) + 1.1 * (big - 0.5) + 0.6 * crev, 0.0, 1.0);
+  float open = clamp(0.36 + 0.70 * (seed - 0.5) + 1.1 * (big - 0.5) + 0.6 * crev, 0.0, 1.0);
   float plate = a.x * smoothstep(0.75, 0.25, open + 0.35 * (1.0 - c.x));
   float flake = clamp(a.y * smoothstep(0.05, 0.4, open + 0.25 * big2) + 0.7 * c.y * smoothstep(0.35, 0.65, open), 0.0, 1.0) * (1.0 - wear);
-  vec3 patina = mix(vec3(0.036, 0.026, 0.024), vec3(0.052, 0.039, 0.040), big2) * (0.75 + 0.5 * a.w);
-  vec3 rust = mix(vec3(0.088, 0.045, 0.032), vec3(0.078, 0.044, 0.042), smoothstep(0.35, 0.8, seed + 0.5 * (big2 - 0.5))) * (0.5 + 0.95 * a.w);
-  vec3 fresh = mix(vec3(0.162, 0.073, 0.038), vec3(0.170, 0.102, 0.054), clamp(crev * 1.2 + big2 - 0.6, 0.0, 1.0)) * (0.55 + 0.8 * a.w);
+  vec3 patina = mix(vec3(0.062, 0.036, 0.027), vec3(0.092, 0.058, 0.050), big2) * (0.70 + 0.6 * a.w);
+  vec3 rust = mix(vec3(0.172, 0.075, 0.043), vec3(0.150, 0.076, 0.060), smoothstep(0.35, 0.8, fract(seed * 7.7) + 0.5 * (big2 - 0.5))) * (0.45 + 1.0 * a.w); // red brown, some links leaning to purple
+  vec3 fresh = mix(vec3(0.285, 0.122, 0.056), vec3(0.290, 0.162, 0.082), clamp(crev * 1.2 + big2 - 0.6, 0.0, 1.0)) * (0.55 + 0.8 * a.w);
   r.alb = mix(rust, patina, plate); r.alb = mix(r.alb, fresh, flake * 0.85);
   r.alb = mix(r.alb, fresh * 0.9, clamp(crev * 1.3 - 0.35 + 0.5 * (a.w - 0.5), 0.0, 1.0) * 0.6);
-  r.rough = mix(0.86, 0.46, plate); r.rough = mix(r.rough, 0.95, flake);
+  r.rough = mix(0.92, 0.62, plate); r.rough = mix(r.rough, 0.95, flake);
   r.alb = mix(r.alb, vec3(0.030, 0.016, 0.013), a.z * 0.75 * (1.0 - 0.6 * wear)); r.rough = mix(r.rough, 0.9, a.z * 0.6);
   // Rust runs, then thin chalky salt, both drawn out along the part.
-  float st = b.w * smoothstep(0.02, 0.5, run); r.alb = mix(r.alb, vec3(0.132, 0.061, 0.034) * (0.6 + 0.6 * a.w), st * 0.42);
+  float st = b.w * smoothstep(0.02, 0.5, run); r.alb = mix(r.alb, vec3(0.210, 0.092, 0.046) * (0.6 + 0.6 * a.w), st * 0.42);
   float salt = smoothstep(0.62, 0.95, texture2D(tRustB, u2 * vec2(1.0, 2.0) + 0.37).w + 0.35 * (big - 0.5)) * smoothstep(0.45, 0.8, big2 + 0.35 * run) * (1.0 - 0.7 * wet); r.alb = mix(r.alb, vec3(0.42, 0.40, 0.37), salt * 0.5); r.rough = mix(r.rough, 0.9, salt);
   // Bare metal is grey-brown and scuffed, not chrome.
   r.metal = wear * 0.85; r.alb = mix(r.alb, vec3(0.215, 0.185, 0.168) * (0.7 + 0.5 * a.w), wear); r.rough = mix(r.rough, 0.40, wear);
   vec2 g = (b.xy - 0.5) / 0.45 * (1.0 - 0.75 * wear);
-  r.n = normalize(N - (T * g.x + B * g.y) * 1.15);
+  r.n = normalize(N - (T * g.x + B * g.y) * 1.6);
   // Water soaks rust dark and lies as a film on the tight parts; pits and grain poke through.
   float film = wet * smoothstep(0.25, 0.7, 0.45 + 0.75 * wet - 0.45 * flake - 0.35 * a.w * (1.0 - plate) + 0.5 * (big2 - 0.5) + 0.35 * a.z);
-  r.alb *= mix(1.0, 0.56, wet * (1.0 - r.metal)); r.alb = mix(r.alb, r.alb * r.alb * 6.0, 0.25 * wet * (1.0 - r.metal));
-  r.coat = film; return r; }
+  r.alb *= mix(1.0, 0.64, wet * (1.0 - r.metal)); r.alb = mix(r.alb, r.alb * r.alb * 6.0, 0.25 * wet * (1.0 - r.metal));
+  r.coat = film * (0.35 + 0.65 * plate); return r; } // loose rust drinks the water, only the tight scale keeps a film of it
 float ggx(float nh, float a){ a *= a; float d = nh * nh * (a - 1.0) + 1.0; return a / (d * d); } // times PI: sun colour is irradiance over PI
 // hn: outward normal of the hide nearby; near: 1 on the hide .. 0 far from it. vis: direct sun. ao: open sky.
 vec3 lightIron(Iron m, vec3 N, vec3 v, vec3 p, float vis, float ao, vec3 hn, float near) {
@@ -97,6 +97,6 @@ vec3 lightIron(Iron m, vec3 N, vec3 v, vec3 p, float vis, float ao, vec3 hn, flo
   // Water film: a second, tight highlight on a smoother normal.
   vec3 wn = normalize(mix(n, N, 0.62)), wr = reflect(-v, wn); float wv = max(dot(wn, v), 0.0), f = 0.022 + 0.978 * pow(1.0 - wv, 5.0), wh = near * smoothstep(0.2, -0.25, dot(wr, hn));
   c = c * (1.0 - f * m.coat) + m.coat * f * mix(shSky(wr), shAmbient(hn) * dark, wh) * so;
-  float wl = max(dot(wn, uSunDir), 0.0); c += m.coat * sun * smoothstep(0.0, 0.1, wl) * (0.022 + 0.978 * pow(1.0 - vh, 5.0)) * ggx(max(dot(wn, h), 0.0), sqrt(0.003 + spread)) * 0.25;
+  float wl = max(dot(wn, uSunDir), 0.0); c += m.coat * sun * smoothstep(0.0, 0.1, wl) * (0.022 + 0.978 * pow(1.0 - vh, 5.0)) * ggx(max(dot(wn, h), 0.0), sqrt(0.010 + spread)) * 0.25;
   return c; }
 `;
