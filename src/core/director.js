@@ -39,7 +39,7 @@ export class Director {
   }
   // Read from the spine: each end must rise well clear of the cloud, not just cross a gap in it, then fall through it, the head first.
   watch(i) {
-    if (this.wet[i]) return; const { creature, env, events, time } = this.ctx, sp = creature.spine, { part, s, weight } = ENDS[i], y = sp._row(s, 0, 1), top = env.cloudHeight(sp._row(s, 0, 0), sp._row(s, 0, 2));
+    if (this.wet[i]) return; const { creature, env, events, time } = this.ctx, sp = creature.spine, { part, s, weight } = ENDS[i], y = sp._row(s, 0, 1), top = Math.min(env.cloudHeight(sp._row(s, 0, 0), sp._row(s, 0, 2)), 140); // the deck, not a tower beside the body: fx/history.js reads it the same way
     if (!this.up[i]) { this.up[i] = y > Math.max(top, 0) + 40; return; } if (i && !this.wet[0]) return;
     const fall = -sp._row(s, 3, 1); if (y > top || fall < 15) return;
     const x = sp._row(s, 0, 0), z = sp._row(s, 0, 2), strength = weight * Math.min(Math.max(fall / 85, 0.5), 1.25);
