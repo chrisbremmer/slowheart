@@ -12,10 +12,11 @@ export const T = {
   dragLin: 0.085, dragQuad: 0.0008, recover: 0.55,              // extra speed lingers; lost speed comes back quickly
   bankSlow: 60 * DEG, bankFast: 74 * DEG, rollW: 6.4, rollZ: 0.80, rudder: 0.32, pullInTurn: 0.25, turnBleed: 5, turnBleedFast: 0.16,
   climb: 38 * DEG, dive: 55 * DEG, pitchW: 3.5, pitchWFast: 2.7, pitchZ: 0.9, gripSlow: 5.2, gripFast: 3.4, hands: 26,
-  shove: 15, thrust: 36, thrustTop: 205, drain: 0.28, light: 0.14, cost: 0.06, rest: 0.7, minBurn: 0.35,
+  shove: 15, thrust: 36, thrustTop: 205, drain: 0.28, start: 0.6, light: 0.2, cost: 0.06, rest: 0.7, minBurn: 0.35,
   skimFar: 45, skimNear: 4, skimRate: 0.42, cloudFar: 26, cloudRate: 0.32, skimPower: 1.7, cloudPower: 3, draftFar: 115, draftNear: 25,
   skin: 3.2, wallRate: 1.6, deckGap: 15, deckDip: 13.5, dipTime: 1.9, deckLook: 0.9, deckLow: -70, ceiling: 620, ceilingTop: 860,
-  airRate: 0.034, airTop: 0.6, airWait: 3, spill: 0.45, bump: 42, upTime: 2.6, upSpeed: 30,
+  airRate: 0.052, airSlow: 0.018, airTop: 0.6, airWait: 1.2, spill: 0.45, bump: 42, upTime: 2.6, upSpeed: 30,
+  dodge: 1.8, dodgeHeld: 0.85, dodgeLate: 1.8, under: -30, // dodgeLate: seconds to spare over a quarter turn, which takes 2 s at cruise and 4 s flat out
 };
 const TURN = [[38, 0.92], [62, 0.86], [100, 0.64], [150, 0.45], [200, 0.36]]; // yaw rate at full bank, by speed
 function turnRate(v) { if (v <= TURN[0][0]) return TURN[0][1]; for (let i = 1; i < TURN.length; i++) if (v < TURN[i][0]) return lerp(TURN[i - 1][1], TURN[i][1], (v - TURN[i - 1][0]) / (TURN[i][0] - TURN[i - 1][0])); return TURN[TURN.length - 1][1]; }
@@ -35,9 +36,9 @@ export class Body {
     for (const s of [this.sx, this.sy, this.rollS, this.nose]) s.set(0);
     this.yaw = this.pitch = this.roll = this.pathYaw = this.pathPitch = this.turn = this.pitchRate = 0;
     this.speed = T.cruise; this.pull = 0; this.load = 1; this.buffet = 0; this.idle = 0;
-    this.boost = 0.3; this.boosting = false; this.burn = 0; this.rest = 9; this.air = 0; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false;
+    this.boost = T.start; this.boosting = false; this.burn = 0; this.rest = 9; this.air = 0; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false;
     this.skim = Infinity; this.skimKind = null; this.hide = FAR; this.gap = Infinity; this.draft = 0; this.contact = 0; this.sinceTouch = 9; this.touches = 0; this.kickOut = 0;
-    this.spills = 0; this.dip = 0; this.gapDeck = 99; this.brunt = 0; this.sting = 0; this.stingB = 0; this.updraft = 0; this.fins.reset(); this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.round = 0; this.attitude();
+    this.spills = 0; this.dip = 0; this.gapDeck = 99; this.brunt = 0; this.sting = 0; this.stingB = 0; this.updraft = 0; this.fins.reset(); this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.round = 0; this.force = 0; this.attitude();
   }
   // Cloud top under a point. Holes in the deck still have a floor for flying, so nobody falls through to the sea.
   top(x, z) { return Math.max(this.ctx.env.cloudHeight(x, z) || 0, T.deckLow); }
@@ -70,7 +71,7 @@ export class Body {
     const here = this.top(pos.x, pos.z), look = lerp(1, 1.75, fast) * T.deckLook, then = this.topAhead(look);
     this.deck.to(here, 9, 1, h); this.depth = this.deck.x - pos.y; const alt = this.gapDeck = -this.depth;
     if (want > 0) want *= 1 - smooth(T.ceiling, T.ceilingTop, alt); want -= 0.12 * smooth(T.ceilingTop, T.ceilingTop + 200, alt);
-    const floor = Math.max(here, then) + T.deckGap - T.deckDip * clamp((this.dip - hy) * 2.2, 0, 1), rise = (floor - pos.y) / (this.speed * look), tower = this.tower = 1 - smooth(70, 190, then - pos.y); // too tall to hop: 0, fly through it instead
+    const floor = Math.max(here, then) + T.deckGap - T.deckDip * clamp((this.dip - hy) * 2.2, 0, 1), rise = (floor - pos.y) / (this.speed * look), tower = this.tower = 1 - smooth(70, 190, then - Math.max(pos.y, T.under)); // too tall to hop: 0, fly through it instead. What only stands over someone who is under the deck is no tower
     const need = Math.asin(clamp(rise, -0.82, 0.46)) * tower - (1 - tower) * 0.8, forced = need > want; if (forced) want = need;
     const p0 = this.pitch; this.pitch = this.nose.to(want, forced ? lerp(5, 4.4, fast) : lerp(T.pitchW, T.pitchWFast, fast), T.pitchZ, h); this.pitchRate = (this.pitch - p0) / h;
 
@@ -127,9 +128,9 @@ export class Body {
   charge(hide, cloud, cloudTop, h) {
     const useHide = hide <= cloud; this.skim = Math.max(0, useHide ? hide : cloud); this.skimKind = this.skim < 200 ? (useHide ? this.hide.kind || 'hide' : 'cloud') : null;
     this.charging = this.boosting ? 0 : Math.pow(clamp(((useHide ? T.skimFar : T.cloudFar) - this.skim) / ((useHide ? T.skimFar : T.cloudFar) - T.skimNear), 0, 1), useHide ? T.skimPower : T.cloudPower) * (useHide ? T.skimRate * smooth(0.4, 2.2, hide) * smooth(0.5, 1.6, this.sinceTouch) : T.cloudRate * smooth(9, 3, this.depth));
-    // Clear air gives a little back by itself, from a few seconds after the last burn and never more than part of a charge, so nobody has to
-    // search for it. Near misses pay up to twelve times as much. Inside cloud and over holes the air gives nothing.
-    this.air = this.boosting ? 0 : this.air + h; const free = T.airRate * smooth(T.airWait, T.airWait + 1.5, this.air) * smooth(T.airTop + 0.02, T.airTop - 0.12, this.boost) * smooth(9, 3, this.depth) * smooth(T.deckLow - 20, T.deckLow + 25, cloudTop);
+    // Clear air gives a little back by itself: soon enough for the button to work again, then slowly, and never more than part of a charge, so
+    // nobody has to search for it. Near misses pay eight to twenty times as much. Inside cloud and over holes the air gives nothing.
+    this.air = this.boosting ? 0 : this.air + h; const free = lerp(T.airRate, T.airSlow, smooth(T.light, T.light + 0.15, this.boost)) * smooth(T.airWait, T.airWait + 1.5, this.air) * smooth(T.airTop + 0.02, T.airTop - 0.12, this.boost) * smooth(9, 3, this.depth) * smooth(T.deckLow - 20, T.deckLow + 25, cloudTop);
     this.boost = Math.min(1, this.boost + Math.max(this.charging, free) * h);
   }
   cloudGap(top) { const y = this.pos.y - top; return y < -30 ? T.skimFar : Math.abs(y - 1); }
@@ -153,16 +154,17 @@ export class Body {
   // looking only at the next few made the glider climb them until the wall filled the picture. A turn already flown counts:
   // who is swinging past a tower is left alone.
   goRound(h) {
-    const v = this.speed, R = v / turnRate(v), a0 = clamp(this.turn * 0.7, -0.6, 0.6), y = this.pos.y, far = this.steep(a0, R, y), k = Math.min(1, 2.5 * Math.abs(this.round)), need = smooth(0.14 - 0.09 * k, 0.38 - 0.2 * k, far); let to = 0;   // once begun it is finished: half a dodge ends in the wall
+    const v = this.speed, R = v / turnRate(v), a0 = clamp(this.turn * 0.7, -0.6, 0.6), y = this.pos.y, far = this.steep(a0, R, y), quarter = 1.57 / turnRate(v), late = smooth(quarter + T.dodgeLate + 1.2, quarter + T.dodgeLate, this.wallAt / v), k = Math.min(1, 2.5 * Math.abs(this.round)), need = smooth(0.14 - 0.09 * k, 0.38 - 0.2 * k, far) * (1 - this.tower * smooth(4, 12, this.depth)); let to = 0;   // once begun it is finished: half a dodge ends in the wall. Under the plain deck there is cloud on every side and nothing to go round
     if (need > 0) {
-      const l = Math.max(this.steep(a0 + 0.45, R, y), 0.8 * this.steep(a0 + 0.9, R, y)), r = Math.max(this.steep(a0 - 0.45, R, y), 0.8 * this.steep(a0 - 0.9, R, y)), e = this.sight, lean = 0.5 * this.sx.x + 0.8 * clamp(-2 * this.round, -1, 1) - 0.9 * e.worth * smooth(2200, 1200, e.distance) * Math.sin(e.bearing - this.yaw); // hands, a dodge begun and the creature decide between sides that are alike: nobody should lose it to a cloud
-      to = need * (r - l - lean >= 0 ? 1 : -1);
+      const near = smooth(200, 70, this.gap), hide = this.sideOf(this.hide.normal), l = 1.5 * near * Math.max(0, hide) + Math.max(this.steep(a0 + 0.45, R, y), 0.8 * this.steep(a0 + 0.9, R, y)), r = 1.5 * near * Math.max(0, -hide) + Math.max(this.steep(a0 - 0.45, R, y), 0.8 * this.steep(a0 - 0.9, R, y)), e = this.sight, lean = 0.5 * this.sx.x + 0.8 * clamp(-2 * this.round, -1, 1) - 0.9 * e.worth * smooth(2200, 1200, e.distance) * Math.sin(e.bearing - this.yaw); // hands, a dodge begun and the creature decide between sides that are alike: nobody should lose it to a cloud
+      to = r - l - lean >= 0 ? 1 : -1; to *= need * (1 - near * Math.max(0, hide * to));   // the hide is a wall as well: no dodge ever presses the glider into it
     }
-    this.round += (to - this.round) * ease(4, h); return 1.8 * this.round;
+    this.round += (to - this.round) * ease(4, h); this.force += (late - this.force) * ease(late > this.force ? 5 : 2, h);
+    return this.round * lerp(T.dodge, T.dodgeHeld, smooth(0.2, 0.5, Math.abs(this.sx.x)) * (1 - this.force));   // a hand on the stick is only overruled in the last moment that still allows a turn before the wall
   }
   // How steep the cloud stands over us on this bearing, height over distance. The far end counts less, and nothing beyond some 10 s of flight at all.
   steep(a, R, y) {
-    let m = 0; for (let i = 0; i < 8; i++) { const d = (0.8 + i * 1.15) * R + 40, up = Math.max(this.topAt(a, d), this.topAt(a + 0.13, d), this.topAt(a - 0.13, d)) - y - 25; if (up > 0) m = Math.max(m, up / d * (1 - 0.068 * i)); } return m;
+    let m = 0; this.wallAt = 1e9; for (let i = 0; i < 8; i++) { const d = (0.8 + i * 1.15) * R + 40, up = Math.max(this.topAt(a, d), this.topAt(a + 0.13, d), this.topAt(a - 0.13, d)) - y - 25; if (up > 0) { m = Math.max(m, up / d * (1 - 0.068 * i)); this.wallAt = Math.min(this.wallAt, d); } } return m;
   }
   topAt(a, d) { return this.top(this.pos.x - Math.sin(this.yaw + a) * d, this.pos.z - Math.cos(this.yaw + a) * d); }
   sideOf(n) { return clamp((n.x * Math.cos(this.yaw) - n.z * Math.sin(this.yaw)) * 1.5, -1, 1); }
@@ -199,10 +201,10 @@ export class Body {
     const raw = this.ctx.env.cloudHeight(this.pos.x, this.pos.z), open = smooth(T.deckLow - 10, T.deckLow - 60, raw); if (this.updraft <= 0 && open > 0.5 && this.pos.y < T.deckLow + T.deckGap + 8) this.updraft = 1;
     if (this.updraft > 0) { this.updraft -= h / T.upTime; const u = Math.max(this.updraft, 0), want = T.upSpeed * smooth(0, 0.25, u) * smooth(1, 0.8, u); if (this.push.y < want) this.push.y += (want - this.push.y) * ease(4, h); }
   }
-  // Deep cloud is thick air that lifts you out, and out sideways when the cloud is a tower.
+  // Deep cloud is thick air that lifts you out, the deeper the harder, and out sideways when the cloud is a tower.
   wallCloud(h) {
     const deep = smooth(5, 40, this.depth); if (deep <= 0) return;
-    const k = ease(2.4, h), p = this.pos, e = 30; this.push.y += Math.max(0, deep * lerp(6, 26, this.tower) - this.push.y) * k;
+    const k = ease(2.4, h), p = this.pos, e = 30; this.push.y += Math.max(0, deep * lerp(6, 26 + 44 * smooth(50, 170, this.depth), this.tower) - this.push.y) * k;
     if (this.depth > 40) {
       const gx = this.top(p.x + e, p.z) - this.top(p.x - e, p.z), gz = this.top(p.x, p.z + e) - this.top(p.x, p.z - e), l = Math.hypot(gx, gz);
       if (l > 4) { const s = 16 * deep * k / l; this.push.x -= gx * s; this.push.z -= gz * s; this.yaw += (gx * Math.cos(this.yaw) - gz * Math.sin(this.yaw)) / l * 0.5 * deep * h; }
