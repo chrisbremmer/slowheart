@@ -62,9 +62,8 @@ function linkAo(p, n, rnd, ring) {
 }
 export function linkGeometry(na, nb, { ring = 0, broken = false, ao = true, seed = 1 } = {}) {
   const g = new Forge(), rnd = mulberry(seed), H = ring ? 0 : LINK.half, R = ring || LINK.rad, arc = Math.PI * R, total = 4 * H + 2 * arc;
-  // Few-sided links spend their corners where the bar bends: the straight sides need none. Fine ones are cut evenly, for the hammer marks.
-  const n4 = na / 4, curve = arc / 2, cut = na > 30 || broken || ring ? t => t : t => {
-    const k0 = t * na + 1e-6, q = Math.floor(k0 / n4), k = k0 - q * n4, l = q % 2 ? (k < n4 - 1 ? k / (n4 - 1) * curve : curve + (k - n4 + 1) * H) : k < 1 ? k * H : H + (k - 1) / (n4 - 1) * curve; return (q * (H + curve) + l) / total; };
+  // Few-sided links spend all their corners where the bar bends, the straight sides are one piece each. Fine ones are cut evenly, for the hammer marks.
+  const cut = na > 30 || broken || ring ? t => t : t => { const i = Math.round(t * na) % na, k = na / 2 - 1, half = i > k ? 1 : 0, j = i - half * (k + 1); return ((half * (2 * H + arc) + H + j / k * arc) % total) / total; };
   const path = t => { // t from the middle of the lower side, round the +X end
     if (broken) t = 0.055 + t * 0.80; let l = (cut(t) * total + 0) % total, x, y, tx, ty;
     if (l < H) { x = l; y = -R; tx = 1; ty = 0; } else if ((l -= H) < arc) { const a = l / R - Math.PI / 2; x = H + Math.cos(a) * R; y = Math.sin(a) * R; tx = -Math.sin(a); ty = Math.cos(a); }
@@ -76,7 +75,7 @@ export function linkGeometry(na, nb, { ring = 0, broken = false, ao = true, seed
   (t, f, l, p) => { const c = Math.hypot(Math.abs(p.x) - (H + R - 0.5), p.y * 1.1, p.z * 0.9), stud = ring ? 9 : Math.hypot(p.x, Math.abs(p.y) - 0.85, p.z);
     const rub = sm(R + 0.18, R + 0.5, Math.hypot(p.x - Math.min(Math.max(p.x, -H), H), p.y)) * 0.34;
     return [Math.max(sm(0.95, 0.15, c), rub, broken ? sm(0.05, 0, Math.min(t, 1 - t)) : 0), sm(0.85, 0.3, stud), Math.max(sm(1.7, 0.6, stud), 0.6 * sm(1.6, 0.7, c)), 1]; }, { closed: !broken, uLen: TAU });
-  if (!ring && !broken) g.tube(Math.max(4, na >> 3), Math.max(6, nb * 0.6 | 0), t => ({ c: V(0, (t * 2 - 1) * 1.15, 0), T: V(0, 1, 0) }), (t, f) => 0.33 + 0.27 * Math.pow(Math.abs(t * 2 - 1), 4) + 0.02 * noise3(Math.cos(f), t * 5, Math.sin(f), seed + 5), t => [0, 0.35 + 0.65 * sm(0.5, 0.95, Math.abs(t * 2 - 1)), 0.7, 1], { uLen: TAU });
+  if (!ring && !broken && na > 6) g.tube(na > 20 ? Math.max(4, na >> 3) : na > 10 ? 2 : 1, na > 20 ? Math.max(6, nb * 0.6 | 0) : nb, t => ({ c: V(0, (t * 2 - 1) * 1.15, 0), T: V(0, 1, 0) }), (t, f) => 0.33 + 0.27 * Math.pow(Math.abs(t * 2 - 1), 4) + 0.02 * noise3(Math.cos(f), t * 5, Math.sin(f), seed + 5), t => [0, 0.35 + 0.65 * sm(0.5, 0.95, Math.abs(t * 2 - 1)), 0.7, 1], { uLen: TAU });
   if (ao) { const p = V(), n = V(); for (let i = 0; i < g.count; i++) { p.fromArray(g.p, i * 3); n.fromArray(g.n, i * 3); g.m[i * 4 + 3] = linkAo(p, n, rnd, !!ring || broken); } }
   return g.geometry();
 }
@@ -101,6 +100,11 @@ export function harpoonGeometry(o, low = false) {
   for (const [c, w, h] of bands) { const R = Math.max(shank(c - w / 2), shank(c + w / 2)), e = 0.05, prof = [[-w / 2, R * 0.9], [-w / 2, R + h - e], [-w / 2 + e, R + h], [w / 2 - e, R + h], [w / 2, R + h - e], [w / 2, R * 0.9]];
     for (let q = 0; q < 5; q++) { const A = prof[q], B = prof[q + 1], m = q === 2 ? 3 : 1; g.grid(low ? 1 : m, NR, (a, b0, b) => { const t = a / (low ? 1 : m), y = c + A[0] + (B[0] - A[0]) * t, f = b0 / NR * TAU, rr = (A[1] + (B[1] - A[1]) * t) * (1 + 0.010 * noise3(Math.cos(f) * 2, c, Math.sin(f) * 2, k + 5)); return { p: line(y).addScaledVector(S(y, f), rr), u: y / uL + 0.31, m: [q === 1 || q === 3 ? 0.8 : 0.12, q === 0 || q === 4 ? 0.7 : 0, 0.45, q === 0 || q === 4 ? 0.6 : 1] }; }); }
     const n = 10; for (let q = 0; q < n; q++) { const f = (q + 0.5) / n * TAU, d = S(c, f); if (rnd() < 0.06 || low) continue; g.dome(line(c).addScaledVector(d, R + h - 0.01), d, r * 0.13, r * 0.085); } }
+  // The eye: the shaft splits and closes again round a hole.
+  const eyeR = o.eye, C = line(top).addScaledVector(T(top), eyeR + 0.10), ax = T(top), ex = S(top, Math.PI / 2), ez = V().crossVectors(ex, ax);
+  g.tube(low ? 18 : 44, low ? 7 : 16, t => { const f = t * TAU - Math.PI / 2; return { c: C.clone().addScaledVector(ex, Math.cos(f) * eyeR).addScaledVector(ax, Math.sin(f) * eyeR), T: ex.clone().multiplyScalar(-Math.sin(f)).addScaledVector(ax, Math.cos(f)), side: ez }; }, (t, f) => { const low = Math.abs(((t + 0.5) % 1) - 0.5) * 2; return r * (0.46 + 0.26 * sm(0.45, 0, low)) * (1 + 0.05 * noise3(Math.cos(t * TAU) * 2, Math.sin(t * TAU) * 2, f, k + 31)); },
+    (t, f, l, p) => { const q = p.clone().sub(C), up = q.dot(ax), rad = Math.hypot(up, q.dot(ex)); return [sm(eyeR, eyeR - r * 0.5, rad) * sm(-0.1, 0.9, up / eyeR), sm(-0.55, -1.0, up / eyeR) * 0.9, 0.5, 0.7 + 0.3 * sm(eyeR - 0.3, eyeR + 0.3, rad)]; }, { closed: true, uLen: TAU * r });
+  const core = g.i.length;
   // Two long straps riveted up from the socket.
   for (const f0 of [Math.PI / 2, -Math.PI / 2]) { const ya = sock + 0.9, yb = sock + 5.6, W = r * 0.36, H = 0.10;
     g.prism(low ? 5 : 18, t => { const y = ya + (yb - ya) * t, d = S(y, f0), s = S(y, f0 + Math.PI / 2), R = shank(y) * 0.985, c = line(y), w = W; const P = (a, b) => c.clone().addScaledVector(s, a).addScaledVector(d, b); return [P(-w, R * 0.80), P(w, R * 0.80), P(w, R + H - 0.03), P(w - 0.04, R + H), P(-w + 0.04, R + H), P(-w, R + H - 0.03)].reverse(); }, yb - ya, uL, (t, b, q) => [q === 0 || q === 2 ? 0.75 : 0.1, q === 1 ? 0.05 : 0.45, 0.5, q === 1 ? 1 : 0.75]);
@@ -114,10 +118,6 @@ export function harpoonGeometry(o, low = false) {
       return [P(wo, 0.02), P(wo * 0.45, th * 0.8), P(0, th), P(-wi * 0.62, th * 0.7), P(-wi, 0.02), P(-wi, -0.02), P(-wi * 0.62, -th * 0.7), P(0, -th), P(wo * 0.45, -th * 0.8), P(wo, -0.02)]; },
     L, uL, (t, b, q, p) => { const near = [1 - b, 0, 0, b, 1, 1 - b, 0, 0, b, 1][q]; return [Math.max(0.62 * sm(0.45, 1, near), 0.7 * sm(0.95, 1, t)), 0.35 * sm(0.5, 0.2, t), 0.15, 0.4 + 0.6 * sm(-0.5, 3, p.y)]; }, low ? 1 : 3);
   }
-  // The eye: the shaft splits and closes again round a hole.
-  const eyeR = o.eye, C = line(top).addScaledVector(T(top), eyeR + 0.10), ax = T(top), ex = S(top, Math.PI / 2), ez = V().crossVectors(ex, ax);
-  g.tube(low ? 18 : 44, low ? 7 : 16, t => { const f = t * TAU - Math.PI / 2; return { c: C.clone().addScaledVector(ex, Math.cos(f) * eyeR).addScaledVector(ax, Math.sin(f) * eyeR), T: ex.clone().multiplyScalar(-Math.sin(f)).addScaledVector(ax, Math.cos(f)), side: ez }; }, (t, f) => { const low = Math.abs(((t + 0.5) % 1) - 0.5) * 2; return r * (0.46 + 0.26 * sm(0.45, 0, low)) * (1 + 0.05 * noise3(Math.cos(t * TAU) * 2, Math.sin(t * TAU) * 2, f, k + 31)); },
-    (t, f, l, p) => { const q = p.clone().sub(C), up = q.dot(ax), rad = Math.hypot(up, q.dot(ex)); return [sm(eyeR, eyeR - r * 0.5, rad) * sm(-0.1, 0.9, up / eyeR), sm(-0.55, -1.0, up / eyeR) * 0.9, 0.5, 0.7 + 0.3 * sm(eyeR - 0.3, eyeR + 0.3, rad)]; }, { closed: true, uLen: TAU * r });
   // Rope: turns wound under a band, then torn ends that hang and stream (placed in the vertex shader from aHang).
   const rr = 0.155, turns = o.turns, ry = o.ropeAt, wob = f => ry + f / TAU * rr * 2.02 + 0.09 * noise3(f * 0.35, k, 0, 5);
   const rp = f => { const y = wob(f), s = S(y, f); return line(y).addScaledVector(s, shank(y) * 0.98 + rr * 0.72 + 0.03 * noise3(f, 1, k, 6)); };
@@ -126,7 +126,7 @@ export function harpoonGeometry(o, low = false) {
     const base = g.count, nb = low ? 3 : 6; for (let a = 0; a <= seg; a++) for (let b = 0; b <= nb; b++) { const l = l0 + (len - l0) * a / seg, f = b / nb * TAU, taper = a === seg ? 0.15 : 1; g.p.push(root.x, root.y, root.z); g.n.push(Math.cos(f), Math.sin(f), rad * taper); g.t.push(fibre, 1, 0); g.uv.push(l / (TAU * rr), b / nb); g.m.push(-1, 0, 0, 0.9); g.h.push(l, spread, seed, l0); }
     for (let a = 0; a < seg; a++) for (let b = 0; b < nb; b++) { const q = base + a * (nb + 1) + b, w = q + nb + 1; g.i.push(q, q + 1, w, w, q + 1, w + 1); } g.count += (seg + 1) * (nb + 1); };
   for (let q = 0; q < o.ends.length; q++) { const len = o.ends[q], root = rp(q ? turns * TAU - 0.3 - q : 0.2), sd = rnd(); strand(root, len, rr, 0, 0, low ? 12 : 26, sd, 0); for (let j = 0; j < (low ? 5 : 20); j++) strand(root, len + 0.3 + rnd() * rnd() * 2.2, rr * (0.10 + 0.16 * rnd()), len - 0.5, 0.03 + rnd() * rnd() * 0.42, 6, sd, j * 2.4 + rnd()); }
-  const geo = g.geometry(); geo.boundingSphere.radius += 14; geo.userData = { eye: C.addScaledVector(ax, 0), axis: ax.clone(), line }; return geo;
+  const geo = g.geometry(); geo.boundingSphere.radius += 14; geo.userData = { eye: C.addScaledVector(ax, 0), axis: ax.clone(), line, core }; return geo;
 }
 
 // ---- Puckered hide round an entry: a collar in resting (s, theta) space, so it bends with the body.
@@ -148,6 +148,6 @@ export function woundGeometry(o, hide, bodyLen) {
     const s = o.s - x / bodyLen, th = o.theta + z / R0; hide.at(s, th); rest.push(s, th, hide.R, c.h * sm(1, 0.8, q)); nrm.push(-hx / l, 1 / l, -hz / l); uv.push(x, z);
     const inside = sm(c.lip + 0.25, c.lip - 0.55, c.d); mat.push(c.fold * c.reach, Math.max(inside, c.torn * 1.3 * sm(1.5, 0, Math.abs(c.d - c.lip))), sm(1, 0.42, q), (1 - 0.85 * inside) * (1 - 0.6 * c.reach * (1 - c.fold)));
   }
-  for (let i = 0; i < nr; i++) for (let j = 0; j < na; j++) { const k = i * (na + 1) + j, l = k + na + 1; idx.push(k, k + 1, l, l, k + 1, l + 1); }
+  const weave = (di, dj) => { const n = idx.length; for (let i = 0; i < nr; i += di) for (let j = 0; j < na; j += dj) { const k = i * (na + 1) + j, l = k + di * (na + 1); idx.push(k, k + dj, l, l, k + dj, l + dj); } return idx.length - n; }; g.userData.cut = [weave(1, 1), weave(3, 4)]; // full, and a twelfth of it for far away
   g.setAttribute('position', new THREE.Float32BufferAttribute(rest.filter((_, i) => i % 4 < 3), 3)); g.setAttribute('aRest', new THREE.Float32BufferAttribute(rest, 4)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aMat', new THREE.Float32BufferAttribute(mat, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
 }
