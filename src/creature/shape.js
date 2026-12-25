@@ -131,7 +131,7 @@ vec4 tone(vec2 at, float fw, vec4 m, vec4 e) {
   P += 11.0 * vec3(n3(P * 0.021 + 3.0), n3(P * 0.021 + 23.0), n3(P * 0.021 + 43.0)) + 2.6 * vec3(n3(P * 0.11 + 13.0), n3(P * 0.11 + 33.0), n3(P * 0.11 + 53.0));
   float big = fb3(P * 0.017 + 30.0), mid = fb3(P * 0.062 + 9.0), fin = fb3(Q * vec3(0.17, 0.42, 0.42) + 17.0), dust = n3(Q * vec3(0.9, 1.6, 1.6) + 5.0) * (1.0 - smoothstep(0.3, 1.2, fw));
   // The white underside of a rorqual: from the chin over the pleats to the navel. Its border is torn into long tongues that follow the grooves, with splashes of white beyond it and of black inside.
-  float lim = mix(0.78, 1.14, smoothstep(40.0, 230.0, a)); lim = mix(lim, 0.84, smoothstep(470.0, 700.0, a)); lim = mix(lim, -0.60, smoothstep(620.0, 930.0, a));
+  float lim = mix(0.78, 1.14, smoothstep(40.0, 230.0, a)); lim = mix(lim, 0.84, smoothstep(470.0, 700.0, a)); lim = mix(lim, -0.30, clamp((a - 470.0) / 520.0, 0.0, 1.0)); // it runs out to a point under the belly
   float seam = smoothstep(0.0, 0.10, bel), edge = lim - bel + seam * (0.20 * n3(vec3(a * 0.0080, bel * 4.5, sg * 7.0)) + 0.24 * n3(vec3(a * 0.020, bel * 13.0, sg * 5.0)) + 0.12 * n3(vec3(a * 0.055, bel * 30.0, sg * 3.0))) + 0.10 * mid + 0.05 * fin;
   float below = mix(smoothstep(4.0, 15.0, jawAt(a).x - Q.y), 1.0, smoothstep(140.0, 215.0, a)), blot = 0.62 * mid + 0.24 * fin + 0.26 * n3(Q * vec3(0.05, 0.42, 0.42) + 37.0) + 0.06 * dust;
   // white rides the ridges and black lies in the grooves, so the border runs out in long parallel strokes

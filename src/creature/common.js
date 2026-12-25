@@ -48,7 +48,7 @@ vec3 mirror(vec3 p, vec3 r, float rough) {
   // Overhead lie sheets of high cloud and round the horizon stand towers, both burning where they face the sun. They, more than the blue between them, are what a wet flank throws back.
   if (up > 0.0) { vec3 s = shSky(vec3(r.x, max(r.y, 0.0) + 0.30 * k, r.z)); float y = max(r.y, 0.0), face = 0.5 - 0.5 * dot(r.xz, uSunDir.xz) / (length(uSunDir.xz) * max(length(r.xz), 1e-3)); vec2 q = r.xz / (y + 0.32);
     float b = textureLod(tHide, vec2(q.x * 0.115 + q.y * 0.06, q.y * 0.19 - q.x * 0.08) + 0.27, 4.0 + 4.0 * rough).z, low = smoothstep(0.42, 0.10, y), e = 0.17 + 0.16 * rough, in0 = smoothstep(0.46 - e, 0.46 + e, b + 0.10 * low);
-    s = mix(s, mix(uSH[0] * vec3(0.60, 0.72, 0.96), uSunCol * mix(vec3(0.38, 0.46, 0.68), vec3(0.78, 0.86, 1.10), low), smoothstep(0.34, 0.74, b + 0.10 * low) * mix(0.80, 0.25 + 0.75 * face, low)), in0 * mix(0.85, 1.0, low)); c += up * s; }
+    s = mix(s, mix(uSH[0] * vec3(0.60, 0.72, 0.96), uSunCol * mix(vec3(0.34, 0.41, 0.60), vec3(0.42, 0.48, 0.66), low), smoothstep(0.34, 0.74, b + 0.10 * low) * mix(0.80, 0.25 + 0.75 * face, low)), in0 * mix(0.85, 1.0, low)); c += up * s; }
   if (up < 1.0) { vec2 hit = p.xz + r.xz * min(max(p.y - 40.0, 0.0) / max(-r.y, 0.10), 3000.0); float lit = shCloudShadow(vec3(hit, 90.0).xzy); lit *= mix(smoothstep(0.30, 0.62, textureLod(tHide, hit / 5200.0, 2.0 + 5.0 * rough).z), 0.55, smoothstep(0.1, 0.6, rough)); lit = mix(lit, 0.38, 0.62); /* a wet flank blurs light and shade on the deck into one another */
     c += (1.0 - up) * mix(shAmbient(vec3(0.0, 1.0, 0.0)) * vec3(0.55, 0.66, 0.85), shSky(vec3(r.x, min(r.y, 0.0) - 0.16, r.z)) * vec3(0.62, 0.76, 1.00), 0.90 * lit); }
   c = mix(c, shAmbient(r) * mix(1.0, 0.60, smoothstep(0.3, -0.6, r.y)), clamp(rough * 1.2 - 0.18, 0.0, 0.6)); return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.88, 0.99, 1.26), c, 0.36); // from below, half of it is the animal's own shaded side; ridges finer than a pixel gather blue sky and gold cloud into one slate grey
@@ -64,7 +64,7 @@ vec3 skin(vec3 p, vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float 
   vec3 M = normalize(mix(N, Nf, film)), r = reflect(-V, M), c = vec3(0.0); float g = 1.0 - max(dot(M, V), 0.0);
   // How much it mirrors. Bare skin little; under water much, and close by more than plain water would: the sky here is dimmer than a real one against the sunlit clouds, and the sheen is what
   // makes black skin look wet. Far off, where a pixel holds many ripples, it falls back to what rippled water does, or the whole animal turns to blue cloth.
-  float near = smoothstep(0.80, 0.12, px), F = mix(0.055 + 0.42 * pow(g, 2.6), mix(0.085, 0.36, near) + mix(0.62, 0.85, near) * pow(g, 2.8), film);
+  float near = smoothstep(0.80, 0.12, px), F = mix(0.055 + 0.42 * pow(g, 2.6), mix(0.085, 0.42, near) + mix(0.62, 0.85, near) * pow(g, 2.8), film);
   if (dot(S, S) > 1e-5) { if (film < 0.99) c = sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44) * (1.0 - film); if (film > 0.01) c += film * glint * wetSpec(Nf, V, uSunDir, fr) * mix(vec3(1.0), vec3(0.62, 0.64, 0.68), smoothstep(0.04, 0.45, px)); }
   return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), mix(rough, fr, film)) * mix(vec3(0.62, 0.72, 1.02), mix(vec3(0.30, 0.40, 0.62), vec3(0.94, 0.96, 1.00), smoothstep(-0.50, 0.30, r.y)), film) * F * hz);
 }

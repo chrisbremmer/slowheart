@@ -97,7 +97,7 @@ void main() {
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
   float px = max(length(dFdx(vW)), length(dFdy(vW))), film = mix(0.40, 1.0, smoothstep(0.30, 0.70, 0.45 * hb.z + 0.35 * var2 + 0.20 * h1.z + 0.12 * fresh + 0.08 * wt.x * (0.4 + fresh))); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
-  col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.26 + 0.08 * h3.z, 0.3 * vs), 1.0, px, film, (1.0 - 0.5 * T.r) * mix(0.55, 1.0, solid) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * solid), 1.0);
+  col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.26 + 0.08 * h3.z, 0.3 * vs), 1.0, px + 0.40, film, (1.0 - 0.5 * T.r) * mix(0.55, 1.0, solid) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * solid), 1.0);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
   float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } float own = max(smoothstep(0.12, 0.60, vF.y), 1.0 - up); if (own > 0.002) col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), own);
