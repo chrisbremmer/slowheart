@@ -74,7 +74,7 @@ export class Baker {
   hide(w, h, rect = null) {
     const wrapT = rect ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping, a = this.rt(w, h, THREE.FloatType, { count: 4, near: true, wrapT }), n = this.rt(w, h, THREE.HalfFloatType, { mips: true, wrapT });
     for (const i of [1, 2, 3]) { const t = a.textures[i]; t.type = THREE.UnsignedByteType; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; }
-    a.textures[0].generateMipmaps = false;
+    a.textures[0].generateMipmaps = false; a.textures[0].format = THREE.RGFormat; // heights: two numbers, read once
     for (const m of [this.body, this.norm]) { m.uniforms.uSize.value.set(w, h); m.uniforms.uMode.value = rect ? 2 : 0; if (rect) m.uniforms.uRect.value.set(...rect); }
     this.run(this.body, a); this.norm.uniforms.tH.value = a.textures[0]; this.run(this.norm, n); const maps = { nrm: n.texture, mask: a.textures[1], extra: a.textures[2], tone: a.textures[3] };
     if (!rect) { CU.tMark.value = this.tile(4, 1024, 24); return this.whole = maps; }

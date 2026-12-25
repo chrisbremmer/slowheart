@@ -83,8 +83,8 @@ void main() {
   vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 C = normalize(vC), D = normalize(vD), N0 = normalize(vN), N; if (dot(N0, V) < 0.0) N0 = -N0;
   vec2 q = vUv.zw; vec4 hb = texture(tHide, q / 211.0), h1 = texture(tHide, q.yx / 36.0);
   float fl = vF.x * mix((0.30 + 0.95 * hb.z + 0.50 * h1.z) * (0.72 + 1.1 * smoothstep(0.18, 0.60, t.z)), 1.0, smoothstep(0.0, 0.3, vF.y)); // flesh runs out along the fingers in uneven tongues, not along a line
-  float meat = max(smoothstep(0.7, 4.0, fl), smoothstep(0.0, 0.4, vF.y)), fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist); vec4 h2 = texture(tHide, q.yx / 17.0 + 0.3), h3 = fB > 0.01 ? texture(tSkin, q / 5.0) : vec4(0.5);
-  vec2 g = (t.xy - 0.5) * mix(1.0, 0.45, vF.y) + (h1.yx * 2.0 - 1.0) * fA * mix(0.30, 0.62, meat) + (h2.yx * 2.0 - 1.0) * fA * 0.22 + (hb.xy * 2.0 - 1.0) * 0.3 + (h3.xy * 2.0 - 1.0) * fB * 0.5;
+  float solid = max(smoothstep(0.5, 4.5, vF.x), smoothstep(0.0, 0.4, vF.y)), meat = mix(solid, max(smoothstep(0.7, 4.0, fl), smoothstep(0.0, 0.4, vF.y)), 0.5), fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist); vec4 h2 = texture(tHide, q.yx / 17.0 + 0.3), h3 = fB > 0.01 ? texture(tSkin, q / 5.0) : vec4(0.5);
+  vec2 g = (t.xy - 0.5) * mix(1.0, 0.45, vF.y) + (h1.yx * 2.0 - 1.0) * fA * mix(0.12, 0.17, meat) + (h2.yx * 2.0 - 1.0) * fA * 0.07 + (hb.xy * 2.0 - 1.0) * 0.12 + (h3.xy * 2.0 - 1.0) * fB * 0.5;
   vec3 G = D * g.x + C * g.y; N = normalize(N0 - (G - N0 * dot(G, N0))); if (dot(N, V) < 0.04) N = normalize(N + V * (0.04 - dot(N, V)));
   float nv = max(dot(N, V), 0.0), nl = dot(N, uSunDir), n0l = dot(N0, uSunDir), sun = shCloudShadow(vW) * selfShadow(vW + uSunDir * 7.0, vec3(0.0)); vec3 S = shSunColor() * sun;
   // ---- the hide's own dark skin, a little thinner and redder on the sheet ----
@@ -97,10 +97,10 @@ void main() {
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
   float px = max(length(dFdx(vW)), length(dFdy(vW))), film = mix(0.40, 1.0, smoothstep(0.30, 0.70, 0.45 * hb.z + 0.35 * var2 + 0.20 * h1.z + 0.12 * fresh + 0.08 * wt.x * (0.4 + fresh))); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
-  col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px, film, (1.0 - 0.5 * T.r) * mix(0.40, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat), 1.0);
+  col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.26 + 0.08 * h3.z, 0.3 * vs), 1.0, px, film, (1.0 - 0.5 * T.r) * mix(0.55, 1.0, solid) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * solid), 1.0);
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
-  float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), max(smoothstep(0.12, 0.60, vF.y), 1.0 - up));
+  float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } float own = max(smoothstep(0.12, 0.60, vF.y), 1.0 - up); if (own > 0.002) col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), own);
 #endif
   gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
 }`;

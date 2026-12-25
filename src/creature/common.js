@@ -47,9 +47,9 @@ vec3 mirror(vec3 p, vec3 r, float rough) {
   float k = 0.10 + 0.60 * rough, up = smoothstep(-k, k, r.y); vec3 c = vec3(0.0);
   // Overhead lie sheets of high cloud and round the horizon stand towers, both burning where they face the sun. They, more than the blue between them, are what a wet flank throws back.
   if (up > 0.0) { vec3 s = shSky(vec3(r.x, max(r.y, 0.0) + 0.30 * k, r.z)); float y = max(r.y, 0.0), face = 0.5 - 0.5 * dot(r.xz, uSunDir.xz) / (length(uSunDir.xz) * max(length(r.xz), 1e-3)); vec2 q = r.xz / (y + 0.32);
-    float b = textureLod(tHide, vec2(q.x * 0.115 + q.y * 0.06, q.y * 0.19 - q.x * 0.08) + 0.27, 4.0 + 4.0 * rough).z, low = smoothstep(0.42, 0.10, y), e = 0.17 + 0.16 * rough, in0 = smoothstep(0.50 - e, 0.50 + e, b + 0.10 * low);
+    float b = textureLod(tHide, vec2(q.x * 0.115 + q.y * 0.06, q.y * 0.19 - q.x * 0.08) + 0.27, 4.0 + 4.0 * rough).z, low = smoothstep(0.42, 0.10, y), e = 0.17 + 0.16 * rough, in0 = smoothstep(0.46 - e, 0.46 + e, b + 0.10 * low);
     s = mix(s, mix(uSH[0] * vec3(0.60, 0.72, 0.96), uSunCol * mix(vec3(0.38, 0.46, 0.68), vec3(0.78, 0.86, 1.10), low), smoothstep(0.34, 0.74, b + 0.10 * low) * mix(0.80, 0.25 + 0.75 * face, low)), in0 * mix(0.85, 1.0, low)); c += up * s; }
-  if (up < 1.0) { vec2 hit = p.xz + r.xz * min(max(p.y - 40.0, 0.0) / max(-r.y, 0.10), 3000.0); float lit = shCloudShadow(vec3(hit, 90.0).xzy); lit *= mix(smoothstep(0.30, 0.62, textureLod(tHide, hit / 5200.0, 2.0 + 5.0 * rough).z), 0.55, smoothstep(0.1, 0.6, rough));
+  if (up < 1.0) { vec2 hit = p.xz + r.xz * min(max(p.y - 40.0, 0.0) / max(-r.y, 0.10), 3000.0); float lit = shCloudShadow(vec3(hit, 90.0).xzy); lit *= mix(smoothstep(0.30, 0.62, textureLod(tHide, hit / 5200.0, 2.0 + 5.0 * rough).z), 0.55, smoothstep(0.1, 0.6, rough)); lit = mix(lit, 0.38, 0.62); /* a wet flank blurs light and shade on the deck into one another */
     c += (1.0 - up) * mix(shAmbient(vec3(0.0, 1.0, 0.0)) * vec3(0.55, 0.66, 0.85), shSky(vec3(r.x, min(r.y, 0.0) - 0.16, r.z)) * vec3(0.62, 0.76, 1.00), 0.90 * lit); }
   c = mix(c, shAmbient(r) * mix(1.0, 0.60, smoothstep(0.3, -0.6, r.y)), clamp(rough * 1.2 - 0.18, 0.0, 0.6)); return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.88, 0.99, 1.26), c, 0.36); // from below, half of it is the animal's own shaded side; ridges finer than a pixel gather blue sky and gold cloud into one slate grey
 }
@@ -64,9 +64,9 @@ vec3 skin(vec3 p, vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float 
   vec3 M = normalize(mix(N, Nf, film)), r = reflect(-V, M), c = vec3(0.0); float g = 1.0 - max(dot(M, V), 0.0);
   // How much it mirrors. Bare skin little; under water much, and close by more than plain water would: the sky here is dimmer than a real one against the sunlit clouds, and the sheen is what
   // makes black skin look wet. Far off, where a pixel holds many ripples, it falls back to what rippled water does, or the whole animal turns to blue cloth.
-  float near = smoothstep(1.0, 0.15, px), F = mix(0.055 + 0.42 * pow(g, 2.6), mix(0.085, 0.36, near) + mix(0.62, 0.85, near) * pow(g, 2.8), film);
+  float near = smoothstep(0.80, 0.12, px), F = mix(0.055 + 0.42 * pow(g, 2.6), mix(0.085, 0.36, near) + mix(0.62, 0.85, near) * pow(g, 2.8), film);
   if (dot(S, S) > 1e-5) { if (film < 0.99) c = sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44) * (1.0 - film); if (film > 0.01) c += film * glint * wetSpec(Nf, V, uSunDir, fr) * mix(vec3(1.0), vec3(0.62, 0.64, 0.68), smoothstep(0.04, 0.45, px)); }
-  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), mix(rough, fr, film)) * mix(vec3(0.62, 0.72, 1.02), vec3(0.94, 0.96, 1.00), film) * F * hz);
+  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), mix(rough, fr, film)) * mix(vec3(0.62, 0.72, 1.02), mix(vec3(0.30, 0.40, 0.62), vec3(0.94, 0.96, 1.00), smoothstep(-0.50, 0.30, r.y)), film) * F * hz);
 }
 `;
 
@@ -77,7 +77,7 @@ export class SelfShadow {
     const d = this.rt.depthTexture; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; CU.uShadow.value = d;
     this.scene = new THREE.Scene(); this.size = 1900; this.cam = new THREE.OrthographicCamera(-950, 950, 950, -950, 10, 4200); this.c = new THREE.Vector3(); this.x = new THREE.Vector3(); this.y = new THREE.Vector3();
   }
-  add(geometry, vertexShader, uniforms, fragmentShader = 'void main(){ gl_FragColor = vec4(1.0); }') { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide })); m.frustumCulled = false; this.scene.add(m); return m; }
+  add(geometry, vertexShader, uniforms, fragmentShader = 'void main(){ gl_FragColor = vec4(1.0); }') { const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide, colorWrite: false })); m.frustumCulled = false; this.scene.add(m); return m; }
   update(renderer, spine, sun) {
     const d = spine.data, N = SPINE_N; let ax = 1e9, ay = 1e9, az = 1e9, bx = -1e9, by = -1e9, bz = -1e9;
     this.x.set(-sun.z, 0, sun.x).normalize(); this.y.crossVectors(sun, this.x).normalize(); if (this.y.y < 0) this.y.negate();
@@ -108,7 +108,9 @@ export const TILE_MARK = /* glsl */`
   for (int o = 0; o < 3; o++) { float n = o == 0 ? 3.0 : o == 1 ? 6.0 : 11.0; vec2 g = u * n + 0.21 * float(o), c0 = floor(g); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = c0 + vec2(x, y); float id = h1(c + 7.0 * float(o + 1), vec2(n)); if (id > 0.62) continue;
       vec2 d = (g - c - 0.5 - 0.5 * (vec2(h1(c + 4.0, vec2(n)), h1(c + 8.0, vec2(n))) - 0.5)) * 30.0 / n; float an = (h1(c + 2.0, vec2(n)) - 0.5) * 2.2, l = 30.0 / n * (0.22 + 0.44 * h1(c + 6.0, vec2(n))), U = d.x * cos(an) + d.y * sin(an), v = d.y * cos(an) - d.x * sin(an) + 0.014 * U * U * (id - 0.3), wd = 0.030 + 0.045 * h1(c + 9.0, vec2(n));
       float sets = id < 0.14 ? 0.42 : 9.0, q = id < 0.14 ? v - sets * clamp(floor(v / sets + 0.5), -1.0, 2.0) : v; k = max(k, exp(-q * q / (wd * wd)) * smoothstep(l, l * 0.35, abs(U)) * (0.35 + 0.65 * h1(c + 12.0, vec2(n))) * (0.55 + 0.45 * pn(vec2(u.x * 80.0, u.y * 80.0), vec2(80)))); } }
-  vec3 a = vor(u * vec2(52, 70), vec2(52, 70)), b = vor(u * vec2(130, 160), vec2(130, 160)); float some = 0.25 + 0.75 * smoothstep(0.02, 0.30, pf(u + 0.55, vec2(7))); j = some * max(step(0.80, a.z) * smoothstep(0.05 + 0.16 * fract(a.z * 71.0), 0.03, a.x) * (0.4 + 0.6 * fract(a.z * 37.0)), 0.6 * step(0.90, b.z) * smoothstep(0.20, 0.10, b.x));
+  // Specks: a few strong ones, that stay as pale flecks in the skin, among many faint ones, that only show where they hold water and catch the light.
+  vec3 a = vor(u * vec2(64, 84), vec2(64, 84)), b = vor(u * vec2(150, 190), vec2(150, 190)); float some = 0.20 + 0.80 * smoothstep(-0.02, 0.34, pf(u + 0.55, vec2(6, 9)));
+  j = some * max(step(0.45, a.z) * smoothstep(0.07 + 0.13 * fract(a.z * 71.0), 0.03, a.x) * (a.z > 0.86 ? 1.0 : 0.45), step(0.66, b.z) * smoothstep(0.30, 0.12, b.x) * (b.z > 0.95 ? 0.8 : 0.45));
   vec2 q = u + 0.05 * vec2(pf(u + 0.3, vec2(5)), pf(u + 0.8, vec2(5))); l = clamp(0.5 + 0.62 * pf(q, vec2(6, 9)) + 0.10 * pn(u * vec2(190, 260), vec2(190, 260)) + 0.06 * pn(u * vec2(410, 480), vec2(410, 480)), 0.0, 1.0);`;
 // Water, 24 m: runnels along v that wander, thicken, break and bead; a foam lace; a slow tone.
 export const TILE_WATER = /* glsl */`
