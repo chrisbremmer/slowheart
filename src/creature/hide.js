@@ -109,7 +109,8 @@ vec3 hideShade(vec3 Nl, float limb) {
   float open = 0.25 + 0.75 * smoothstep(-0.6, 0.1, dot(reflect(-V, Nf), rad)), dull = (1.0 - 0.62 * moss) * (1.0 - 0.6 * enc) * (1.0 - 0.8 * bone);
   // The sun on wet skin is a scatter of points, each a drop or a bead of the film, not one broad gold sheen: that is polished metal. Far off, where a pixel holds many, they add up to a sheen again.
   col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), (1.0 - 0.8 * crease) * (mix(0.07, 0.30, smoothstep(0.25, 0.90, px)) + 3.0 * smoothstep(0.04, 0.32, drops)));
-  col += drops * (S * 0.22 * smoothstep(-0.30, 0.20, Lp.z) + (0.60 + 0.45 * smoothstep(0.2, 0.9, px)) * amb);
+  // The fullest drops throw back the sun itself: points far brighter than the skin round them, a pixel or two wide. A soft ramp, or they turn to confetti.
+  col += drops * (S * (0.22 + 8.0 * smoothstep(0.10, 0.32, drops)) * smoothstep(-0.30, 0.20, Lp.z) + (0.60 + 0.45 * smoothstep(0.2, 0.9, px)) * amb);
   // Against the light the film of water along the edge catches fire: a thin line of sun wherever the hide turns away from us and toward it.
   float back = max(dot(-V, uSunDir), 0.0); col += S * vec3(0.92, 0.78, 0.60) * film * pow(clamp(1.0 - dot(Nf, V), 0.0, 1.0), 5.0) * smoothstep(-0.30, 0.12, nl) * back * back * back * 0.50;
   // a slow heart, seen only through the thin flesh deep in the old wounds
