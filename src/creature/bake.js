@@ -41,6 +41,9 @@ export class Baker {
         vec2 q = gl_FragCoord.xy / uSize, at = mix(uRect.xy, uRect.zw, q), uv = vec2(shWarpU(at.x / ${L.toFixed(1)}), at.y / 6.28318531 + 0.5), e = min(q, 1.0 - q) * vec2(uRect.z - uRect.x, (uRect.w - uRect.y) * 50.0); ivec2 p = ivec2(gl_FragCoord.xy);
         float k = smoothstep(1.0, ${JOIN.toFixed(1)}, min(e.x, e.y)); o0 = mix(textureLod(b0, uv, 0.0), texelFetch(a0, p, 0), k); o1 = mix(textureLod(b1, uv, 0.0), texelFetch(a1, p, 0), k); o2 = mix(textureLod(b2, uv, 0.0), texelFetch(a2, p, 0), k); o3 = mix(textureLod(b3, uv, 0.0), texelFetch(a3, p, 0), k);
       }`);
+    this.keep = mat({ a1: { value: null }, a2: { value: null }, a3: { value: null } }, /* glsl */`
+      layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; uniform sampler2D a1, a2, a3;
+      void main() { ivec2 p = ivec2(gl_FragCoord.xy); o0 = texelFetch(a1, p, 0); o1 = texelFetch(a2, p, 0); o2 = texelFetch(a3, p, 0); }`);
     this.tileH = mat({ uMode: { value: 0 }, uSize: { value: new THREE.Vector2() }, uTile: { value: 1 } }, GLSL_NOISE + /* glsl */`
       layout(location = 0) out vec4 o0; uniform int uMode; uniform vec2 uSize; uniform float uTile;
       float h1(vec2 p, vec2 per) { return shHash(mod(p, per) + 0.5); }
@@ -73,11 +76,13 @@ export class Baker {
   // mode 0: whole body, warped along its length. mode 2: a window [a0, theta0, a1, theta1].
   hide(w, h, rect = null) {
     const wrapT = rect ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping, a = this.rt(w, h, THREE.FloatType, { count: 4, near: true, wrapT }), n = this.rt(w, h, THREE.HalfFloatType, { mips: true, wrapT });
-    for (const i of [1, 2, 3]) { const t = a.textures[i]; t.type = THREE.UnsignedByteType; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; }
-    a.textures[0].generateMipmaps = false; a.textures[0].format = THREE.RGFormat; // heights: two numbers, read once
+    for (const i of [1, 2, 3]) a.textures[i].type = THREE.UnsignedByteType;
+    a.textures[0].format = THREE.RGFormat; // heights: two numbers, read once
     for (const m of [this.body, this.norm]) { m.uniforms.uSize.value.set(w, h); m.uniforms.uMode.value = rect ? 2 : 0; if (rect) m.uniforms.uRect.value.set(...rect); }
     this.run(this.body, a); this.norm.uniforms.tH.value = a.textures[0]; this.run(this.norm, n); const maps = { nrm: n.texture, mask: a.textures[1], extra: a.textures[2], tone: a.textures[3] };
-    if (!rect) { CU.tMark.value = this.tile(4, 1024, 24); return this.whole = maps; }
+    // The heights are read once, by the pass above. What was drawn beside them moves to a target of its own, so that the first one can be given back: 32 MiB of heights that nothing reads again.
+    if (!rect) { const k = this.rt(w, h, THREE.UnsignedByteType, { count: 3, mips: true, wrapT }), u = this.keep.uniforms; for (const t of k.textures) t.anisotropy = 4; u.a1.value = maps.mask; u.a2.value = maps.extra; u.a3.value = maps.tone; this.run(this.keep, k); a.dispose();
+      CU.tMark.value = this.tile(4, 1024, 24); return this.whole = { nrm: n.texture, mask: k.textures[0], extra: k.textures[1], tone: k.textures[2] }; }
     const o = this.rt(w, h, THREE.HalfFloatType, { count: 4, mips: true, wrapT }), u = this.join.uniforms; for (const i of [1, 2, 3]) { o.textures[i].type = THREE.UnsignedByteType; o.textures[i].anisotropy = 4; }
     ['nrm', 'mask', 'extra', 'tone'].forEach((k, i) => { u['a' + i].value = maps[k]; u['b' + i].value = this.whole[k]; }); u.uSize.value.set(w, h); u.uRect.value.set(...rect); this.run(this.join, o); a.dispose(); n.dispose();
     return { nrm: o.textures[0], mask: o.textures[1], extra: o.textures[2], tone: o.textures[3] };
