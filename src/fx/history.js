@@ -63,6 +63,8 @@ export class History {
     for (let i = COL_F * 4; i < C; i += 8) { r[i] += b[i + 4] * ahead; r[i + 1] += b[i + 5] * ahead; r[i + 2] += b[i + 6] * ahead; } this.put(this.k + 1, r);
     this.t = t; this.uniforms.uNow.value = t;
   }
+  // Crossing of the cloud top at time tb on the CPU, as crossAt() below: place on the body, strength, height, speed.
+  crossed(which, tb, o) { const r = Math.round(tb * HZ), A = (((r % ROWS) + ROWS) % ROWS) * C + (COL_X + which) * 4, d = this.data; o[0] = d[A]; o[1] = d[A + 1]; o[2] = d[A + 2]; o[3] = d[A + 3]; return o; }
   // The same lookup on the CPU: centre line position, velocity and dryness at body place s, time tb.
   at(s, tb, o) {
     const f = clamp(s, 0, 1) * (N - 1), i = Math.min(Math.floor(f), N - 2), g = f - i, q = tb * HZ, r0 = Math.floor(q), e = q - r0, d = this.data, A = (((r0 % ROWS) + ROWS) % ROWS) * C, B = ((((r0 + 1) % ROWS) + ROWS) % ROWS) * C, V = COL_V * 4;

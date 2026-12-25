@@ -48,7 +48,7 @@ export class Fx {
   }
   prepare(camera) { this.shared.uPix.value.x = 2 * Math.tan(camera.fov * Math.PI / 360) / this.ctx.U.uRes.value.y; this.mist.draw(this.ctx.renderer, camera); this.seen.copy(camera.matrixWorld); this.ready = true; }
   reset() { this.ready = this.drawn = false; this.lastCross = -100; this.hist.reset(); this.shared.uBlow.value.x = -100; this.shared.uBlow.value.w = 0; this.blown = false; this.camSeen = false; this.shared.uCamVel.value.set(0, 0, 0); this.mist?.reset(); this.near?.reset(); }
-  leaveOut() { const k = this.skip; if (k.includes('water')) this.water.visible = false; if (k.includes('spray')) for (const m of this.spray) m.visible = false; if (k.includes('mist')) this.mist.on = this.mist.over.visible = this.mist.stamp.visible = false; if (k.includes('stamp')) this.mist.stamp.visible = false; if (k.includes('near')) for (const m of this.near.meshes) m.visible = false; } // for measuring
+  leaveOut() { const k = this.skip; if (k.includes('water')) this.water.visible = false; if (k.includes('spray')) for (const m of this.spray) m.visible = false; if (k.includes('mist')) this.mist.on = this.mist.over.visible = this.mist.stamp.visible = false; if (k.includes('stamp')) this.mist.stamp.visible = this.mist.shown.stamp = false; if (k.includes('near')) for (const m of this.near.meshes) m.visible = false; } // for measuring
   update(dt) {
     const { creature, camera, time } = this.ctx, d = creature.spine.data, b = BODY.uBody.value, N = SPINE_N; this.hist.update(dt);
     for (let i = 0; i < BODY_N; i++) { const f = (i + 0.5) / BODY_N * 0.98 * (N - 1), k = Math.floor(f), g = f - k, o = k * 4; b[i].set(d[o] + (d[o + 4] - d[o]) * g, d[o + 1] + (d[o + 5] - d[o + 1]) * g, d[o + 2] + (d[o + 6] - d[o + 2]) * g, this.radii[i] * d[o + 3]); }
@@ -57,7 +57,7 @@ export class Fx {
     if (!this.blown && dry > 1.5 && climb < 0.42) { this.blown = true; this.shared.uBlow.value.x = time; this.shared.uBlow.value.w = 1; }
     const c = camera.position, cv = this.shared.uCamVel.value; if (this.camSeen && dt > 0) { cv.subVectors(c, this.cam).divideScalar(dt); if (cv.length() > 400) cv.set(0, 0, 0); } else cv.set(0, 0, 0); this.cam.copy(c); this.camSeen = true;
     // Nothing wet in sight: draw nothing. In the first moment everything is drawn once, so that all is compiled and uploaded.
-    let wet = time < 0.1; const h = this.hist; for (let j = 0; j < N && !wet; j += 4) wet = h.dry[j] >= 0; this.last = wet ? time : this.last > time ? -100 : this.last ?? -100; const on = wet || time - this.last < 10; this.water.visible = this.mist.over.visible = this.mist.stamp.visible = this.mist.on = on;
+    let wet = time < 0.1; const h = this.hist; for (let j = 0; j < N && !wet; j += 4) wet = h.dry[j] >= 0; this.last = wet ? time : this.last > time ? -100 : this.last ?? -100; const on = wet || time - this.last < 10; this.water.visible = this.mist.shown.over = this.mist.shown.stamp = this.mist.over.visible = this.mist.stamp.visible = this.mist.on = on;
     const all = time < 0.1; for (const x of h.cross) if (x.on > 0.05) this.lastCross = time; const [flank, burst, breath, fins] = this.spray; flank.visible = on; burst.visible = all || time - this.lastCross < 6; breath.visible = all || time - this.shared.uBlow.value.x < 8; fins.visible = on && !!creature.finEdges;
     this.near.update(dt, on); if (this.skip) this.leaveOut();
     if (this.drawn) { this.drawn = false; camera.updateMatrixWorld(); this.ctx.U.uCamPos.value.copy(c); this.prepare(camera); }
