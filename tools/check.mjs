@@ -30,7 +30,7 @@ await Promise.all(Array.from({ length: Math.min(+a.jobs, 2, queue.length) }, asy
   let w = null; const start = () => { w = fork(worker, [a.root, a.query, a.url]); };
   while (queue.length) {
     const name = queue.shift(); if (!w) start();
-    const r = await new Promise(done => { const timer = setTimeout(() => { w.kill(); w = null; done({ name, pass: false, lines: [` BAD no answer in ${a.limit} s`] }); }, +a.limit * 1000 + 90000), end = v => { clearTimeout(timer); w?.removeAllListeners(); done(v); }; w.once('message', end); w.once('exit', code => { w = null; end({ name, pass: false, lines: [` BAD the browser process ended (${code})`] }); }); w.send({ name }); });
+    const r = await new Promise(done => { let timer; const clock = more => { clearTimeout(timer); timer = setTimeout(() => { w.kill(); w = null; done({ name, pass: false, lines: [` BAD no answer in ${a.limit} s`] }); }, +a.limit * 1000 + more); }, end = v => { clearTimeout(timer); w?.removeAllListeners(); done(v); }; clock(900000); w.on('message', m => m.turn ? clock(90000) : end(m)); w.once('exit', code => { w = null; end({ name, pass: false, lines: [` BAD the browser process ended (${code})`] }); }); w.send({ name }); });
     show(r);
   }
   if (w) await new Promise(done => { w.once('exit', done); w.send({ quit: true }); });
