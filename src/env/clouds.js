@@ -96,7 +96,9 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   // Seen with the light, the shadows of whole banks are what models a cloud at all. Behind the start they are already in the sunlight volume.
   if (back > 0.0 && p.z < 60.0) tau += 14.0 * back * smoothstep(60.0, -330.0, p.z) * castShade(tLobe, p, jig);
   vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
-  if (back > 0.0) v.r = mix(v.r, textureLod(tSunVol, shVolUv(p + far + jig * vec3(110.0, 60.0, 110.0)), 0.0).r, back);
+  if (back > 0.0) {   // light that has come this far has no slits: on distant towers narrow ones close
+    vec3 q = p + far + jig * vec3(110.0, 60.0, 110.0), side = vec3(uSunDir.z, 0.0, -uSunDir.x) * 60.0; float v1 = textureLod(tSunVol, shVolUv(q), 0.0).r, slit = smoothstep(1200.0, 2200.0, t) * smoothstep(20.0, 120.0, p.y);
+    if (slit > 0.0) v1 = mix(v1, min(v1, max(min(textureLod(tSunVol, shVolUv(q + side), 0.0).r, textureLod(tSunVol, shVolUv(q - side), 0.0).r), 0.35 * v1)), slit); v.r = mix(v.r, v1, back); }   // light that has come this far has no slits: narrow ones close
   tau += p.y + far.y > ${TOP} ? 0.0 : mix(-10.0 * log(max(v.r, 0.004)), 15.0 * pow(1.0 - v.r, 1.4), back);   // the coarse volume shows its cells if the edge is cut hard
   if (tau < 16.0) tau += -log(max(bodyShadow(p), 0.02));
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
@@ -117,8 +119,9 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 1.02, 1.24) * (0.18 + 0.78 * open * open) * fold * mix(0.74, 1.18, smoothstep(-0.5, 0.9, facing));
   amb *= mix(vec3(1.0), mix(vec3(0.98, 1.0, 0.94) * mix(0.58, 1.02, smoothstep(0.05, 0.75, slant + 0.35 * facing)), vec3(1.30, 1.22, 1.00), high), back * (1.0 - smoothstep(-0.05, 0.62, lvl)));   // shaded cloud is modelled by the glow of the sky on the sun's side
   // The shaded deck lies open to the whole sky: soft violet-blue crowns, and no dark veins between them. Not toward the sun, where it stands against the glare.
-  float airy = smoothstep(480.0, 90.0, p.y) * smoothstep(0.20, 0.45, phases2.x) * smoothstep(1.6, 5.0, tau) * smoothstep(-330.0, -120.0, p.y);
-  if (airy > 0.0) amb = mix(amb, max(amb, (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 0.74, 0.82) * mix(0.56, 1.0, smoothstep(0.25, 0.80, crease)) * mix(0.84, 1.10, smoothstep(-0.5, 0.9, facing)) * (0.40 + 0.60 * open)), 0.9 * airy);
+  float airy = smoothstep(480.0, 90.0, p.y) * smoothstep(0.26, 0.50, phases2.x) * smoothstep(1.6, 5.0, tau) * smoothstep(-330.0, -120.0, p.y);
+  if (airy > 0.0) {   // one hue, or the shade looks like marble: only its brightness follows the cloud
+    const vec3 W = vec3(0.25, 0.55, 0.20); vec3 tint = (uSH[0] + 0.95 * uSH[2]) * vec3(0.62, 0.76, 0.94); float want = mix(0.52, 1.0, smoothstep(0.25, 0.80, crease)) * mix(0.80, 1.12, smoothstep(-0.5, 0.9, facing)) * (0.40 + 0.60 * open); amb = mix(amb, tint * max(want, 1.0 * dot(amb, W) / dot(tint, W)), 0.95 * airy); }
   vec3 bounce = uSunCol * vec3(0.012, 0.011, 0.012) * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.006) * (1.15 * smoothstep(-52.0, -70.0, max(stand, 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
