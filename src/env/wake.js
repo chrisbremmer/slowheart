@@ -27,7 +27,7 @@ vec4 wakeAt(vec3 p) {
     r = mix(textureLod(tWake, (a + l) / s, 0.0), textureLod(tWake, (b + l) / s, 0.0), z - k); float f = smoothstep(0.0, 14.0, e); r.xyz *= f; r.w = mix(400.0, r.w, f);
   }
   vec2 g = (p.xz - uTrail.xy) / ${(FN * FM).toFixed(1)};
-  if (all(greaterThan(g, vec2(0.0))) && all(lessThan(g, vec2(1.0)))) { vec2 t = textureLod(tTrail, g, 0.0).rg; float h = p.y - t.g; r.y -= t.r * 13.0 * smoothstep(60.0, 10.0, abs(h)); }
+  if (uTrail.z > 0.0 && all(greaterThan(g, vec2(0.0))) && all(lessThan(g, vec2(1.0)))) { vec2 t = textureLod(tTrail, g, 0.0).rg; float h = p.y - t.g; r.y -= t.r * 13.0 * smoothstep(60.0, 10.0, abs(h)); }
   return r;
 }
 // Wherever the body lies or travels under the deck there is cloud over it: where the deck is torn open a bank wells up round it.
@@ -171,8 +171,9 @@ export class Wake {
     const u = this.m.uniforms, t = this.mt.uniforms, old = this.i; this.i ^= 1; u.tOld.value = this.rt[old].texture; u.uDt.value = dt; u.uFresh.value = this.fresh ? 1 : 0; draw(r, this.m, this.rt[this.i]);
     WAKE_UNIFORMS.uWakeBox.value.set(ox, oz, 0, 0);
     if (this.fresh) this.last.copy(f.pos); const tx = Math.round((f.pos.x - FN * FM / 2) / FM) * FM, tz = Math.round((f.pos.z - FN * FM / 2) / FM) * FM, T = WAKE_UNIFORMS.uTrail.value;
-    t.uShift.value.set((tx - T.x) / FM, (tz - T.y) / FM); t.uOrg.value.set(tx, tz); T.set(tx, tz, 0, 0); const over = f.pos.y - this.ctx.env.cloudHeight(f.pos.x, f.pos.z);
-    t.uA.value.set(this.last.x, this.last.y, this.last.z, 0); t.uB.value.set(f.pos.x, f.pos.y, f.pos.z, Math.min(1, Math.max(0, 1 - (over - 14) / 30))); this.last.copy(f.pos);
+    t.uShift.value.set((tx - T.x) / FM, (tz - T.y) / FM); t.uOrg.value.set(tx, tz); const over = f.pos.y - this.ctx.env.cloudHeight(f.pos.x, f.pos.z), press = Math.min(1, Math.max(0, 1 - (over - 14) / 30));
+    this.pressed = this.fresh ? press : Math.max(press, this.pressed * Math.exp(-dt / 3.2)); T.set(tx, tz, this.pressed > 0.01 ? 1 : 0, 0);   // no trail anywhere: nobody need look for one
+    t.uA.value.set(this.last.x, this.last.y, this.last.z, 0); t.uB.value.set(f.pos.x, f.pos.y, f.pos.z, press); this.last.copy(f.pos);
     t.tOld.value = this.trail[old].texture; t.uDt.value = dt; t.uFresh.value = this.fresh ? 1 : 0; draw(r, this.mt, this.trail[this.i]);
     const B = WAKE_UNIFORMS, C = { x: mx, y: my, z: mz }; B.uBody.value.set(B.uSunX.value.dot(C), B.uSunY.value.dot(C), U.uSunDir.value.dot(C), 0);
     r.setRenderTarget(this.body); r.clear(); r.render(this.bs, this.cam); r.setRenderTarget(null);

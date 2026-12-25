@@ -25,12 +25,11 @@ void main() {
   vec3 col = uSunCol * mix(vec3(1.06, 0.80, 0.74), vec3(1.04, 0.88, 0.76), smoothstep(0.75, 0.99, m)) * ph * (0.75 + 0.5 * f) + uSH[0] * 0.45;
   o = vec4(col * al * exp(-path * 0.05), al);
 }`;
-const COMPOSE = GLSL_LIGHT + /* glsl */`
-layout(location=0) out vec4 o; uniform sampler2D tObj, tDepth, tCloud, tNear, tCirrus; uniform mat4 uInvVP;
-void main() {
-  ivec2 c = ivec2(gl_FragCoord.xy); vec4 obj = texelFetch(tObj, c, 0); float z = texelFetch(tDepth, c, 0).r, al = clamp(obj.a, 0.0, 1.0);
-  vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); vec4 cl = textureLod(tCloud, vUv, 0.0);
-  vec3 bg = cl.rgb;
+// Objects over clouds over sky. cl, nr: all cloud, and the cloud in front of the object. obj, z: the object in this pixel. a: bare sky away from the sun, for the grade.
+export const GLSL_COMPOSE = /* glsl */`
+uniform sampler2D tObj, tCirrus;
+vec4 compose(vec4 cl, vec4 nr, vec4 obj, float z, vec3 rd) {
+  float al = clamp(obj.a, 0.0, 1.0); vec3 bg = cl.rgb;
   if (cl.a > 0.001) {
     vec3 sky = shSky(vec3(rd.x, max(rd.y, 0.0004), rd.z)); vec4 ci = textureLod(tCirrus, vec2(atan(rd.z, rd.x) / 6.2831853 + 1.0, sqrt(max(rd.y, 0.0))), 0.0); sky = sky * (1.0 - ci.a) + ci.rgb;
     float m = dot(rd, uSunDir), ang = acos(min(m, 1.0)); sky += uSunCol * (90.0 * smoothstep(0.0062, 0.0050, ang) + 1.7 * exp(-ang * 24.0) + 0.26 * exp(-ang * 5.5)) * (1.0 - 0.7 * ci.a);
@@ -38,15 +37,20 @@ void main() {
   }
   vec3 col = bg;
   if (al > 0.0 || z < 1.0) {
-    vec4 nr = textureLod(tNear, vUv, 0.0);
     nr = mix(vec4(cl.rgb, 0.0), nr, smoothstep(0.03, 0.22, nr.a));   // hidden by solid cloud: use the same picture as the pixels beside it, or the object's outline shows through
     vec3 ob = obj.rgb * nr.a + nr.rgb * al;
     // Blend edge pixels as the eye will see them, so a bright sky does not eat the antialiasing.
     float wo = 1.0 / (1.0 + dot(ob, vec3(0.3)) / max(al, 0.02)), wb = 1.0 / (1.0 + dot(bg, vec3(0.3)));
     col = al >= 0.999 ? ob : (ob * wo + bg * (1.0 - al) * wb) / (al * wo + (1.0 - al) * wb);
   }
-  o = vec4(clamp(col, 0.0, 600.0), cl.a * (1.0 - al) * smoothstep(0.35, -0.35, dot(rd, uSunDir)));   // a: bare sky away from the sun, for the grade
-}`;
+  return vec4(clamp(col, 0.0, 600.0), cl.a * (1.0 - al) * smoothstep(0.35, -0.35, dot(rd, uSunDir)));
+}
+`;
+// Without clouds (?q=noclouds, to measure what they cost).
+const BARE = GLSL_LIGHT + GLSL_COMPOSE + /* glsl */`
+layout(location=0) out vec4 o; uniform sampler2D tDepth; uniform mat4 uInvVP;
+void main() { ivec2 c = ivec2(gl_FragCoord.xy); vec4 h = uInvVP * vec4(vUv * 2.0 - 1.0, 1.0, 1.0); o = compose(vec4(0.0, 0.0, 0.0, 1.0), vec4(0.0, 0.0, 0.0, 1.0), texelFetch(tObj, c, 0), texelFetch(tDepth, c, 0).r, normalize(h.xyz / h.w - uCamPos)); }`;
+// The glow starts at a quarter of the size; the 40 % that a half-size level would add is as good as the picture itself, and is counted there (FINAL).
 const DOWN = `precision highp float; layout(location=0) out vec4 o; uniform sampler2D t; uniform vec2 uPx; uniform float uFirst;
 void main(){ vec3 s = vec3(0.); float w = 0.; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 c = texture(t, vUv + vec2(x, y) * uPx * 1.35).rgb; float k = (x == 0 ? 2. : 1.) * (y == 0 ? 2. : 1.); if (uFirst > .5) k /= 1. + max(c.r, max(c.g, c.b)) * .25; s += c * k; w += k; } o = vec4(s / w, 1.); }`;
 const UP = `precision highp float; layout(location=0) out vec4 o; uniform sampler2D t, tBase; uniform vec2 uPx; uniform float uMix;
@@ -60,7 +64,7 @@ void main(){
   float sk = texture(t, vUv).a;   // bare sky opposite the sun runs from rose to blue: cross over slowly, or the change shows as a line
   vec2 d = vUv - .5; float r2 = dot(d, d); vec2 ca = d * r2 * .0011;
   vec3 c = vec3(texture(t, vUv + ca).r, texture(t, vUv).g, texture(t, vUv - ca).b), b = texture(tBloom, vUv).rgb;
-  c = mix(c, b, .075) + b * .014; c *= uExp * (1. - r2 * .36);
+  c = c * .9606 + b * .0534; c *= uExp * (1. - r2 * .36);
   // Highlights drift toward white the way film does; colour is kept in the middle.
   float l = lum(c); c = mix(c, vec3(l) * vec3(1.12, 1., .74), .34 * smoothstep(2.0, 14., l));
   c = curve(c * 1.9) / curve(vec3(13.)); c = clamp(c, 0., 1.);
@@ -72,21 +76,21 @@ void main(){
   float n = hash(gl_FragCoord.xy) + hash(gl_FragCoord.xy + 71.3) - 1.; o = vec4(c + n * .75 / 255., 1.);
 }`;
 export class Post {
-  constructor(ctx, Q) { this.ctx = ctx; this.Q = Q; this.n = Q.bloom; this.res = new THREE.Vector2(4, 4); }
+  constructor(ctx, Q) { this.ctx = ctx; this.Q = Q; this.n = Q.bloom - 1; this.res = new THREE.Vector2(4, 4); }
   build(rt, clouds) {
     const r = this.ctx.renderer;
     this.cirrus = target(...this.Q.sky, { wrapS: THREE.RepeatWrapping }); const m = pass({ ...LIGHT_UNIFORMS }, CIRRUS); draw(r, m, this.cirrus); m.dispose();
-    this.hdr = target(4, 4);
     this.mips = Array.from({ length: this.n }, () => target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat })); this.ups = this.mips.slice(0, this.n - 1).map(() => target(4, 4, { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat }));
-    this.mc = pass({ ...LIGHT_UNIFORMS, tObj: { value: rt.texture }, tDepth: { value: rt.depthTexture }, tCloud: { value: null }, tNear: { value: null }, tCirrus: { value: this.cirrus.texture }, uInvVP: { value: clouds.invVP } }, COMPOSE);
+    if (clouds.off) { this.hdr = target(4, 4); this.mc = pass({ ...LIGHT_UNIFORMS, tObj: { value: rt.texture }, tDepth: { value: rt.depthTexture }, tCirrus: { value: this.cirrus.texture }, uInvVP: { value: clouds.invVP } }, BARE); }
     this.md = pass({ t: { value: null }, uPx: { value: new THREE.Vector2() }, uFirst: { value: 0 } }, DOWN); this.mu = pass({ t: { value: null }, tBase: { value: null }, uPx: { value: new THREE.Vector2() }, uMix: { value: 0.6 } }, UP);
-    this.mf = pass({ t: { value: this.hdr.texture }, tBloom: { value: this.ups[0].texture }, uRes: { value: this.res }, uExp: { value: 0.3 }, uSunVis: { value: 0 }, uSunUv: { value: new THREE.Vector2() } }, FINAL);
+    this.mf = pass({ t: { value: null }, tBloom: { value: this.ups[0].texture }, uRes: { value: this.res }, uExp: { value: 0.3 }, uSunVis: { value: 0 }, uSunUv: { value: new THREE.Vector2() } }, FINAL);
     this.f = new THREE.Vector3();
   }
-  resize(w, h) { this.res.set(w, h); this.hdr.setSize(w, h); for (let i = 0; i < this.n; i++) { const a = Math.max(1, w >> (i + 1)), b = Math.max(1, h >> (i + 1)); this.mips[i].setSize(a, b); if (i < this.n - 1) this.ups[i].setSize(a, b); } }
-  render(cloud, camera) {
-    const r = this.ctx.renderer; this.mc.uniforms.tCloud.value = cloud[0]; this.mc.uniforms.tNear.value = cloud[1]; draw(r, this.mc, this.hdr);
-    let src = this.hdr; for (let i = 0; i < this.n; i++) { this.md.uniforms.t.value = src.texture; this.md.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.md.uniforms.uFirst.value = i ? 0 : 1; draw(r, this.md, this.mips[i]); src = this.mips[i]; }
+  resize(w, h) { this.res.set(w, h); this.hdr?.setSize(w, h); for (let i = 0; i < this.n; i++) { const a = Math.max(1, w >> (i + 2)), b = Math.max(1, h >> (i + 2)); this.mips[i].setSize(a, b); if (i < this.n - 1) this.ups[i].setSize(a, b); } }
+  // hdr: the finished scene in linear light.
+  render(hdr, camera) {
+    const r = this.ctx.renderer; if (!hdr) { draw(r, this.mc, this.hdr); hdr = this.hdr.texture; } this.mf.uniforms.t.value = hdr;
+    let src = { texture: hdr, width: this.res.x, height: this.res.y }; for (let i = 0; i < this.n; i++) { this.md.uniforms.t.value = src.texture; this.md.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.md.uniforms.uFirst.value = i ? 0 : 1; draw(r, this.md, this.mips[i]); src = this.mips[i]; }
     for (let i = this.n - 2; i >= 0; i--) { this.mu.uniforms.t.value = src.texture; this.mu.uniforms.uPx.value.set(1 / src.width, 1 / src.height); this.mu.uniforms.tBase.value = this.mips[i].texture; draw(r, this.mu, this.ups[i]); src = this.ups[i]; }
     // The camera stops down a little when it looks into the sun.
     camera.getWorldDirection(this.f); const s = this.f.dot(U.uSunDir.value); this.mf.uniforms.uExp.value = 0.262 * (1 - (s > 0 ? 0.34 : 0.24) * s * s);

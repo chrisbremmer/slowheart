@@ -17,7 +17,7 @@ export class Env {
     progress(0.8); await new Promise(ok => setTimeout(ok));
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.Q.msaa, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.rt.depthTexture.minFilter = this.rt.depthTexture.magFilter = THREE.NearestFilter;
-    this.wake.build(); this.clouds.build(this.rt.depthTexture); this.post.build(this.rt, this.clouds); r.setRenderTarget(null);
+    this.wake.build(); this.post.build(this.rt, this.clouds); this.clouds.build(this.rt, this.post.cirrus.texture); r.setRenderTarget(null);
   }
   // Depth of the solid scene, resolved at the end of each scene pass: while the scene is being drawn this is the last frame's.
   get depthTexture() { return this.rt.depthTexture; }
