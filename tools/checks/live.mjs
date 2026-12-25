@@ -1,6 +1,7 @@
 // The page a player gets, not the test page: first guess, title, start, window drag, stall, jump, hidden tab, restart, lost graphics card.
 //   node tools/checks/live.mjs --root . [--out DIR] [--slow]      about half a minute in one browser; pictures of the title, the pause and the lost card go to --out
 import fs from 'node:fs'; import path from 'node:path'; import { parseArgs } from 'node:util'; import { open } from '../browser.mjs';
+import { help } from './help.mjs'; help(import.meta.url);
 const { values: a } = parseArgs({ options: { root: { type: 'string', default: '.' }, out: { type: 'string' }, size: { type: 'string', default: '1280x720' }, query: { type: 'string', default: '' }, slow: { type: 'boolean', default: false } } });
 let failed = 0; const ok = (c, what, got = '') => { if (!c) failed++; console.log(`${c ? '  ok  ' : '  FAIL'} ${what}  ${typeof got === 'string' ? got : JSON.stringify(got)}`); };
 const { page, errors, warnings, close } = await open({ root: a.root, size: a.size, query: a.query, live: true }), js = (f, x) => page.evaluate(f, x), nap = ms => page.waitForTimeout(ms), shot = async n => { if (!a.out) return; fs.mkdirSync(a.out, { recursive: true }); await page.screenshot({ path: path.join(a.out, n + '.jpg'), type: 'jpeg', quality: 88 }); };

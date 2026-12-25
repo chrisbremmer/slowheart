@@ -3,6 +3,7 @@
 //   node tools/check.mjs --list      says what each check means. Limits stand at the top of each check in tools/checks/*.js
 // Pictures go to --out (default: a temporary folder). node tools/checks/prove.mjs breaks a copy on purpose to show that the checks can fail.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fork, execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { parseArgs } from 'node:util';
+import { help } from './checks/help.mjs'; help(import.meta.url, 'Limits are not options: a check that seems wrong is changed in its file, with the reason, and proved again with prove.mjs.');
 const FLY = ['fly-mild', 'fly-left', 'fly-right', 'fly-weave', 'fly-low', 'fly-lazy'];
 const ALL = ['compile', 'gaps', 'smoke', 'flicker', ...FLY, 'throat', 'surface', 'clearance', 'towers', 'motion', 'determinism', 'spine', 'reset']; // long ones first; compile first because it needs a new page
 const ABOUT = {

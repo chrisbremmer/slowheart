@@ -14,9 +14,9 @@ export const LIM = {
   glass: 20,        // percent of that skin that may take on the color of what is behind the body
   thin: 1,          // percent of the body, inside its outline, that may be drawn with alpha below 1
   share: 0.3, ends: 0.5, burst: 2, dive: 2.5, // head and tail count as seen when this share of their skin towards the camera shows; asked of this share of the samples, in the seconds after the burst and before the dive
-  warn: 2, white: 3, // seconds that a tower must have been in plain sight before the glider flies into it, and the longest stay inside
+  warn: 2, white: 3, // seconds, of the 4.5 before the glider flies into a tower, for which its wall must have been in plain sight; and the longest stay inside
 };
-const PLAIN = 24, EVERY = 30, WARM = 3, START = 14, HEAD = [0.012, 0.07], TAIL = [0.93, 0.99], V = () => new THREE.Vector3();
+const AGAIN = 4.5, PLAIN = 24, EVERY = 30, WARM = 3, START = 14, HEAD = [0.012, 0.07], TAIL = [0.93, 0.99], V = () => new THREE.Vector3();
 const without = (objects, fn) => { const was = objects.map(o => o.visible); for (const o of objects) o.visible = false; try { return fn(); } finally { objects.forEach((o, i) => { o.visible = was[i]; }); } };
 const half = x => { const e = (x & 0x7c00) >> 10, f = x & 0x3ff; return e === 0 ? f / 1024 / 16384 : e === 31 ? 99 : 2 ** (e - 15) * (1 + f / 1024); };
 const apart = (a, b, k) => Math.max(Math.abs(a[k] - b[k]), Math.abs(a[k + 1] - b[k + 1]), Math.abs(a[k + 2] - b[k + 2])); // largest difference of a color channel
@@ -90,41 +90,69 @@ class Track {
   get ok() { return this.long <= LIM.long; }
 }
 
-// Towers of cloud. Remembers where the camera was, and when the glider flies into one looks back from there: was the wall in the picture, drawn, with nothing in front of it?
-// Two bright balls answer that: one just before the wall must show, one deep inside must not. The same way of asking works for any way of drawing clouds.
+// Towers of cloud. Remembers where the camera was, and when the glider flies into one looks back from there: was the wall in the picture, and drawn?
+// A bright ball deep inside the wall answers that: it must not show. The same way of asking works for any way of drawing clouds. A tower entered again
+// within the seconds looked back over is not asked about: the player has just been inside it.
 export class Walls {
   constructor(looks = { left: 12 }) { // looks: how many times it may still look back, shared by several flights
     this.looks = looks; this.back = []; this.visits = []; this.now = null; this.last = -9; this.old = -1; this.group = new THREE.Group(); const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 0, 9), fog: false, toneMapped: false }), g = new THREE.SphereGeometry(1, 12, 8);
-    this.near = new THREE.Mesh(g, m); this.deep = new THREE.Mesh(g, m); for (const b of [this.near, this.deep]) { b.frustumCulled = false; b.visible = false; this.group.add(b); } ctx.scene.add(this.group);
+    this.deep = new THREE.Mesh(g, m); this.deep.frustumCulled = false; this.deep.visible = false; this.group.add(this.deep); ctx.scene.add(this.group);
   }
   // After every step of the game.
   step() {
-    const P = ctx.flight.pos, t = ctx.time, n = Math.floor(t * 4 + 1e-6); if (n !== this.old) { this.old = n; const c = ctx.camera; this.back.push({ t, pos: c.position.clone(), quat: c.quaternion.clone(), fov: c.fov }); if (this.back.length > 18) this.back.shift(); }
-    if (ctx.env.cloudDensity(P) > 0.5 && ctx.env.cloudHeight(P.x, P.z) > P.y + 60) { if (!this.now) this.visits.push(this.now = { t, inside: 0, ...(this.looks.left-- > 0 ? this.look(P.clone()) : { seen: null, why: '' }) }); this.last = t; this.now.inside = t - this.now.t; } else if (this.now && t - this.last > 0.5) this.now = null;
+    const P = ctx.flight.pos, t = ctx.time, n = Math.floor(t * 4 + 1e-6); if (this.at) (this.prev ||= V()).copy(this.at); (this.at ||= V()).copy(P); if (n !== this.old) { this.old = n; const c = ctx.camera; this.back.push({ t, pos: c.position.clone(), quat: c.quaternion.clone(), fov: c.fov }); if (this.back.length > 18) this.back.shift(); }
+    if (ctx.env.cloudDensity(P) > 0.5 && ctx.env.cloudHeight(P.x, P.z) > P.y + 60) { if (!this.now) { const since = t - this.last, ask = since >= AGAIN && this.looks.left-- > 0, dir = V().copy(P).sub(this.prev || P).normalize(); this.visits.push(this.now = { t, inside: 0, since, sight: ask ? this.sight(P.clone(), dir) : null }); } this.last = t; this.now.inside = t - this.now.t; } else if (this.now && t - this.last > 0.5) this.now = null;
   }
-  // Seconds, without a break, that the place could be seen before now, and what hid it before that.
-  look(at) {
-    const c = ctx.camera, was = { pos: c.position.clone(), quat: c.quaternion.clone(), fov: c.fov }, p = V(), dir = V(), [w, h] = size(), set = o => { c.position.copy(o.pos); c.quaternion.copy(o.quat); c.fov = o.fov; c.updateProjectionMatrix(); c.updateMatrixWorld(true); ctx.U.uCamPos.value.copy(c.position); }; let seen = 0, why = '';
-    const show = (ball, away) => { if (ball) { const d = Math.max(12, dir.copy(at).sub(c.position).length() + away); ball.position.copy(c.position).addScaledVector(dir.normalize(), d); ball.scale.setScalar(d * Math.tan(c.fov * Math.PI / 360) * 0.025); ball.visible = true; } ctx.env.clouds?.reset(); draw(2); const px = pixels(); if (ball) ball.visible = false; return px; };
+  // The place where the glider is first counted as inside lies under the drawn skin of the cloud, often tens of metres, or in a wisp at the edge of a
+  // tower. So this asks about the nearest place that lies deep in the cloud (within 120 m, ahead first): the wall proper. From each of the last 18
+  // places of the camera, a quarter of a second apart: was that place in the picture, the camera in clear air, and cloud drawn over it, so that a
+  // bright ball there does not show? The seconds for which all three held count as warning, whether or not they were the last ones.
+  sight(at, dir) {
+    const c = ctx.camera, was = { pos: c.position.clone(), quat: c.quaternion.clone(), fov: c.fov }, p = V(), q = V(), [w, h] = size(), D = x => ctx.env.cloudDensity(x), set = o => { c.position.copy(o.pos); c.quaternion.copy(o.quat); c.fov = o.fov; c.updateProjectionMatrix(); c.updateMatrixWorld(true); ctx.U.uCamPos.value.copy(c.position); };
+    let deep = null, near = 1e9; for (const along of [0, 30, 60, 90, 120]) for (const [x, y, z] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) for (const r of x || y || z ? [40, 80] : [0]) { q.copy(at).addScaledVector(dir, along); q.x += x * r; q.y += y * r; q.z += z * r; const d = q.distanceTo(at); if (d < near && D(q) >= 0.99) { near = d; deep = q.clone(); } }
+    if (!deep) return { seen: null, why: 'a wisp or a thin edge: no place deep in cloud within 120 m', thin: true };
+    const whys = {}, shot = ball => { ball.visible = !!ball.on; ctx.env.clouds?.reset(); draw(2); ball.visible = false; return pixels(); }; let seen = 0, view = null;
     try {
       for (const o of [...this.back].reverse()) {
-        const ago = ctx.time - o.t; if (ago < 0.4) { seen = ago; continue; } set(o); p.copy(at).project(c); if (!(p.z < 1 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95)) { why = 'outside the picture'; break; }
-        const k = (Math.floor((p.y + 1) / 2 * h) * w + Math.floor((p.x + 1) / 2 * w)) * 4, plain = show(), front = show(this.near, -40), inside = show(this.deep, 200); if (apart(plain, front, k) < 40) { why = 'behind something else'; break; } if (apart(plain, inside, k) > 25) { why = 'not drawn: no cloud where the glider meets one'; break; } seen = ago;
+        set(o); p.copy(deep).project(c); const ago = ctx.time - o.t, miss = (why, px) => { whys[why] = (whys[why] || 0) + 1; view ||= { px: px || shot(this.deep), x: (p.x + 1) / 2, y: (1 - p.y) / 2, ago, behind: p.z >= 1, ...this.ray(c.position, deep) }; };
+        if (!(p.z < 1 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95)) { miss('outside the picture'); continue; } if (D(c.position) > 0.2) { miss('the camera is in cloud itself'); continue; }
+        const far = c.position.distanceTo(deep), k = (Math.floor((p.y + 1) / 2 * h) * w + Math.floor((p.x + 1) / 2 * w)) * 4; this.deep.on = false; const plain = shot(this.deep); this.deep.position.copy(deep); this.deep.scale.setScalar(far * Math.tan(c.fov * Math.PI / 360) * 0.025); this.deep.on = true; const ball = shot(this.deep); this.deep.on = false;
+        if (apart(plain, ball, k) > 25) miss('no cloud drawn over a place deep inside it', plain); else seen += 0.25;
       }
-    } finally { set(was); ctx.env.clouds?.reset(); } return { seen, why };
+    } finally { set(was); ctx.env.clouds?.reset(); }
+    return { seen, why: Object.entries(whys).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} x ${k}`).join(', '), view, moved: near };
+  }
+  // What the sky's own arithmetic says about the line of sight to the place: metres from the camera, metres of clear air just in front of the place
+  // (0: the camera's line runs through cloud all the way to it), and metres of thick cloud on the 200 m behind it (little: the line only grazes the tower).
+  ray(from, at) {
+    const d = V().copy(at).sub(from), far = d.length(), q = V(), dens = m => ctx.env.cloudDensity(q.copy(from).addScaledVector(d, m / far)); let wall = 0, clear = 0, thick = 0;
+    for (let m = far; m > 0 && dens(m) > 0.02; m -= 4) wall = far - m + 4; for (let m = far - wall - 4; m > 0 && dens(m) <= 0.02; m -= 8) clear += 8; for (let m = far; m < far + 200; m += 5) if (dens(m) > 0.5) thick += 5;
+    return { far, wall, clear: Math.min(clear, far), thick };
   }
   // One line for the report; fails for a wall that came without warning, and for a stay inside that is too long.
   say(r, name) {
-    if (this.now) this.now = null; if (!this.visits.length) return r.note(`${name}: never inside a tower`); const late = this.visits.filter(v => v.seen !== null && v.seen < LIM.warn).sort((a, b) => a.seen - b.seen)[0], long = this.visits.reduce((a, v) => v.inside > a.inside ? v : a), v = late || this.visits[0];
-    r.ok(!late, `${name}: ${late ? 'flies into a tower without warning' : 'flies into a tower that was in plain sight'} (t=${f1(v.t)}): seen for ${f1(v.seen)} s before (at least ${LIM.warn})${v.why ? `, before that ${v.why}` : ''}`); r.ok(long.inside <= LIM.white, `${name}: longest stay inside a tower ${f1(long.inside)} s (t=${f1(long.t)}), limit ${LIM.white}`);
+    if (this.now) this.now = null; if (!this.visits.length) return r.note(`${name}: never inside a tower`); const walls = this.visits.filter(v => v.sight && !v.sight.thin), late = walls.filter(v => v.sight.seen < LIM.warn).sort((a, b) => a.sight.seen - b.sight.seen)[0], long = this.visits.reduce((a, v) => v.inside > a.inside ? v : a), v = late || walls[0];
+    if (v) r.ok(!late, `${name}: ${late ? 'flies into a tower without warning' : 'flies into a tower that was in plain sight'} (t=${f1(v.t)}): ${sightSays(v)}, at least ${LIM.warn}`); else r.note(`${name}: inside a tower ${this.visits.length} times, none of them a wall that was asked about (${this.visits.slice(0, 3).map(sightSays).join('; ')})`);
+    if (late) { const pic = wallPicture(`${this.tag || 'towers'}-wall-${late.t.toFixed(1)}s`, late.sight); if (pic) r.pictures.push(pic); }
+    r.ok(long.inside <= LIM.white, `${name}: longest stay inside a tower ${f1(long.inside)} s (t=${f1(long.t)}), limit ${LIM.white}`);
   }
-  dispose() { this.group.removeFromParent(); this.near.geometry.dispose(); this.near.material.dispose(); }
+  dispose() { this.group.removeFromParent(); this.deep.geometry.dispose(); this.deep.material.dispose(); }
+}
+// What the player saw the first time, counting back from the tower, that the wall was not in plain sight, with a ring round the place deep in the wall
+// that was asked about. For whoever must decide whether a player could have seen it coming.
+const sightSays = v => !v.sight ? (v.since < AGAIN ? `back inside ${f1(v.since)} s after leaving one, so not asked` : 'not looked back from') : v.sight.thin ? v.sight.why : `a place deep in the wall was in plain sight for ${f1(v.sight.seen)} s of the ${AGAIN} s before${v.sight.why ? '; else ' + v.sight.why : ''}`;
+const wallSays = v => v.view ? `the place is ${f1(v.view.far)} m from the camera; the cloud begins ${f1(v.view.wall)} m before it, after ${f1(v.view.clear)} m of clear air; ${f1(v.view.thick)} m of thick cloud on the 200 m behind it` : '';
+export function wallPicture(name, v) {
+  if (!v.view) return null; const [w, h] = size(), { px, x, y, ago, behind } = v.view, cx = Math.min(Math.max(x, 0.03), 0.97) * w, cy = Math.min(Math.max(y, 0.05), 0.95) * h, off = behind || x < 0 || x > 1 || y < 0 || y > 1;
+  return picture(name, px, w, h, g => { g.lineWidth = Math.max(2, w / 320); g.strokeStyle = '#ff3df2'; g.beginPath(); if (off) { g.moveTo(cx - w / 40, cy - w / 40); g.lineTo(cx + w / 40, cy + w / 40); g.moveTo(cx + w / 40, cy - w / 40); g.lineTo(cx - w / 40, cy + w / 40); } else g.arc(cx, cy, w / 28, 0, 7); g.stroke();
+    g.font = `${Math.round(w / 45)}px sans-serif`; g.fillStyle = '#000a'; g.fillRect(0, 0, w, w / 30); g.fillStyle = '#fff'; g.fillText(`${f1(ago)} s before the glider is inside a tower. ${off ? 'Cross: the place deep in its wall is ' + (behind ? 'behind the player' : 'outside the picture') : 'Ring: a place deep in its wall'}. Of 18 looks back: ${v.why}`, 6, w / 42);
+    g.fillStyle = '#000a'; g.fillRect(0, h - w / 30, w, w / 30); g.fillStyle = '#fff'; g.fillText(wallSays(v), 6, h - w / 110); });
 }
 
-// One flight plan from the coming of the shape to the tail's dive.
-export async function flown(name) {
-  const r = report(), S = new Scene(), pilot = new Pilot(name), walls = new Walls(), end = frameOf(pilot.plan.end), sp = ctx.creature.spine, f = sp.frame(0), up = s => over(sp.frame(s, f).pos), track = { glider: new Track(S, LIM.glider, false), mist: new Track(S, LIM.mist), veil: new Track(S, LIM.veil), head: new Track(S, LIM.head), thin: new Track(S, LIM.thin) };
-  const heads = [], tails = [], saw = { mist: 0, wing: 0, body: 0 }; let burst = 0, dive = 0, high = false, next = frameOf(START), last = START - 0.5;
+// One flight plan from the coming of the shape to the tail's dive. steps: other keys than the plan's, for a trial.
+export async function flown(name, steps = null) {
+  const r = report(), S = new Scene(), pilot = new Pilot(name), walls = Object.assign(new Walls(), { tag: 'fly-' + name }), end = frameOf(pilot.plan.end), sp = ctx.creature.spine, f = sp.frame(0), up = s => over(sp.frame(s, f).pos), track = { glider: new Track(S, LIM.glider, false), mist: new Track(S, LIM.mist), veil: new Track(S, LIM.veil), head: new Track(S, LIM.head), thin: new Track(S, LIM.thin) };
+  if (steps) pilot.plan.steps = steps; const heads = [], tails = [], saw = { mist: 0, wing: 0, body: 0 }; let burst = 0, dive = 0, high = false, next = frameOf(START), last = START - 0.5;
   try {
     for (let n = 0; n <= end && !(dive && ctx.time > dive + 1); n = frameOf(ctx.time)) {
       pilot.due(); pilot.step(next - n <= WARM); walls.step(); if (ctx.director.phase === 'breach' && !burst && up(0.02) > 10) { burst = ctx.time; next = Math.min(next, frameOf(burst) + WARM); }
@@ -180,10 +208,13 @@ checks.towers = async () => {
     });
   }
   for (let i = 0; i < WANDERERS; i++) { let until = 60, keys = []; fly(`wanderer ${i + 1}`, (n, key) => { if (n < until) return; for (const k of keys) key(k, false); keys = [[null, 'KeyA', 'KeyD'][Math.floor(rand() * 3)], [null, null, 'ArrowUp', 'ArrowDown'][Math.floor(rand() * 4)], rand() < 0.35 ? 'Space' : null].filter(Boolean); for (const k of keys) key(k, true); until = n + 30 + Math.floor(rand() * 200); }); }
-  const inside = all.filter(v => v.inside > 0.1), looked = inside.filter(v => v.seen !== null), late = looked.filter(v => v.seen < LIM.warn).sort((x, y) => x.seen - y.seen), long = [...inside].sort((x, y) => y.inside - x.inside), say = v => `${v.name}, t=${f1(v.t)}: ${v.seen === null ? 'not looked back from' : `seen for ${f1(v.seen)} s before`}${v.why ? `, until then ${v.why}` : ''}, ${f1(v.inside)} s inside`;
+  const inside = all.filter(v => v.inside > 0.1), walls = inside.filter(v => v.sight && !v.sight.thin), thin = inside.filter(v => v.sight?.thin), again = inside.filter(v => v.since < AGAIN), late = walls.filter(v => v.sight.seen < LIM.warn).sort((x, y) => x.sight.seen - y.sight.seen), long = [...inside].sort((x, y) => y.inside - x.inside), say = v => `${v.name}, t=${f1(v.t)}, ${f1(v.inside)} s inside: ${sightSays(v)}`;
   r.ok(close >= 20, `${f1(air / 60)} minutes in the air, ${HUNTERS} flights that hunt towers, ${WANDERERS} that wander; ${close} times within 700 m of a tower that was steered at (at least 20, or this proves nothing)`);
-  r.ok(!late.length, `flown into a tower without warning: ${late.length} of ${looked.length} times that were looked at, ${inside.length} in all (the wall must have been in plain sight for ${LIM.warn} s before)`); for (const v of late.slice(0, 3)) r.note('  ' + say(v));
+  r.ok(!late.length, `flown into a tower without warning: ${late.length} of ${walls.length} walls that were looked at (${inside.length} times inside in all: ${again.length} back within ${AGAIN} s of leaving one, ${thin.length} wisps or thin edges, ${inside.length - walls.length - again.length - thin.length} not looked at). A place deep in the wall must have been in plain sight for ${LIM.warn} of the ${AGAIN} s before`);
+  for (const v of late.slice(0, 4)) { r.note('  ' + say(v)); if (v.sight.view) r.note('    ' + wallSays(v.sight)); const pic = wallPicture(`towers-${v.name.replace(' ', '-')}-${v.t.toFixed(1)}s`, v.sight); if (pic) r.pictures.push(pic); }
+  for (const v of walls.filter(v => !late.includes(v)).slice(0, 12)) r.note('  ' + say(v));
   r.ok(!long.length || long[0].inside <= LIM.white, `longest stay inside a tower: ${long.length ? f1(long[0].inside) + ' s' : 'none'}, limit ${LIM.white} s`); for (const v of long.slice(0, 2)) r.note('  ' + say(v));
+  r.note('not proven yet: no fault has been put in for this check (tools/checks/faults.mjs), so a pass says little');
   return r;
 };
 // The middles of the towers in front, nearest first: from each cloud top that stands 150 m above the glider uphill to its peak.

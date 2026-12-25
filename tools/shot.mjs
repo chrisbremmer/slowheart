@@ -4,6 +4,7 @@
 //   node tools/shot.mjs ... --cam chase            forces the player's camera; --js "code" runs in the page before each picture
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { parseArgs } from 'node:util';
 import { open } from './browser.mjs';
+import { help } from './checks/help.mjs'; help(import.meta.url);
 const { values: a } = parseArgs({ options: { root: { type: 'string', default: '.' }, out: { type: 'string' }, moments: { type: 'string', default: 'glide' }, size: { type: 'string', default: '1920x1080' }, query: { type: 'string', default: '' }, seq: { type: 'string' }, count: { type: 'string', default: '12' }, every: { type: 'string', default: '0.5' }, cam: { type: 'string' }, js: { type: 'string' }, ui: { type: 'boolean', default: false }, url: { type: 'string' }, jobs: { type: 'string', default: '2' } } });
 if (!a.out) { console.error('--out DIR is required (keep it outside the repo)'); process.exit(2); }
 fs.mkdirSync(a.out, { recursive: true });
