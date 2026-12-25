@@ -7,19 +7,23 @@ import { Autopilot } from './core/autopilot.js';
 import { afterLoss, firstGuess, isChoice, Pace, remember, remember30, rememberLoss, seen30 } from './core/quality.js';
 import { Env } from './env/env.js';
 import { Creature } from './creature/creature.js';
+import { Baker } from './creature/bake.js';
+import { makeRustMaps } from './creature/iron/rust.js';
 import { Flight } from './flight/flight.js';
 import { Input } from './input/input.js';
 import { buildGlider } from './glider/glider.js';
 import { Fx } from './fx/fx.js';
+import { bake as bakeSpray } from './fx/bake.js';
 import { Audio } from './audio/audio.js';
 import { Ui } from './ui/ui.js';
 import { loadSettings } from './ui/settings.js';
+import { Rehearsal } from './ui/rehearsal.js';
 
 const params = new URLSearchParams(location.search), TEST = params.has('test');
 const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = false; renderer.setClearColor(0, 0);
-renderer.info.autoReset = false;
+renderer.info.autoReset = false; renderer.debug.checkShaderErrors = TEST; // each check is a question to the graphics card that waits for its answer
 // The player's choices come first: every part may read ctx.settings and ctx.quality from its constructor on.
 // Quality: ?q= in the address, then the player's own choice, then a measured guess. Tests always get 'high' unless they ask.
 const settings = loadSettings(), pace = new Pace(seen30()), pixelRatio = () => TEST ? 1 : Math.max(0.5, Math.min(devicePixelRatio, 1920 / Math.max(innerWidth, 1), Math.sqrt(1920 * 1080 / Math.max(innerWidth * innerHeight, 1)), 1.5)); // about the pixels of a full HD screen at most, whatever the shape of the window
@@ -29,7 +33,11 @@ const forced = TEST || !!params.get('q'), quality = guess?.level || params.get('
 const ctx = { renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(62, 16 / 9, 1, 40000), U, time: 0, autoplay: params.has('auto'), settings, quality, replaying: false, test: TEST, events: new EventTarget() };
 ctx.input = new Input(ctx); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx);
 ctx.env = new Env(ctx); ctx.creature = new Creature(ctx.director.pilot.view); ctx.flight = new Flight(ctx);
-ctx.fx = new Fx(ctx); ctx.audio = new Audio(ctx); ctx.ui = new Ui(ctx);
+ctx.fx = new Fx(ctx);
+// Shader programs that are asked for together are linked side by side, off this thread. So this comes first of all: a part may offer early() to ask for
+// what its build() bakes with; the small bakes are rehearsed. Before either, the list of all programs the game is known to need. The sound is worked out meanwhile.
+const first = new Rehearsal(ctx); await first.recall(quality); ctx.env.early?.(); first.early([r => { const b = new Baker(r); b.hide(8, 8); b.hide(8, 8, [0, 0, 1, 1]); b.tile(0, 8, 1); }, makeRustMaps, bakeSpray]);
+ctx.audio = new Audio(ctx); ctx.ui = new Ui(ctx);
 const parts = [ctx.input, ctx.autopilot, ctx.director, ctx.creature, ctx.flight, ctx.fx, ctx.audio];
 let fixedCam = null;
 
@@ -60,13 +68,15 @@ function draw() {
 }
 // ---- the loop ----
 const LONG = 250; // ms. Past this the page was away or the computer stalled: go on from where it stopped instead of catching up
+// Safari shows a page inside another page at 20 to 30 pictures a second until it is clicked. That says nothing about the graphics card.
+const HELD = self !== top && 'GestureEvent' in window;
 const times = []; let running = false, lost = false, last = 0, due = 0;
 function loop(now) {
   if (!running) return; due = requestAnimationFrame(loop); if (last && now <= last) return; // switched off and on within one frame
   let raw = last ? now - last : 16.7; const gap = !last || raw > LONG; last = now; if (gap) { raw = 16.7; if (times.length) pace.restart(); }
   times.push(raw); if (times.length > 240) times.shift();
   if (devicePixelRatio !== seenRatio && !sizeDue) sizeDue = now;
-  const calm = ctx.director.phase !== 'breach' && ctx.director.next - ctx.time > 4; if (pace.frame(raw, calm)) paced();
+  const calm = ctx.director.phase !== 'breach' && ctx.director.next - ctx.time > 4; if (!(HELD && !ctx.game.started) && pace.frame(raw, calm)) paced();
   if (sizeDue && now >= sizeDue) resize();
   simulate(Math.min(raw / 1000, 1 / 20)); draw();
 }
@@ -76,7 +86,7 @@ document.addEventListener('visibilitychange', () => { last = 0; });
 // The player's own choice of quality ends the automatic one. The level itself starts with the next page load, the full number of pixels at once.
 ctx.events.addEventListener('settings', e => { if (e.key !== 'quality') return; const was = pace.scale; remember(null); pace.on = auto(); pace.reset(); if (pace.scale === was) return; if (running) sizeDue = 1; else { resize(); draw(); } });
 // A lost graphics card takes every baked texture with it: stop, let the interface say so and offer a reload.
-canvas.addEventListener('webglcontextlost', () => { lost = true; run(false); if (!forced) rememberLoss(quality); ctx.audio.setPaused(true); document.exitPointerLock?.(); }); // the pointer comes back, or nobody could press the button
+canvas.addEventListener('webglcontextlost', () => { lost = true; run(false); if (!forced && !document.hidden) rememberLoss(quality); ctx.audio.setPaused(true); document.exitPointerLock?.(); }); // the pointer comes back, or nobody could press the button
 const pct = (a, p) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : 0;
 const r1 = x => Math.round(x * 10) / 10;
 
@@ -88,7 +98,7 @@ ctx.game = {
   pause(on) { if (!this.started || lost) return; this.paused = on; ctx.audio.setPaused(on); run(!on); ctx.events.dispatchEvent(new Event('pause')); },
 };
 window.SH = {
-  isReady: false, ctx, MOMENTS, run, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { simulate(dt); draw(); } },
+  isReady: false, ctx, first, MOMENTS, run, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { simulate(dt); draw(); } },
   // Jump to a named moment. Critics' cameras freeze the world and let temporal effects settle.
   // Nothing is heard or written while the flight is replayed: ctx.replaying is true.
   goto(name, camOverride) {
@@ -117,21 +127,28 @@ window.SH = {
   },
 };
 async function boot() {
-  const jobs = [['Gathering clouds', ctx.env], ['Waking something old', ctx.creature], ['Folding wings', ctx.flight], ['Raising spray', ctx.fx]];
-  ctx.ui.build();
-  for (let i = 0; i < jobs.length; i++) { ctx.ui.progress(i / (jobs.length + 1), jobs[i][0]); await new Promise(r => setTimeout(r)); await jobs[i][1].build(f => ctx.ui.progress((i + f) / (jobs.length + 1), jobs[i][0])); }
-  ctx.glider = await buildGlider(ctx); ctx.flight.object.add(ctx.glider.object);
-  ctx.scene.add(ctx.creature.object, ctx.flight.object, ctx.fx.object); addEventListener('resize', onResize); resize(); reset();
+  const wings = { object: ctx.flight.object, async build() { await ctx.flight.build(); ctx.glider = await buildGlider(ctx); ctx.flight.object.add(ctx.glider.object); } };
+  // Each part: its share of the wait, the words, what to bring up to date before it is drawn for the first time, and from which point of its own
+  // build() on it asks the graphics card for no more answers. From there on the card can finish the materials of the parts before it, unnoticed.
+  const jobs = [[0.10, 'Folding wings', wings], [0.30, 'Gathering clouds', ctx.env, () => ctx.glider.update(1 / 60, ctx.flight)], [0.30, 'Waking something old', ctx.creature, () => ctx.creature.update(0), 0.6], [0.10, 'Raising spray', ctx.fx, null, 0]];
+  let done = 0; const work = f => new Promise(r => setTimeout(r)).then(f); ctx.ui.build(); await first.breathe();
+  for (const [share, text, part, look, calm = 2] of jobs) {
+    ctx.ui.progress(done, text); await work(() => part.build(f => { ctx.ui.progress(done + share * f, text); if (f >= calm) first.now(); first.seek(part.object); })); done += share;
+    if (part.object) ctx.scene.add(part.object); if (look) first.note(() => { look(); draw(); }); await first.breathe();
+  }
+  ctx.ui.progress(done, 'Almost there'); addEventListener('resize', onResize); resize();
   // Compile and draw everything once before play, so nothing compiles in the air.
-  ctx.ui.progress(jobs.length / (jobs.length + 1), 'Almost there'); await renderer.compileAsync(ctx.scene, ctx.camera);
-  // Everything is drawn once at full, also what would skip itself from here (no instances in view, an empty draw range, hidden until a hard turn):
+  // Everything is drawn at full, also what would skip itself from here (no instances in view, an empty draw range, hidden until a hard turn):
   // the graphics card only finishes building a material at its first real draw, and in the air that is a stop of a tenth of a second.
-  simulate(1 / 60); const kept = [];
-  ctx.scene.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isLine) return; const g = o.geometry, own = Object.hasOwn(o, 'onBeforeRender'); kept.push([o, o.frustumCulled, o.visible, own ? o.onBeforeRender : null, g.instanceCount, g.drawRange.start, g.drawRange.count]); o.frustumCulled = false; o.visible = true; if (own) o.onBeforeRender = () => {}; if (g.instanceCount === 0) g.instanceCount = 1; g.setDrawRange(0, Infinity); });
-  draw(); draw();
-  for (const [o, culled, seen, hook, n, start, count] of kept.reverse()) { o.frustumCulled = culled; o.visible = seen; if (hook) o.onBeforeRender = hook; if (n === 0) o.geometry.instanceCount = 0; o.geometry.setDrawRange(start, count); }
-  // Fly to 13 s without drawing, past the moment the creature plans its leap (12.4 s): the first time costs 10 ms, with the code already compiled about 5.
-  reset(); for (const h = 1 / 60; ctx.time < 13;) { ctx.time += h; ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
-  reset(); ctx.ui.progress(1, ''); ctx.ui.ready(); SH.isReady = true; if (!TEST) { ctx.autoplay = true; run(true); }
+  const all = first.play(() => {
+    reset(); simulate(1 / 60); const kept = [];
+    ctx.scene.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isLine) return; const g = o.geometry, own = Object.hasOwn(o, 'onBeforeRender'); kept.push([o, o.frustumCulled, o.visible, own ? o.onBeforeRender : null, g.instanceCount, g.drawRange.start, g.drawRange.count]); o.frustumCulled = false; o.visible = true; if (own) o.onBeforeRender = () => {}; if (g.instanceCount === 0) g.instanceCount = 1; g.setDrawRange(0, Infinity); });
+    draw(); draw();
+    for (const [o, culled, seen, hook, n, start, count] of kept.reverse()) { o.frustumCulled = culled; o.visible = seen; if (hook) o.onBeforeRender = hook; if (n === 0) o.geometry.instanceCount = 0; o.geometry.setDrawRange(start, count); }
+  }, f => ctx.ui.progress(done + 0.12 * f, 'Almost there'));
+  // Fly to 20 s without drawing, past the moments the creature looks for its first leap, lays it (13.4 s; 18.3 s in a later way of moving) and
+  // first leans away from the player (19.4 s): the first time each costs 5 to 10 ms more than later, and that would be one long frame in the air.
+  reset(); for (const h = 1 / 60; ctx.time < 20;) { ctx.time += h; ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
+  await all; first.end(); reset(); ctx.ui.progress(0.97, 'Almost there'); ctx.ui.ready(); SH.isReady = true; if (!TEST) { ctx.autoplay = true; run(true); }
 }
 boot().catch(e => { console.error(e); ctx.ui.failed('Slowheart could not start: ' + e.message); });
