@@ -48,6 +48,6 @@ console.log('\nThe same everywhere');
   const ref = []; fly(5, turn, { fps: 120, each: (s, t) => ref.push([t, s.l, s.r]) }); const at = t => ref.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);
   for (const fps of [30, 60, 75, 144]) { let off = 0; fly(5, turn, { fps, each: (s, t) => { const q = at(t); off = Math.max(off, Math.abs(q[1] - s.l), Math.abs(q[2] - s.r)); } }); check(`${fps} against 120 frames a second: tips off by at most`, off, 0, 0.07, 'm'); }
   const a = fly(4, turn), b = fly(4, turn); check('the same flight twice', Math.abs(a.l - b.l) + Math.abs(a.r - b.r), 0, 0);
-  const t = process.hrtime.bigint(); for (let i = 0; i < 2000; i++) { ctx.time += 1 / 60; g.update(1 / 60, ctx.flight); } check('cost of an update without drawing', Number(process.hrtime.bigint() - t) / 2e9, 0, 0.12, 'ms');
+  const t = process.cpuUsage(); for (let i = 0; i < 2000; i++) { ctx.time += 1 / 60; g.update(1 / 60, ctx.flight); } const c = process.cpuUsage(t); check('processor time of an update without drawing', (c.user + c.system) / 2e6, 0, 0.12, 'ms'); // not the clock on the wall: other programs may be busy
 }
 console.log(bad ? `\n${bad} out of range` : '\nall in range'); process.exit(bad ? 1 : 0);

@@ -1,5 +1,5 @@
 // The glider and its pilot. Nose toward -Z, right wing toward +X, about 10.5 m span, origin at the centre of mass.
-// frame.js cuts wood, brass and wire; cloth.js the canvas; pilot.js the body; trail.js scarf and vapour; shaders.js paints and bends it all.
+// frame.js cuts wood, brass and wire; cloth.js the canvas; pilot.js the body; trail.js the scarf; shaders.js paints and bends it all.
 import * as THREE from 'three';
 import { U, SUN_DIR, steps } from '../core/shared.js';
 import { LIGHT_UNIFORMS } from '../env/lighting.js';
@@ -8,7 +8,7 @@ import { wing } from './shape.js';
 import { buildFrame } from './frame.js';
 import { buildCloth } from './cloth.js';
 import { buildPilot } from './pilot.js';
-import { Scarf, Vapour } from './trail.js';
+import { Scarf } from './trail.js';
 import { BODY_VERT, BODY_FRAG, CLOTH_VERT, CLOTH_FRAG, WIRE_VERT, WIRE_FRAG, ROD_VERT, ROD_FRAG, SHADOW_VERT, SHADOW_FRAG } from './shaders.js';
 
 // Bars and wires are drawn after the mist (order 20 to 22 in src/fx), which would otherwise paint over what is too thin to write its depth.
@@ -71,13 +71,12 @@ export async function buildGlider(ctx) {
   const rods = rodGeometry(lite.rods), rod = { side: THREE.DoubleSide, transparent: true, uniforms: { ...base, uRes: U.uRes }, vertexShader: ROD_VERT, fragmentShader: ROD_FRAG };
   add(rods, new THREE.ShaderMaterial({ ...rod, depthWrite: false, premultipliedAlpha: true }), AFTER_MIST); add(rods, new THREE.ShaderMaterial({ ...rod, colorWrite: false, defines: { CORE: 1 } }), AFTER_MIST + 0.1);
   const scarf = new Scarf({ ...rig, ...shade.uniforms }); scarf.mesh.geometry.boundingSphere = new THREE.Sphere(V(0, 0.4, 0.4), 6.8); scarf.mesh.onBeforeRender = pick; object.add(scarf.mesh); shade.maps[0].scene.add(scarf.caster);
-  const vapour = new Vapour(ctx); ctx.scene.add(vapour.mesh);
 
   // State that lags the flight: springs for wings, surfaces, body and head.
   // The wings swing about once a second and take two or three swings to come to rest, the outer half later than the inner: that is what makes them look long and heavy.
   const S = { l: new Spring(6.4, 0.34), r: new Spring(6.7, 0.34), tl: new Spring(5.0, 0.30), tr: new Spring(5.2, 0.30), hx: new Spring(11, 0.8), hy: new Spring(10, 0.8), lean: new Spring(4.2, 0.72), pull: new Spring(4.2, 0.75), turn: new Spring(4.5, 0.85), nod: new Spring(4.5, 0.85), load: new Spring(9, 0.8), rate: new Spring(12, 0.8) };
-  const q0 = new THREE.Quaternion(), dq = new THREE.Quaternion(), inv = new THREE.Quaternion(), om = V(), sun = V(), d = V(), tips = [V(), V()], tipAt = [wing(-1, 9.8, 1), wing(1, 9.8, 1)], amount = [0, 0], one = V(1, 1, 1), M = new THREE.Matrix4(); let last = Infinity, phase = 0, t = 0, tick = 0;
-  const reset = f => { q0.copy(f.quat); for (const k of ['l', 'r', 'tl', 'tr']) S[k].zero(0.14); for (const k of ['hx', 'hy', 'lean', 'pull', 'turn', 'nod', 'rate']) S[k].zero(); S.load.zero(1); phase = 0; t = 0; tick = 0; amount[0] = amount[1] = 0; scarf.reset(); vapour.reset(); };
+  const q0 = new THREE.Quaternion(), dq = new THREE.Quaternion(), inv = new THREE.Quaternion(), om = V(), sun = V(), d = V(), one = V(1, 1, 1), M = new THREE.Matrix4(); let last = Infinity, phase = 0, t = 0, tick = 0;
+  const reset = f => { q0.copy(f.quat); for (const k of ['l', 'r', 'tl', 'tr']) S[k].zero(0.14); for (const k of ['hx', 'hy', 'lean', 'pull', 'turn', 'nod', 'rate']) S[k].zero(); S.load.zero(1); phase = 0; t = 0; tick = 0; scarf.reset(); };
   const api = {
     object,
     update(dt, f) {
@@ -99,15 +98,12 @@ export async function buildGlider(ctx) {
       const u = rig, shake = Math.sin(phase * 1.31) * 0.005 * k * calm; u.uWing.value.set(clamp(S.l.x, -0.4, 1.0), clamp(S.r.x, -0.4, 1.0), -S.hx.x * 0.15 + S.hy.x * -0.02 + shake, S.hx.x * 0.15 - S.hy.x * 0.02 - shake);
       u.uTip.value.set(clamp(S.tl.x - S.l.x, -0.4, 0.4), clamp(S.tr.x - S.r.x, -0.4, 0.4), 0, 0);
       u.uTail.value.set(-0.25 * S.hy.x + om.x * 0.03 + 0.04 + shake, -0.24 * S.hx.x + om.z * 0.02, 0, 0); u.uBody.value.set(S.lean.x, S.pull.x, S.turn.x, S.nod.x); u.uAir.value.set(clamp(0.55 + 0.45 * S.load.x, -0.6, 2.4), clamp((0.14 + 0.24 * k * k) * (0.4 + 0.6 * calm) + rough * 0.9, 0, 1.6), phase, Math.sin(t * 1.9) - 7 * smooth(1.2, 5, S.load.x)); // a hard pull presses the pilot down into the sling
-      wet.uWet.value.x = 0.38; rot.uRot.value.setFromMatrix4(M.makeRotationFromQuaternion(f.quat)); scarf.update(dt, f.quat, f.vel, speed); 
+      wet.uWet.value.x = 0.38; rot.uRot.value.setFromMatrix4(M.makeRotationFromQuaternion(f.quat)); scarf.update(dt, f.quat, f.vel, speed);
       const level = seen(ctx.camera, f.pos) > AFAR ? 0 : 1; // the camera has already moved this frame
       if (tick++ % (level ? 3 : 2) === 0 || level !== shade.level) shade.render(sun.copy(SUN_DIR).applyQuaternion(inv), Math.max(S.l.x, S.r.x), level);
-      // Vapour needs damp air as well as a hard pull: only right over the cloud tops, or inside them.
-      const damp = f.skimKind === 'cloud' ? smooth(70, 20, f.skim) : 0, hard = damp * smooth(1.8, 3.6, S.load.x) * smooth(38, 60, speed); amount[0] = hard * (0.75 + 0.25 * smooth(-1, 1, -om.z)); amount[1] = hard * (0.75 + 0.25 * smooth(-1, 1, om.z));
-      for (let i = 0; i < 2; i++) { const s = i ? S.r.x : S.l.x; tips[i].copy(tipAt[i]); tips[i].y += s + (i ? u.uTip.value.y : u.uTip.value.x); tips[i].applyQuaternion(f.quat).add(f.pos); } vapour.update(dt, tips, amount);
     },
   };
   const count = k => [...new Set(all.map(q => q.geometry)), scarf.mesh.geometry].reduce((n, g) => n + g.userData[k][1] / 3, 0); api.stats = { triangles: count('close'), afar: count('afar'), chase: count('chase') };
   for (const level of [1, 0]) shade.render(SUN_DIR, 0.14, level); // both maps are made now, not in the air
-  api.debug = { S, rig, amount }; return api;
+  api.debug = { S, rig }; return api;
 }

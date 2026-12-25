@@ -1,6 +1,6 @@
-// Things that follow the glider with a life of their own: the scarf, and the vapour the wing tips wring from damp air.
+// What follows the pilot with a life of its own: the scarf.
 import * as THREE from 'three';
-import { GLSL_NOISE, U } from '../core/shared.js';
+import { GLSL_NOISE } from '../core/shared.js';
 import { GLSL_LIGHT, LIGHT_UNIFORMS } from '../env/lighting.js';
 import { V, clamp, smooth } from './kit.js';
 const NODES = 14, STEP = 1 / 120;
@@ -70,42 +70,3 @@ void main() {
   vec3 c = alb * (sun * (max(nl, 0.0) * 0.9 + max(nl * 0.5 + 0.5, 0.0) * 0.10) + shAmbient(n)) + vec3(0.27, 0.030, 0.014) * 0.42 * (sun * max(-nl, 0.0) * (0.7 + pow(max(dot(-v, uSunDir), 0.0), 3.0)) + shAmbient(-n) * 0.5);
   c += (alb * 1.5 + 0.02) * (sun * 0.35 + shAmbient(n)) * pow(1.0 - nv, 3.5) * 0.7; gl_FragColor = vec4(shAtmosphere(c, vW), 1.0);
 }`;
-
-const SAMPLES = 40, GAP = 0.9;
-export class Vapour {
-  constructor(ctx) {
-    this.ctx = ctx; this.warm = 6; this.heads = [V(), V()]; this.pts = [0, 1].map(() => Array.from({ length: SAMPLES }, () => ({ p: V(), s: 0, age: 9, d: 0 })));
-    const g = new THREE.BufferGeometry(), nv = SAMPLES * 2 * 2; this.pos = new Float32Array(nv * 3); this.dir = new Float32Array(nv * 3); this.dat = new Float32Array(nv * 4);
-    const I = []; for (let k = 0; k < 2; k++) for (let i = 0; i < SAMPLES - 1; i++) { const a = (k * SAMPLES + i) * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    const at = (n, a, s) => { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, b); return b; };
-    this.bufs = [at('position', this.pos, 3), at('aDir', this.dir, 3), at('aDat', this.dat, 4)]; g.setIndex(I);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, side: THREE.DoubleSide, uniforms: { ...LIGHT_UNIFORMS, uRes: U.uRes },
-      vertexShader: /* glsl */`attribute vec3 aDir; attribute vec4 aDat; uniform vec2 uRes; varying vec3 vW; varying vec4 vD; void main() {
-        vec3 e = cameraPosition - position, v = normalize(e), s = normalize(cross(aDir, v)); float px = length(e) * 2.0 / (projectionMatrix[1][1] * uRes.y), w = max(aDat.y, px * 2.2); // never thinner than the screen can show: what is narrower fades
-        vW = position + s * aDat.x * w; vD = aDat; vD.z *= aDat.y / w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); }`,
-      fragmentShader: GLSL_NOISE + GLSL_LIGHT + /* glsl */`varying vec3 vW; varying vec4 vD; void main() {
-        // Shreds of mist wrung out of damp air: they come in puffs, wander off the line and are gone within a wing span or two. No bright core, no edge.
-        float x = vD.x, wn = (shNoise(vec2(vD.w * 0.33, 2.0)) - 0.5) * 0.9, g = max(exp(-(x - wn) * (x - wn) * 5.5) - 0.03, 0.0) * (1.0 - x * x), n = shFbm(vec2(vD.w * 0.42, x * 1.1 + 4.0)), puff = smoothstep(0.34, 0.66, shNoise(vec2(vD.w * 0.21, 9.0)));
-        float near = smoothstep(2.0, 9.0, length(vW - uCamPos)), a = clamp(vD.z * g * smoothstep(0.28, 0.75, n) * (0.25 + 0.75 * puff) * 0.75, 0.0, 0.5) * near;
-        vec3 v = normalize(uCamPos - vW); float m = max(dot(-v, uSunDir), 0.0); vec3 c = shSunColor() * shCloudShadow(vW) * (0.24 + 0.45 * pow(m, 5.0)) + shAmbient(vec3(0.0, 1.0, 0.0));
-        gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * a; }` }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.t = V(); this.reset();
-  }
-  reset() { this.fresh = true; for (const k of this.pts) for (const q of k) { q.s = 0; q.age = 9; q.d = 0; } this.dat.fill(0); }
-  // tips: world positions, amount 0..1
-  update(dt, tips, amount) {
-    let any = 0;
-    for (let k = 0; k < 2; k++) {
-      const list = this.pts[k], tip = tips[k];
-      if (this.fresh) for (const q of list) { q.p.copy(tip); q.s = 0; }
-      const head = list[0]; for (const q of list) q.age += dt;
-      if (list[1].p.distanceToSquared(tip) > GAP * GAP) { const last = list.pop(); last.p.copy(tip); last.s = amount[k]; last.age = 0; last.d = head.d + head.p.distanceTo(tip); list.unshift(last); } else { head.p.copy(tip); head.d = list[1].d + list[1].p.distanceTo(tip); head.s = amount[k]; head.age = 0; }
-      for (let i = 0; i < SAMPLES; i++) {
-        const q = list[i], a = list[Math.max(i - 1, 0)].p, b = list[Math.min(i + 1, SAMPLES - 1)].p, o = (k * SAMPLES + i) * 2, w = 0.10 + 1.30 * Math.sqrt(q.age); this.t.copy(b).sub(a); if (this.t.lengthSq() < 1e-8) this.t.set(0, 0, 1);
-        const al = q.s * smooth(SAMPLES - 1, SAMPLES * 0.45, i) * smooth(0, 0.05, q.age) * Math.exp(-q.age * 5); any = Math.max(any, al);
-        for (let s = 0; s < 2; s++) { const v = o + s; this.pos[v * 3] = q.p.x; this.pos[v * 3 + 1] = q.p.y; this.pos[v * 3 + 2] = q.p.z; this.dir[v * 3] = this.t.x; this.dir[v * 3 + 1] = this.t.y; this.dir[v * 3 + 2] = this.t.z; this.dat[v * 4] = s * 2 - 1; this.dat[v * 4 + 1] = w; this.dat[v * 4 + 2] = al; this.dat[v * 4 + 3] = q.d; }
-      }
-    }
-    this.fresh = false; for (const b of this.bufs) b.needsUpdate = true; this.mesh.visible = any > 0.004 || this.warm-- > 0; // drawn a few times unseen while loading, so its shader is ready
-  }
-}
