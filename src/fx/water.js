@@ -38,10 +38,10 @@ void main() {
   float age = vI.y, sd = vI.w, d = vUv.z, o = log2(max(d * uPix.x * 400.0, 4.0) / 100.0), k = exp2(floor(o)), f = fract(o), mid = smoothstep(0.35, 2.0, age);
   vec4 w = texture(tFall, vec2(vUv.x / 310.0, vUv.y / 9.0) + sd * 2.9, 3.0); vec2 q = vec2(vUv.x + (w.r - 0.42) * 16.0 * min(age * 0.5, 1.5), vUv.y);
   float rag = smoothstep(w.a * 1.7 - 0.45, w.a * 1.7 + 0.35, age), gust = smoothstep(0.40, 0.66, w.a + 0.35 * (w.g - 0.25));   // it leaves the skin here sooner, there later, and most of a torn sheet is holes
-  float body = vI.x * rag * smoothstep(0.04, 0.36, abs(vN.x)) * smoothstep(5.2, 1.8, age) * smoothstep(6.0, 40.0, d) * (0.10 + 1.15 * gust) * mix(1.0, 0.55, mid); if (body < 0.008) discard; body *= cover(vC); if (body < 0.008) discard; float wet = sqrt(min(body * 1.6, 1.0));   // when little is left it still runs in threads, only fewer of them
+  float body = vI.x * rag * smoothstep(0.04, 0.36, abs(vN.x)) * smoothstep(5.2, 1.8, age) * smoothstep(6.0, 40.0, d) * (0.10 + 1.15 * gust) * mix(1.0, 0.55, mid); if (body < 0.008) discard; body *= cover(vC); if (body < 0.008) discard; float skin; contact(vC, 1.0, skin); float wet = sqrt(min(body * 1.6, 1.0)), few = wet * (1.0 - 0.8 * skin);   // before the animal itself no film and few drops: its skin carries its own, and must stay dark and whole behind the water   // when little is left it still runs in threads, only fewer of them
   vec3 g = grain((q + sd * vec2(1000.0, 26.0)) / vec2(100.0, 2.6) / k, f); float rope = g.g, thread = smoothstep(0.78 - 0.26 * wet, 0.92 - 0.20 * wet, g.r);
-  float hard = max(thread * smoothstep(0.85, 0.15, age) * (0.35 + 0.9 * rope), smoothstep(0.98 - 0.72 * wet, 1.16 - 0.72 * wet, g.b) * mix(0.5, 1.0, mid));
-  float tau = body * (0.05 + 0.17 * rope) * mix(1.0, 0.6, mid) + hard * min(wet * 1.9, 1.4), al = 1.0 - exp(-tau * 1.5); if (al < 0.004) discard;
+  float hard = max(thread * smoothstep(0.85, 0.15, age) * (0.35 + 0.9 * rope), smoothstep(0.98 - 0.72 * few, 1.16 - 0.72 * few, g.b) * mix(0.5, 1.0, mid));
+  float tau = body * (0.05 + 0.17 * rope) * mix(1.0, 0.6, mid) * (1.0 - skin) + hard * min(wet * 1.9, 1.4), al = 1.0 - exp(-tau * 1.5); if (al < 0.004) discard;
   vec3 rd = normalize(vP - uCamPos), arc = dot(rd, uSunDir) < -0.55 ? 1.5 * mid * bow(rd) : vec3(0.0); float lit = 0.62 + 0.30 * rope;
   vec3 col = vSun * (lit + 1.05 * hard + arc) + vAmb * (0.72 + 0.35 * hard); gl_FragColor = vec4((col * vThru + vHaze) * al, al);
 }`;
