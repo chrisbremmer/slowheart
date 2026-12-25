@@ -24,8 +24,7 @@ vec4 wakeAt(vec3 p) {
   if (nearWake(p) && e > 0.0 && q.z > 0.0 && q.z < ${GY.toFixed(1)}) {
     float z = clamp(q.z - 0.5, 0.0, ${(GY - 1.001).toFixed(3)}), k = floor(z); vec2 l = clamp(q.xy, 0.5, ${(G - 0.5).toFixed(1)}), s = vec2(${(G * TX).toFixed(1)}, ${(G * TY).toFixed(1)});
     vec2 a = vec2(mod(k, ${TX.toFixed(1)}), floor(k / ${TX.toFixed(1)})) * ${G.toFixed(1)}, b = vec2(mod(k + 1.0, ${TX.toFixed(1)}), floor((k + 1.0) / ${TX.toFixed(1)})) * ${G.toFixed(1)};
-    r = textureLod(tWake, (a + l) / s, 0.0); if (r.w < 399.0 || dot(r.xyz, r.xyz) > 0.01) r = mix(r, textureLod(tWake, (b + l) / s, 0.0), z - k);   // where nothing happens one layer is enough
-    float f = smoothstep(0.0, 14.0, e); r.xyz *= f; r.w = mix(400.0, r.w, f);
+    r = mix(textureLod(tWake, (a + l) / s, 0.0), textureLod(tWake, (b + l) / s, 0.0), z - k); float f = smoothstep(0.0, 14.0, e); r.xyz *= f; r.w = mix(400.0, r.w, f);
   }
   vec2 g = (p.xz - uTrail.xy) / ${(FN * FM).toFixed(1)};
   if (uTrail.z > 0.0 && all(greaterThan(g, vec2(0.0))) && all(lessThan(g, vec2(1.0)))) { vec2 t = textureLod(tTrail, g, 0.0).rg; float h = p.y - t.g; r.y -= t.r * 13.0 * smoothstep(60.0, 10.0, abs(h)); }
@@ -89,7 +88,7 @@ void main() {
     float late = B.z > 0.0 ? 1.0 : smoothstep(2.5, 8.0, B.y), face = late * smoothstep(0.1, 0.95, dot(away, normalize(uEye - A.xy + 0.01)));
     float e2 = q * (1.0 - 0.22 * face) * (1.0 + 0.8 * (na.g - 0.5) + 0.4 * (nb.g - 0.5)), low = smoothstep(A.z - 330.0, A.z - 60.0, p.y), high = smoothstep(A.z + 260.0, A.z + 90.0, p.y);
     float bowl = smoothstep(S * mix(0.85, 1.20, late), S * 0.25, e2), rim = exp(-pow((e2 - S * mix(1.0, 1.28, late)) / (S * 0.42), 2.0)), ring = exp(-pow((q - S - B.y * 30.0) / 75.0, 2.0)) * exp(-B.y / 7.0);
-    vec3 y = vec3(0.0, -135.0 * bowl * mix(0.25, 1.0, late) + (74.0 + 40.0 * exp(-B.y / 3.0) + 34.0 * smoothstep(2.0, 4.5, B.y) * B.w) * (1.0 - 0.42 * face) * rim * clamp(0.52 + 0.95 * (nb.r - 0.40), 0.25, 1.15) + 26.0 * ring, 0.0); y.xz -= away * 34.0 * rim * smoothstep(-0.2, 0.4, na.b - 0.35);
+    vec3 y = vec3(0.0, -135.0 * bowl * mix(0.25, 1.0, late) + (74.0 + 40.0 * exp(-B.y / 3.0) + 34.0 * smoothstep(2.0, 4.5, B.y) * B.w) * (1.0 - 0.42 * face) * rim * clamp(0.35 + 2.0 * (nb.r - 0.40), 0.1, 1.35) + 26.0 * ring, 0.0); y.xz -= away * 34.0 * rim * smoothstep(-0.2, 0.4, na.b - 0.35);
     float k = B.x * low * high * smoothstep(S * 2.9, S * 2.2, q) * max(max(bowl, min(rim * 1.6, 1.0)), min(ring * 1.5, 1.0)) * smoothstep(-2.0, 22.0, best);
     if (k > K) { K = k; Y = y; }
     if (B.z < 0.0) fill = max(fill, (1.0 - B.w) * low * smoothstep(S * 5.0, S * 3.0, q));   // once the tail is under, cloud pours back in and shuts the hole

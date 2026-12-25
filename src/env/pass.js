@@ -4,8 +4,7 @@ const scene = new THREE.Scene(), cam = new THREE.Camera(), geo = new THREE.Buffe
 geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 const mesh = new THREE.Mesh(geo); mesh.frustumCulled = false; scene.add(mesh); scene.matrixWorldAutoUpdate = false;
 export const pass = (uniforms, fragmentShader, extra = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'in vec2 vUv;\n' + fragmentShader, ...extra });
-// Every pass covers its whole target, so what was in it is thrown away: phones and Apple cards would first fetch it from memory.
-export function draw(renderer, material, target = null, layer = 0) { renderer.setRenderTarget(target, layer); if (target && !target.isWebGL3DRenderTarget) renderer.clearColor(); mesh.material = material; renderer.render(scene, cam); }
+export function draw(renderer, material, target = null, layer = 0) { renderer.setRenderTarget(target, layer); mesh.material = material; renderer.render(scene, cam); }
 export const target = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, ...o });
 // 32-bit float targets where the device can draw (and add) into them, 16-bit otherwise.
 export function floatType(renderer) { const g = renderer.getContext(); return g.getExtension('EXT_color_buffer_float') && g.getExtension('EXT_float_blend') ? THREE.FloatType : THREE.HalfFloatType; }

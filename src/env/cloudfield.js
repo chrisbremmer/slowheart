@@ -169,30 +169,15 @@ export function bakeField(renderer, Q) {
     renderer.setRenderTarget(layer); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(ss, cam); draw(renderer, mRes, mac, i);
   }
 
-  // Lobes: three octaves of packed round bumps (r), wisps (g), slow variation (b), and how far the skin of a whole dome faces the sky (a, 0.5 is upright).
-  const raw = volume(LN, LN, LN, {}, THREE.RepeatWrapping), lobe = volume(LN, LN, LN, { minFilter: THREE.LinearMipmapLinearFilter }, THREE.RepeatWrapping);
-  const mLobe = pass({ uZ: { value: 0 } }, HEAD + NOISE + `uniform float uZ; void main(){ vec3 p = vec3(vUv, uZ);
-    vec3 w = p + .035 * vec3(tNoise(p * 5., 5, 1), tNoise(p * 5., 5, 2), tNoise(p * 5., 5, 3)) + .012 * vec3(tNoise(p * 13., 13, 4), tNoise(p * 13., 13, 5), tNoise(p * 13., 13, 6));
-    float b = .56 * tBump(w * 4., 4, 7) + .29 * tBump(w * 9., 9, 8) + .15 * tBump(w * 19., 19, 9);
-    float f = .5 + .55 * tNoise(w * 6., 6, 14) + .4 * tNoise(w * 13., 13, 15) + .25 * tNoise(w * 27., 27, 16);
-    o = vec4(b, f, .5 + .9 * tNoise(p * 2., 2, 17) + .4 * tNoise(p * 5., 5, 18), 1.); }`);
-  for (let z = 0; z < LN; z++) { mLobe.uniforms.uZ.value = (z + 0.5) / LN; draw(renderer, mLobe, raw, z); }
-  // Up is (-0.8, 0.6, 0) here, see LR. Only lookups at p itself can use it, not the smaller ones with their axes changed round.
-  const mUp = pass({ t: { value: raw.texture }, uZ: { value: 0 } }, HEAD + `uniform sampler3D t; uniform float uZ; void main(){ vec3 p = vec3(vUv, uZ), u = vec3(-.8, .6, 0.) * .050; float s = 0.;
-    for (int k = 0; k < 27; k++) { vec3 e = (vec3(k % 3, (k / 3) % 3, k / 9) - 1.) * .018; s += textureLod(t, p + e - u, 0.).r - textureLod(t, p + e + u, 0.).r; } o = vec4(textureLod(t, p, 0.).rgb, clamp(.5 + 1.5 * s / 27., 0., 1.)); }`);
-  for (let z = 0; z < LN; z++) { mUp.uniforms.uZ.value = (z + 0.5) / LN; draw(renderer, mUp, lobe, z); }
-  mipmap(renderer, lobe);
-
   // Far distances: relax a coarse volume so empty space can be crossed in a few long steps.
   let a = volume(FX, FX, FY, { type: THREE.HalfFloatType }), b = volume(FX, FX, FY, { type: THREE.HalfFloatType });
   const soft = target(FX, FX, { type: F, format: THREE.RGFormat });
-  const mF0 = pass({ t: { value: mac.texture }, tL: { value: lobe.texture }, tS: { value: soft.texture }, uZ: { value: 0 } }, HEAD + NOISE + uvw + `uniform sampler3D t, tL; uniform sampler2D tS; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
+  const mF0 = pass({ t: { value: mac.texture }, tS: { value: soft.texture }, uZ: { value: 0 } }, HEAD + NOISE + uvw + `uniform sampler3D t; uniform sampler2D tS; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
     m = m * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; // b: how smooth and veiled the cloud is here. Towers are always crisp; the deck drifts between lumpy and silky over kilometres.
     vec2 p = vUv; float lane = tNoise2(vec2(24. * p.x - 16. * p.y, 8. * p.x + 8. * p.y) + .8 * tNoise2(p * 13., 13, 64), 8, 63), s = .5 + 1.5 * lane + 1.5 * tNoise2(p * 11., 11, 61) + .7 * tNoise2(p * 27., 27, 62); s = smoothstep(.42, .95, s) * mix(.42, .85, smoothstep(190., 60., volY(uZ))); vec2 e = texture(tS, vUv).rg; s = max(s, e.g / max(e.r, 1e-5) * smoothstep(.0005, .01, e.r));
-    float land = smoothstep(.36, .62, textureLod(tL, vec3((vUv.x - .5) * TILE, volY(uZ), (vUv.y - .5) * TILE) / 5200. + .31, 1.).b);   // a: how high the deck heaps up here
-    o = m > 108. ? vec4(3000., 9000., s, land) : vec4(m, m, s, land); }`);
+    o = m > 108. ? vec4(3000., 9000., s, 0.) : vec4(m, m, s, 0.); }`);
   const mF1 = pass({ t: { value: null }, uZ: { value: 0 }, uS: { value: 1 } }, HEAD + uvw + `uniform sampler3D t; uniform float uZ, uS; void main(){ vec2 m = vec2(1e9); ivec3 c = ivec3(ivec2(gl_FragCoord.xy), int(uZ));
-    for (int k = 0; k < 27; k++) { ivec3 q = (ivec3(k % 3, (k / 3) % 3, k / 9) - 1) * int(uS), n = c + q; if (n.z < 0 || n.z >= ${FY}) continue; n.xy = (n.xy + ${FX * 4}) % ${FX}; vec3 l = vec3(q) * vec3(${TILE / FX}., ${TILE / FX}., 1.); l.z = volY((float(n.z) + .5) / ${FY}.) - volY((float(c.z) + .5) / ${FY}.); m = min(m, texelFetch(t, n, 0).rg + vec2(length(l), length(l * vec3(1., 1., ${FLAT}.)))); } o = vec4(m, texelFetch(t, c, 0).ba); }`);
+    for (int k = 0; k < 27; k++) { ivec3 q = (ivec3(k % 3, (k / 3) % 3, k / 9) - 1) * int(uS), n = c + q; if (n.z < 0 || n.z >= ${FY}) continue; n.xy = (n.xy + ${FX * 4}) % ${FX}; vec3 l = vec3(q) * vec3(${TILE / FX}., ${TILE / FX}., 1.); l.z = volY((float(n.z) + .5) / ${FY}.) - volY((float(c.z) + .5) / ${FY}.); m = min(m, texelFetch(t, n, 0).rg + vec2(length(l), length(l * vec3(1., 1., ${FLAT}.)))); } o = vec4(m, texelFetch(t, c, 0).b, 0.); }`);
   for (let z = 0; z < FY; z++) { mF0.uniforms.uZ.value = (z + 0.5) / FY; mSplat.uniforms.uY.value = volY((z + 0.5) / FY); renderer.setRenderTarget(soft); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(ss, cam); draw(renderer, mF0, a, z); }
   for (const s of [32, 16, 8, 4, 2, 1, 1]) { mF1.uniforms.t.value = a.texture; mF1.uniforms.uS.value = s; for (let z = 0; z < FY; z++) { mF1.uniforms.uZ.value = z; draw(renderer, mF1, b, z); } [a, b] = [b, a]; }
   b.dispose();
@@ -207,6 +192,15 @@ export function bakeField(renderer, Q) {
   for (let z = 0; z < LY; z++) { renderer.setRenderTarget(sum, z); renderer.clear(); }
   const dirs = [[0, 1, 0, 0.3], [0.8, 0.6, 0, 0.175], [-0.8, 0.6, 0, 0.175], [0, 0.6, 0.8, 0.175], [0, 0.6, -0.8, 0.175]];
   for (const [x, y, z, w] of dirs) { depth(new THREE.Vector3(x, y, z).normalize(), 36, 4); mAdd.uniforms.t.value = p.texture; mAdd.uniforms.tS.value = sum.texture; mAdd.uniforms.uW.value = w; each(mAdd, sum2); [sum, sum2] = [sum2, sum]; }
+  // Lobes: three octaves of packed round bumps (r), wisps (g), slow variation (b).
+  const lobe = volume(LN, LN, LN, { minFilter: THREE.LinearMipmapLinearFilter }, THREE.RepeatWrapping);
+  const mLobe = pass({ uZ: { value: 0 } }, HEAD + NOISE + `uniform float uZ; void main(){ vec3 p = vec3(vUv, uZ);
+    vec3 w = p + .035 * vec3(tNoise(p * 5., 5, 1), tNoise(p * 5., 5, 2), tNoise(p * 5., 5, 3)) + .012 * vec3(tNoise(p * 13., 13, 4), tNoise(p * 13., 13, 5), tNoise(p * 13., 13, 6));
+    float b = .56 * tBump(w * 4., 4, 7) + .29 * tBump(w * 9., 9, 8) + .15 * tBump(w * 19., 19, 9);
+    float f = .5 + .55 * tNoise(w * 6., 6, 14) + .4 * tNoise(w * 13., 13, 15) + .25 * tNoise(w * 27., 27, 16);
+    o = vec4(b, f, .5 + .9 * tNoise(p * 2., 2, 17) + .4 * tNoise(p * 5., 5, 18), 1.); }`);
+  for (let z = 0; z < LN; z++) { mLobe.uniforms.uZ.value = (z + 0.5) / LN; draw(renderer, mLobe, lobe, z); }
+  mipmap(renderer, lobe);
   // Past the breach the great towers would leave the whole deck in shade for kilometres. There the light finds gaps between them:
   // in patches, each followed down its own beam, only cloud within 2 km casts a shadow.
   depth(LIGHT_DIR, 32, 6); [p, sum2] = [sum2, p]; depth(LIGHT_DIR, 32, 8);
@@ -237,6 +231,6 @@ export function bakeField(renderer, Q) {
     for (let z = 0; z < HY; z++) { const y = volY((z + 0.5) / HY), v = solid[z * HN * HN + i]; if (v >= 128) { const w = z + 1 < HY ? solid[(z + 1) * HN * HN + i] : 0; h = w >= 128 ? y : y + (v - 128) / Math.max(v - w, 1) * (volY((z + 1.5) / HY) - y); open = 0; } else { if (h > Y0) open += volY((z + 1) / HY) - volY(z / HY); if (open > 170 || (h === Y0 && y > 200)) break; } }
     height[i] = h;
   }
-  renderer.setRenderTarget(null); [layer, p, q, sum, sum2, slice, soft, deck, raw].forEach(t => t.dispose()); [mDeck, mSplat, mRes, mF0, mF1, mT0, mT1, mAdd, mPack, mLobe, mUp, mTop, mVeil].forEach(m => m.dispose()); g.dispose();
+  renderer.setRenderTarget(null); [layer, p, q, sum, sum2, slice, soft, deck].forEach(t => t.dispose()); [mDeck, mSplat, mRes, mF0, mF1, mT0, mT1, mAdd, mPack, mLobe, mTop, mVeil].forEach(m => m.dispose()); g.dispose();
   return { mac: mac.texture, far: a.texture, sun: sun.texture, lobe: lobe.texture, veil: veil.texture, height, solid, HN, HY, spheres: all.length };
 }
