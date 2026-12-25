@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { GLSL_NOISE } from '../core/shared.js';
 import { GLSL_SHAPE, GLSL_WARP, shapeUniforms, warpU, crowd, L } from './shape.js';
-import { TILE_HIDE, TILE_WATER } from './common.js';
+import { LIGHT_UNIFORMS, GLSL_LIGHT } from '../env/lighting.js';
+import { CU, TILE_HIDE, TILE_WATER, TILE_FILM, RINGS, MIRROR } from './common.js';
 
 const JOIN = 9; // metres over which a close window turns into the body maps
 
@@ -14,13 +15,13 @@ export class Baker {
     renderer.extensions.get('EXT_color_buffer_float');
     const mat = (uniforms, fragmentShader, extra = {}) => { const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra }); this.old.push(m); return m; };
     this.body = mat({ ...shapeUniforms(), uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() }, uMode: { value: 0 } }, GLSL_SHAPE + /* glsl */`
-      layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; uniform vec2 uSize; uniform vec4 uRect; uniform int uMode;
+      layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; layout(location = 3) out vec4 o3; uniform vec2 uSize; uniform vec4 uRect; uniform int uMode;
       void main() {
         float cell = 1.0; vec2 q = uMode == 1 ? (gl_FragCoord.xy - 0.5) / vec2(uSize.x - 1.0, uSize.y) : gl_FragCoord.xy / uSize; vec2 at; float fw;
         if (uMode == 3) { vec2 c = 2.0 * clamp((gl_FragCoord.xy - 1.5) / (uSize - 3.0), 0.0, 1.0) - 1.0; q = 0.5 + 0.5 * c * (0.42 + 0.58 * c * c); cell = 0.42 + 1.74 * max(c.x * c.x, c.y * c.y); } // the outer ring of a window is its skirt
         if (uMode >= 2) { at = mix(uRect.xy, uRect.zw, q); fw = (uRect.z - uRect.x) / uSize.x * cell; }
         else { at = vec2(LEN * shUnwarpU(q.x), q.y * 6.28318531 - 3.14159265); fw = uMode == 1 ? 1.5 : 0.4; }
-        vec4 m, e; float R = body(at, fw, m, e); o0 = vec4(R, section(at.x, at.y), 0.0, 1.0); o1 = m; o2 = e;
+        vec4 m, e, k; float R = body(at, fw, m, e, k); o0 = vec4(R, section(at.x, at.y), 0.0, 1.0); o1 = m; o2 = e; o3 = k;
       }`);
     this.norm = mat({ tH: { value: null }, uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() }, uMode: { value: 0 } }, GLSL_SHAPE.replace('uniform sampler2D tProf, tScar, tCol;', 'uniform sampler2D tProf, tScar, tCol, tH;').split('// Cone field')[0] + /* glsl */`
       layout(location = 0) out vec4 o0; uniform vec2 uSize; uniform vec4 uRect; uniform int uMode;
@@ -35,25 +36,33 @@ export class Baker {
         o0 = vec4(n.xy, c.x - c.y, exp(-3.4 * ao / w));
       }`);
     // Hands a close window over to the body maps toward its edge, so that both say exactly the same where they meet.
-    this.join = mat({ a0: { value: null }, a1: { value: null }, a2: { value: null }, b0: { value: null }, b1: { value: null }, b2: { value: null }, uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() } }, GLSL_WARP + /* glsl */`
-      layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; uniform sampler2D a0, a1, a2, b0, b1, b2; uniform vec2 uSize; uniform vec4 uRect;
+    this.join = mat({ a0: { value: null }, a1: { value: null }, a2: { value: null }, a3: { value: null }, b0: { value: null }, b1: { value: null }, b2: { value: null }, b3: { value: null }, uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() } }, GLSL_WARP + /* glsl */`
+      layout(location = 0) out vec4 o0; layout(location = 1) out vec4 o1; layout(location = 2) out vec4 o2; layout(location = 3) out vec4 o3; uniform sampler2D a0, a1, a2, a3, b0, b1, b2, b3; uniform vec2 uSize; uniform vec4 uRect;
       void main() {
         vec2 q = gl_FragCoord.xy / uSize, at = mix(uRect.xy, uRect.zw, q), uv = vec2(shWarpU(at.x / ${L.toFixed(1)}), at.y / 6.28318531 + 0.5), e = min(q, 1.0 - q) * vec2(uRect.z - uRect.x, (uRect.w - uRect.y) * 50.0); ivec2 p = ivec2(gl_FragCoord.xy);
-        float k = smoothstep(1.0, ${JOIN.toFixed(1)}, min(e.x, e.y)); o0 = mix(textureLod(b0, uv, 0.0), texelFetch(a0, p, 0), k); o1 = mix(textureLod(b1, uv, 0.0), texelFetch(a1, p, 0), k); o2 = mix(textureLod(b2, uv, 0.0), texelFetch(a2, p, 0), k);
+        float k = smoothstep(1.0, ${JOIN.toFixed(1)}, min(e.x, e.y)); o0 = mix(textureLod(b0, uv, 0.0), texelFetch(a0, p, 0), k); o1 = mix(textureLod(b1, uv, 0.0), texelFetch(a1, p, 0), k); o2 = mix(textureLod(b2, uv, 0.0), texelFetch(a2, p, 0), k); o3 = mix(textureLod(b3, uv, 0.0), texelFetch(a3, p, 0), k);
       }`);
+    // The masks move to a map of their own, so that the heights (67 MB) can go once the slopes are known.
+    this.copy = mat({ a1: { value: null }, a2: { value: null }, a3: { value: null } }, 'layout(location = 0) out vec4 o1; layout(location = 1) out vec4 o2; layout(location = 2) out vec4 o3; uniform sampler2D a1, a2, a3; void main() { ivec2 p = ivec2(gl_FragCoord.xy); o1 = texelFetch(a1, p, 0); o2 = texelFetch(a2, p, 0); o3 = texelFetch(a3, p, 0); }');
+    this.round = mat({ ...LIGHT_UNIFORMS, uFace: { value: 0 }, uSize: { value: 1 } }, GLSL_NOISE + GLSL_LIGHT + MIRROR + `layout(location = 0) out vec4 o0; uniform int uFace; uniform float uSize;
+      void main() { vec2 c = 2.0 * gl_FragCoord.xy / uSize - 1.0; int f = uFace; o0 = vec4(surroundings(normalize(f == 0 ? vec3(1.0, -c.y, -c.x) : f == 1 ? vec3(-1.0, -c.y, c.x) : f == 2 ? vec3(c.x, 1.0, c.y) : f == 3 ? vec3(c.x, -1.0, -c.y) : f == 4 ? vec3(c.x, -c.y, 1.0) : vec3(-c.x, -c.y, -1.0))), 1.0); }`);
     this.tileH = mat({ uMode: { value: 0 }, uSize: { value: new THREE.Vector2() }, uTile: { value: 1 } }, GLSL_NOISE + /* glsl */`
       layout(location = 0) out vec4 o0; uniform int uMode; uniform vec2 uSize; uniform float uTile;
       float h1(vec2 p, vec2 per) { return shHash(mod(p, per) + 0.5); }
       float pn(vec2 p, vec2 per) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); return mix(mix(h1(i, per), h1(i + vec2(1, 0), per), f.x), mix(h1(i + vec2(0, 1), per), h1(i + vec2(1, 1), per), f.x), f.y) * 2.0 - 1.0; }
+      vec2 g2(vec2 p, vec2 per) { float a = h1(p, per) * 6.2831853; return vec2(cos(a), sin(a)); }
+      float gn(vec2 p, vec2 per) { vec2 i = floor(p), f = fract(p), t = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), x = vec2(1, 0); return 1.5 * mix(mix(dot(g2(i, per), f), dot(g2(i + x, per), f - x), t.x), mix(dot(g2(i + x.yx, per), f - x.yx), dot(g2(i + 1.0, per), f - 1.0), t.x), t.y); }
       float pf(vec2 u, vec2 per) { float r = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { r += a * pn(u * per + float(i) * 13.0, per); per *= 2.0; a *= 0.5; } return r; }
       vec3 vor(vec2 p, vec2 per) { vec2 i = floor(p); float a = 9.0, b = 9.0, id = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = i + vec2(x, y), o = c + 0.5 + 0.42 * (vec2(h1(c, per), h1(c + 71.0, per)) * 2.0 - 1.0); float d = length(p - o); if (d < a) { b = a; a = d; id = h1(c + 33.0, per); } else b = min(b, d); } return vec3(a, b - a, id); }
+      ${RINGS}
       void main() {
         vec2 u = gl_FragCoord.xy / uSize; float h = 0.0, k = 0.0, j = 0.0, l = 0.0;
         if (uMode == 0) { ${TILE_HIDE}
-        } else if (uMode == 1) { // close skin, 5 m
-          vec2 w = u + 0.012 * vec2(pf(u, vec2(8)), pf(u + 0.37, vec2(8))); vec3 a = vor(w * vec2(30, 22), vec2(30, 22)), b = vor(w * vec2(82, 70), vec2(82, 70)), p = vor(u * 46.0 + 9.0, vec2(46));
-          h -= 0.020 * (1.0 - smoothstep(0.0, 0.20, a.y)); h += 0.014 * (0.4 - a.x); h -= 0.0065 * (1.0 - smoothstep(0.0, 0.25, b.y)); h += 0.012 * pf(u, vec2(14)); float pore = step(0.66, p.z) * (1.0 - smoothstep(0.10, 0.30, p.x)); h -= 0.016 * pore; k = 0.5 + 0.5 * pf(u + 0.3, vec2(6)); j = 1.0 - smoothstep(0.0, 0.18, a.y); l = pore;
+        } else if (uMode == 1) { // close skin, 5 m: hair-thin ridges a hand apart that run with the larger ones, pores between them, and here and there a small round wart
+          vec2 w = u + vec2(0.012 * pf(u, vec2(6)), 0.02 * pf(u + 0.37, vec2(6))); float a = gn(w * vec2(52, 6), vec2(52, 6)) + 0.8 * gn(w * vec2(41, 9) + 7.0, vec2(41, 9)), b = gn(w * vec2(128, 22) + 3.0, vec2(128, 22)), calm = 0.35 + 0.65 * smoothstep(-0.25, 0.25, pf(u + 0.5, vec2(4))); vec3 p = vor(u * 58.0 + 0.5 * a, vec2(58)), q = vor(u * 31.0 + 5.0, vec2(31));
+          float pore = step(0.52, p.z) * (1.0 - smoothstep(0.10, 0.34, p.x)), wart = step(0.93, q.z) * sqrt(max(0.0, 1.0 - pow(q.x / 0.30, 2.0))); a -= 0.45 * a * a; h += (0.0060 * a + 0.0016 * b) * calm - 0.0085 * pore + 0.020 * wart + 0.010 * pf(u, vec2(14)); k = 0.5 + 0.5 * pf(u + 0.3, vec2(6)); j = max(smoothstep(0.2, 1.1, -a) * calm, pore); l = pore;
         } else if (uMode == 2) { ${TILE_WATER}
+        } else if (uMode == 4) { ${TILE_FILM}
         } else { // moss, 9 m: cushions and blades
           vec3 a = vor(u * 26.0 + 0.3 * pn(u * 30.0, vec2(30)), vec2(26)), b = vor(u * 70.0, vec2(70)); h = 0.22 * (0.7 - a.x) + 0.05 * (0.6 - b.x) + 0.10 * pf(u, vec2(12)) + 0.05 * pf(u + 0.2, vec2(80)); k = a.z; j = smoothstep(0.0, 0.3, a.y); l = 0.5 + 0.5 * pf(u + 0.6, vec2(6));
         }
@@ -71,20 +80,24 @@ export class Baker {
   }
   // mode 0: whole body, warped along its length. mode 2: a window [a0, theta0, a1, theta1].
   hide(w, h, rect = null) {
-    const wrapT = rect ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping, a = this.rt(w, h, THREE.FloatType, { count: 3, near: true, wrapT }), n = this.rt(w, h, THREE.HalfFloatType, { mips: true, wrapT });
-    for (const i of [1, 2]) { const t = a.textures[i]; t.type = THREE.UnsignedByteType; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; }
-    a.textures[0].generateMipmaps = false;
+    if (!rect) this.mirror(256); const wrapT = rect ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping, a = this.rt(w, h, THREE.FloatType, { count: 4, near: true, wrapT }), n = this.rt(w, h, THREE.HalfFloatType, { mips: true, wrapT }), names = ['nrm', 'mask', 'extra', 'tone'];
+    for (const i of [1, 2, 3]) a.textures[i].type = THREE.UnsignedByteType;
     for (const m of [this.body, this.norm]) { m.uniforms.uSize.value.set(w, h); m.uniforms.uMode.value = rect ? 2 : 0; if (rect) m.uniforms.uRect.value.set(...rect); }
-    this.run(this.body, a); this.norm.uniforms.tH.value = a.textures[0]; this.run(this.norm, n); const maps = { nrm: n.texture, mask: a.textures[1], extra: a.textures[2] };
-    if (!rect) return this.whole = maps;
-    const o = this.rt(w, h, THREE.HalfFloatType, { count: 3, mips: true, wrapT }), u = this.join.uniforms; for (const i of [1, 2]) { o.textures[i].type = THREE.UnsignedByteType; o.textures[i].anisotropy = 4; }
-    ['nrm', 'mask', 'extra'].forEach((k, i) => { u['a' + i].value = maps[k]; u['b' + i].value = this.whole[k]; }); u.uSize.value.set(w, h); u.uRect.value.set(...rect); this.run(this.join, o); a.dispose(); n.dispose();
-    return { nrm: o.textures[0], mask: o.textures[1], extra: o.textures[2] };
+    this.run(this.body, a); this.norm.uniforms.tH.value = a.textures[0]; this.run(this.norm, n);
+    if (!rect) { const o = this.rt(w, h, THREE.UnsignedByteType, { count: 3, mips: true, wrapT }); for (const i of [1, 2, 3]) { this.copy.uniforms['a' + i].value = a.textures[i]; o.textures[i - 1].anisotropy = 4; } this.run(this.copy, o); a.dispose(); return this.whole = { nrm: n.texture, mask: o.textures[0], extra: o.textures[1], tone: o.textures[2] }; }
+    const o = this.rt(w, h, THREE.HalfFloatType, { count: 4, mips: true, wrapT }), u = this.join.uniforms, maps = { nrm: n.texture, mask: a.textures[1], extra: a.textures[2], tone: a.textures[3] }; for (const i of [1, 2, 3]) { o.textures[i].type = THREE.UnsignedByteType; o.textures[i].anisotropy = 4; }
+    names.forEach((k, i) => { u['a' + i].value = maps[k]; u['b' + i].value = this.whole[k]; }); u.uSize.value.set(w, h); u.uRect.value.set(...rect); this.run(this.join, o); a.dispose(); n.dispose();
+    return Object.fromEntries(names.map((k, i) => [k, o.textures[i]]));
+  }
+  // The surroundings on the six sides of a cube, for the wet skin to mirror. Smaller copies serve rougher skin.
+  mirror(size) {
+    const t = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), o = this.r.getRenderTarget(); this.quad.material = this.round; this.round.uniforms.uSize.value = size;
+    for (let f = 0; f < 6; f++) { this.round.uniforms.uFace.value = f; this.r.setRenderTarget(t, f); this.r.render(this.scene, this.cam); } this.r.setRenderTarget(o); CU.tMirror.value = t.texture;
   }
   // Radii on the mesh grid, read back so that the drawn mesh and the collision query share the same numbers.
   // A window [a0, theta0, a1, theta1] must start and end on lines of the body mesh. Its rim takes the radii of that mesh; the outermost ring is a skirt that hides hairline gaps.
   grid(w, h, rect = null) {
-    const a = this.rt(w, h, THREE.FloatType, { count: 3, near: true }); for (const i of [1, 2]) a.textures[i].type = THREE.UnsignedByteType; const u = this.body.uniforms; u.uSize.value.set(w, h); u.uMode.value = rect ? 3 : 1; if (rect) u.uRect.value.set(...rect); this.run(this.body, a);
+    const a = this.rt(w, h, THREE.FloatType, { count: 4, near: true }); for (const i of [1, 2, 3]) a.textures[i].type = THREE.UnsignedByteType; const u = this.body.uniforms; u.uSize.value.set(w, h); u.uMode.value = rect ? 3 : 1; if (rect) u.uRect.value.set(...rect); this.run(this.body, a);
     const out = new Float32Array(w * h * 4); this.r.readRenderTargetPixels(a, 0, 0, w, h, out, undefined, 0); a.dispose(); if (!rect) { this.mesh = { out, w, h }; return out; }
     const m = this.mesh, at = (x, y) => { const i = Math.min(Math.floor(x + 1e-4), m.w - 2), j = Math.floor(y + 1e-4), fx = Math.max(x - i, 0), fy = Math.max(y - j, 0), k = (j * m.w + i) * 4, n = (((j + 1) % m.h) * m.w + i) * 4; return (m.out[k] * (1 - fx) + m.out[k + 4] * fx) * (1 - fy) + (m.out[n] * (1 - fx) + m.out[n + 4] * fx) * fy; };
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -94,7 +107,8 @@ export class Baker {
     return out;
   }
   tile(mode, size, metres) {
-    const a = this.rt(size, size, THREE.FloatType, { near: true }), b = this.rt(size, size, THREE.UnsignedByteType, { mips: true, wrapS: THREE.RepeatWrapping });
+    if (mode === 0) CU.tFilm.value = this.tile(4, 1024, 32); // smooth water shows every step in its slope, so the film keeps more digits
+    const a = this.rt(size, size, THREE.FloatType, { near: true }), b = this.rt(size, size, mode === 4 ? THREE.HalfFloatType : THREE.UnsignedByteType, { mips: true, wrapS: THREE.RepeatWrapping }); b.texture.anisotropy = Math.min(this.aniso, 4);
     this.tileH.uniforms.uMode.value = mode; this.tileH.uniforms.uSize.value.set(size, size); this.run(this.tileH, a); const u = this.tileN.uniforms; u.tH.value = a.texture; u.uSize.value.set(size, size); u.uTile.value = metres; this.run(this.tileN, b); a.dispose(); return b.texture;
   }
   dispose() { for (const m of this.old) m.dispose(); this.quad.geometry.dispose(); }

@@ -72,7 +72,7 @@ void main() { float s = position.x, h = position.y; vec3 D, D2; vW = rib(s, h, a
 
 const FRAG = /* glsl */`
 #ifndef LIMB
-varying vec3 vW; uniform sampler2D tSkin, tWater;
+varying vec3 vW; uniform sampler2D tSkin, tFilm;
 #endif
 varying vec3 vN, vC, vD; varying vec4 vF, vUv; uniform sampler2D tFin;
 #ifdef LIMB
@@ -90,18 +90,18 @@ void main() {
   float var = hb.z, var2 = texture(tHide, q / 640.0 + 0.3).z; vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (h1.z - 0.5)); alb = mix(alb, vec3(0.014, 0.012, 0.016) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.65, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
-  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * vF.x + 1.5 * pow(max(vF.x - 1.1, 0.0), 1.5) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
+  float x = vF.x * mix(0.42, 1.55, smoothstep(0.16, 0.62, t.z)), od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * x + 1.7 * pow(max(x - 1.0, 0.0), 1.6) + 7.0 * vF.y; // the flesh runs out along the sinews and ends early between them od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
   vec3 T = vec3(0.80, 0.47, 0.26) * exp(-od * vec3(0.52, 0.78, 0.92)); /* one amber that only gets darker with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
-  float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
-  float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.045 + 0.16 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); film = mix(film, 0.45, 0.6 * meat); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
-  col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px, film, (1.0 - 0.5 * T.r) * mix(0.40, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat), 1.0);
-  col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
+  float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0), px = max(length(dFdx(vW)), length(dFdy(vW))); vec4 wv = texture(tFilm, q / 32.0); float lie = 0.5 * (hb.z - 0.5) + 1.3 * (wv.z - 0.5) + 0.25 * hb.w + 0.12 * fresh - 0.12, ed = max(0.03, 0.75 * fwidth(lie)), film = mix(smoothstep(-ed, ed, lie), 0.35, smoothstep(50.0, 260.0, dist));
+  vec3 Gw = D * (0.25 * g.x + wv.x * 2.0 - 1.0) + C * (0.25 * g.y + wv.y * 2.0 - 1.0), Nf = normalize(N0 - (Gw - N0 * dot(Gw, N0))), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.10); vec2 v = vec2(0.007 + vs); float keep = (1.0 - 0.5 * T.r) * mix(0.45, 1.0, meat);
+  col += (1.0 - film) * keep * (mirror(vW, reflect(-V, N), 2.0 * sqrt(v.x)) * glaze(dot(N, V), 0.120, 0.85, 3.0) + S * min(sunSheen(N, D, C, V, v, 0.028), 5.0)); v = vec2(0.0010 + 0.3 * vs);
+  col += film * keep * (mirror(vW, reflect(-V, Nf), 2.0 * sqrt(v.x)) * glaze(dot(Nf, V), 0.175, 1.0, 3.0) + S * min(sunSheen(Nf, D, C, V, v, 0.028), 9.0));
 #ifdef LIMB
   float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), max(smoothstep(0.12, 0.60, vF.y), 1.0 - up));
 #endif
-  gl_FragColor = vec4(shAtmosphere(max(col, 0.0), vW), 1.0);
+  gl_FragColor = vec4(bodyAir(max(col, 0.0), vW), 1.0);
 }`;
 
 // ---- membrane maps ----
@@ -147,6 +147,7 @@ function growMembrane(row, line, rib) {
   const taken = new Map(); let vid = 0; // a vein that meets an older one joins it and stops
   const vein = (x, y, a, r0, depth) => { const me = ++vid; const p = [], base = a; let w = 0, m = 14 + r() * 34 * (depth + 1) / 3; for (let i = 0; i < m && y < ref && y > 0; i++) { const cell = Math.round(x / 1.3) + ':' + Math.round(y / 1.3), was = taken.get(cell); taken.set(cell, me); p.push([x, y, r0 * (1 - 0.65 * i / m), 0.50 + 0.50 * r0 / 0.7]); if (was && was !== me && i > 5) break; w = w * 0.8 + (r() - 0.5) * 0.44; a += w * 0.5 + (base - a) * 0.10; x += Math.sin(a) * 1.1; y += Math.cos(a) * 1.1; if (depth > 0 && i > 3 && r() < 0.15) vein(x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + 0.5 * r()), r0 * 0.62, depth - 1); } if (p.length > 2) put(p, 1, dome); };
   for (let i = 0; i < (rib ? 11 : row < 2 ? 17 : 12); i++) { const u = (i + r()) / (rib ? 11 : row < 2 ? 17 : 12); vein(u * len, (0.08 + 0.12 * r()) * ref, lean(u) + 0.7 * (r() - 0.5), 0.70, 3); }
+  for (let i = 0; i < (rib ? 26 : 44); i++) vein(r() * len, (0.12 + 0.62 * r()) * ref, lean(r()) + 1.7 * (r() - 0.5), 0.30, 2); // and a net of hair-thin ones
   // a few old tears, closed to a point, following the fingers
   const tears = rib ? [0.13, 0.42, 0.71, 0.88] : row === 0 ? [0.34, 0.61, 0.80] : row === 1 ? [0.27, 0.52, 0.86] : row === 2 ? [0.36, 0.70] : [0.52];
   for (const u of tears) { const deep = (0.10 + 0.16 * r()), a = lean(u) * 0.8; let x = u * len, y = ref * (1 - deep), p = [], m = 12, w = (0.7 + 0.9 * r()) * Math.max(k, 0.7), h = 0; for (let i = 0; i <= m; i++) { const t = i / m; p.push([x, y, w * (0.04 + 0.96 * t ** 1.6) - 0.12, 1]); h += (r() - 0.5) * 0.16; x += Math.sin(a + h) * deep * ref / m; y += Math.cos(a + h) * deep * ref / m * 1.15; } put(p, 2, cut); }
@@ -161,8 +162,9 @@ vec4 web(vec2 uv) { // height, optical depth, metres to the edge
   float calm = uRows > 1.5 && row > 1.5 ? 0.42 : 1.0, ed = m.y * (0.030 + 0.066 * (1.0 - soft) * calm) + calm * (6.0 * pow(wrapN(p.x, 0.05, sd), 2.0) + 2.2 * wrapN(p.x, 0.2, sd + 2.0) + 0.5 * wrapN(p.x, 0.8, sd + 4.0) + 0.14 * wrapN(p.x, 2.4, sd + 5.0));
   if (uRows > 1.5) ed *= mix(0.12, 1.0, smoothstep(0.02, 0.24, uv.x)); float e = (1.0 - v) * m.y - ed; if (uRows > 1.5) e = min(e, (1.0 - uv.x) * m.x - 1.0); if (l.b > 0.004) e = min(e, (0.5 - l.b) * 4.0 + 0.25 * (fin - 0.5));
   float od = mix(0.74, 0.46, smoothstep(0.12, 0.92, v)) * (0.65 + 0.7 * big) + 0.42 * (mid - 0.45) + 0.40 * (fin - 0.45) + l.r * 3.0 * mix(1.0, 0.45, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
+  { float ang = uRows < 1.5 ? -0.25 : 0.12 + 0.95 * uv.x, xs = p.x - p.y * tan(ang); float st = 0.60 * fb2(vec2(xs, p.y * 0.07 + 90.0), 0.21, sd + 21.0) + 0.40 * fb2(vec2(xs, p.y * 0.11 + 50.0), 0.62, sd + 23.0); od += 2.5 * smoothstep(0.44, 0.66, st + 0.10 * l.a) * smoothstep(uRows < 1.5 ? 0.45 : 0.66, 0.06, v + 0.5 * (st - 0.5)); } // sinews out of the arm, some short, some long
   if (uRows < 1.5) od = od * 1.45 + 0.25;
-  float speck = smoothstep(0.72, 0.80, fb2(p + 40.0, 1.4, sd + 11.0)); od = max(od - 0.45 * speck, 0.12);
+  { float thin = 0.0; for (int k = 0; k < 2; k++) { float g = k == 0 ? 0.85 : 1.9; vec2 c0 = floor(p * g); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = c0 + vec2(x, y), o = c + 0.5 + 0.4 * (vec2(shHash(c + sd + 1.3), shHash(c + sd + 7.7)) * 2.0 - 1.0); float q = shHash(c + sd + 13.1 + float(k)); if (q < 0.55) continue; thin = max(thin, (q - 0.45) * 1.8 * exp(-dot(p * g - o, p * g - o) / (k == 0 ? 0.030 : 0.045))); } } od = max(od * (1.0 - 0.55 * thin * smoothstep(0.02, 0.2, v)), 0.12); } // countless small thin spots
   float h = 1.0 * l.r * mix(1.0, 0.5, v) + 0.16 * l.g + 1.3 * soft + 1.1 * mid + 0.22 * fin; return vec4(h, od, e, 0.0);
 }
 void main() { vec2 u = gl_FragCoord.xy / uSize, e = 1.0 / uSize; float row = floor(u.y * uRows), s = mod(row, 2.0) > 0.5 ? -1.0 : 1.0; int k = int(row); vec4 c = web(u);
@@ -191,7 +193,7 @@ export function buildFins(baker, noise, radius, shadow, group, quality, maps, pi
   const attrs = (...a) => a.map(([name, list, n]) => [name, new THREE.Float32BufferAttribute(list, n)]), fa = attrs(['position', pos, 3], ['aFin', fin, 4], ['aSkin', skin, 4]);
   const geo = (at, ix) => { const g = new THREE.BufferGeometry(); for (const [n, a] of at) g.setAttribute(n, a); g.setIndex(ix); return g; };
   const mk = (at, list, vert, tex, limb) => {
-    const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: limb ? { LIMB: 1, ...hideDefines() } : {}, uniforms: { ...(limb ? hideUniforms(maps) : LIT_UNIFORMS), uTimeV: time, tFin: { value: tex }, tHide: CU.tHide, tSkin: CU.tSkin, tWater: CU.tWater }, vertexShader: vert, fragmentShader: (limb ? HIDE_SHADE : GLSL_LIT + GLSL_SKIN) + FRAG });
+    const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, defines: limb ? { LIMB: 1, ...hideDefines() } : {}, uniforms: { ...(limb ? hideUniforms(maps) : LIT_UNIFORMS), uTimeV: time, tFin: { value: tex }, tHide: CU.tHide, tSkin: CU.tSkin, tFilm: CU.tFilm }, vertexShader: vert, fragmentShader: (limb ? HIDE_SHADE : GLSL_LIT + GLSL_SKIN) + FRAG });
     for (const p of list) { const g = geo(at, p.lod[0].concat(p.lod[1])), n = p.lod[0].length, far = p.lod[1].length; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); g.userData = { s0: p.s0, s1: p.s1, pad: p.pad };
       const m = new THREE.Mesh(g, mat); m.onBeforeRender = (r, sc, cam) => { const b = g.boundingSphere, near = b.center.distanceTo(cam.position) * Math.tan(cam.fov * Math.PI / 360) < 0.6 * b.radius + 190; g.setDrawRange(near ? 0 : n, near ? n : far); }; group.add(m); pieces.push(m); }
     shadow.add(geo(at, list.flatMap(p => p.lod[1])), vert, { ...BASE_UNIFORMS, uTimeV: time, tFin: { value: tex } }, 'varying vec4 vF, vUv; uniform sampler2D tFin; void main(){ if (texture(tFin, vUv.xy).w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; gl_FragColor = vec4(1.0); }');
