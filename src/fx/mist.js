@@ -38,7 +38,7 @@ void main() {
   float y = position.y; vec3 a0 = p + fell(v0 * g.x, k.x, h, age, v), a1 = p + fell(v0 * g.y, k.y, h, age, v), c = p + fell(v0 * mix(g.x, g.y, y), mix(k.x, k.y, y), h, age, v), mid = (a0 + a1) * 0.5;
   float d = distance(mid, uCamPos), len = length(a1 - a0), wide = w0 + w1 * age * (kind > 2.5 ? 1.0 / (1.0 + 0.25 * age) : 1.0); vec3 z = (uCamPos - mid) / d, ax = (a1 - a0) / max(len, 0.1), side = cross(ax, z); float turn = length(side); side /= max(turn, 1e-3);
   amount *= fade * smoothstep(0.10, 0.40, turn) * smoothstep(70.0, 190.0, d);
-  if (kind < 2.5) amount *= mix(0.62, 1.0, smoothstep(140.0, 420.0, d));   // close by it is thinner: it must not hide the glider or the leap
+  if (kind < 2.5) amount *= mix(0.55, 1.0, smoothstep(140.0, 420.0, d));   // close by it is thinner: it must not hide the glider or the leap
   if (amount < 0.04) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float taper = tile > 2.5 ? 1.0 : mix(0.62, 1.40, y); vWide = taper; vec3 at = c + side * position.x * wide * taper; vC = before(at); dim *= mix(0.42, 1.0, smoothstep(deck - 85.0, deck + 45.0, at.y));   // little sun gets down into the bowl
   vP = vec4(tile, clamp(age / P, 0.0, 1.0), r.x * 13.0 + iA.w * 7.0, kind); float flip = r2.x > 0.0 ? 1.0 : -1.0; vT = vec4(position.x * flip * taper, y, amount * smoothstep(top, top + 26.0, at.y), wide); vL = vec3(dot(uSunDir, side) * flip, dot(uSunDir, ax), (kind > 0.5 && kind < 1.5 ? 16.0 : kind > 0.1 && kind < 0.5 ? 30.0 : 60.0) * (r2.z > 0.0 ? 1.0 : -1.0));
@@ -52,11 +52,12 @@ void main() { // the sheets lie many deep: what is empty, torn away or behind a 
   vec2 q = clamp(vec2(x * 0.5 + 0.5, vT.y), 0.004, 0.996), cell = vec2(mod(vP.x, 2.0), floor(vP.x / 2.0)); float win = (1.0 - x * x) * (1.0 - x * x) * smoothstep(0.0, 0.25, vT.y) * smoothstep(1.0, 0.75, vT.y);
   if (vP.w > 1.5 && vP.w < 2.5) { tau = vT.z * win; if (tau < 0.02) discard; seen = cover(vC); thick = textureLod(tTorn, (cell + clamp(q, 0.04, 0.96)) * 0.5, 4.0).b; tau *= (0.25 + thick) * 0.8; thick *= 0.5; }   // haze: only the soft weight of it
   else { vec4 t = texture(tTorn, (cell + q) * 0.5, -0.4); bool torn = vP.x < 2.5;
-    float n = vL.z > 0.0 ? t.a : 1.0 - t.a, e = old * 0.80, open = smoothstep(e - 0.10, e + 0.22, t.b * 0.30 + (n - 0.5) * 1.25 + 0.50) * mix(1.0, smoothstep(0.0, 0.55, q.y), smoothstep(0.08, 0.45, old)) * smoothstep(0.0, 0.20, q.y);   // the older, the more of it is torn away, in patches; the root runs dry first and never ends in a cut
+    bool pour_ = vP.w < 0.1; float n = vL.z > 0.0 ? t.a : 1.0 - t.a, e = old * 0.80, root = 1.0;   // water that pours off the flank keeps its strands; what is thrown up tears into patches. The root stays: its jets are the white water at the foot of the splash
+    float open = smoothstep(e - 0.10, e + 0.22, pour_ ? t.b * 0.75 + (n - 0.5) * 0.9 + 0.12 : t.b * 0.30 + (n - 0.5) * 1.25 + 0.50) * mix(1.0, smoothstep(0.0, 0.55, q.y), smoothstep(0.08, 0.45, old)) * root;   // the older, the more of it is torn away; the root runs dry first
     tau = vT.z * (torn ? t.r * open * 2.4 + t.g * mix(0.8, 2.6, old) + t.b * open * mix(0.45, 0.22, old) : win * (t.r * 0.9 + t.g * 1.4 + t.b * 0.7) * (vP.w > 0.1 && vP.w < 0.5 ? 0.35 : 1.0));   // flung spray is drops with clear air between: the dark skin stays dark
-    float w = min(vT.z * (torn ? t.b * mix(open, smoothstep(0.0, 0.20, q.y), 0.30) * 1.5 + t.g * 3.0 : win * (0.12 + t.b * 1.2)), torn ? 0.60 : 0.95); if (torn ? tau < 0.06 && w < 0.22 : tau < 0.022 && w < 0.13) discard; seen = cover(vC); if (seen < 0.02) discard;   // drops outlive the veil they came from
+    float w = min(vT.z * (torn ? t.b * (pour_ ? open : mix(open, root, 0.30)) * 1.5 + t.g * 3.0 : win * (0.12 + t.b * 1.2)), torn && !pour_ ? 0.60 : 0.95); if (torn ? tau < 0.06 && w < 0.22 : tau < 0.022 && w < 0.13) discard; seen = cover(vC); if (seen < 0.02) discard;   // drops outlive the veil they came from
     // Light has to come through the water: from the side it passes the threads nearer the sun, from behind all that lies in line.
-    thick = t.b * (1.0 + 0.5 * vG.z) * mix(0.6, 1.0, open);
+    thick = textureLod(tTorn, (cell + clamp(q + vL.xy * vec2(0.10, 0.06) * (1.0 - vG.z), 0.03, 0.97)) * 0.5, 4.0).b * (1.0 + 0.5 * vG.z) * mix(0.6, 1.0, open);   // read coarsely: a single jet does not shade itself, or the white water at the foot of the splash goes dull
     // Single drops. The pattern lies on the water and flies with it.
     float bead = grain((q + vP.z) * vec2(1.0, vG.w) * vG.x, vG.y).b; hard = smoothstep(0.98 - w, 1.20 - w, bead) * mix(0.35, 1.0, smoothstep(0.36, 1.0, bead)); tau = tau * 0.75 + hard * 1.8 * min(vT.z * 1.5, 1.0); }   // no two drops alike: a few glint, most are dim
   float solid, touch = contact(vC, abs(vL.z), solid); tau *= touch * seen; float al = (1.0 - exp(-tau)) * mix(1.0, vP.w < 0.5 ? 0.5 : 0.85, solid); if (al < 0.004) discard;
