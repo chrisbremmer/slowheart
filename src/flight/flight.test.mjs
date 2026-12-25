@@ -104,6 +104,21 @@ part('Staging with the real creature', () => {
     fly(c, Math.max(0, under + 7 - c.time), hands); check(`${name}: watching again only the sky, 7 s after the tail`, c.flight.cam.watch.x, 0, 0.1); check(`${name}: glider width, least`, w.lo, 11.5, 17, '%'); check(`${name}: above its wing by at least`, wing.lo, 7, 30, 'deg'); check(`${name}: nearest hide`, near.lo, 12, 200, 'm'); check(`${name}: fastest turn of the camera`, spin, 0, 60, 'deg/s');
   }
 });
+// A hard turn of two seconds toward the tail just before it goes under, on a wide screen and on a phone held upright, and the phone with
+// hands off. (A turn the other way at that moment puts it straight behind the player: that is steering away.)
+part('Turning during the dive', () => {
+  for (const [screen, aspect, way, x] of [['wide', 16 / 9, 'right', 1], ['phone', 390 / 844, 'right', 1], ['phone', 390 / 844, 'hands off', 0]]) {
+    const hands = (s, t) => { none(s); if (c.time > 40 && c.time < 42) s.x = x; }, c = opening(hands), D = c.creature.spine.data, tf = Spine.makeFrame(), q = V(0, 0, 0), last = new THREE.Quaternion(), tail = []; c.camera.aspect = aspect; let tips = 0, n = 0, spin = 0, up = false, end = -1;
+    fly(c, 36, hands); last.copy(c.camera.quaternion);
+    fly(c, 16, hands, 60, (f, cam) => {
+      spin = Math.max(spin, last.angleTo(cam.quaternion) * DEG * 60); last.copy(cam.quaternion); const seen = p => { onScreen(cam, p, q); return Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1; }, over = D[493] - c.env.cloudHeight(D[492], D[494]); if (over > 60) up = true; if (up && over < 0 && end < 0) end = tail.length;
+      n++; if ([-5.25, 0, 5.25].every(k => seen(P.set(k, 0, 0).applyQuaternion(f.quat).add(f.pos)))) tips++;
+      c.creature.spine.frame(0.975, tf); tail.push([-75, 75].some(k => seen(P.copy(tf.pos).addScaledVector(tf.right, k))) ? 1 : 0);
+    });
+    const l = tail.slice(Math.max(0, end - 180), Math.max(1, end)); check(`${screen}, ${way}: a fluke in the picture for the last 3 s before they go under`, end < 0 ? 0 : l.reduce((a, b) => a + b, 0) / l.length, x ? 0.9 : 0.6, 1);   // hands off: the mark the wide screen has above
+    check(`${screen}, ${way}: glider in the picture, wing tips and all`, tips / n, 0.99, 1); check(`${screen}, ${way}: fastest turn of the camera`, spin, 0, 100, 'deg/s');
+  }
+});
 part('Rough handling', () => {
   const c = world(), f = c.flight, s = c.input.state, sane = () => [...f.pos.toArray(), ...f.vel.toArray(), ...f.quat.toArray(), f.speed, f.boost, ...c.camera.position.toArray(), ...c.camera.quaternion.toArray(), c.camera.fov].every(Number.isFinite) ? 1 : 0;
   fly(c, 1, none); const p = f.pos.clone(); f.step(0); f.updateCamera(c.camera, 0); f.step(NaN); f.step(-1); check('a step of nothing moves it by', p.distanceTo(f.pos), 0, 0, 'm'); check('and all is still a number', sane(), 1, 1);
