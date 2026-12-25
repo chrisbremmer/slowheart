@@ -118,7 +118,7 @@ void main() {
   else if (vMat == 5 || vMat >= 10) { // wool cloth
     float tw = sin((vP.x + vP.z) * 900.0) * fine; alb *= 0.88 + 0.12 * tw + 0.30 * (shFbm(vP * 9.0) - 0.5); if (vMat == 10) { float st = smoothstep(0.012, 0.008, abs(abs(vP.x) - 0.165)) + smoothstep(0.006, 0.003, abs(abs(vP.x) - 0.148)); alb = mix(alb, vec3(0.42, 0.34, 0.24), st * 0.85); } bump += (vec3(shNoise(vP * 60.0), shNoise(vP.yzx * 60.0), shNoise(vP.zxy * 60.0)) - 0.5) * 0.25 * mid;
   } else if (vMat == 6) { alb *= 0.75 + 0.5 * shNoise(vT * vec2(300.0, 100.0)); }
-  n = normalize(n + uRot * bump); float nv = max(dot(n, v), 0.0); if (nv < 0.02) { n = normalize(n + v * (0.02 - nv)); nv = 0.02; }
+  rough = mix(rough, max(rough, 0.5), smoothstep(0.008, 0.02, px)); n = normalize(n + uRot * bump); float nv = max(dot(n, v), 0.0); if (nv < 0.02) { n = normalize(n + v * (0.02 - nv)); nv = 0.02; }
   float nl = dot(n, uSunDir), sh = gShade(vSC, 0.004 + 0.006 * (1.0 - max(nl, 0.0)), 1.6);
   vec3 sun = shSunColor() * shCloudShadow(vW) * sh; wet *= 0.6 + 0.4 * n.y;
   alb *= mix(1.0, 0.72, wet * (1.0 - metal)); rough = mix(rough, rough * 0.6, wet); rough = gRough(n, clamp(rough, 0.05, 1.0));
@@ -151,12 +151,12 @@ void main() {
   float cut = 0.34 + 0.30 * fract(sd * 9.7), cut2 = cut + 0.30, pc = step(cut, vF.y) + step(cut2, vF.y), tone = fract(sd * 13.7 + pc * 0.381), chord = edge + along;
   // Barked linen, as fishermen boiled their sails in oak bark: darker and redder than any sunlit cloud, so the wing stands out against all of them.
   vec3 linen = mix(vec3(0.270, 0.128, 0.058), vec3(0.370, 0.190, 0.090), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
-  vec3 tr = mix(vec3(0.36, 0.165, 0.066), vec3(0.42, 0.080, 0.026), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
+  vec3 tr = mix(vec3(0.36, 0.170, 0.074), vec3(0.41, 0.088, 0.034), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
   float s1 = (vF.y - cut) * chord, s2 = (vF.y - cut2) * chord, seam = min(abs(s1), abs(s2)), sg = abs(s1) < abs(s2) ? s1 : s2;
   float felled = line(sg, 0.011, px); layers += felled; thread = max(thread, line(abs(sg) - 0.007, 0.0011, px) * dashes(vF.x * vB.z, 0.011, px));
   // Pinked tape over every rib, sewn down each side, and laced through to the wood.
   float tape = line(rib, 0.021 + 0.0022 * (abs(fract(along * 90.0) - 0.5) * 4.0 - 1.0) * fine, px); layers += tape; thread = max(thread, line(rib - 0.0145, 0.0012, px) * dashes(along, 0.012, px));
-  float knot = line(rib, 0.009, px) * smoothstep(0.86, 0.94, abs(fract(along / 0.085) - 0.5) * 2.0); raise += knot;
+  float knot = line(rib, 0.009, px) * mix(smoothstep(0.86, 0.94, abs(fract(along / 0.085) - 0.5) * 2.0), 0.10, smoothstep(0.05, 0.16, px / 0.085)); raise += knot;
   // Hem with a cord in it.
   float hem = line(edge, 0.034, px), cord = smoothstep(0.010, 0.002, abs(edge - 0.006)); layers += hem * 1.3; thread = max(thread, line(edge - 0.030, 0.0012, px) * dashes(vF.x * vB.z, 0.012, px)); raise += cord;
   // Patches: different cloth, turned a little, whip-stitched round the rim.
@@ -164,17 +164,18 @@ void main() {
     alb = mix(alb, mix(vec3(0.42, 0.30, 0.18), vec3(0.22, 0.10, 0.05), b.y) * (0.9 + 0.2 * b.y), in_ * 0.92); layers += in_; float along2 = e.x < e.y ? d.y : d.x; thread = max(thread, clamp((0.013 - m) / px + 0.5, 0.0, 1.0) * in_ * dashes(along2, 0.017, px)); }
   // Life: wax rubbed thin, water marks with a hard rim, soot and hand marks, streaks blown back from the front edge.
   float a1 = soft_(q * 2.3 + sd * 3.0), a2 = soft_(q * 8.0 + 4.0), str = px < 0.055 ? soft_(vec2(q.x * 11.0, q.y * 1.1)) : 0.5; float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
-  alb *= 0.54 + 0.66 * a1 + 0.26 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.07 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 14.0) * 0.18 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
+  alb *= 0.54 + 0.66 * a1 + 0.26 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.07 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 13.0) * 0.55 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
   tr *= 0.60 + 0.55 * a1 + 0.25 * a2; float weave = (sin(vF.x * vB.z * 2600.0) * sin(along * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); alb *= 1.0 + 0.10 * weave;
   vec3 yarn = mix(vec3(0.60, 0.44, 0.27), vec3(0.50, 0.30, 0.17), vB.y); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
-  // From the chase camera a crease is smaller than a pixel, so none are worked out.
   // Tension: creases run from the lacing and fan out of the corners, plus slack puckers beside every seam.
   float across = vF.x * vB.z, w = max(vB.z, 0.05); vec2 hd = vec2(0.0);
-  if (px < 0.055) { float ph = along * 40.0 + shNoise(vec2(along * 7.0, sd * 50.0)) * 11.0, fade = exp(-rib / 0.075), am = 0.15 * fade * smoothstep(0.25, 0.75, shNoise(vec2(along * 5.0 + 3.0, sd * 70.0))); hd.y += cos(ph + rib * 26.0) * am; hd.x += cos(ph + rib * 26.0) * am * 0.5 * (vF.x < 0.5 ? 1.0 : -1.0);
+  // What the chase camera can still see: broad folds, fanned out from the wrist and the root where the cloth is hauled tight.
+  vec2 fan = vB.w == 1.0 ? vec2(abs(vP.x) - 2.70, vP.z + 1.42) : vec2(q.x, q.y + 2.0); float ray = atan(fan.x, fan.y + 0.35) * 9.0, far_ = length(fan); vec2 broad = vec2(shNoise(vec2(ray, far_ * 0.9 + 3.0)) - 0.5, shNoise(vec2(ray * 0.6 + 11.0, far_ * 1.6)) - 0.5) * 0.20 + (vec2(shNoise(q * vec2(5.0, 2.2) + sd * 40.0), shNoise(q * vec2(4.0, 6.5) + sd * 20.0)) - 0.5) * 0.12;
+  if (px < 0.020) { float ph = along * 40.0 + shNoise(vec2(along * 7.0, sd * 50.0)) * 11.0, fade = exp(-rib / 0.075), am = 0.15 * fade * smoothstep(0.25, 0.75, shNoise(vec2(along * 5.0 + 3.0, sd * 70.0))); hd.y += cos(ph + rib * 26.0) * am; hd.x += cos(ph + rib * 26.0) * am * 0.5 * (vF.x < 0.5 ? 1.0 : -1.0);
     float dg = (vF.x < 0.5 ? across : w - across) * 0.8 + (vF.y > 0.5 ? edge : along) * 0.6, k = shNoise(vec2(((vF.x < 0.5 ? across : w - across) - (vF.y > 0.5 ? edge : along) * 0.55) * 16.0 + sd * 90.0, dg * 1.3)); hd += vec2(0.8, -0.44) * (k - 0.5) * 0.26 * smoothstep(0.0, 0.08, rib) * exp(-dg * 1.6);
-    hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.055 * mid + (vec2(shNoise(q * vec2(5.0, 2.2) + sd * 40.0), shNoise(q * vec2(4.0, 6.5) + sd * 20.0)) - 0.5) * 0.085; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
+    hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.055 * mid ; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
     float tb = smoothstep(0.004, 0.0, abs(rib - 0.0215)) * 0.55 + smoothstep(0.010, 0.0, abs(rib - 0.006)) * 0.25; hd.x += tb * 0.45 * (vF.x < 0.5 ? -1.0 : 1.0) * mid; hd.y += smoothstep(0.004, 0.0, abs(edge - 0.034)) * 0.5 * mid; }
-  hd *= 1.0 - smoothstep(0.018, 0.055, px);
+  hd = hd * (1.0 - smoothstep(0.008, 0.020, px)) + broad;
   float wet = uWet.x; n = normalize(n - (ac * hd.x + al * hd.y) * (under ? -1.0 : 1.0));
   float nv = dot(n, v); if (nv < 0.03) { n = normalize(n + v * (0.03 - nv)); nv = 0.03; }
   // Light. The far side's light comes through the weave, less through every extra layer, and the ribs beneath draw their shadows on it.
@@ -187,7 +188,8 @@ void main() {
   float fw = 0.75 + 2.2 * pow(max(dot(-v, uSunDir), 0.0), 3.0); vec3 L = alb * (sun * front * (top ? 1.0 : mix(1.0, block, 0.0)) + shAmbient(n) * vec3(top ? 1.0 : 0.80));
   L += T * (sun * ndl2 * fw * block + shAmbient(-n) * 0.75 * (0.45 + 0.55 * block)); L += alb * T * sun * 0.06;
   float rg = gRough(n, clamp(0.60 + 0.16 * (a2 - 0.5) - 0.17 * wet - 0.14 * smoothstep(0.3, 0.8, a1), 0.12, 1.0)); vec2 ab = gEnvAB(nv, rg);
-  L += gSky(n, v, rg) * (0.04 * ab.x + ab.y) * (0.65 + 0.35 * wet) * (1.0 - 0.4 * knot); L += sun * 0.04 * gGGX(n, v, uSunDir, rg) * (0.75 + 3.0 * pow(1.0 - nv, 5.0));
+  // Loose yarn catches far less light at a glancing angle than a smooth sheet would: with a full sheen the wing turns cream and is lost against sunlit cloud.
+  L += gSky(n, v, rg) * (0.04 * ab.x + ab.y) * (0.40 + 0.25 * wet) * (1.0 - 0.4 * knot); L += sun * 0.04 * gGGX(n, v, uSunDir, rg) * 0.45;
   gl_FragColor = vec4(shAtmosphere(max(L, 0.0), vW), 1.0);
 }`.replace('void main() {', 'vec2 bay_(vec3 p, float rig) { return rig < 0.5 ? p.zy + 20.0 : p.xz + rig * 7.0; }\nvoid main() {');
 
@@ -221,7 +223,11 @@ void main() {
 export const ROD_FRAG = HEAD + /* glsl */`
 varying vec3 vW, vT, vSC, vCol; varying vec3 vR; varying float vAo;
 void main() {
-  float d = abs(vR.x), a = clamp(min(d + 0.5, vR.y) - max(d - 0.5, -vR.y), 0.0, 1.0); if (a < 0.01) discard;
+  float d = abs(vR.x), a = clamp(min(d + 0.5, vR.y) - max(d - 0.5, -vR.y), 0.0, 1.0); 
+#ifdef CORE
+  if (a < 0.5) discard; gl_FragColor = vec4(0.0); return;
+#endif
+  if (a < 0.01) discard;
   vec3 v = normalize(uCamPos - vW), side = normalize(cross(vT, v)), up = cross(side, vT); float x = clamp(vR.x / max(vR.y, 1.2), -0.9, 0.9);
   // Light over the whole round of the bar, leaning toward the side this pixel shows.
   vec3 n = normalize(side * x + up * sqrt(1.0 - x * x)), nb = normalize(side * 0.75 + up * 0.66), nc = normalize(side * -0.75 + up * 0.66); float dif = 0.5 * max(dot(n, uSunDir), 0.0) + 0.25 * (max(dot(nb, uSunDir), 0.0) + max(dot(nc, uSunDir), 0.0));

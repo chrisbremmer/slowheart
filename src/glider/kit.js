@@ -28,7 +28,7 @@ export class Kit {
   next() { this.seed = (this.seed * 1.61803 + 0.317) % 1; return this.seed; }
 
   // A bar swept along a path. r(t) gives half sizes [across, along up]; e < 1 squares the section off with soft corners.
-  tube(path, { r, sides = 8, e = 1, mat = MAT.WOOD, rig = RIG.FIXED, up = V(0, 1, 0), ao = 1, round = 0.7, u0 = 0 }) {
+  tube(path, { r, sides = 8, e = 1, mat = MAT.WOOD, rig = RIG.FIXED, up = V(0, 1, 0), ao = 1, round = 0.7, u0 = 0, under = false }) { // under: lies against cloth, whose own shader draws its shadow
     this.next(); const from = this.i.length; if (this.lite) { this.rod(path, r, mat, rig, ao); const n = path.length - 1; path = n > 3 ? thin(path) : [path[0], path[n]]; sides = Math.min(sides, 4); } else if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const N = path.length - 1, size = typeof r === 'function' ? r : () => Array.isArray(r) ? r : [r, r], rings = [];
     let len = u0; const T = V(), S = V(), Uv = V(), Q = V();
     for (let i = 0; i <= N; i++) { if (i) len += path[i].distanceTo(path[i - 1]); T.copy(path[Math.min(i + 1, N)]).sub(path[Math.max(i - 1, 0)]).normalize(); rings.push({ p: path[i], t: T.clone(), r: size(i / N), l: len, k: 1, d: 0 }); }
@@ -45,7 +45,7 @@ export class Kit {
         this.vert(Q.x, Q.y, Q.z, S.x * a + Uv.x * b + q.t.x * nz, S.y * a + Uv.y * b + q.t.y * nz, S.z * a + Uv.z * b + q.t.z * nz, q.l + q.d, j / sides * 4 * (q.r[0] + q.r[1]), mat, rig, ao);
       }
     }
-    this.grid(o, all.length - 1, sides, true); if (this.lite) for (const k of this.i.splice(from)) this.far.push(k); return this; // from the chase camera a bar only throws its shadow as a mesh
+    this.grid(o, all.length - 1, sides, true); if (this.lite) for (const k of this.i.splice(from)) if (!under) this.far.push(k); return this; // from the chase camera a bar only throws its shadow as a mesh
   }
   // The same bar as the chase camera draws it, one or two pixels wide: a line of points with a radius, turned into a soft-edged strip by the shader.
   rod(path, r, mat, rig, ao) {

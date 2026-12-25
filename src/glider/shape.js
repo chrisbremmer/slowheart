@@ -7,13 +7,14 @@ const BX = [0.34, 0.90, 1.45, 2.00, 2.56, 3.10, 3.66, 4.20, 4.66, 5.00, 5.24], B
 const GX = [0, 0.9, 1.8, 2.7, 3.6, 4.5, 5.4], GY = [0.20, 0.50, 0.84, 1.11, 1.28, 1.41, 1.56]; // rises all the way out, so that from behind the wing shows its cloth, not its edge
 export const gull = x => crAt(GY, clamp(Math.abs(x) / 0.9, 0, 5.999));
 const CUT = [1.10, 0.86, 1.22, 0.94, 1.12, 1.16, 0.82, 1.10, 0.92, 1]; // cut by hand: no two hollows alike
-export const scoop = u => { const a = u - Math.floor(u); return 4 * a * (1 - a) * (u > 9 ? 0.10 : u > 5 ? 0.085 : 0.055) * CUT[Math.min(Math.floor(u), 9)]; }; // the free edge is cut in hollows between ribs
+const TORN = { 2: 0.055, 6: 0.075, '-4': 0.070, '-7': 0.050 }; // old tears in the free edge, hemmed again: bay (left side negative) and depth
+export const scoop = (u, side = 1) => { const b = Math.min(Math.floor(u), 9), a = u - Math.floor(u); return 4 * a * (1 - a) * (u > 9 ? 0.10 : u > 5 ? 0.085 : 0.055) * CUT[b] + (TORN[side * b] || 0) * Math.max(0, 1 - Math.abs(a - 0.5) * 6); }; // the free edge is cut in hollows between ribs
 // Same as wing(), but v ignores the hollows, so lines of equal v run straight across the ribs.
-export const span = (side, u, v, lift) => wing(side, u, Math.min(v / (1 - scoop(u)), 1), lift);
+export const span = (side, u, v, lift) => wing(side, u, Math.min(v / (1 - scoop(u, side)), 1), lift);
 // u runs across the ribs (integers sit on a rib), v from the leading edge to the trailing edge.
 export function wing(side, u, v, lift = 0) {
   const k = Math.min(u, WRIST), ax = crAt(AX, k), az = crAt(AZ, k); let bx = crAt(BX, u), bz = crAt(BZ, u);
-  const bay = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2); v *= 1 - scoop(u); const f = clamp((u - WRIST) / 5, 0, 1), bow = 0.34 * f * f * Math.sin(Math.PI * Math.pow(v, 0.85)) + 0.05 * f * Math.sin(Math.PI * v);
+  const bay = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2); v *= 1 - scoop(u, side); const f = clamp((u - WRIST) / 5, 0, 1), bow = 0.34 * f * f * Math.sin(Math.PI * Math.pow(v, 0.85)) + 0.05 * f * Math.sin(Math.PI * v);
   const dx = (bx - ax) / bay, dz = (bz - az) / bay, x = ax + (bx - ax) * v + dz * bow, z = az + (bz - az) * v - dx * bow;
   const camber = bay * (1 - 0.72 * f) * 0.30 * v * Math.pow(1 - v, 1.35) * (1 + 0.2 * (1 - v)), drop = v * bay * 0.055 * (1 - f * 0.8);
   return V(side * x, gull(x) + camber - drop + 0.10 * f * v * v + lift, z);
