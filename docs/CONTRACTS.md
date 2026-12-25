@@ -83,7 +83,7 @@ clouds 6.0, creature 2.5, post 1.2, fx 1.0, glider 0.3, the rest spare. CPU unde
 - Keep checks to about a minute, and run independent ones side by side with at most 2 browsers of your own at once.
 
 ## Git
-Work on your own branch in your own worktree. Commit each working step with a clear message. The lead merges and pushes. Never commit reference photos, screenshots, local paths, names or addresses.
+Work on your own branch in your own worktree. Commit each working step with a clear message. The lead merges and pushes. Never commit reference photos, screenshots (the one exception is the picture in the README), local paths, names or addresses.
 
 ## Creature: decisions and known faults (critics and lead, read this)
 Decision: the user chose to keep the one enormous, almond-shaped eye. It is not a fault. Do not make it small or round to match real whales.

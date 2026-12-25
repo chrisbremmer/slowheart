@@ -5,7 +5,7 @@ This page says where the work stands, so that anyone can pick it up. Read [docs/
 ## In short
 - **Stage 1 is the opening:** sky, clouds, the creature's leap beside the player, and the glider. It plays from start to end on the branch `wip/opening`.
 - **Stage 2 is the full hunt.** It has not been started. It starts only when the owner says so.
-- `main` holds the first plain version until Stage 1 is released.
+- `main` holds the opening as it stood after the first round (`wip/opening` at 223acb5). The second round goes there once it is merged and better.
 
 ## Stage 1: the opening
 ### Done
@@ -13,21 +13,21 @@ This page says where the work stands, so that anyone can pick it up. Read [docs/
 - [x] Rival versions: 3 of the sky, 4 of the creature, 3 of the flight. Winners chosen and merged
 - [x] Sound, controls, interface, water, glider, chains and automatic picture quality, built and merged
 - [x] First critics: 2 on the creature, 5 on the whole opening, and a code review, followed by a round of fixes
-- [x] The colours of the view into the sun, approved by the owner
+- [x] The colors of the view into the sun, approved by the owner
 
 ### Not done
 - [ ] Second round merged (running now). At most four rounds are planned
 - [ ] Pictures that hold up beside a real photo. See [what still looks fake](docs/how-it-was-made.md#what-still-looks-fake)
 - [ ] A steady 60 frames a second at 1920 x 1080 on high quality, on an M1 Pro, and no console errors. Last measured without a frame limit: half of the frames took under 16.0 ms, 95 % under 19 ms, 99 % under 20.3 ms. The slowest part is 18 to 33 s, the leap. The target is 13.5 ms in the worst second
 - [ ] Other browsers and other computers. The tests run only in Chrome on a Mac
-- [ ] Published, and the published page checked
+- [ ] The finished opening published, and the published page checked. A private test page holds 223acb5
 
 ### Running now: the second round
 | Branch | Part | Committed so far |
 |---|---|---|
 | `wip/env-final` | Sky and clouds | About 1.5 ms faster, a calmer blue on the shaded deck |
 | `wip/r2-skin`, `wip/r2-skin-b`, `wip/r2-skin-c` | Three rival skins | The first has new skin tones, water sheets and throat grooves. Nothing yet on the other two |
-| `wip/r2-fx`, `wip/r2-fx-b` | Two rival waters for the leap | The first throws torn sheets instead of balls of vapour. Nothing yet on the other |
+| `wip/r2-fx`, `wip/r2-fx-b` | Two rival waters for the leap | The first throws torn sheets instead of balls of vapor. Nothing yet on the other |
 | `wip/creature-final`, `wip/r2-motion-b` | Two rival leaps | Nothing yet |
 | `wip/r2-growth` | Barnacles, harpoons, chains | Chains that hang with weight, rust, cheaper iron far away |
 | `wip/r2-glider` | Glider | Softer bars, wings that swing with weight, no trails behind the wing tips |
@@ -44,7 +44,7 @@ Rivals do not look at each other's work, and the judges are not told whose is wh
 2. Merge the winners and the other branches into `wip/opening`, one at a time, and run the checks after each. In a trial merge only two branches clashed: `wip/r2-fx` and `wip/r2-flight`, in `src/fx/fx.js` and `src/fx/mist.js`.
 3. Measure the speed on a quiet computer.
 4. Make the loading picture again (`node src/ui/cover.mjs`, which also needs cwebp), replace the README picture (see below), and bring this page, the README and the list of what still looks fake up to date.
-5. Merge `wip/opening` into `main`, publish, and check the published page. `PROGRESS.md` will clash: keep this version, which already holds the decisions noted on `main`. Make sure that `docs/CONTRACTS.md` still has the section "The photo test", which so far stands only on `main`.
+5. Merge `wip/opening` into `main`, publish, and check the published page. Make sure that `docs/CONTRACTS.md` still has the section "The photo test", which so far stands only on `main`.
 
 ## Stage 2: the full hunt
 Waits for the owner. The controls already read a key for a tether (E, the right mouse button, X or the left trigger, a second finger on the right half), but nothing in the game uses it.
@@ -73,9 +73,9 @@ docs/CONTRACTS.md lists older faults with their times. Some of them have been fi
 - **Models:** Blender is not installed on the build machine, so every model is made in code.
 - **Clouds:** the sculpted version (`wip/clouds-b`) was chosen, with more sunrise (a lower, warmer sun and blue shadows) and taller towers. One owner continues it on `wip/env-final`.
 - **Creature:** the direction was approved after the first comparison. The mix: movement and body of `wip/creature-c`, head and eye of `wip/creature-a`, fin of `wip/creature-b`, wet skin of `wip/creature-d`.
-- **The eye** stays enormous and almond-shaped. This is a choice of the owner and not a fault: do not make it small or round. Lids, colour and wetness still have to hold up beside a photo.
-- **Colour into the sun:** the orange and pink of `wip/env-final` at 57ea502 are approved. Do not change them.
-- **Colour elsewhere:** a little more orange and pink, deep blue shadows kept, checked against real photos. Real cloud shifts from gold up close (hue 37) to orange-pink far away (hue 19). Ours stayed at hue 32 at every distance when this was measured. The colour belongs in the distance, the low sky and the high ice cloud, never as a tint over the whole picture. Shade stays at hue 205 to 222.
+- **The eye** stays enormous and almond-shaped. This is a choice of the owner and not a fault: do not make it small or round. Lids, color and wetness still have to hold up beside a photo.
+- **Color into the sun:** the orange and pink of `wip/env-final` at 57ea502 are approved. Do not change them.
+- **Color elsewhere:** a little more orange and pink, deep blue shadows kept, checked against real photos. Real cloud shifts from gold up close (hue 37) to orange-pink far away (hue 19). Ours stayed at hue 32 at every distance when this was measured. The color belongs in the distance, the low sky and the high ice cloud, never as a tint over the whole picture. Shade stays at hue 205 to 222.
 - **Pictures in the repository:** no reference photos and no screenshots, except the one in the README.
 
 ## Replace the README picture

@@ -2,7 +2,7 @@
 
 Slowheart contains no 3D models, textures or recordings. Code makes every shape, surface and sound when the page opens. Only two things come from elsewhere: three.js, the library that draws the 3D picture, and the typeface.
 
-The game was built with Claude Code, by many agents working in parallel, each on its own branch. The owner of the project set the goal and made the choices of taste, such as the colours of the sunrise and the creature's enormous, almond-shaped eyes. This page was written on 24 December 2026, the evening of the first day.
+The game was built with Claude Code, by many agents working in parallel, each on its own branch. The owner of the project set the goal and made the choices of taste, such as the colors of the sunrise and the creature's enormous, almond-shaped eyes. This page was written on 24 December 2026, the evening of the first day.
 
 ## How the work went
 **Shared ground first.** The first commits hold the [rules that all parts share](CONTRACTS.md), a plain working version of every part, and the test tools. From there the parts could be built side by side.
@@ -25,7 +25,7 @@ Water, glider, sound, controls, interface and chains had one version each in the
 **In numbers.** By nine in the evening there were 334 commits, 44 merges and 46 working branches. In the second round more than twenty agents work at the same time. The real photos were only used to compare with. None of them is in the game or in this repository.
 
 ## Sky and clouds
-The colour of the sky is worked out once, from the way air, haze and ozone scatter sunlight when the sun stands four degrees high. A few dawn colours that such a simple model misses are added by hand.
+The color of the sky is worked out once, from the way air, haze and ozone scatter sunlight when the sun stands four degrees high. A few dawn colors that such a simple model misses are added by hand.
 
 The big clouds are solid shapes, not pictures. Each tower grows from spheres that bud smaller spheres, all melted together. Around the towers lies a bumpy deck with lanes, holes and shelves of rain. At high quality all this is stored in a block of 1024 by 128 by 1024 cells, which covers 16 km and then repeats. The sunlight inside the clouds is worked out beforehand. Only the thin, high clouds are painted onto the sky, once, at the start.
 
@@ -34,9 +34,9 @@ To draw the big clouds, the game sends out one ray for every seven or eight pixe
 A second, smaller block follows the creature and remembers how far it has pushed the cloud. So the cloud parts round the body, swells before the leap, tears open where the creature comes through, and closes again over 10 to 20 seconds.
 
 ## The creature
-It is 1,609 metres long, which is one mile, and up to 154 metres wide. The body follows a short table of widths and heights. The head is made of simple solids melted together. Code then adds muscles, throat grooves, wrinkles, scars and wounds.
+It is 1,609 meters long, which is one mile, and up to 154 meters wide. The body follows a short table of widths and heights. The head is made of simple solids melted together. Code then adds muscles, throat grooves, wrinkles, scars and wounds.
 
-Each eye is a ball 20 metres across under heavy lids. It looks for you, and it blinks. Each fin starts as a fleshy arm and thins out to a wet sheet between soft fingers, so the sun shines through it from behind. Barnacles, moss, grass and up to 210 small thorn trees grow on the back. Six old harpoons stick in it, and their chains, up to 300 metres long, hang and drag like heavy ropes.
+Each eye is a ball 20 meters across under heavy lids. It looks for you, and it blinks. Each fin starts as a fleshy arm and thins out to a wet sheet between soft fingers, so the sun shines through it from behind. Barnacles, moss, grass and up to 210 small thorn trees grow on the back. Six old harpoons stick in it, and their chains, up to 300 meters long, hang and drag like heavy ropes.
 
 One line of 128 points from nose to tail holds everything together. Skin, fins, trees, chains, water, clouds and collisions all read their place from that line.
 
@@ -52,12 +52,12 @@ Before a leap the game works out three ways you might fly on, and judges 40 plac
 Twenty times a second the game writes down where the body is. Every drop looks up where the skin was when the drop was born, and one formula says where it is now. So the drops, up to 23,500 of them, and the falling sheets of water need no step-by-step simulation. Large clear drops also make a rainbow, at the same angles as a real one.
 
 ## The glider and the flight
-The glider is 10.5 metres wide: ash, brass, wire and varnished linen. Its wings end in long fingers, like a hand. The cloth bulges and flutters. The pilot leans into the turns and looks at the creature, and the scarf is a chain of points pulled by the wind.
+The glider is 10.5 meters wide: ash, brass, wire and varnished linen. Its wings end in long fingers, like a hand. The cloth bulges and flutters. The pilot leans into the turns and looks at the creature, and the scarf is a chain of points pulled by the wind.
 
 The flight is not a simulation of a real aircraft. The stick asks for an angle, springs decide how the glider gets there, and a dive gives more speed than a climb costs. The camera moves like a person carrying something heavy: a little late in the turns, and with a wider lens when the creature is up.
 
 ## The sound
-The game computes 36 sounds sample by sample in the background: calls, roars, falling water, creaking iron, a heart. The voice is a model of a throat tens of metres long. The wind, the humming wires and the flapping cloth are made live and follow your speed. Sound travels at its real speed here, so what happens far away is heard late and dull.
+The game computes 36 sounds sample by sample in the background: calls, roars, falling water, creaking iron, a heart. The voice is a model of a throat tens of meters long. The wind, the humming wires and the flapping cloth are made live and follow your speed. Sound travels at its real speed here, so what happens far away is heard late and dull.
 
 ## The lettering
 The letters are the one thing you see that this project did not make. They are Brygada 1918, a free typeface under the SIL Open Font License, repacked so that it loads faster. A single ruled line shows the loading first and your boost later. The picture you see while the game loads is its own first frame.
