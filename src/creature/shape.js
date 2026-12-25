@@ -55,7 +55,7 @@ const vec = (list, n) => list.map(v => Array.from({ length: 4 }, (_, i) => v[i +
 export function shapeUniforms() {
   const t = (data, w, h) => { const x = new THREE.DataTexture(new Float32Array(data), w, h, THREE.RGBAFormat, THREE.FloatType); x.needsUpdate = true; return x; };
   const prof = []; for (let i = 0; i < PROF_N; i++) prof.push(...profile(i / (PROF_N - 1) * L)); for (let i = 0; i < PROF_N; i++) { const a = Math.min(i / (PROF_N - 1) * HEAD_END, 330); prof.push(...jaw.map(f => f(a)), 0); }
-  return { tProf: { value: t(prof, PROF_N, 2) }, tScar: { value: t([...vec(SCARS, 0), ...vec(SCARS, 4)], 64, 2) }, tCol: { value: t(vec(COLONIES, 0), 40, 1) } };
+  return { tProf: { value: t(prof, PROF_N, 2) }, tCol: { value: t(vec(COLONIES, 0), 40, 1) } };
 }
 const f = x => Number(x).toFixed(4), v3 = v => `vec3(${v.map(f).join()})`;
 // Distance in metres to the edge of the lids, negative inside the opening. q is measured from the middle of the ball, on the right side of the head.
@@ -73,7 +73,7 @@ float shUnwarpU(float u) { return u * (${f(WK)} + ${f(1 - WK)} * u); }
 `;
 export const GLSL_SHAPE = GLSL_NOISE + GLSL_WARP + GLSL_EYE + /* glsl */`
 #define LEN ${f(L)}
-uniform sampler2D tProf, tScar, tCol;
+uniform sampler2D tProf, tCol;
 float gauss(float x) { return exp(-x * x); }
 vec4 prof(float a) { float f = clamp(a / LEN, 0.0, 1.0) * ${f(PROF_N - 1)}; int i = int(min(floor(f), ${f(PROF_N - 2)})); return mix(texelFetch(tProf, ivec2(i, 0), 0), texelFetch(tProf, ivec2(i + 1, 0), 0), f - float(i)); }
 float section(float a, float th) {
@@ -168,26 +168,6 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
         float keep = od < 0.5 ? 1.0 - smoothstep(470.0 + 130.0 * k, 580.0 + 130.0 * k, a) : smoothstep(from, from + 30.0, a) * (1.0 - smoothstep(to, to + 60.0, a)), lean = od * (k2 < 0.5 ? -1.0 : 1.0) * 0.92 * max(1.0 - smoothstep(from, from + 75.0, a), smoothstep(to - 40.0, to + 60.0, a)), brk = 1.0 - 0.8 * smoothstep(0.30, 0.55, n3(vec3(a * 0.022, ai * 3.7, sg * 5.0)));
         float d = (q - id - lean) / (w * mix(0.8, 1.3, k2)); cut = max(cut, keep * brk * mix(0.70, 1.0, k) * exp(-d * d)); }
       float r = abs(q - id0) * 2.0, crown = sqrt(max(0.0, 1.0 - r * r * 0.86)); h += env * mix(1.0, 0.35, mesh) * min(pit * 0.32, 2.2) * (1.15 * (crown - 0.72) * smoothstep(0.0, 0.5, 1.0 - smoothstep(480.0, 640.0, a)) - 1.25 * cut); e.w = env * cut; } }
-  // a few broad, shallow creases round the body; between them the skin is taut over the muscle
-  { float wv = a / 74.0 + 0.9 * n3(Q * vec3(0.006, 0.011, 0.011) + 21.0) + 0.16 * n3(Q * 0.030 + 40.0) + 0.35 * cos(th), t = abs(fract(wv) - 0.5) * 2.0, amp = 0.16 * smoothstep(230.0, 420.0, a) * tailF * size * smoothstep(0.08, 0.70, n3(Q * vec3(0.012, 0.024, 0.024) + 31.0)) * smoothstep(0.35, 0.8, at1) * (1.0 - 0.78 * smoothstep(1.7, 2.2, at1) * smoothstep(560.0, 440.0, a));
-    h += amp * (2.0 * sqrt(0.5 + 0.5 * cos(3.14159 * t) + 0.05) - 1.3); }
-  // wrinkles a few metres apart, always across the body, broken into patches
-  if (fine > 0.0) { float w1 = a / 4.6 + 2.2 * fb3(Q * 0.045 + 2.0), t = abs(fract(w1) - 0.5) * 2.0, k = smoothstep(0.30, 0.75, n3(Q * 0.021 + 8.0)); h -= 0.14 * fine * size * k * nose * mix(0.10, 0.34, smoothstep(170.0, 300.0, a)) * (1.0 - calm) * smoothstep(0.62, 1.0, t) * (1.0 - 0.9 * smoothstep(1.75, 2.05, at1) * smoothstep(620.0, 480.0, a)); h += fine * mix(0.14, 0.10, smoothstep(150.0, 280.0, a)) * (1.0 - 0.8 * calm) * size * nose * fb3(Q * 0.33); }
-  // pits along the flank
-  { float c = a / 19.0, id = floor(c), cx = (fract(c) - 0.5 + 0.5 * (shHash(vec2(id, sg)) - 0.5)) * 19.0, cy = (at1 - 1.38 - 0.14 * (shHash(vec2(id, 3.0 + sg)) - 0.5)) * R0, d = length(vec2(cx, cy)); float on = smoothstep(330.0, 390.0, a) * tailF * step(0.72, shHash(vec2(floor(id / 3.0), sg + 6.0))) * (0.3 + 0.7 * shHash(vec2(id, 7.0))); d *= 1.0 + 0.3 * n3(Q * 0.5); h += on * (0.12 * gauss((d - 1.9) / 1.0) - 0.34 * gauss(d / 1.3)); }
-  // old scars: a trough with a raised, pale healed edge
-  vec2 P = vec2(a, th * R0); P += 1.7 * vec2(n3(Q * 0.11 + 5.0), n3(Q * 0.11 + 15.0));
-  for (int i = 0; i < 64; i++) {
-    vec4 s0 = texelFetch(tScar, ivec2(i, 0), 0), s1 = texelFetch(tScar, ivec2(i, 1), 0); if (a < min(s0.x, s0.z) - 14.0 || a > max(s0.x, s0.z) + 14.0) continue; float t, d = sdSeg(P, vec2(s0.x, s0.y * R0), vec2(s0.z, s0.w * R0), t), w = s1.x * (0.35 + 0.65 * sin(3.14159 * clamp(t * 0.94 + 0.03, 0.0, 1.0))) * (0.8 + 0.4 * shNoise(vec2(t * 30.0, float(i)))); if (d > w * 7.0 + 2.0) continue;
-    float ww = max(w, fw * 0.6), k = w / ww; h += s1.y * k * (-1.0 * w * gauss(d / ww) + 0.55 * w * gauss((d - 1.9 * ww) / (0.9 * ww))); m.x = max(m.x, k * s1.y * (0.95 * gauss((d - 1.2 * w) / (1.1 * ww)) + 0.35 * gauss(d / ww)));
-  }
-  // rake marks: sets of parallel lines left by teeth, thickest on the flank and on the stock
-  { vec2 cell = vec2(52.0, 38.0), c = floor(P / cell); float q0 = shHash(c + 3.7 + sg), more = max(0.40 * smoothstep(-0.05, 0.40, n3(Q * vec3(0.006, 0.014, 0.014) + 55.0)), 0.55 * smoothstep(980.0, 1150.0, a)) * smoothstep(300.0, 360.0, a) * tailF;
-    if (fine > 0.0 && q0 < more) { vec2 o = (c + 0.40 + 0.20 * vec2(shHash(c + 1.3), shHash(c + 6.1))) * cell, d = P - o; float an = (shHash(c + 9.4) - 0.5) * 2.4, cs = cos(an), sn = sin(an); vec2 q = vec2(d.x * cs + d.y * sn, d.y * cs - d.x * sn); q.y += 0.012 * q.x * q.x * (shHash(c + 2.9) - 0.5);
-      float far = 1.0 + 0.8 * smoothstep(980.0, 1150.0, a); q /= far; float sp = 1.2 + 1.1 * shHash(c + 5.5), nn = 1.0 + floor(2.6 * shHash(c + 8.2)), id = clamp(floor(q.y / sp + 0.5), -nn, nn), len = 6.0 + 9.0 * shHash(vec2(id, q0)), off = 4.0 * (shHash(vec2(id + 9.0, q0)) - 0.5), w = max(0.24, fw * 0.6), l = gauss((q.y - id * sp) / w) * smoothstep(len, len * 0.45, abs(q.x - off)); h -= 0.10 * l; m.x = max(m.x, 0.80 * l * (0.24 / w)); } }
-  // ring scars left by old barnacles: clustered, touching, worst on the jaw
-  { float dens = max(smoothstep(300.0, 150.0, a) * smoothstep(1.35, 1.75, at1) * smoothstep(18.0, 40.0, a), 0.50 * smoothstep(0.12, 0.42, n3(Q * vec3(0.012, 0.03, 0.03) + 77.0))) * smoothstep(-0.25, 0.35, n3(Q * 0.045 + 66.0));
-    for (int k = 0; k < 2; k++) { float cs = k == 0 ? 5.2 : 2.9; vec2 g = P / cs + float(k) * 5.3, i0 = floor(g); for (int y1 = -1; y1 <= 1; y1++) for (int x1 = -1; x1 <= 1; x1++) { vec2 c = i0 + vec2(x1, y1); float q0 = shHash(c + 13.0 + sg); if (q0 > dens * 0.55 * smoothstep(3.08, 2.9, at1)) continue; vec2 o = c + 0.5 + 0.7 * (vec2(shHash(c + 4.1), shHash(c + 8.7)) - 0.5); float rr = cs * (0.20 + 0.24 * shHash(c + 2.2)), d = length((g - o) * cs), ww = max(0.17 * rr, fw * 0.55), ring = gauss((d - rr) / ww) * min(1.0, 0.17 * rr / (fw * 0.55)); h += 0.10 * ring - 0.06 * gauss(d / rr); } } }
   // moss: a band over the ridge that runs down the hollows
   float mossW = smoothstep(150.0, 300.0, a) * (1.0 - smoothstep(880.0, 1120.0, a)), tongue = fb3(vec3(a * 0.05, y * 0.012, sg * 2.0) + 50.0), mn = fb3(Q * 0.075 + 60.0);
   float moss = mossW * smoothstep(0.0, 9.0, 20.0 + 13.0 * tongue + 12.0 * mn - dx * mix(1.0, 1.35, smoothstep(600.0, 1100.0, a))); moss = max(moss, 0.8 * smoothstep(60.0, 90.0, a) * (1.0 - smoothstep(130.0, 175.0, a)) * smoothstep(0.0, 5.0, 6.0 + 9.0 * mn - dx));
@@ -222,3 +202,107 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   return max(R1, min(0.02 * a, 0.4 * smoothstep(1594.0, 1580.0, a) + 0.01)); // the tail ends inside the flukes
 }
 `;
+
+// ---- the skin rolled out flat: metres along it and round it, so that patterns laid on it keep their size from head to tail ----
+const RN = 64, GIRTH = Array.from({ length: RN }, (_, i) => { const a = Math.max(i / (RN - 1) * L, 1); let p = 0, x0, y0; for (let k = 0; k <= 48; k++) { const t = k / 48 * Math.PI * 2, R = sectionRadius(a, t), x = R * Math.sin(t), y = R * Math.cos(t); if (k) p += Math.hypot(x - x0, y - y0); x0 = x; y0 = y; } return p / (Math.PI * 2); });
+export const GLSL_GRID = /* glsl */`
+const float RB[${RN}] = float[${RN}](${GIRTH.map(f).join()});
+float shGirth(float a) { float x = clamp(a / ${f(L)}, 0.0, 1.0) * ${f(RN - 1)}; int i = int(min(x, ${f(RN - 2)})); return mix(RB[i], RB[i + 1], x - float(i)); }
+vec2 shGrid(float a, float th) { return vec2(a < 26.0 ? 26.0 * acos(1.0 - max(a, 0.0) / 26.0) - 14.8407 : a, th * shGirth(a)); }
+`;
+
+// ---- marks: every scar, ring, pit, wrinkle and fold it carries, one by one, so that none repeats. bake.js stamps them into the relief ----
+// a, theta, radius there, turn (0 along the body) | half length, half width, bend, strength | kind, seed, pigment lost, depth in metres
+export const KIND = { scar: 0, rake: 1, ring: 2, pit: 3, wrinkle: 4, scratch: 5, bite: 6, fold: 7 };
+export function marks() {
+  const r = rng(7129), TAU = Math.PI * 2, skin = [], folds = [], side = () => (r() < 0.5 ? -1 : 1), bell = () => r() + r() + r() - 1.5;
+  const put = (list, kind, a, t, turn, len, wid, bend, k, pale, deep) => {
+    if (a < 6 || a > 1572) return 0; t = ((t + Math.PI) % TAU + TAU) % TAU - Math.PI; const R = Math.max(sectionRadius(a, t), 2.5);
+    if (Math.hypot(a - EYE.a, (Math.abs(t) - EYE.theta) * R) < 33 + 0.7 * len) return R; // the lids are the smoothest skin it has
+    const row = [a, t, R, turn, len, wid, bend, k, KIND[kind], r() * 61, pale, deep], reach = (len + 4 * wid + 8 + Math.abs(bend) * len * len) / R; list.push(row);
+    for (const q of [TAU, -TAU]) if (Math.abs(t + q) - reach < Math.PI) { const c = row.slice(); c[1] = t + q; list.push(c); } return R;
+  };
+  for (const [a0, t0, a1, t1, w, k] of SCARS) if (k > 0) { const a = (a0 + a1) / 2, t = (t0 + t1) / 2, R = sectionRadius(a, t), y = (t1 - t0) * R; put(skin, 'scar', a, t, Math.atan2(y, a1 - a0), Math.hypot(a1 - a0, y) / 2, 0.42 * w + 0.18, 0.004 * bell() * 30 / Math.max(Math.hypot(a1 - a0, y), 20), k, 0.80 * k, 0.30 * w); }
+  // rakes: teeth leave three to six lines at once. Thickest on the flank and on the stock
+  for (let i = 0; i < 190; i++) { const back = r() < 0.4, a = back ? 960 + 560 * r() : 180 + 800 * r(), n = 3 + Math.floor(r() * 4), sp = 0.9 + 1.4 * r() * (a > 900 ? 1.2 : 1), t = side() * (0.45 + 1.9 * r()); put(skin, 'rake', a, t, (r() - 0.5) * 2.6, 5 + 15 * r() * r() + (back ? 4 : 0), n * sp / 2, 0.02 * (r() - 0.5), sp, 0.45 + 0.4 * r(), 0.12); }
+  // single scratches, most of them short
+  for (let i = 0; i < 2300; i++) { const a = 30 + 1500 * r() ** 1.15, len = 1.2 + 15 * r() ** 3.2; put(skin, 'scratch', a, TAU * r(), r() < 0.6 ? 0.9 * bell() : 3.14 * r(), len, 0.11 + 0.14 * r(), 0.05 * bell() / Math.max(len, 3), 1, 0.25 + 0.6 * r() * r(), 0.08); }
+  // rings where barnacles sat: crowded and touching, with bare gaps between the crowds. Worst on the jaw and behind the fins
+  for (let c = 0; c < 96; c++) {
+    const q = r(), a0 = q < 0.46 ? 26 + 190 * r() : q < 0.72 ? 225 + 230 * r() : 330 + 760 * r(), t0 = side() * (q < 0.46 ? 1.45 + 1.25 * r() : q < 0.72 ? 1.2 + 1.2 * r() : 0.5 + 1.9 * r()), n = 3 + Math.floor(34 * r() ** 1.7), big = 0.7 + 1.25 * r(); let x = 0, y = 0, last = 0; const R0 = Math.max(sectionRadius(a0, t0), 4);
+    for (let i = 0; i < n; i++) { const w = big * (0.42 + 1.1 * r() ** 2.2), g = TAU * r(), d = i ? (last + w) * (r() < 0.55 ? 0.98 : 1.2 + 2.2 * r()) : 0; x = x * 0.93 + Math.cos(g) * d; y = y * 0.93 + Math.sin(g) * d; last = w; put(skin, 'ring', a0 + x, t0 + y / R0, TAU * r(), w, w * (0.86 + 0.14 * r()), 0, 0.35 + 0.65 * r(), 0.30 + 0.70 * r(), 0.10); }
+  }
+  // pits: scattered, and in loose rows down the flank
+  for (let i = 0; i < 1500; i++) { const row = r() < 0.4, w = 0.24 + 0.55 * r() ** 2; put(skin, 'pit', 30 + 1480 * r(), row ? side() * (1.36 + 0.10 * bell()) : TAU * r(), 0, w * (1 + 0.8 * r()), w, 0, 1, -0.10, 0.10 + 0.26 * r() * r()); }
+  for (let i = 0; i < 130; i++) { const w = 0.9 + 2.4 * r() ** 2; put(skin, 'bite', 60 + 1300 * r(), side() * (0.5 + 2.1 * r()), 0.8 * bell(), w * (1.1 + 0.7 * r()), w, 0, 1, 0.25 + 0.5 * r(), 0.12 + 0.16 * r()); }
+  // wrinkles round the body: single long creases, uneven in length, depth and distance. The throat has grooves of its own
+  for (let i = 0; i < 2100; i++) { const a = 165 + 1385 * r() ** 0.92, t = TAU * r() - Math.PI, bel = Math.PI - Math.abs(t); if (bel < 1.15 && a < 640 && r() < 0.8) continue; const len = (2.5 + 26 * r() ** 2.4) * Math.min(1, 0.35 + profile(a)[0] / 60); put(skin, 'wrinkle', a, t, Math.PI / 2 + 0.26 * bell(), len, 0.13 + 0.26 * r() ** 2, 0.10 * bell() / Math.max(len, 5), 1, -0.06, 0.05 + 0.26 * r() ** 2.2); }
+  // folds: what the bends press into the blubber. Crescents, some long and most short, never all the way round, and never at one distance
+  for (let i = 0; i < 9000 && folds.length < 900; i++) {
+    const a = 186 + 1240 * r(), t = TAU * r() - Math.PI, R = sectionRadius(a, t), long = (6 + 30 * r() ** 1.8) * Math.min(1, 0.25 + R / 62), gap = (3.2 + 7.5 * (0.5 + 0.5 * Math.sin(a * 0.021 + 3 * Math.sin(t * 1.7 + a * 0.004))) ** 1.5) * Math.min(1, 0.35 + R / 60);
+    if (folds.some(q => { const x = (q[0] - a) / (gap + 1.2 * q[5]), y = (q[1] - t) * R / (0.80 * (long + q[4])); return x * x + y * y < 1; })) continue; put(folds, 'fold', a, t, Math.PI / 2 + 0.15 * bell(), long, 0.42 + 0.40 * r(), 0.22 * bell() / Math.max(long, 8), 0.45 + 0.55 * r(), 0, 0.55 + 0.65 * r() * Math.min(1, long / 22));
+  }
+  return { skin, folds };
+}
+
+// Relief finer than the shape, on the skin at a, th with radius R there. cell: metres per texel. lo: scar, moss, wound, crust. lx: lids and mouth, bone, blood, groove of the throat.
+// Returns its height in metres and how much pigment is missing.
+export const GLSL_FINE = GLSL_GRID + /* glsl */`
+vec4 pores(vec2 p, float keep) { // the nearest of scattered dots: distance over its size, a number of its own, size, on or off
+  vec2 i = floor(p); vec4 b = vec4(9.0, 0.0, 1.0, 0.0); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = i + vec2(x, y); float id = shHash(c + 5.7); if (id > keep) continue; vec2 o = c + 0.5 + 0.8 * (vec2(shHash(c + 31.3), shHash(c + 77.1)) - 0.5) - p; float r = 0.07 + 0.13 * shHash(c + 13.9), d = length(o) / r; if (d < b.x) b = vec4(d, id / keep, r, 1.0); } return b; }
+vec2 fine(float a, float th, float R, float cell, vec4 lo, vec4 lx) {
+  float at1 = abs(th), sg = th < 0.0 ? -1.0 : 1.0, bel = 3.14159265 - at1; vec3 Q = vec3(a, cos(th) * R, sin(th) * R); vec2 P = shGrid(a, th);
+  float quiet = a < 260.0 ? 1.0 - smoothstep(22.0, 58.0, length(vec3(abs(Q.z), Q.y, a) - EYE_C)) : 0.0, head = smoothstep(230.0, 90.0, a), size = clamp(R / 42.0, 0.22, 1.1), ends = smoothstep(4.0, 24.0, a) * smoothstep(1575.0, 1530.0, a), h = 0.0;
+  // skin over blubber: soft hollows some metres wide
+  h += 0.17 * size * (1.0 - 0.7 * head) * n3(Q * vec3(0.115, 0.070, 0.070) + 5.0);
+  // long, nearly parallel, slightly wavy ridges round the body, in three sizes that run together. Their grooves have a sharp floor, thin out and stop; loose skin has more of them than taut
+  float loose = smoothstep(-0.55, 0.60, n3(Q * 0.019 + 3.0) + 0.55 * n3(Q * 0.060 + 17.0)), W = 3.6 * n3(Q * 0.036 + 31.0) + 1.3 * n3(Q * 0.115 + 41.0) + 0.34 * n3(Q * 0.42 + 51.0), kf = mix(1.15, 0.80, smoothstep(300.0, 1200.0, a)); vec3 q = vec3((a + W) * kf, Q.yz);
+  float r0 = n3(q * vec3(0.30, 0.040, 0.040) + 23.0), r1 = n3(q * vec3(0.78, 0.095, 0.095) + 0.35 * r0), r2 = n3(q * vec3(1.65, 0.21, 0.21) + 7.0 + 0.30 * r1), f1 = smoothstep(-0.45, 0.35, n3(Q * vec3(0.16, 0.060, 0.060) + 61.0)), f2 = smoothstep(-0.5, 0.3, n3(Q * vec3(0.30, 0.13, 0.13) + 71.0));
+  float deep = ends * (1.0 - 0.92 * quiet) * mix(1.0, 0.50, head) * mix(0.35, 1.0, loose) * mix(0.55, 1.0, size);
+  h += deep * (0.075 * r0 - 0.110 * f1 * exp(-abs(r0) * 9.0) + 0.034 * r1 - 0.075 * f2 * exp(-abs(r1) * 6.5) + (0.016 * r2 - 0.032 * exp(-abs(r2) * 5.0)) * smoothstep(0.34, 0.20, cell));
+  // pores and small beads
+  vec4 p1 = pores(P / vec2(3.1, 3.4) + 0.12 * vec2(n3(Q * 0.2), n3(Q * 0.2 + 9.0)), 0.80), p2 = pores(P / 1.45 + 40.0, 0.62); float s1 = p1.z * 3.2, s2 = p2.z * 1.45, k2 = smoothstep(0.30, 0.14, cell), on = ends * (1.0 - quiet), hole = exp(-p1.x * p1.x * 1.7), hole2 = exp(-p2.x * p2.x * 1.7);
+  float up = step(0.72, p1.y); h += on * (up > 0.5 ? 0.10 : -0.42) * min(s1, 0.5) * hole * (0.4 + 0.6 * p1.y) * 0.8 + on * k2 * (step(0.80, p2.y) > 0.5 ? 0.10 : -0.30) * s2 * hole2;
+  // ---- pigment: black. Only the throat and belly are pale, frayed at the edge into dashes that run with the grooves ----
+  float l1 = n3(Q * 0.0095 + 70.0), l2 = n3(Q * 0.031 + 80.0), cover = smoothstep(1.30, 0.58, bel + 0.36 * l1 + 0.17 * l2) * smoothstep(14.0, 70.0, a) * (1.0 - smoothstep(400.0, 690.0, a + 110.0 * l1)); // where the throat is pale
+  cover = max(cover, 0.80 * smoothstep(0.26, 0.60, n3(Q * 0.0125 + 90.0) + 0.25 * l2) * smoothstep(1.45, 0.65, bel) * smoothstep(560.0, 700.0, a) * (1.0 - smoothstep(1230.0, 1420.0, a)));
+  float dash = 0.55 * n3(vec3(a * 0.24, Q.yz * 0.95) + 5.0) + 0.45 * n3(vec3(a * 0.080, Q.yz * 0.33) + 15.0), white = smoothstep(-0.07, 0.10, cover - 0.52 + 0.66 * dash) * (1.0 - 0.97 * smoothstep(0.12, 0.55, lx.w));
+  float fleck = on * smoothstep(1.15, 0.75, p1.x) * step(p1.y, 0.20) * 0.40;
+  return vec2(h, 0.78 * white * (0.72 + 0.28 * n3(Q * 0.30 + 3.0)) + fleck * (1.0 - white));
+}
+`;
+
+// One mark on its own piece of skin. Stamped with addition, so marks that cross add up as they do on the animal.
+export const MARK_VERT = GLSL_WARP + /* glsl */`
+attribute vec4 iP, iS, iT; uniform vec4 uRect; uniform float uWin; flat varying vec4 fP, fS, fT;
+void main() {
+  float c = cos(iP.w), s = sin(iP.w), k = iT.x; vec2 half2 = vec2(iS.x + 1.0, (k > 6.5 ? 13.0 : k == 1.0 ? iS.y + 1.2 : k == 2.0 || k == 3.0 || k == 6.0 ? iS.y * 1.5 + 0.6 : iS.y * 5.0 + 1.0) + abs(iS.z) * iS.x * iS.x + 0.8), l = position.xy * half2; if (k == 2.0 || k == 3.0 || k == 6.0) l.x *= 1.35;
+  float a = iP.x + l.x * c - l.y * s, th = iP.y + (l.x * s + l.y * c) / iP.z; fP = iP; fS = iS; fT = iT;
+  vec2 q = uWin > 0.5 ? (vec2(a, th) - uRect.xy) / (uRect.zw - uRect.xy) : vec2(shWarpU(clamp(a / ${f(L)}, 0.0, 1.0)), th / 6.28318531 + 0.5); gl_Position = vec4(q * 2.0 - 1.0, 0.0, 1.0);
+}`;
+export const MARK_FRAG = GLSL_NOISE + GLSL_WARP + /* glsl */`
+layout(location = 0) out vec4 o0; uniform vec2 uSize; uniform vec4 uRect; uniform float uWin; flat varying vec4 fP, fS, fT;
+float wob(float x, float s) { return shNoise(vec2(x, s)) * 2.0 - 1.0; }
+float bell(float x) { return exp(-x * x); }
+void main() {
+  vec2 q = gl_FragCoord.xy / uSize; float a, th, cell; if (uWin > 0.5) { a = mix(uRect.x, uRect.z, q.x); th = mix(uRect.y, uRect.w, q.y); cell = (uRect.z - uRect.x) / uSize.x; } else { a = ${f(L)} * shUnwarpU(q.x); th = q.y * 6.28318531 - 3.14159265; cell = max(${f(L)} * (${f(WK)} + ${f(2 * (1 - WK))} * q.x) / uSize.x, 6.28318531 * fP.z / uSize.y); }
+  float c = cos(fP.w), s = sin(fP.w), L0 = fS.x, W0 = fS.y, k0 = fS.w, sd = fT.y, P = fT.z, D = fT.w, h = 0.0, pale = 0.0; vec2 d = vec2(a - fP.x, (th - fP.y) * fP.z), l = vec2(d.x * c + d.y * s, d.y * c - d.x * s); int k = int(fT.x + 0.5);
+  if (k == 2 || k == 3 || k == 6) { // round marks
+    float an = atan(l.y, l.x), r = length(l / vec2(L0, W0)) * (1.0 + 0.05 * wob(an * 1.6 + 9.0, sd) * (k == 6 ? 2.5 : 1.0)), px = cell / W0;
+    if (k == 2) { float st = 0.10 + 0.07 * fract(sd * 7.3), w = max(st, 0.55 * px), ring = bell((r - 0.88) / w) * st / w * (0.25 + 0.75 * smoothstep(-0.5, 0.2, wob(an * 1.9 + 20.0, sd + 3.0))), tick = (0.5 + 0.5 * cos(an * floor(11.0 + 9.0 * fract(sd * 3.1)))) * smoothstep(0.25, 0.55, r) * smoothstep(0.92, 0.80, r) * smoothstep(0.35, 0.10, px), eye = bell(r / 0.20) * step(0.55, fract(sd * 5.7));
+      h = D * k0 * (0.8 * ring - 0.45 * smoothstep(1.0, 0.6, r)); pale = P * (ring + 0.38 * tick + 0.45 * eye + 0.07 * smoothstep(1.0, 0.8, r)); }
+    else if (k == 3) { h = D * (0.28 * bell((r - 1.15) / 0.30) - exp(-r * r * 2.4)); pale = P * exp(-r * r * 2.0); }
+    else { float in0 = smoothstep(1.0, 0.70, r); h = D * (0.45 * bell((r - 1.05) / 0.16) - in0 * (0.75 + 0.5 * wob(l.x * 2.2, sd + 5.0 + l.y))); pale = P * (0.85 * bell((r - 0.96) / 0.12) + 0.30 * in0 * shNoise(l * 2.6 + sd)); }
+  } else { // strokes
+    float t = clamp(l.x / L0, -1.0, 1.0), end = sqrt(max(0.0, 1.0 - t * t)), y = l.y - fS.z * l.x * l.x, x = l.x;
+    if (k == 1) { float id = floor(y / k0 + 0.5), n = floor(W0 / k0); y += 0.18 * k0 * wob(x * 0.35 + id * 3.0, sd); if (abs(id) <= n) { float len = L0 * (0.45 + 0.55 * shHash(vec2(id, sd))), x0 = 0.35 * (L0 - len) * wob(id * 7.7, sd + 1.0), w = max(0.17, 0.55 * cell), g = bell((y - id * k0) / w) * smoothstep(1.0, 0.75, abs(x - x0) / len) * 0.17 / w * (0.35 + 0.65 * smoothstep(-0.4, 0.3, wob(x * 0.5, sd + id * 11.0))); h = -D * g; pale = P * g; } }
+    else if (k == 7) { // a fold: a narrow cleft with a sharp floor between two round rolls that are not alike
+      y += 0.9 * wob(x * 0.16, sd) + 0.28 * wob(x * 0.6, sd + 4.0); float e = smoothstep(1.0, 0.35, abs(t)) * (0.7 + 0.3 * wob(x * 0.12, sd + 8.0)), w = max(W0, 0.55 * cell), roll = 3.0 + 2.6 * fract(sd * 3.7), rl = y > 0.0 ? roll : 0.62 * roll;
+      h = D * e * (0.62 * exp(-pow(abs(y) / rl, 1.7)) - 1.12 * exp(-abs(y) / w)); }
+    else { float len = k == 0 ? 0.40 + 0.60 * end : smoothstep(1.0, 0.5, abs(t)), w1 = W0 * len * (0.72 + 0.56 * shNoise(vec2(x * 0.45, sd))), w = max(w1, 0.55 * cell), kk = min(w1 / w, 1.0), lost = smoothstep(0.22, 0.50, shNoise(vec2(x * (k == 0 ? 0.20 : 0.45), sd + 2.0))); y += (k == 4 ? 0.55 : 0.30) * wob(x * 0.33, sd + 6.0) + 0.10 * wob(x * 1.3, sd + 7.0);
+      if (k == 4) { h = D * kk * len * (0.35 * bell((y - 2.4 * w) / (1.7 * w)) - (0.4 + 0.6 * lost) * exp(-abs(y) / w)); pale = P * kk * len * exp(-abs(y) / w); }
+      else if (k == 5) { float g = bell(y / w) * kk * (0.2 + 0.8 * lost); h = -D * g; pale = P * g; }
+      else { float rough = 0.55 + 0.9 * shNoise(vec2(x * 1.1, y * 1.6 + sd)); h = D * kk * k0 * (0.42 * bell((abs(y) - 1.75 * w) / (0.7 * w)) - 0.9 * bell(y / w)); pale = P * kk * rough * (0.30 * bell(y / w) + (0.35 + 0.65 * lost) * bell((abs(y) - 1.25 * w) / (0.95 * w))); } }
+  }
+  o0 = vec4(h, pale, 0.0, 0.0);
+}`;

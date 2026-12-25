@@ -39,28 +39,22 @@ float fres(float nv, float f0, float rough) { return f0 + (max(1.0 - rough, f0) 
 // ---- the one skin: hide, shoulders, arms and lids all use these, so they stay one animal ----
 export const GLSL_SKIN = /* glsl */`
 uniform sampler2D tHide;
-// Wet black skin with a slate cast, paler where it has bleached. v runs 0..1. (Light sent back: 0.012 to 0.06.)
-vec3 skinAlbedo(float v) { return mix(vec3(0.0080, 0.0115, 0.0190), vec3(0.031, 0.043, 0.069), smoothstep(0.05, 0.85, v)); }
-// What a wet surface at p mirrors: the sky above, and below the horizon the cloud deck, gold where the sun reaches it and blue where towers shade it.
-// A rough or rippled surface sees both at once near the horizon, so the two run into each other instead of meeting at a line.
-vec3 mirror(vec3 p, vec3 r, float rough) {
-  float k = 0.10 + 0.60 * rough, up = smoothstep(-k, k, r.y); vec3 c = vec3(0.0);
-  if (up > 0.0) c += up * shSky(vec3(r.x, max(r.y, 0.0) + 0.30 * k, r.z));
-  if (up < 1.0) { vec2 hit = p.xz + r.xz * min(max(p.y - 40.0, 0.0) / max(-r.y, 0.10), 3000.0); float lit = shCloudShadow(vec3(hit, 90.0).xzy); lit *= mix(smoothstep(0.30, 0.62, textureLod(tHide, hit / 5200.0, 2.0 + 5.0 * rough).z), 0.55, smoothstep(0.1, 0.6, rough));
-    c += (1.0 - up) * mix(shAmbient(vec3(0.0, 1.0, 0.0)) * vec3(0.55, 0.66, 0.85), shSky(vec3(r.x, min(r.y, 0.0) - 0.16, r.z)) * vec3(0.62, 0.76, 1.00), 0.90 * lit); }
-  c = mix(c, shAmbient(r) * mix(1.0, 0.60, smoothstep(0.3, -0.6, r.y)), clamp(rough * 1.2 - 0.18, 0.0, 0.6)); return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.88, 0.98, 1.32), c, 0.40); // from below, half of it is the animal's own shaded side; ridges finer than a pixel gather blue sky and gold cloud into one slate grey
+// Black skin, hardly any colour of its own: what looks slate is sky. v runs 0..1, from soaked to weathered.
+vec3 skinAlbedo(float v) { return mix(vec3(0.0080, 0.0090, 0.0112), vec3(0.046, 0.0505, 0.058), v * v * (3.0 - 2.0 * v)); }
+// What wet skin mirrors: the sky above, and below the horizon the cloud deck, gold where the sun reaches it and blue between.
+// A rough surface sees both at once near the horizon, so the two run into each other instead of meeting at a line.
+vec3 mirror(vec3 r, float rough) {
+  float k = 0.05 + 0.60 * rough, up = smoothstep(-k, k, r.y), toSun = 0.5 + 0.5 * dot(normalize(r.xz + 1e-4), normalize(uSunDir.xz)); vec3 sky = shSky(vec3(r.x, max(r.y, 0.0) + 0.32 * k, r.z)), shade = shAmbient(vec3(0.0, 1.0, 0.0));
+  vec3 c = mix(mix(shade * vec3(0.78, 0.86, 0.94), uDeckCol, 0.16 + 0.24 * toSun) * mix(1.0, 0.62, smoothstep(0.0, -0.9, r.y)), sky, up); // looking down it sees its own shadow on the deck
+  return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.95, 0.99, 1.10), c, 0.46); // ridges finer than a pixel gather blue sky and gold cloud into one slate grey
 }
-// Black skin sends blue back sooner than red, so its dull sheen is slate even beside gold light; clean water mirrors what is there. hz: how open it lies.
-vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
-  vec3 r = reflect(-V, N); return S * sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44)
-    + mirror(p, normalize(r + N * 0.35), rough) * mix(vec3(0.62, 0.72, 1.02), vec3(0.88, 0.91, 1.00), smoothstep(-0.45, 0.60, r.y)) * (0.215 + 0.66 * pow(1.0 - max(dot(N, V), 0.0), 2.6)) * hz;
-}
-// Skin under a broken film of water. N, rough: the skin; Nf, fr: the water on it; film: how much of the pixel is under water. One mirror ray serves both.
-// px: metres of skin under a pixel. Far off, the glints of a broken film add up to very little.
-vec3 skin(vec3 p, vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float hz, float px, float film, float keep, float glint) {
-  vec3 M = normalize(mix(N, Nf, film)), r = reflect(-V, M), c = vec3(0.0); float g = 1.0 - max(dot(M, V), 0.0);
-  if (dot(S, S) > 1e-5) { if (film < 0.99) c = sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.16, 0.28, 0.44) * (1.0 - film); if (film > 0.01) c += film * glint * wetSpec(Nf, V, uSunDir, fr) * mix(vec3(1.0), vec3(0.20, 0.23, 0.27), smoothstep(0.04, 0.45, px)); }
-  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), mix(rough, fr, film)) * mix(vec3(0.62, 0.72, 1.02), vec3(0.90, 0.92, 1.00), smoothstep(-0.45, 0.60, r.y)) * mix(0.060 + 0.42 * pow(g, 2.6), 0.400 + 0.85 * pow(g, 2.7), film) * hz); // bare skin between the sheets of water is nearly black
+// Share of light a wet surface mirrors, for a surface of this roughness under an open sky.
+float gloss(float nv, float rough, float f0) { vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; return f0 * (r.z - 1.04 * a) + 1.04 * a + r.w; }
+// Everything that shines. N, rough: the skin. Nf, fr: the water on it. film: how much of the pixel lies under water. hz: how open it lies. One mirror ray serves both.
+vec3 shine(vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float film, float hz) {
+  vec3 M = normalize(mix(N, Nf, film)), c = vec3(0.0); float q = mix(rough, fr, film);
+  if (dot(S, S) > 1e-5) c = S * (sunSpec(N, V, uSunDir, rough, 0.035) * (1.0 - film) * vec3(0.55, 0.62, 0.72) + film * wetSpec(Nf, V, uSunDir, fr));
+  return c * smoothstep(0.0, 0.5, hz) + mirror(normalize(reflect(-V, M) + M * 0.45 * q), q) * gloss(max(dot(M, V), 0.0), q, mix(0.045, 0.026, film)) * hz;
 }
 `;
 
@@ -83,22 +77,23 @@ export class SelfShadow {
   }
 }
 
-// Two of the repeating close-up textures, painted by bake.js. In: u (0..1). Out: h height in metres, k, j, l.
-// Hide, 36 m: short wavy ridges lying roughly along the body like wind on water, never long parallel lines; beads; a few creases and pores.
+// The repeating close-up textures, painted by bake.js. In: u (0..1), x along the body and y round it. Out: h height in metres, k, j, l.
+// Hide, 36 m: long, nearly parallel, slightly wavy ridges round the body in four sizes, with sharp-floored grooves that thin out and stop, and pores between them. k: slow tone, j: grooves and pores.
 export const TILE_HIDE = /* glsl */`
-  vec2 w = u + 0.022 * vec2(pf(u, vec2(5)), pf(u + 0.37, vec2(5))) + 0.007 * vec2(pf(u + 0.1, vec2(18)), pf(u + 0.7, vec2(18))); float turn = pf(u + 0.55, vec2(4));
-  vec3 a = vor(w * vec2(22, 13), vec2(22, 13)), b = vor(w * vec2(46, 36) + 4.0, vec2(46, 36)); float m1 = smoothstep(0.0, 0.35, pf(u, vec2(4))), m2 = smoothstep(-0.1, 0.35, pf(u + 0.5, vec2(6)));
-  vec2 r = vec2(w.x, w.y + 0.046 * turn); float r0 = pn(r * vec2(13, 44) + 31.0, vec2(13, 44)), r1 = 1.0 - 1.7 * abs(pn(r * vec2(26, 78) + 0.45 * r0, vec2(26, 78))), r2 = 1.0 - 1.7 * abs(pn(r * vec2(66, 170) + 3.0 + 0.3 * r0, vec2(66, 170))), r3 = pn(r * vec2(120, 330) + 9.0, vec2(120, 330)), calm = 0.30 + 0.70 * smoothstep(-0.30, 0.25, pf(u + 0.91, vec2(6)));
-  h += (0.040 * r0 + 0.050 * r1 * r1 * (0.7 + 0.6 * r0) + 0.018 * r2 * r2 + 0.005 * r3) * calm;
-  h -= 0.014 * (1.0 - smoothstep(0.0, 0.10, a.y)) * m1 * m1; h -= 0.008 * (1.0 - smoothstep(0.0, 0.16, b.y)) * m2 * m1; h += 0.11 * pf(u + 0.21, vec2(11));
-  vec3 p = vor(u * 70.0 + 0.4 * r1, vec2(70)); float bead = step(0.86, p.z) * smoothstep(0.02, 0.25, pf(u + 0.63, vec2(5))); h += 0.060 * bead * sqrt(max(0.0, 1.0 - pow(p.x / 0.27, 2.0)));
-  vec3 q = vor(u * 150.0, vec2(150)); h -= 0.030 * step(0.86, q.z) * (1.0 - smoothstep(0.06, 0.24, q.x)); k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = max(0.4 * (1.0 - smoothstep(0.0, 0.10, a.y)) * m1, smoothstep(0.80, -0.35, 0.55 * r1 + 0.60 * r2 + 0.3 * r0) * calm);`;
-// Water, 24 m: runnels along v that wander, thicken, break and bead; a foam lace; a slow tone; and in l the pale rings old barnacles leave.
+  vec2 w = u + vec2(0.019 * pf(u, vec2(4, 5)) + 0.0060 * pf(u + 0.37, vec2(13, 11)) + 0.0016 * pn(u * vec2(60, 50), vec2(60, 50)), 0.010 * pf(u + 0.1, vec2(6)));
+  float calm = 0.40 + 0.60 * smoothstep(-0.30, 0.30, pf(u + 0.91, vec2(5))), b0 = smoothstep(-0.25, 0.25, pf(u + 0.23, vec2(12, 7))), b1 = smoothstep(-0.30, 0.20, pf(u + 0.63, vec2(26, 12))), b2 = smoothstep(-0.35, 0.15, pf(u + 0.43, vec2(50, 22)));
+  float r0 = pn(w * vec2(38, 5) + 31.0, vec2(38, 5)), r1 = pn(w * vec2(94, 13) + vec2(0.35 * r0, 0.0), vec2(94, 13)), r2 = pn(w * vec2(206, 34) + vec2(0.30 * r1, 0.0), vec2(206, 34)), r3 = pn(w * vec2(470, 88) + vec2(0.25 * r2, 0.0), vec2(470, 88));
+  float g0 = b0 * exp(-abs(r0) * 10.0), g1 = b1 * exp(-abs(r1) * 7.0), g2 = b2 * exp(-abs(r2) * 5.5), g3 = exp(-abs(r3) * 4.5);
+  h = calm * (0.026 * r0 - 0.034 * g0 + 0.0125 * r1 - 0.0200 * g1 + 0.0056 * r2 - 0.0100 * g2 + 0.0020 * r3 - 0.0034 * g3) + 0.030 * pf(u + 0.21, vec2(7));
+  vec3 p = vor(u * 148.0 + 0.2 * r2, vec2(148)), q = vor(u * 62.0 + 0.2 * r1, vec2(62)); float pore = step(0.30, p.z) * smoothstep(0.10 + 0.20 * p.z, 0.04, p.x), pit = step(0.80, q.z) * smoothstep(0.26, 0.08, q.x), bead = step(q.z, 0.10) * smoothstep(0.24, 0.0, q.x);
+  h += -0.013 * pore - 0.030 * pit + 0.030 * bead; k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = clamp(0.9 * g0 + 0.75 * g1 * calm + 0.45 * g2 * calm + 0.7 * pore + pit, 0.0, 1.0);`;
+// Water, 24 m: runnels along v that wander, thicken, break and bead; a foam lace; a slow tone, longer than it is wide.
 export const TILE_WATER = /* glsl */`
   vec2 w = u + vec2(0.055 * pn(vec2(u.x * 5.0, u.y * 5.0), vec2(5)) + 0.022 * pn(vec2(u.x * 13.0, u.y * 14.0), vec2(13, 14)) + 0.006 * pn(vec2(u.x * 34.0, u.y * 40.0), vec2(34, 40)), 0.0); float s = 0.0, am = 1.0;
   for (int i = 0; i < 3; i++) { float n = i == 0 ? 12.0 : i == 1 ? 26.0 : 62.0, m = i == 0 ? 3.0 : i == 1 ? 6.0 : 13.0, g = pn(vec2(w.x * n, u.y * m) + float(i) * 7.0, vec2(n, m)), wd = 0.09 + 0.10 * (0.5 + 0.5 * pn(u * vec2(n, m * 5.0) + 3.0, vec2(n, m * 5.0))); s = max(s, am * smoothstep(wd, wd * 0.3, abs(g - 0.12)) * smoothstep(-0.25, 0.35, pn(vec2(u.x * n * 0.5, u.y * m * 2.0) + 5.0, vec2(n * 0.5, m * 2.0)))); am *= 0.72; }
   vec3 v = vor(w * vec2(34, 14), vec2(34, 14)), v2 = vor(w * vec2(90, 40), vec2(90, 40)); j = max(1.0 - smoothstep(0.02, 0.20, v.y), 0.8 * (1.0 - smoothstep(0.03, 0.26, v2.y))) * smoothstep(-0.15, 0.35, pf(u, vec2(8, 3))); k = s; l = 0.5 + 0.5 * pf(u + 0.2, vec2(20, 5));
-  float rg = 0.0; for (int o = 0; o < 2; o++) { float n = o == 0 ? 8.0 : 13.0; vec2 g = u * n + float(o) * 0.37 + 0.045 * vec2(pn(u * 22.0, vec2(22)), pn(u * 22.0 + 9.0, vec2(22))), c0 = floor(g);
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = c0 + vec2(x, y); float id = h1(c + 17.0 * float(o + 1), vec2(n)); if (id < 0.66) continue; vec2 e = g - c - 0.5 - 0.40 * (vec2(h1(c + 5.0, vec2(n)), h1(c + 41.0, vec2(n))) * 2.0 - 1.0); float R = mix(0.09, 0.50, pow(h1(c + 63.0, vec2(n)), 2.2)), d = length(e * vec2(1.0, 1.0 + 0.25 * (id - 0.6))) / R, an = atan(e.y, e.x), st = 0.13 + 0.07 * h1(c + 23.0, vec2(n)), wob = 0.05 * pn(u * 90.0, vec2(90));
-      float ring = smoothstep(st * 1.35, st * 0.55, abs(d - 0.86 + wob)) * (0.10 + 0.90 * smoothstep(-0.35, 0.25, pn(vec2(an * 1.5915 + id * 9.0, id * 7.0) , vec2(10, 7)))), tick = 0.40 * smoothstep(0.2, 0.9, sin(an * floor(9.0 + 8.0 * id))) * smoothstep(0.40, 0.75, d) * smoothstep(0.95, 0.85, d); rg = mix(rg, max(ring, tick + 0.10 * smoothstep(1.0, 0.8, d)) * (0.10 + 0.90 * h1(c + 87.0, vec2(n))), smoothstep(1.08, 0.98, d)); } }
-  h = rg * 0.1;`;
+  h = 0.05 + 0.05 * pf(w + 0.55, vec2(7, 4));`;
+// Moss, 9 m: cushions and blades, and round beads for the crust of tiny shells, crowded in some places and missing in others.
+export const TILE_MOSS = /* glsl */`
+  vec2 w = u + 0.010 * vec2(pn(u * 30.0, vec2(30)), pn(u * 30.0 + 9.0, vec2(30))); vec3 a = vor(w * 26.0, vec2(26)), b = vor(u * 70.0, vec2(70)); float bare = smoothstep(-0.35, 0.15, pf(u + 0.83, vec2(9)));
+  h = 0.22 * (0.7 - a.x) + 0.05 * (0.6 - b.x) + 0.10 * pf(u, vec2(12)) + 0.05 * pf(u + 0.2, vec2(80)); k = clamp(0.5 + 0.55 * pf(u + 0.6, vec2(10)) + 0.30 * (a.z - 0.5), 0.0, 1.0); j = max(smoothstep(0.56, 0.18, a.x + 0.10 * pn(u * 110.0, vec2(110))) * (0.45 + 0.55 * a.z), 0.7 * smoothstep(0.52, 0.16, b.x)) * bare; l = 0.5 + 0.5 * pf(u + 0.6, vec2(6));`;

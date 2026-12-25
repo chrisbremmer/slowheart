@@ -1,7 +1,7 @@
 // Fins, tail flukes and the ribbon down the back. A fleshy arm grows out of the hide and thins into a wet sheet held by
 // soft fingers; sun from behind goes through it, deep red where it is thick and amber at the thin edge.
 import * as THREE from 'three';
-import { L, RING, rng } from './shape.js';
+import { L, RING, rng, GLSL_GRID } from './shape.js';
 import { FINS, FIN_NODES } from './motion.js';
 import { BASE_UNIFORMS, LIT_UNIFORMS, GLSL_ATTACH, GLSL_LIT, GLSL_SKIN, CU } from './common.js';
 import { HIDE_SHADE, hideUniforms, hideDefines } from './hide.js';
@@ -47,7 +47,7 @@ vec3 finPoint(float q, float v, float side) {
 }`.replace('vec3 section(', 'float thickScale() { return aFin.y < 0.5 ? 1.0 : 0.4; }\nvec3 section(');
 const FIN_VERT = GLSL_FIN + /* glsl */`
 #ifdef LIMB
-varying vec3 vT, vUp, vQ; varying vec4 vS; varying float vLift;
+${GLSL_GRID}varying vec3 vT, vUp, vQ; varying vec4 vS; varying vec2 vG; varying float vLift;
 #endif
 void main() {
   float q = position.x, v = position.y, sd = position.z, e = 0.012, ub = pick(${vec(UB)}), u = ub + max(q, 0.0) * (1.0 - ub); vW = finPoint(q, v, sd);
@@ -58,7 +58,7 @@ void main() {
   { // where on the resting body this piece of shoulder lies, so the hide's own maps run on over it
     float ph = 3.14159265 * pow(v, 0.55), s = pick(${vec(FINS.map(f => f.s))}) + (pick(${vec(RING, 1)}) - pick(${vec(RING, 0)}) * cos(ph)) / ${L.toFixed(1)}, t0 = aFin.z * (pick(${vec(FINS.map(f => f.theta))}) - sd * pick(${vec(RING, 2)}) * sin(ph) * (sd > 0.0 ? 1.0 : pick(vec3(0.62, 0.8, 1.0))));
     SpineFrame f = shSpine(s); vec3 p = (vW - f.pos) / f.scale, K = (shSpineRow(max(s - 0.008, 0.0), 1).xyz - shSpineRow(min(s + 0.008, 1.0), 1).xyz) / (0.016 * ${L.toFixed(1)}); float x = dot(p, f.right), y = dot(p, f.up), t1 = atan(x, y); t1 = t0 + mod(t1 - t0 + 9.42477796, 6.28318531) - 3.14159265;
-    float s1 = s - dot(p, f.tan) / ${L.toFixed(1)}, R = length(vec2(x, y)); vT = f.tan; vUp = f.up; vQ = vec3(s1 * ${L.toFixed(1)}, y, x); vS = vec4(s1, t1, R, dot(f.up * cos(t1) + f.right * sin(t1), K) * R - (f.stretch - 1.0)); vLift = R - aSkin.x - aSkin.y * (v - position.y);
+    float s1 = s - dot(p, f.tan) / ${L.toFixed(1)}, R = length(vec2(x, y)); vT = f.tan; vUp = f.up; vQ = vec3(s1 * ${L.toFixed(1)}, y, x); vS = vec4(s1, t1, R, dot(f.up * cos(t1) + f.right * sin(t1), K) * R - (f.stretch - 1.0)); vG = shGrid(vQ.x, t1); vLift = R - aSkin.x - aSkin.y * (v - position.y);
   }
 #endif
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
@@ -76,6 +76,7 @@ varying vec3 vW; uniform sampler2D tSkin, tWater;
 #endif
 varying vec3 vN, vC, vD; varying vec4 vF, vUv; uniform sampler2D tFin;
 #ifdef LIMB
+uniform sampler2D tSkin;
 varying float vLift; // metres above the hide it grew from
 #endif
 void main() {
@@ -96,7 +97,7 @@ void main() {
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
   float px = max(length(dFdx(vW)), length(dFdy(vW))), edge = 0.045 + 0.16 * smoothstep(0.1, 1.5, px), film = smoothstep(0.485 - edge, 0.485 + edge, 0.38 * hb.z + 0.33 * var2 + 0.30 * h1.z + 0.10 * fresh + 0.08 * wt.x * (0.4 + fresh)); film = mix(film, 0.45, 0.6 * meat); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
-  col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), 1.0, px, film, (1.0 - 0.5 * T.r) * mix(0.40, 1.0, meat) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * meat), 1.0);
+  col += shine(N, Nf, V, S, widen(clamp(0.40 + 0.16 * (h1.z - 0.5), 0.26, 0.6), vs + 0.02), widen(0.12 + 0.08 * h3.z, 0.3 * vs), film, (1.0 - 0.5 * T.r) * mix(0.55, 1.0, meat));
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
   float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), max(smoothstep(0.12, 0.60, vF.y), 1.0 - up));
