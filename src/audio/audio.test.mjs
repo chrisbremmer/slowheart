@@ -3,7 +3,7 @@
 // thing, also for a leap that runs faster or slower than today's, and whether pause, restart, mute, jumps and odd steps leave anything behind.
 import * as THREE from 'three';
 import { Flight } from '../flight/flight.js'; import { Autopilot } from '../core/autopilot.js'; import { Director } from '../core/director.js'; import { Spine } from '../core/spine.js'; import { Motion } from '../creature/motion.js';
-import { recipes } from './bake.js'; import { UNITS } from './bake.js';
+import { recipes, UNITS, FIRST } from './bake.js';
 let bad = 0; const only = process.argv[2]?.toLowerCase();
 const check = (name, value, lo, hi, unit = '') => { const ok = value >= lo && value <= hi; if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name.padEnd(74)} ${(+value).toFixed(2).padStart(7)} ${unit}  [${lo}, ${hi}]`); };
 const part = async (name, fn) => { if (only && !name.toLowerCase().includes(only)) return; console.log('\n' + name); await fn(); };
@@ -18,7 +18,7 @@ class Source extends Node {
   stop(when = 0) { if (this.from === undefined) throw new Error('stopped before it was started'); this.till = Math.min(this.till, Math.max(when, this.ac.currentTime)); }
 }
 class Device {
-  constructor() { this.currentTime = 0; this.sampleRate = 48000; this.state = 'running'; this.playing = new Set(); this.destination = new Node(this, 'out'); for (const k of ['Gain', 'BiquadFilter', 'StereoPanner', 'WaveShaper', 'DynamicsCompressor', 'Delay', 'Convolver', 'ChannelSplitter']) this['create' + k] = () => new Node(this, k); }
+  constructor({ sampleRate = 48000 } = {}) { this.currentTime = 0; this.sampleRate = sampleRate; this.state = 'running'; this.playing = new Set(); this.destination = new Node(this, 'out'); for (const k of ['Gain', 'BiquadFilter', 'StereoPanner', 'WaveShaper', 'DynamicsCompressor', 'Delay', 'Convolver', 'ChannelSplitter']) this['create' + k] = () => new Node(this, k); }
   createBufferSource() { return new Source(this, 'source'); }
   // A real sound card takes a while to come to rest or to life, and until then `state` still says what it was.
   turn(to) { clearTimeout(this.soon); this.soon = setTimeout(() => { if (this.state !== to) { this.state = to; this.onstatechange?.(); } }, 25); return Promise.resolve(); }
@@ -28,7 +28,8 @@ class Device {
 globalThis.AudioContext = Device;
 globalThis.AudioBuffer = class { constructor({ length, numberOfChannels, sampleRate }) { if (sampleRate < 8000 || sampleRate > 96000) throw new RangeError('rate'); this.length = length; this.numberOfChannels = numberOfChannels; this.sampleRate = sampleRate; this.duration = length / sampleRate; } copyToChannel() {} };
 // The baking worker, with every sound baked only once for all flights. Only the lengths matter here.
-const made = {}; globalThis.Worker = class { postMessage(q) { made[q] ||= recipes(q).map(([name, rate, make]) => { const g = make(rate); let r; do r = g.next(); while (!r.done); for (const c of r.value) for (const x of c) if (!(Math.abs(x) <= (name === 'smear' ? 9 : 1.0001))) throw new Error(name + ' leaves its range'); return [name, rate, r.value]; }); setTimeout(() => { for (const m of made[q]) this.onmessage({ data: m }); this.onmessage({ data: null }); }); } terminate() {} };
+const made = {}, all = q => made[q] ||= recipes(q).map(([name, rate, make]) => { const g = make(rate); let r; do r = g.next(); while (!r.done); for (const c of r.value) for (const x of c) if (!(Math.abs(x) <= (name === 'smear' ? 9 : 1.0001))) throw new Error(name + ' leaves its range'); return [name, rate, r.value]; });
+globalThis.Worker = class { postMessage({ quality, rest }) { const l = all(quality).filter(m => FIRST(quality).includes(m[0]) !== rest); setTimeout(() => { for (const m of l) this.onmessage({ data: m }); if (rest) this.onmessage({ data: null }); }); } terminate() {} };
 const { Audio } = await import('./audio.js');
 
 // ---- the flight ----
@@ -95,10 +96,13 @@ await part('Jumps', async () => {
   for (const to of [12, 19.2, 22, 30, 36, 40, 48, 60, 9]) { g.reset(); g.log.length = 0; ctx.replaying = true; g.fly(to, 1 / 20); ctx.replaying = false; check(`jump to ${to} s: started while no time passed`, g.log.length, 0, 0); g.fly(to + 1); const now = g.log.map(l => `${l.name}${l.offset ? ' from ' + l.offset.toFixed(1) : ''}${l.late ? ' in ' + l.late.toFixed(1) : ''}`); console.log('     then: ' + (now.join(', ') || 'wind')); most = Math.max(most, au.voices.length); g.fly(to + 3); }
   check('most one-shots at once', most, 1, 8); check('still on', +au.live, 1, 1);
 });
+await part('Loading', async () => {
+  for (const workers of [true, false]) { const W = globalThis.Worker; if (!workers) globalThis.Worker = undefined; const au = new Audio({ quality: 'low', events: new EventTarget(), camera: {}, creature: {}, director: {}, flight: {}, env: {} }), n = () => Object.keys(au.buf).length; await nap(workers ? 50 : 3000); check(`${workers ? 'in a worker' : 'in slices'}: sounds made while the game loads`, n(), 3, 3); check('enough for the wind', +au.ready, 1, 1); au.update(0.016); await au.done; check('and after the first frame', n(), 25, 45); globalThis.Worker = W; }
+});
 await part('No sound to be had', async () => {
   const g = await game({ hands: none }); g.au.ac.state = 'suspended'; g.au.ac.refuse = true; g.au.start(); await nap(5); g.fly(8); check('refused until a click: it says so', +g.au.blocked, 1, 1); check('and starts nothing', g.log.length, 0, 0); g.au.ac.refuse = false; g.au.breathe(); await nap(60); g.fly(9); check('then the click: the call is joined', named(g, /^under$/).length, 1, 1); check('no longer refused', +g.au.blocked, 0, 0);
   const AC = globalThis.AudioContext; globalThis.AudioContext = undefined; const n = await game({ hands: none }); n.au.start(); n.fly(1); n.au.setMuted(true); n.au.setPaused(true); n.reset(); check('no sound device at all: silent, no error', +n.au.dead, 1, 1); globalThis.AudioContext = AC;
   const W = globalThis.Worker; globalThis.Worker = undefined; const m = await game({ hands: none, quality: 'low' }); check('no workers: baked in slices', Object.keys(m.au.buf).length, 25, 45); globalThis.Worker = W;
 });
-await part('Size', async () => { for (const q of ['high', 'low']) { new globalThis.Worker().postMessage.call({ onmessage() {} }, q); check(q + ' quality: baked sounds', made[q].reduce((a, [, , c]) => a + c.length * c[0].length * 4, 0) / 1e6, 5, q === 'low' ? 13 : 18, 'MB'); } });
+await part('Size', async () => { for (const q of ['high', 'low']) { check(q + ' quality: baked sounds', all(q).reduce((a, [, , c]) => a + c.length * c[0].length * 4, 0) / 1e6, 5, q === 'low' ? 13 : 18, 'MB'); } });
 console.log(bad ? `\n${bad} failed` : '\nall good'); process.exit(bad ? 1 : 0);

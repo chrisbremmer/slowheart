@@ -224,8 +224,9 @@ function* smear(sr) {
 // How many different ones of each, and what is written: [name, samples a second, recipe]. Every sound has only the rate it needs:
 // iron rings below 1.2 kHz, a voice below 6 kHz, and what is far away has lost its treble in the air.
 export const COUNT = quality => quality === 'low' ? { creak: 3, groan: 2, clank: 2, mass: 4 } : { creak: 6, groan: 4, clank: 4, mass: MASS_LAND.length };
-export const FIRST = ['air', 'smear', 'flap', 'water']; // enough for the wind to start
+export const FIRST = quality => quality === 'low' ? ['air', 'flap', 'water'] : ['air', 'smear', 'flap', 'water']; // enough for the wind to start
+export const LIVE = quality => quality === 'low' ? 32000 : 48000; // samples a second of the whole live mix: on low quality nothing above 15 kHz, for a third less work
 export function recipes(quality) {
   const c = COUNT(quality), low = quality === 'low', mid = low ? 16000 : 24000, many = (name, rate, fn) => Array.from({ length: c[name] }, (_, i) => [name + i, rate, sr => fn(sr, i)]);
-  return [['air', 48000, air], ['smear', 48000, smear], ['flap', 24000, flap], ['water', 32000, water], ['under', 8000, under], ...Object.entries(UNITS).map(([k, o]) => [k, mid, sr => voice(sr, o)]), ['burst', mid, burst], ...many('mass', mid, mass), ['boom', mid, boom], ['surge', mid, surge], ['heart', 8000, heart], ...many('creak', 16000, creak), ...many('groan', 12000, groan), ...many('clank', 24000, clank)];
+  return [['air', LIVE(quality), air], ...low ? [] : [['smear', LIVE(quality), smear]], ['flap', 24000, flap], ['water', low ? 24000 : 32000, water], ['under', 8000, under], ...Object.entries(UNITS).map(([k, o]) => [k, mid, sr => voice(sr, o)]), ['burst', mid, burst], ...many('mass', mid, mass), ['boom', mid, boom], ['surge', mid, surge], ['heart', 8000, heart], ...many('creak', 16000, creak), ...many('groan', 12000, groan), ...many('clank', 24000, clank)];
 }

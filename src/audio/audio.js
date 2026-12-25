@@ -2,10 +2,11 @@
 // The creature is so large that sound takes seconds to cross to the player: its sources run through real delay lines, so far
 // events arrive late and dark, and movement bends their pitch.
 import { clamp, mix, smooth, rng } from './dsp.js';
-import { recipes, COUNT, FIRST } from './bake.js';
+import { recipes, COUNT, FIRST, LIVE } from './bake.js';
 
-const SR = 48000, C = 343, N = 128, NOSE = 2, TAIL = 123; // sample rate, speed of sound, spine samples and which of them are the two ends
+const C = 343, N = 128, NOSE = 2, TAIL = 123; // speed of sound, spine samples and which of them are the two ends
 const CALL_LEAD = 9.5, BURST_T0 = 0.75;       // the call starts this long before the breach; the burst sample peaks after T0
+const AIR = 48000;                            // after d metres of air the treble is 3 dB down at AIR / sqrt(d) hertz. Cool damp air is met by 36000: 900 m take 8 dB off 2 kHz; small speakers get a little more
 const LAG = 0.15;                             // the game may run this many seconds ahead of the sound clock before it counts as a jump
 const ECHO_LINES = [[0.463, -0.7], [0.829, 0.75], [1.381, -0.3], [1.931, 0.5], [0.613, 0.25], [1.117, -0.55]]; // seconds to each wall and back, and its side
 const WIND = 0.8, ECHO = 0.6, NEAR = 180;                             // levels of all wind and of the echo in the mix; metres from the hide at which its own sounds begin
@@ -16,45 +17,56 @@ const glide = (p, v, t, tau, eps = 0.003) => { if (!Number.isFinite(v) || Math.a
 const hash = (i, k) => { let h = Math.imul(i ^ 0x9E3779B9, 0x85EBCA6B) ^ Math.imul(k + 1, 0xC2B2AE35); h = Math.imul(h ^ h >>> 13, 0x27D4EB2F); return ((h ^ h >>> 15) >>> 0) / 2147483648 - 1; };
 const gust = (t, k) => { const i = Math.floor(t), f = t - i; return mix(hash(i, k), hash(i + 1, k), f * f * (3 - 2 * f)); };
 
-// Runs the recipes in a worker, or in short slices on the main thread where workers are not allowed.
+// Runs the recipes in a worker, or in short slices on the main thread where workers are not allowed. At first only what the wind needs; the rest waits
+// until the function this gives back is called, so that it never competes with loading.
 function bake(quality, got, failed) {
-  let left = recipes(quality);
-  const slices = () => { let g = null; const go = () => { try { const end = performance.now() + 3; while (performance.now() < end) { if (!g) { if (!left.length) return got(null); g = left[0][2](left[0][1]); } const r = g.next(); if (r.done) { const [name, rate] = left.shift(); got([name, rate, r.value]); g = null; } } setTimeout(go, 4); } catch (e) { failed(e); } }; go(); };
+  let left = recipes(quality), worker = null, all = false, resting = null; const first = FIRST(quality);
+  const slices = () => {
+    worker = null; let g = null; const go = () => {
+      try {
+        const end = performance.now() + 3; while (performance.now() < end) {
+          if (!g) { if (!left.length) return got(null); if (!all && !first.includes(left[0][0])) { resting = go; return; } g = left[0][2](left[0][1]); }
+          const r = g.next(); if (r.done) { const [name, rate] = left.shift(); got([name, rate, r.value]); g = null; }
+        } setTimeout(go, 4);
+      } catch (e) { console.warn('Sound is off:', e.message); failed(); }
+    }; go();
+  };
   try {
-    const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+    const w = worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     w.onmessage = e => { if (e.data) left = left.filter(r => r[0] !== e.data[0]); else w.terminate(); got(e.data); };
-    w.onerror = e => { e.preventDefault?.(); w.terminate(); slices(); }; w.postMessage(quality);
+    w.onerror = e => { e.preventDefault?.(); w.terminate(); slices(); }; w.postMessage({ quality, rest: false });
   } catch { slices(); }
+  return () => { if (all) return; all = true; worker?.postMessage({ quality, rest: true }); resting?.(); };
 }
 
 // Levels of the great events. When they come is never on a clock: burst, cry, falling water and both splashes are read from the body itself.
 const MASS_ORDER = [0, 3, 1, 2, 5, 4, 1, 3];      // big and small in turn
 const SPOTS = [0.25, 0.152, 0.335, 0.222, 0.425, 0.30]; // where the harpoons stand along the body, for a creature that does not show its chains
-const CALL = 0.9, UNDER = 0.5, ROAR = 1, MOAN = 0.45, BURST = 3, BOOM = 2, FAST = 130; // FAST: metres a second at which the head usually breaks out, and BURST is meant for
+const CALL = 0.95, UNDER = 0.5, ROAR = 1.06, MOAN = 0.47, BURST = 3.9, BOOM = 2.2, FAST = 130; // FAST: metres a second at which the head usually breaks out, and BURST is meant for
 // What it sings: units (see UNITS in bake.js) with silences between them. [unit, seconds after the start, loudness, speed].
 // A call is over 9.6 s after it began, so that a breath of quiet lies between the last cry and the burst.
 const CALLS = [
-  [['low', 0.8, 0.85, 1], ['fall', 4.9, 1, 0.94]], [['grunts', 0.8, 0.8, 1], ['rise', 3.7, 0.85, 1], ['cry', 7.1, 1, 1.04]], [['cry', 0.9, 0.8, 0.8], ['growl', 4.6, 0.95, 1], ['cry', 7.6, 0.95, 1.2]], [['growl', 0.9, 0.9, 0.95], ['ask', 4.2, 0.8, 1], ['ask', 7.3, 1, 1.12]],
+  [['low', 0.8, 0.85, 1], ['fall', 4.9, 1, 0.94]], [['grunts', 0.8, 0.8, 1], ['rise', 3.7, 0.85, 1], ['cry', 7.1, 1, 1.04]], [['cry', 0.9, 0.8, 0.8], ['growl', 4.6, 0.95, 1], ['cry', 7.6, 0.95, 1.2]], [['growl', 0.9, 1, 0.95], ['ask', 4.2, 0.95, 1], ['ask', 7.3, 1.12, 1.12]],
   [['low', 0.8, 0.9, 1.05], ['cry', 4.6, 1, 0.94], ['grunts', 7.6, 0.75, 1.15]], [['rise', 1.0, 0.85, 1], ['fall', 4.5, 1, 0.9]], [['sigh', 0.8, 0.7, 1], ['rise', 5.9, 1, 0.9]], [['fall', 1.0, 0.95, 1], ['growl', 5.2, 1, 0.88]],
 ];
 const ROARS = [[['roar', 0, 1, 1]], [['bray', 0, 1, 1], ['grunts', 3.4, 0.6, 1.1]], [['cry', 0, 0.85, 1.1], ['roar', 2.7, 1, 1.05]], [['rise', 0, 0.8, 1.15], ['bray', 2.9, 1, 0.92]]];
-const MOANS = [[['sigh', 0, 1, 0.95]], [['low', 0, 1, 1], ['ask', 3.9, 0.7, 0.9]], [['ask', 0, 0.8, 0.85], ['sigh', 3.6, 0.9, 0.86]], [['sigh', 0, 0.9, 1.05], ['low', 4.2, 0.8, 0.9]]];
+const MOANS = [[['sigh', 0, 1, 0.95]], [['low', 0, 1.3, 1], ['ask', 3.9, 0.95, 0.9]], [['ask', 0, 0.8, 0.85], ['sigh', 3.6, 0.9, 0.86]], [['sigh', 0, 0.9, 1.05], ['low', 4.2, 0.8, 0.9]]];
 // The nth of an endless row in which all of a list come once, in an order of its own, before any returns; never the same twice running.
 const pick = (list, n, seed) => { const k = list.length, a = list.map((_, i) => i), turn = g => { const r = rng(seed + g * 7919); for (let i = k - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } }; let last = -1; for (let g = 0; ; g++) { a.sort((x, y) => x - y); turn(g); if (a[0] === last) [a[0], a[1]] = [a[1], a[0]]; if (n < k) return list[a[n]]; n -= k; last = a[k - 1]; } };
 
 export class Audio {
   constructor(ctx) {
     this.chains = Array.from({ length: 6 }, () => ({ u: 0, was: 0, tug: 0, next: 0, d: 1e4, x: 0, y: 0, z: 0, ox: 0, oy: 0, oz: 0, on: false, v: null }));
-    this.ctx = ctx; this.ac = null; this.live = false; this.wanted = false; this.dead = typeof AudioBuffer === 'undefined'; this.muted = false; this.paused = false; this.hidden = false; this.still = true; this.clock = 0; this.buf = {}; this.voices = []; this.count = COUNT(ctx.quality); this.sung = 0; this.song = []; this.mouthful = []; this.crown = [];
+    this.ctx = ctx; this.ac = null; this.live = false; this.wanted = false; this.dead = typeof AudioBuffer === 'undefined'; this.muted = false; this.paused = false; this.hidden = false; this.still = true; this.clock = 0; this.buf = {}; this.voices = []; this.count = COUNT(ctx.quality); this.low = ctx.quality === 'low'; this.sung = 0; this.song = []; this.mouthful = []; this.crown = [];
     this.seen = { best: 0, near: 1e4, up: -1, down: -1, upA: 0, downA: 0, air: 0, ab: -1, a0: -1, a1: -1, nh: 0, nvy: 0, speed: 0 };
     this.seed = ctx.test ? 9 : Math.random() * 1e6 | 0; // every visit has its own order of calls. Nothing that is drawn or flown depends on it
     this.resetState();
     if (this.dead) return;
-    // The wind needs only the first few sounds, so it can start before the rest have arrived.
-    this.baked = new Promise(ok => bake(ctx.quality, m => {
-      if (!m) return ok(); this.keep(...m); if (this.ready || !FIRST.every(n => this.buf[n])) return;
+    // The wind needs only the first few sounds, so it can start before the rest have arrived. They are made once the first frame has been flown.
+    this.done = new Promise(ok => { this.finish = bake(ctx.quality, m => {
+      if (!m) return ok(); this.keep(...m); if (this.ready || !FIRST(ctx.quality).every(n => this.buf[n])) return;
       this.ready = true; if (this.wanted) this.open();
-    }, () => { this.dead = !this.live; ok(); }));
+    }, () => { this.dead = !this.live; ok(); }); });
     if (!ctx.test) this.prepare();
     // The loop stops when the page is hidden, so the wind must stop too. Phones may also interrupt sound: any touch brings it back.
     const again = () => { if (this.live && this.ac.state !== 'running') this.breathe(); }; ctx.events?.addEventListener('padpress', again);
@@ -62,25 +74,28 @@ export class Audio {
   }
   keep(name, rate, chans) { const b = new AudioBuffer({ length: chans[0].length, numberOfChannels: chans.length, sampleRate: rate }); chans.forEach((c, i) => b.copyToChannel(c, i)); this.buf[name] = b; }
 
+  get baked() { this.finish?.(); return this.done; } // every sound is there
+
   // ---- switches ----
   // Opening the sound device can block for a fifth of a second, so it happens while loading. It stays silent until the click.
   prepare() {
     if (this.dead || this.ac) return; const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) { this.dead = true; return; }
-    try { try { this.ac = new AC({ sampleRate: SR, latencyHint: 'balanced' }); } catch { this.ac = new AC(); } } catch { this.ac = null; this.dead = true; }
+    try { try { this.ac = new AC({ sampleRate: LIVE(this.ctx.quality), latencyHint: 'balanced' }); } catch { this.ac = new AC(); } } catch { this.ac = null; this.dead = true; }
   }
   start() { // from the player's first click
-    this.prepare(); if (this.dead || this.wanted) return this.breathe();
+    this.finish?.(); this.prepare(); if (this.dead || this.wanted) return this.breathe();
     this.wanted = true; this.ac.resume?.().catch(() => {}); if (this.ready) this.open();
   }
-  open() { if (this.live || this.dead) return; try { this.graph(this.ac); this.live = true; this.breathe(0.7); this.ac.onstatechange = () => { if (this.live) this.breathe(); }; } catch (e) { this.dead = true; console.warn('Sound is off:', e.message); } }
+  open() { if (this.live || this.dead) return; try { this.graph(this.ac); this.live = true; this.breathe(0.7); this.ac.onstatechange = () => { if (this.live && (this.ac.state === 'running') === this.resting) this.breathe(); }; } catch (e) { this.dead = true; console.warn('Sound is off:', e.message); } }
   // Sound is wanted but the browser has not let it begin: some do not count a pad button as a gesture.
   get blocked() { return this.live && !this.offline && !this.muted && !this.paused && !this.hidden && this.ac.state !== 'running'; }
+  get resting() { return this.paused || this.hidden || this.muted; }
   setMuted(on) { this.muted = !!on; this.breathe(); }
   setPaused(on) { this.paused = !!on; this.breathe(); }
   // Fades to where the switches say, and rests the sound card once it is silent. Resting takes the card a moment: should sound be wanted again in the
   // meantime, the change of state that follows brings us back here.
   breathe(tau = 0.05) {
-    if (!this.live) return; const ac = this.ac, stop = this.paused || this.hidden || this.muted; clearTimeout(this.rest);
+    if (!this.live) return; const ac = this.ac, stop = this.resting; clearTimeout(this.rest);
     const g = this.out.gain, to = stop || this.still ? 0 : 1; g.cancelScheduledValues(ac.currentTime); g.setTargetAtTime(to, ac.currentTime, to ? tau : 0.025);
     if (this.offline) return;
     if (stop) this.rest = setTimeout(() => ac.suspend?.().catch(() => {}), 180); else if (ac.state !== 'running' && ac.state !== 'closed') ac.resume?.().catch(() => {});
@@ -115,7 +130,7 @@ export class Audio {
     const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.gain._v = v; if (to) g.connect(to); return g; };
     const B = (type, f, q, to) => { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; if (to) b.connect(to); return b; };
     const P = to => { const p = ac.createStereoPanner(); p.connect(to); return p; };
-    const few = this.ctx.quality === 'low'; // fewer wires, shared noise: half the nodes
+    const few = this.low; this.top = 0.47 * ac.sampleRate; // few: fewer wires, shared noise, half the nodes. top: no filter may be set higher
     // Out: mix, gentle glue that lets the creature push the wind down, limiter, a rounded ceiling, then the fade switch.
     this.out = G(0, ac.destination); const ceil = ac.createWaveShaper(), n = 4097, cur = new Float32Array(n), knee = 0.70, top = 0.90;
     for (let i = 0; i < n; i++) { const x = (i / (n - 1) * 2 - 1) * 2, a = Math.abs(x); cur[i] = Math.sign(x) * (a < knee ? a : knee + (top - knee) * Math.tanh((a - knee) / (top - knee))); } ceil.curve = cur; ceil.connect(this.out);
@@ -125,7 +140,7 @@ export class Audio {
     this.echo = this.makeEcho(ac);
 
     // Wind. One long stereo noise feeds every band.
-    const air = this.loop('air', 0), w = this.w = {}; this.windLow = B('lowpass', 18000, 0.5, this.windBus); this.windPan = P(this.windLow);
+    const air = this.loop('air', 0), w = this.w = {}; this.windLow = B('lowpass', Math.min(18000, this.top), 0.5, this.windBus); this.windPan = P(this.windLow);
     const band = (name, type, f, q, to = this.windPan) => { const g = G(0, to), b = B(type, f, q, g); air.connect(b); w[name] = { f: b.frequency, g: g.gain, node: b }; b.frequency._v = f; return b; };
     band('rumble', 'lowpass', 110, 0.8); band('body', 'bandpass', 270, 0.42); band('rush', 'bandpass', 1300, 0.55); band('hiss', 'highpass', 4200, 0.5, this.windLow);
     // Rigging: thin wires shed eddies at a pitch set by the airspeed; the same wires hum low when they are loaded.
@@ -141,7 +156,7 @@ export class Audio {
     // The creature. Each emitter is a place: delay by distance, air that swallows treble, left and right, echo.
     // Always the same number of channels: if that changed while sound was still inside the delay line, it would click.
     const E = (name, { delay = true, echo = 0.3, ref = 130, veil = 0.2, wide = 2 } = {}) => { const o = { name, ref, idle: true, hot: 0, d: 500, echo, veil }; const two = n => { n.channelCount = wide; n.channelCountMode = 'explicit'; return n; }; let x = o.in = two(G(1)); if (delay) { const d = two(ac.createDelay(6)); d.delayTime.value = 1; o.delay = d.delayTime; x.connect(d); x = d; } const lp = two(B('lowpass', 8000, 0.5)), g = two(G(0)), p = P(this.beast), s = two(G(echo, this.send)); x.connect(lp); lp.connect(g); g.connect(p); g.connect(s); o.mid = lp; o.f = lp.frequency; o.g = g.gain; o.p = p.pan; o.s = s.gain; return o; };
-    this.em = { mouth: E('mouth', { echo: 0.5, ref: 500, veil: 0.55, wide: 1 }), exit: E('exit', { echo: 0.28, ref: 400 }), entry: E('entry', { echo: 0.4, ref: 520 }), rain: E('rain', { echo: 0.10, ref: 90 }), hide: E('hide', { delay: false, echo: 0.10, ref: 40 }), iron0: E('iron0', { delay: false, echo: 0.35, ref: 60, wide: 1 }), iron1: E('iron1', { delay: false, echo: 0.35, ref: 60, wide: 1 }) };
+    this.em = { mouth: E('mouth', { echo: 0.5, ref: 500, veil: 0.85, wide: 1 }), exit: E('exit', { echo: 0.28, ref: 400 }), entry: E('entry', { echo: 0.4, ref: 520 }), rain: E('rain', { echo: 0.10, ref: 90 }), hide: E('hide', { delay: false, echo: 0.10, ref: 40 }), iron0: E('iron0', { delay: false, echo: 0.35, ref: 60, wide: 1 }), iron1: E('iron1', { delay: false, echo: 0.35, ref: 60, wide: 1 }) };
     const e = this.em, pour = (name, src, f, type, em) => { const g = G(0, em.in), b = B(type, f, 0.5, g); src.connect(b); w[name] = { g: g.gain, f: b.frequency }; }, w1 = few ? wet : this.loop('water', 0), w2 = few ? wet : this.loop('water', 2.1), w3 = few ? wet : this.loop('water', 4.4), a2 = few ? air : this.loop('air', 5.2);
     pour('exitLow', a2, 160, 'lowpass', e.exit); pour('exitWater', w1, 7000, 'lowpass', e.exit); pour('entryLow', a2, 130, 'lowpass', e.entry); pour('entryWater', w2, 4000, 'lowpass', e.entry); pour('rain', w3, 300, 'highpass', e.rain);
     pour('hideAir', a2, 420, 'bandpass', e.hide); pour('hideDrip', w2, 1400, 'highpass', e.hide);
@@ -149,8 +164,8 @@ export class Audio {
   // Walls of cloud kilometres apart: each sound is smeared a little, then goes round between a few long delays that lose treble at every turn,
   // coming back later, softer and darker for about six seconds. A fifth of the cost of one long convolution. Low quality leaves out the smear.
   makeEcho(ac) {
-    const G = v => { const g = ac.createGain(); g.gain.value = v; return g; }, low = this.ctx.quality === 'low', all = [], own = n => { all.push(n); return n; }, i = own(G(1)), o = own(G(ECHO)), split = own(ac.createChannelSplitter(2)), sum = own(G(1)), L = low ? ECHO_LINES.slice(0, 4) : ECHO_LINES, back = own(G(-2 / L.length)); let from = i;
-    if (!low) { const c = own(ac.createConvolver()); c.normalize = false; if (ac.sampleRate === SR) { c.buffer = this.buf.smear; i.connect(c); from = c; } } from.connect(split); sum.connect(back);
+    const G = v => { const g = ac.createGain(); g.gain.value = v; return g; }, low = this.low, all = [], own = n => { all.push(n); return n; }, i = own(G(1)), o = own(G(ECHO)), split = own(ac.createChannelSplitter(2)), sum = own(G(1)), L = low ? ECHO_LINES.slice(0, 4) : ECHO_LINES, back = own(G(-2 / L.length)); let from = i;
+    if (!low) { const c = own(ac.createConvolver()); c.normalize = false; if (ac.sampleRate === this.buf.smear.sampleRate) { c.buffer = this.buf.smear; i.connect(c); from = c; } } from.connect(split); sum.connect(back);
     L.forEach(([at, pan], k) => {
       const d = own(ac.createDelay(2.5)), l = own(ac.createBiquadFilter()), h = own(ac.createBiquadFilter()), g = own(G(Math.pow(10, -3 * at / 6.5))), p = own(ac.createStereoPanner()); d.delayTime.value = at; l.type = 'lowpass'; l.frequency.value = 2300 - 450 * at; l.Q.value = -4; h.type = 'highpass'; h.frequency.value = 90; h.Q.value = -4; p.pan.value = pan;
       split.connect(d, k & 1); back.connect(d); d.connect(l); l.connect(h); h.connect(g); g.connect(sum); g.connect(d); g.connect(p); p.connect(o); // each line hears itself and, turned round, the sum of all: energy moves between the walls and none is made
@@ -175,8 +190,8 @@ export class Audio {
   // One sound at one point in the world, with its own side, distance and delay. For things that happen once and are over.
   drop(name, x, y, z, gain, rate, ref = 170) {
     const c = this.ctx.camera, q = c.quaternion; x -= c.position.x; y -= c.position.y; z -= c.position.z; const d = Math.max(Math.sqrt(x * x + y * y + z * z), 1), side = (x * (1 - 2 * (q.y * q.y + q.z * q.z)) + y * 2 * (q.x * q.y + q.w * q.z) + z * 2 * (q.x * q.z - q.w * q.y)) / d;
-    const p = this.ac.createStereoPanner(), lp = this.ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = 19000 / (1 + d / 420); p.pan.value = clamp(side, -0.9, 0.9); lp.connect(p); p.connect(this.beast); const s = this.ac.createGain(); s.gain.value = 0.22; p.connect(s); s.connect(this.send);
-    const v = this.play(name, lp, Math.min(0.85, gain * ref / (ref + Math.max(0, d - ref * 0.4))) * mix(0.6, 1, smooth(0, 400, d)), { rate, delay: Math.min(d / C, 5) }); if (v) v.extra = { disconnect() { p.disconnect(); s.disconnect(); lp.disconnect(); } }; else { p.disconnect(); s.disconnect(); } return v;
+    const p = this.ac.createStereoPanner(), lp = this.ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.value = Math.min(this.top, AIR / Math.sqrt(d)); p.pan.value = clamp(side, -0.9, 0.9); lp.connect(p); p.connect(this.beast); const s = this.ac.createGain(); s.gain.value = 0.22; p.connect(s); s.connect(this.send);
+    const v = this.play(name, lp, Math.min(0.9, 1.15 * gain * ref / (ref + Math.max(0, d - ref * 0.4))) * mix(0.6, 1, smooth(0, 400, d)), { rate, delay: Math.min(d / C, 5) }); if (v) v.extra = { disconnect() { p.disconnect(); s.disconnect(); lp.disconnect(); } }; else { p.disconnect(); s.disconnect(); } return v;
   }
   // One sound of a great event at spine sample i. since: how long ago it began; more than a frame only after a jump, and then it comes in as far on as the ear
   // would have it. once: it happens at one spot at one instant (the burst, a slam), so its way through the air is fixed there and then; anything that lasts
@@ -219,14 +234,14 @@ export class Audio {
     const side = (x * rx + y * ry + z * rz) / dist, back = (x * bx + y * by + z * bz) / dist, snap = em.idle, step = 90 * this.dt; em.idle = false;
     em.d = snap ? dist : em.d + clamp(dist - em.d, -step, step);
     // Cloud swallows treble too: what is still under the deck is dull.
-    const f = 19000 / (1 + em.d / 260) * mix(1, 0.62, smooth(-0.2, 1, back)) * mix(em.veil, 1, smooth(-130, 0, em.y - this.deck)), g = em.ref / (em.ref + Math.max(0, em.d - em.ref * 0.4)), p = clamp(side * 0.9, -0.85, 0.85) * smooth(0, em.ref * 0.7, dist), s = em.echo * mix(1, 1.8, smooth(100, 1100, em.d));
+    const f = Math.min(this.top, AIR / Math.sqrt(em.d)) * mix(1, 0.62, smooth(-0.2, 1, back)) * mix(em.veil, 1, smooth(-130, 0, em.y - this.deck)), g = em.ref / (em.ref + Math.max(0, em.d - em.ref * 0.4)), p = clamp(side * 0.9, -0.85, 0.85) * smooth(0, em.ref * 0.7, dist), s = em.echo * mix(1, 1.8, smooth(100, 1100, em.d));
     if (snap) { for (const [k, v] of [[em.f, f], [em.g, g], [em.p, p], [em.s, s], [em.delay, Math.min(em.d / C, 5.9)]]) if (k) { k.cancelScheduledValues(t); k.setTargetAtTime(v, t, 0.004); k._v = v; } }
     else { glide(em.f, f, t, 0.08, 0.01); glide(em.g, g, t, 0.08); glide(em.p, p, t, 0.10, 0.004); glide(em.s, s, t, 0.1, 0.01); if (em.delay) glide(em.delay, Math.min(em.d / C, 5.9), t, 0.10, 0.0001); }
   }
 
   // ---- once per frame ----
   update(dt) {
-    if (!this.live || !(dt > 0)) return; const T = this.ctx.time, t = this.ac.currentTime, real = t - this.clock; this.clock = t; this.dt = dt;
+    this.finish?.(); if (!this.live || !(dt > 0)) return; const T = this.ctx.time, t = this.ac.currentTime, real = t - this.clock; this.clock = t; this.dt = dt;
     if (real > 0) this.ahead *= Math.exp(-6 * real); this.ahead = clamp(this.ahead + dt - real, 0, 0.5);
     try {
       if (this.ahead > LAG || this.muted || this.paused || (!this.offline && this.ac.state !== 'running')) { if (!this.still) this.hush(); this.track(dt, T); return; }
@@ -306,7 +321,7 @@ export class Audio {
     if (f.boosting && !this.boostWas) this.play('surge', this.windBus, 0.75); this.boostWas = !!f.boosting;
     // Cloud. Skimming its top hisses; inside, the world goes soft and wet.
     const den = clamp(env.cloudDensity ? env.cloudDensity(f.pos) : 0, 0, 1), over = f.pos.y - (env.cloudHeight ? env.cloudHeight(f.pos.x, f.pos.z) : 0), skim = Math.min(over, f.skimKind === 'cloud' ? f.skim : Infinity), edge = Math.max(smooth(28, 2, skim) * smooth(-30, -4, over), 0), was = this.inCloud; this.inCloud += (den - was) * (1 - Math.exp(-dt * 7));
-    const c = Math.max(edge * 0.85, this.inCloud); glide(this.cloudG.gain, 0.45 * c * v * (0.8 + 0.35 * gust(T * 4.1, 21) + 0.25 * gust(T * 9.7, 22)), t, 0.05); glide(this.cloudWet, 0.16 * edge * v + 0.05 * this.inCloud, t, 0.06); glide(this.cloudF, mix(3000, 1300, this.inCloud) * (0.9 + 0.2 * v), t, 0.1, 0.01); glide(this.windLow.frequency, mix(18000, 2600, smooth(0.2, 0.9, this.inCloud)), t, 0.12, 0.01);
+    const c = Math.max(edge * 0.85, this.inCloud); glide(this.cloudG.gain, 0.45 * c * v * (0.8 + 0.35 * gust(T * 4.1, 21) + 0.25 * gust(T * 9.7, 22)), t, 0.05); glide(this.cloudWet, 0.16 * edge * v + 0.05 * this.inCloud, t, 0.06); glide(this.cloudF, mix(3000, 1300, this.inCloud) * (0.9 + 0.2 * v), t, 0.1, 0.01); glide(this.windLow.frequency, mix(Math.min(18000, this.top), 2600, smooth(0.2, 0.9, this.inCloud)), t, 0.12, 0.01);
     if (was < 0.4 && this.inCloud >= 0.4 && T - this.punchAt > 1.4) { this.punchAt = T; this.play('surge', this.windBus, clamp(0.55 * v, 0.2, 0.9), { rate: 0.62, offset: 0.15, fade: 0.03, dur: 1.6 }); }
   }
   creature(dt, T, t) {
