@@ -1,6 +1,6 @@
 // Page side: one pass through the flight in exact steps of 1/60 s, by the autopilot or by the keys of a flight plan, with pictures on the way.
 // The same steps every time, so two versions of the game are seen at the very same moments, and a computer that is busy changes nothing.
-import { THREE, SH, ctx, FPS, begin, silent, view, draw, pixels, size, clamp } from './lib.js';
+import { THREE, SH, ctx, FPS, begin, silent, view, draw, pixels, size, clamp, girth } from './lib.js';
 import { planned } from './plans.js';
 export const WARM = 45; // frames drawn before a picture, as SH.goto does: clouds and vapour gather over time
 
@@ -20,14 +20,30 @@ export class Pilot {
 export const frameOf = t => Math.round(t * FPS);
 const jpeg = async () => { draw(); return ctx.renderer.domElement.toDataURL('image/jpeg', 0.93); }; // drawn again in the same task, or the picture is empty
 
+// Where the camera stands and where the body lies, with its girth, at 33 places from nose to tail. From these blind.mjs works out where the outline
+// of the body is in each picture, and warns when versions that should differ only in skin or water show it in different places.
+// fixed: the camera was set by a named moment, not by the player's flight. Whatever goes wrong here must not cost the picture.
+export function where(fixed = false) {
+  const o = { t: ctx.time }; if (fixed) o.fixed = true;
+  try {
+    const c = ctx.camera, f = ctx.creature.spine.frame(0), r2 = x => Math.round(x * 100) / 100; c.updateMatrixWorld();
+    o.cam = [...c.position.toArray(), ...c.quaternion.toArray(), c.fov, c.aspect];
+    o.body = Array.from({ length: 33 }, (_, i) => { const s = 0.01 + 0.98 * i / 32, p = ctx.creature.spine.frame(s, f).pos; return [r2(p.x), r2(p.y), r2(p.z), r2(girth(s))]; });
+  } catch (e) { delete o.cam; o.unknown = String(e.message || e).slice(0, 200); }
+  return o;
+}
+// A camera as where() wrote it down, so that every version can be photographed from the very place that one of them chose.
+function place(a) { const c = ctx.camera; c.position.fromArray(a); c.quaternion.fromArray(a, 3); c.fov = a[7]; c.updateProjectionMatrix(); c.updateMatrixWorld(true); ctx.U.uCamPos.value.copy(c.position); }
+
 // Pictures of named moments, in one pass under the autopilot. list: [{ name, t, cam }], cam 'chase' or a function as in core/moments.js.
 // frames: [{ name, on, after }] takes three neighbouring frames round a place on the body, `after` seconds after something happened.
-export async function moments(list, frames, save) {
+// cams: { name: camera } as where() gives them, lent by another version: those moments are photographed from there instead of from this version's own camera.
+export async function moments(list, frames, save, cams = null) {
   const pilot = new Pilot(), jobs = list.map(m => ({ at: frameOf(m.t), ...m })).sort((a, b) => a.at - b.at || (a.cam === 'chase' ? 0 : 1) - (b.cam === 'chase' ? 0 : 1)), waits = [...frames], seen = {}, near = [], C = ctx.creature, late = frameOf(60);
   let top = -1e9;
   for (let n; (n = frameOf(ctx.time)) < late && (jobs.length || waits.length || near.length);) { // by the game's own clock: pictures of neighbouring frames move it on
-    while (jobs.length && jobs[0].at <= n) { const m = jobs.shift(); if (m.cam !== 'chase') { const c = m.cam(ctx); view(c.pos, c.look, c.fov); ctx.env.clouds?.reset(); draw(WARM); pilot.cold = true; } await save(m.name, await jpeg(), { t: ctx.time }); }
-    if (near.length && near[0].at <= n) { const f = near.shift(); await save(f.name, neighbours(f), { t: ctx.time }); continue; }
+    while (jobs.length && jobs[0].at <= n) { const m = jobs.shift(), fixed = m.cam !== 'chase'; if (fixed) { if (cams?.[m.name]) place(cams[m.name]); else { const c = m.cam(ctx); view(c.pos, c.look, c.fov); } ctx.env.clouds?.reset(); draw(WARM); pilot.cold = true; } await save(m.name, await jpeg(), where(fixed)); }
+    if (near.length && near[0].at <= n) { const f = near.shift(), w = where(); await save(f.name, neighbours(f), w); continue; }
     pilot.step([...jobs.slice(0, 1).filter(m => m.cam === 'chase'), ...near.slice(0, 1)].some(j => j.at - n <= WARM));
     // What the creature does, from its spine alone, so that a rival with other timing is met at the same point of its leap.
     const head = C.spine.frame(0.02).pos, over = head.y - Math.max(ctx.env.cloudHeight(head.x, head.z), -40); if (ctx.director.phase === 'breach' && over > 20) seen.burst ??= ctx.time; if (seen.burst !== undefined) { if (head.y > top) top = head.y; else seen.crest ??= ctx.time; if (seen.crest !== undefined && over < 0) seen.dive ??= ctx.time; }
@@ -39,7 +55,7 @@ export async function moments(list, frames, save) {
 // A steered flight: a picture at every 'shot' of the plan, through the player's own camera.
 export async function flight(name, until, save) {
   const pilot = new Pilot(name, until), shots = pilot.plan.steps.filter(s => s[1] === 'shot').map(s => frameOf(s[0])), end = frameOf(pilot.plan.end);
-  for (let n = 0; n <= end; n++) { for (const s of pilot.due()) await save(s, await jpeg(), { t: ctx.time }); while (shots.length && shots[0] <= n) shots.shift(); if (!shots.length) break; pilot.step(shots[0] - n <= WARM); }
+  for (let n = 0; n <= end; n++) { for (const s of pilot.due()) await save(s, await jpeg(), where()); while (shots.length && shots[0] <= n) shots.shift(); if (!shots.length) break; pilot.step(shots[0] - n <= WARM); }
   pilot.land();
 }
 
