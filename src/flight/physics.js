@@ -15,7 +15,7 @@ export const T = {
   shove: 15, thrust: 36, thrustTop: 205, drain: 0.28, light: 0.14, cost: 0.06, rest: 0.7, minBurn: 0.35,
   skimFar: 45, skimNear: 4, skimRate: 0.42, cloudFar: 26, cloudRate: 0.32, skimPower: 1.7, cloudPower: 3, draftFar: 115, draftNear: 25,
   skin: 3.2, wallRate: 1.6, deckGap: 15, deckDip: 13.5, dipTime: 1.9, deckLook: 0.9, deckLow: -70, ceiling: 620, ceilingTop: 860,
-  spill: 0.45, bump: 42, upTime: 2.6, upSpeed: 30,
+  airRate: 0.034, airTop: 0.6, airWait: 3, spill: 0.45, bump: 42, upTime: 2.6, upSpeed: 30,
 };
 const TURN = [[38, 0.92], [62, 0.86], [100, 0.64], [150, 0.45], [200, 0.36]]; // yaw rate at full bank, by speed
 function turnRate(v) { if (v <= TURN[0][0]) return TURN[0][1]; for (let i = 1; i < TURN.length; i++) if (v < TURN[i][0]) return lerp(TURN[i - 1][1], TURN[i][1], (v - TURN[i - 1][0]) / (TURN[i][0] - TURN[i - 1][0])); return TURN[TURN.length - 1][1]; }
@@ -35,7 +35,7 @@ export class Body {
     for (const s of [this.sx, this.sy, this.rollS, this.nose]) s.set(0);
     this.yaw = this.pitch = this.roll = this.pathYaw = this.pathPitch = this.turn = this.pitchRate = 0;
     this.speed = T.cruise; this.pull = 0; this.load = 1; this.buffet = 0; this.idle = 0;
-    this.boost = 0.3; this.boosting = false; this.burn = 0; this.rest = 9; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false;
+    this.boost = 0.3; this.boosting = false; this.burn = 0; this.rest = 9; this.air = 0; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false;
     this.skim = Infinity; this.skimKind = null; this.hide = FAR; this.gap = Infinity; this.draft = 0; this.contact = 0; this.sinceTouch = 9; this.touches = 0; this.kickOut = 0;
     this.spills = 0; this.dip = 0; this.gapDeck = 99; this.brunt = 0; this.sting = 0; this.stingB = 0; this.updraft = 0; this.fins.reset(); this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.round = 0; this.attitude();
   }
@@ -96,7 +96,7 @@ export class Body {
     this.push.multiplyScalar(Math.exp(-2.4 * h));
     if (!Number.isFinite(pos.x + pos.y + pos.z + this.speed + this.yaw + this.pitch + this.roll)) return this.rescue();
 
-    this.charge(this.gap, this.cloudGap(ctx.env.cloudHeight(pos.x, pos.z) || 0), h); // over a hole there is nothing to skim
+    const raw = ctx.env.cloudHeight(pos.x, pos.z) || 0; this.charge(this.gap, this.cloudGap(raw), raw, h); // over a hole there is nothing to skim
     this.accel.copy(vel).sub(this.old).divideScalar(h);
     const g1 = Math.hypot(this.turn * this.speed / 9.81, Math.cos(this.pathPitch) + this.pitchRate * this.speed / 9.81); this.load += (9 * Math.tanh(g1 / 9) - this.load) * ease(8, h);
     const rough = smooth(0.86, 1.08, Math.abs(lean)) * smooth(0.6, 1, Math.abs(ax)) * 0.5 + smooth(138, 185, this.speed) * 0.55 + smooth(2, 26, this.depth) * 0.8 + smooth(16, 2, this.gap) * 0.5 + 0.2 * this.surge + 0.7 * smooth(0, 1, this.updraft);
@@ -124,10 +124,13 @@ export class Body {
   }
   // The closer, the faster. Clouds are the safe place to charge, so they pay less than the hide does, and only the last metres pay
   // well. The skin itself pays nothing: the prize is for the near miss.
-  charge(hide, cloud, h) {
+  charge(hide, cloud, cloudTop, h) {
     const useHide = hide <= cloud; this.skim = Math.max(0, useHide ? hide : cloud); this.skimKind = this.skim < 200 ? (useHide ? this.hide.kind || 'hide' : 'cloud') : null;
     this.charging = this.boosting ? 0 : Math.pow(clamp(((useHide ? T.skimFar : T.cloudFar) - this.skim) / ((useHide ? T.skimFar : T.cloudFar) - T.skimNear), 0, 1), useHide ? T.skimPower : T.cloudPower) * (useHide ? T.skimRate * smooth(0.4, 2.2, hide) * smooth(0.5, 1.6, this.sinceTouch) : T.cloudRate * smooth(9, 3, this.depth));
-    this.boost = Math.min(1, this.boost + this.charging * h);
+    // Clear air gives a little back by itself, from a few seconds after the last burn and never more than part of a charge, so nobody has to
+    // search for it. Near misses pay up to twelve times as much. Inside cloud and over holes the air gives nothing.
+    this.air = this.boosting ? 0 : this.air + h; const free = T.airRate * smooth(T.airWait, T.airWait + 1.5, this.air) * smooth(T.airTop + 0.02, T.airTop - 0.12, this.boost) * smooth(9, 3, this.depth) * smooth(T.deckLow - 20, T.deckLow + 25, cloudTop);
+    this.boost = Math.min(1, this.boost + Math.max(this.charging, free) * h);
   }
   cloudGap(top) { const y = this.pos.y - top; return y < -30 ? T.skimFar : Math.abs(y - 1); }
 
@@ -145,12 +148,21 @@ export class Body {
     const calm = smooth(0.8, 2, this.idle); if (calm <= 0) return 0;
     const l = this.topAt(0.32, 340), r = this.topAt(-0.32, 340), c = this.topAt(0, 340); return 0.45 * calm * smooth(20, 120, Math.max(l, r, c) - this.pos.y) * clamp((r - l) / 90 + 0.2, -1, 1);
   }
-  // A tower too steep to hop fills the way ahead: the wing leans round its lower side, harder than any stick, because inside
-  // it there is nothing to see. Looks just far enough ahead to make the turn at this speed.
+  // A tower on the way: the wing leans round its lower side, early and softly, and harder than any stick once it is near, because
+  // inside it or close before its shaded wall there is nothing to see. The shoulders of a tower rise gently for hundreds of metres;
+  // looking only at the next few made the glider climb them until the wall filled the picture. A turn already flown counts:
+  // who is swinging past a tower is left alone.
   goRound(h) {
-    const v = this.speed, d = 70 + 1.5 * v / turnRate(v), y = this.pos.y, wall = Math.max(this.topAt(0, d), this.topAt(0, d * 0.55), this.topAt(0.18, d * 0.8), this.topAt(-0.18, d * 0.8)) - y, need = smooth(0.28 * d, 0.5 * d, wall); let to = 0;
-    if (need > 0) { const l = Math.max(this.topAt(0.6, d), this.topAt(1.1, d * 0.6)), r = Math.max(this.topAt(-0.6, d), this.topAt(-1.1, d * 0.6)); to = need * (Math.abs(this.round) > 0.15 && Math.abs(r - l) < 150 ? Math.sign(this.round) : r >= l ? 1 : -1); }
+    const v = this.speed, R = v / turnRate(v), a0 = clamp(this.turn * 0.7, -0.6, 0.6), y = this.pos.y, far = this.steep(a0, R, y), k = Math.min(1, 2.5 * Math.abs(this.round)), need = smooth(0.14 - 0.09 * k, 0.38 - 0.2 * k, far); let to = 0;   // once begun it is finished: half a dodge ends in the wall
+    if (need > 0) {
+      const l = Math.max(this.steep(a0 + 0.45, R, y), 0.8 * this.steep(a0 + 0.9, R, y)), r = Math.max(this.steep(a0 - 0.45, R, y), 0.8 * this.steep(a0 - 0.9, R, y)), e = this.sight, lean = 0.5 * this.sx.x + 0.8 * clamp(-2 * this.round, -1, 1) - 0.9 * e.worth * smooth(2200, 1200, e.distance) * Math.sin(e.bearing - this.yaw); // hands, a dodge begun and the creature decide between sides that are alike: nobody should lose it to a cloud
+      to = need * (r - l - lean >= 0 ? 1 : -1);
+    }
     this.round += (to - this.round) * ease(4, h); return 1.8 * this.round;
+  }
+  // How steep the cloud stands over us on this bearing, height over distance. The far end counts less, and nothing beyond some 10 s of flight at all.
+  steep(a, R, y) {
+    let m = 0; for (let i = 0; i < 8; i++) { const d = (0.8 + i * 1.15) * R + 40, up = Math.max(this.topAt(a, d), this.topAt(a + 0.13, d), this.topAt(a - 0.13, d)) - y - 25; if (up > 0) m = Math.max(m, up / d * (1 - 0.068 * i)); } return m;
   }
   topAt(a, d) { return this.top(this.pos.x - Math.sin(this.yaw + a) * d, this.pos.z - Math.cos(this.yaw + a) * d); }
   sideOf(n) { return clamp((n.x * Math.cos(this.yaw) - n.z * Math.sin(this.yaw)) * 1.5, -1, 1); }

@@ -20,13 +20,13 @@ const soft = (x, m) => m * Math.tanh(x / m);
 export class ChaseCamera {
   constructor(ctx, body) {
     this.ctx = ctx; this.b = body; this.steady = false; // steady: no shake at all, for tests
-    const V = () => new THREE.Vector3(), S = () => new Spring(); this.pos = V(); this.quat = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.d = V(); this.m = V(); this.want = V(); this.upWas = V(); this.hole = V();
+    const V = () => new THREE.Vector3(), S = () => new Spring(); this.pos = V(); this.quat = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.d = V(); this.m = V(); this.m2 = V(); this.want = V(); this.upWas = V(); this.hole = V();
     for (const k of ['boomYaw', 'boomPitch', 'fov', 'dist', 'tilt', 'roll', 'lead', 'watch', 'poiYaw', 'poiPitch', 'lookYaw', 'lookPitch', 'orbit', 'floor', 'lift', 'headUp', 'wide', 'close']) this[k] = S();
     this.mass = [S(), S(), S()]; this.push = [S(), S(), S()]; this.peek = [S(), S(), S()]; this.all = Object.values(this).filter(s => s instanceof Spring).concat(this.mass, this.push, this.peek);
   }
   reset() {
     for (const s of this.all) s.set(0);
-    this.t = 0; this.trauma = 0; this.felt = 0; this.rumble = 0; this.seen = 0; this.punch = 0; this.armed = this.under = false; this.dive = 0; this.hole.set(0, 0, 0); this.holeFor = 0; this.spread = 0; this.out = 0; this.excite = 0; this.upWas.copy(this.b.up);
+    this.t = 0; this.trauma = 0; this.felt = 0; this.rumble = 0; this.seen = 0; this.punch = 0; this.armed = this.under = false; this.dive = 0; this.hid = 0; this.hole.set(0, 0, 0); this.holeFor = 0; this.spread = 0; this.out = 0; this.excite = 0; this.upWas.copy(this.b.up);
     this.boomYaw.set(this.b.yaw); this.fov.set(LENS[0]); this.tilt.set(TILT); this.dist.set(this.reach(LENS[0], SIZE[0]));
     this.lookPitch.set(Math.atan(LOW * Math.tan(LENS[0] * DEG / 2))); this.floor.set(this.b.deck.x); this.step(1e-6);
   }
@@ -98,7 +98,9 @@ export class ChaseCamera {
 
     e.worth = 1 - Math.exp(-all * 1.2); if (all > 1e-3) { e.bearing = Math.atan2(-ax, -az); e.distance = al / all; }
     const c = lerp(1, 0.8, smooth(0.02, 0.15, this.out)) * head * (1 - 0.12 * this.wide.x) * (1 - late), m = sum > 1e-3 ? (1 - c) / Math.hypot(qx, qy, qz) : 0; qx = qx * m + hx / l * c; qy = qy * m + hy / l * c; qz = qz * m + hz / l * c;
-    const worth = Math.max((1 - Math.exp(-sum * 1.6)) * Math.max(0.3 + 0.7 * smooth(0.02, 0.12, this.out), late), head) * (1 - 0.2 * Math.min(1, Math.abs(b.sx.x)));
+    // A tower between the lens and the creature: then there is nothing to see over there, and the eye goes back to the way ahead.
+    const E = this.ctx.env, qh = Math.hypot(qx, qz); let hid = 0; if (E.blocked && qh > 1e-3 && this.watch.x > 0.02) { const L = Math.min(360, 0.6 * Math.min(l, e.distance)), P = this.pos; hid = E.blocked(P, this.m2.set(P.x + qx / qh * L, P.y + 0.1 * L, P.z + qz / qh * L)); } this.hid += (hid - this.hid) * ease(2, dt);
+    const worth = (1 - 0.85 * this.hid) * Math.max((1 - Math.exp(-sum * 1.6)) * Math.max(0.3 + 0.7 * smooth(0.02, 0.12, this.out), late), head) * (1 - 0.2 * Math.min(1, Math.abs(b.sx.x)));
     if (m > 0 || head > 0.02) { const ty = wrap(Math.atan2(-qx, -qz) - by), tp = Math.atan2(qy, Math.hypot(qx, qz)); if (this.seen < 0.02) { this.poiYaw.set(ty); this.poiPitch.set(tp); } this.poiYaw.to(ty, 2.4, 1, dt); this.poiPitch.to(tp, 2.4, 1, dt); }
     // How far round the eye the body reaches, in degrees.
     let far = 0, fs = 0; for (let i = 0; i < EYES; i++) { const w = Q[i * 3]; if (w <= 0) continue; const y = wrap(Q[i * 3 + 1] - by - this.poiYaw.x) * 0.7, p = Q[i * 3 + 2] - this.poiPitch.x; far += w * (y * y + p * p); fs += w; }
