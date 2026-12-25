@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const clamp = (x, a, b) => Math.min(Math.max(x, a), b), mix = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-export const MAT = { WOOD: 0, BRASS: 1, JACKET: 2, TAN: 3, FLEECE: 4, WOOL: 5, CORD: 6, SKIN: 7, GLASS: 8, IRON: 9, BLANKET: 10, SCARF: 11 };
+export const MAT = { WOOD: 0, BRASS: 1, JACKET: 2, TAN: 3, FLEECE: 4, WOOL: 5, CORD: 6, SKIN: 7, GLASS: 8, IRON: 9, BLANKET: 10, SCARF: 11, HELMET: 12, DARK: 13 };
 export const RIG = { FIXED: 0, WING: 1, TAIL: 2, PILOT: 3, BAR: 4 };
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // Catmull-Rom through values at integer steps; ends extrapolate.

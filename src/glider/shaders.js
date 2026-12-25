@@ -37,7 +37,7 @@ void gRig(inout vec3 p, inout vec3 n, float g) {
 // Cloth between two ribs: pushed up by lift, shivering toward the free edge.
 float gCloth(float a, float v, float w, float seed) {
   float s = sin(3.14159265 * a), arch = s * (0.75 + 0.25 * s), k = max(v, 0.0);
-  float bil = uAir.x * w * 0.052 * arch * pow(k, 0.45) * (1.0 - 0.55 * k);
+  float bil = uAir.x * w * 0.052 * (0.60 + 0.95 * fract(seed * 7.77)) * arch * pow(k, 0.45) * (1.0 - 0.55 * k);
   float ph = uAir.z + seed * 40.0, fl = sin(ph - k * 7.0 + a * 2.0) * 0.6 + sin(ph * 1.73 - k * 12.0 - a * 3.0 + 1.0) * 0.4;
   return bil + uAir.y * w * 0.070 * s * fl * k * k * k;
 }
@@ -88,11 +88,12 @@ void main() {
   vec3 p = position, n = normal; gRig(p, n, aInfo.y); int m = int(aInfo.x + 0.5); vMat = m;
   // albedo, then roughness, metal, coat
   vec3 c = vec3(0.400, 0.262, 0.130); vec4 q = vec4(0.55, 0.0, 1.0, 0.0);
-  if (m == 1) { c = vec3(0.80, 0.56, 0.23); q = vec4(0.30, 1.0, 0.0, 0.0); } else if (m == 2) { c = vec3(0.100, 0.055, 0.032); q = vec4(0.58, 0.0, 0.0, 0.0); }
+  if (m == 1) { c = vec3(0.80, 0.56, 0.23); q = vec4(0.30, 1.0, 0.0, 0.0); } else if (m == 2) { c = vec3(0.170, 0.088, 0.045); q = vec4(0.60, 0.0, 0.0, 0.0); }
   else if (m == 3) { c = vec3(0.150, 0.072, 0.033); q = vec4(0.60, 0.0, 0.0, 0.0); } else if (m == 4) { c = vec3(0.56, 0.44, 0.30); q = vec4(0.95, 0.0, 0.0, 1.0); }
-  else if (m == 5) { c = vec3(0.185, 0.160, 0.118); q = vec4(0.92, 0.0, 0.0, 0.6); } else if (m == 6) { c = vec3(0.34, 0.25, 0.145); q = vec4(0.88, 0.0, 0.0, 0.3); }
+  else if (m == 5) { c = vec3(0.400, 0.335, 0.225); q = vec4(0.92, 0.0, 0.0, 0.6); } else if (m == 6) { c = vec3(0.34, 0.25, 0.145); q = vec4(0.88, 0.0, 0.0, 0.3); }
   else if (m == 7) { c = vec3(0.42, 0.22, 0.145); q = vec4(0.5, 0.0, 0.0, 0.0); } else if (m == 8) { c = vec3(0.015, 0.02, 0.022); q = vec4(0.06, 0.0, 1.0, 0.0); }
-  else if (m == 9) { c = vec3(0.35, 0.34, 0.33); q = vec4(0.42, 1.0, 0.0, 0.0); } else if (m == 10) { c = vec3(0.095, 0.145, 0.150); q = vec4(0.96, 0.0, 0.0, 0.8); } else if (m == 11) { c = vec3(0.150, 0.021, 0.014); q = vec4(0.95, 0.0, 0.0, 0.8); }
+  else if (m == 9) { c = vec3(0.35, 0.34, 0.33); q = vec4(0.42, 1.0, 0.0, 0.0); } else if (m == 10) { c = vec3(0.370, 0.350, 0.290); q = vec4(0.96, 0.0, 0.0, 0.8); } else if (m == 11) { c = vec3(0.190, 0.024, 0.015); q = vec4(0.95, 0.0, 0.0, 0.8); }
+  else if (m == 12) { c = vec3(0.315, 0.172, 0.082); q = vec4(0.55, 0.0, 0.0, 0.0); } else if (m == 13) { c = vec3(0.066, 0.041, 0.027); q = vec4(0.60, 0.0, 0.0, 0.0); }
   vCol = c; vProp = q; vI = aInfo; vT = uv; vP = position; vSC = (uShadeM * vec4(p, 1.0)).xyz;
   vW = (modelMatrix * vec4(p, 1.0)).xyz; vN = mat3(modelMatrix) * n; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
@@ -112,34 +113,44 @@ void main() {
     float t = shFbm(vP * 26.0 + sd * 40.0), f = shNoise(vP * 210.0); float tar = smoothstep(0.36, 0.62, t + 0.16 * f), ver = smoothstep(0.64, 0.74, shFbm(vP * 44.0 + 9.0)) * 0.7;
     alb = mix(alb, vec3(0.34, 0.185, 0.075), tar * 0.72); rough = mix(0.24, 0.50, tar); metal = mix(1.0, 0.72, tar); alb = mix(alb, vec3(0.10, 0.22, 0.17), ver * 0.8); metal *= 1.0 - ver; rough = mix(rough, 0.9, ver);
     float sc = shNoise(vec2(dot(vP, vec3(40.0, 13.0, 8.0)), dot(vP, vec3(300.0, 700.0, 500.0)))); rough += (sc - 0.5) * 0.12 * fine;
-  } else if (vMat == 2 || vMat == 3) { // leather: creases gone pale, grain, rubbed shine
+  } else if (vMat == 2 || vMat == 3 || vMat >= 12) { // leather: creases gone pale, grain, rubbed shine
     float g = shFbm(vP * 17.0 + sd * 9.0), p = shNoise(vP * 340.0), c = shNoise(vP * vec3(70.0, 70.0, 95.0)); alb *= 0.70 + 0.65 * g; float rub = smoothstep(0.50, 0.85, g + 0.10 * c); alb = mix(alb, alb * 1.7 + 0.014, rub * 0.7); wet *= 0.35; rough += 0.14 * (c - 0.5) - 0.06 * rub; alb *= 1.0 - 0.25 * p * fine; bump += (vec3(p, shNoise(vP.yzx * 340.0), 0.5) - 0.5) * 0.25 * fine + (vec3(c, shNoise(vP.zxy * 80.0), 0.5) - 0.5) * 0.22 * mid;
   } else if (vMat == 4) { float a = shNoise(vP * 120.0), b = shNoise(vP * 260.0); alb *= 0.62 + 0.55 * a + 0.2 * b; bump += (vec3(a, b, shNoise(vP.yzx * 150.0)) - 0.5) * 0.9 * mid; ao *= 0.75 + 0.35 * a; }
-  else if (vMat == 5 || vMat >= 10) { // wool cloth
-    float tw = sin((vP.x + vP.z) * 900.0) * fine; alb *= 0.88 + 0.12 * tw + 0.30 * (shFbm(vP * 9.0) - 0.5); if (vMat == 10) { float st = smoothstep(0.012, 0.008, abs(abs(vP.x) - 0.165)) + smoothstep(0.006, 0.003, abs(abs(vP.x) - 0.148)); alb = mix(alb, vec3(0.42, 0.34, 0.24), st * 0.85); } bump += (vec3(shNoise(vP * 60.0), shNoise(vP.yzx * 60.0), shNoise(vP.zxy * 60.0)) - 0.5) * 0.25 * mid;
+  else if (vMat == 5 || vMat == 10 || vMat == 11) { // wool cloth
+    float tw = sin((vP.x + vP.z) * 900.0) * fine; alb *= 0.88 + 0.12 * tw + 0.30 * (shFbm(vP * 9.0) - 0.5); if (vMat == 10) { float st = smoothstep(0.012, 0.008, abs(abs(vP.x) - 0.165)) + smoothstep(0.006, 0.003, abs(abs(vP.x) - 0.148)); alb = mix(alb, vec3(0.060, 0.105, 0.125), st * 0.85); } bump += (vec3(shNoise(vP * 60.0), shNoise(vP.yzx * 60.0), shNoise(vP.zxy * 60.0)) - 0.5) * 0.25 * mid;
   } else if (vMat == 6) { alb *= 0.75 + 0.5 * shNoise(vT * vec2(300.0, 100.0)); }
-  rough = mix(rough, max(rough, 0.5), smoothstep(0.008, 0.02, px)); n = normalize(n + uRot * bump); float nv = max(dot(n, v), 0.0); if (nv < 0.02) { n = normalize(n + v * (0.02 - nv)); nv = 0.02; }
+  rough = mix(rough, max(rough, 0.5), smoothstep(0.008, 0.02, px)); n = normalize(n + uRot * bump); float nv = clamp(dot(n, v), 0.0, 1.0); if (nv < 0.02) { n = normalize(n + v * (0.02 - nv)); nv = 0.02; }
   float nl = dot(n, uSunDir), sh = gShade(vSC, 0.004 + 0.006 * (1.0 - max(nl, 0.0)), 1.6);
-  vec3 sun = shSunColor() * shCloudShadow(vW) * sh; wet *= 0.6 + 0.4 * n.y;
+  vec3 open_ = shSunColor() * shCloudShadow(vW), sun = open_ * sh; wet *= 0.6 + 0.4 * n.y;
   alb *= mix(1.0, 0.72, wet * (1.0 - metal)); rough = mix(rough, rough * 0.6, wet); rough = gRough(n, clamp(rough, 0.05, 1.0));
   vec3 f0 = mix(vec3(0.04), alb, metal), dif = alb * (1.0 - metal), L = vec3(0.0);
-  float wrap = fuzz * 0.25; L += dif * sun * max((nl + wrap) / (1.0 + wrap), 0.0); L += dif * shAmbient(n) * ao; L += dif * alb * sun * 0.10 * ao; L += dif * shSunColor() * shCloudShadow(vW) * (1.0 - sh) * vec3(0.105, 0.070, 0.034) * ao; // what filters down through the canvas
+  float wrap = fuzz * 0.25; L += dif * sun * max((nl + wrap) / (1.0 + wrap), 0.0); L += dif * shAmbient(n) * ao; L += dif * alb * sun * 0.10 * ao; L += dif * open_ * (1.0 - sh) * vec3(0.105, 0.070, 0.034) * ao; // what filters down through the canvas
   vec2 ab = gEnvAB(nv, rough); float so = clamp(pow(nv + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
-  L += gSky(n, v, rough) * (f0 * ab.x + ab.y * (1.0 - 0.6 * fuzz)) * so; L += sun * f0 * gGGX(n, v, uSunDir, max(rough, 0.09)) * (1.0 - fuzz * 0.7);
+  L += gSky(n, v, rough) * (f0 * ab.x + ab.y * (1.0 - 0.6 * fuzz)) * so; vec3 hv = normalize(v + uSunDir); float fz = pow(1.0 - clamp(dot(v, hv), 0.0, 1.0), 5.0); L += sun * (f0 + max(vec3(1.0 - rough) - f0, 0.0) * fz) * gGGX(n, v, uSunDir, max(rough, 0.09)) * (1.0 - fuzz * 0.7);
+  // The pilot's clothes: low sun creeping round sleeves, shoulders and legs. Wider from afar, where the bright edge itself is thinner than a pixel; it is what tells the figure from the cloud.
+  if (vMat > 1 && vMat != 6 && vMat != 8 && vMat != 9) L += (dif + 0.05) * open_ * (0.25 + 0.75 * sh) * pow(1.0 - nv, mix(4.0, 1.5, smoothstep(0.008, 0.030, px))) * smoothstep(-0.35, 0.5, nl) * 1.1;
   L += fuzz * dif * (sun * max(nl * 0.5 + 0.5, 0.0) * 0.8 + shAmbient(n) * ao) * pow(1.0 - nv, 3.0) * 1.6;
   if (coat > 0.01) { float cr = gRough(n, mix(0.30, 0.22, wet)), F = 0.04 + 0.96 * pow(1.0 - nv, 5.0); L = L * (1.0 - coat * F) + coat * (gSky(n, v, cr) * F * so + sun * 0.045 * gGGX(n, v, uSunDir, max(cr, 0.12)) * (1.0 + 8.0 * F)); }
   gl_FragColor = vec4(shAtmosphere(max(L, 0.0), vW), 1.0);
 }`;
 
 export const CLOTH_VERT = GLSL_RIG + /* glsl */`
-attribute vec3 aAlong; attribute vec4 aFab, aBay; uniform mat4 uShadeM; varying vec3 vW, vN, vP, vSC, vAl; varying vec4 vF, vB;
+attribute vec3 aAlong; attribute vec4 aFab, aBay; attribute vec2 aGrain; uniform mat4 uShadeM; varying vec3 vW, vN, vP, vSC, vAl; varying vec4 vF, vB; flat varying vec2 vG;
 void main() {
   vec3 p = position, n = normal; gClothMove(p, n, aAlong, aFab, aBay); gRig(p, n, aBay.w);
-  vF = aFab; vB = aBay; vP = position; vAl = mat3(modelMatrix) * aAlong; vSC = (uShadeM * vec4(p, 1.0)).xyz;
+  vF = aFab; vB = aBay; vG = aGrain; vP = position; vAl = mat3(modelMatrix) * aAlong; vSC = (uShadeM * vec4(p, 1.0)).xyz;
   vW = (modelMatrix * vec4(p, 1.0)).xyz; vN = mat3(modelMatrix) * n; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 export const CLOTH_FRAG = HEAD + /* glsl */`
-varying vec3 vW, vN, vP, vSC, vAl; varying vec4 vF, vB; uniform vec4 uPatch[8]; uniform vec4 uPatchB[8]; // x, z, half w, half h; turn, tone, -, -
+varying vec3 vW, vN, vP, vSC, vAl; varying vec4 vF, vB; flat varying vec2 vG; uniform vec4 uPatch[8]; uniform vec4 uPatchB[8]; // x, z, half w, half h; turn, tone, -, -
+// Old folds: a cell may hold one short, nearly straight crease, sharp on top, dying away to its flanks and ends. Gives the slope and how far it is rubbed.
+vec3 folds(vec2 p, float px) {
+  vec2 i = floor(p), o = vec2(0.0); float rub = 0.0;
+  for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) {
+    vec2 g = i + vec2(a, b); float h = shHash(g); vec4 r = fract(h * vec4(57.31, 191.7, 613.3, 1.0)); vec2 c = p - g - r.xy; float an = (r.z - 0.5) * 2.6, s = sin(an), k = cos(an), t = c.x * s + c.y * k, d = c.x * k - c.y * s + (h - 0.5) * 0.22 * t * t;
+    float e = (1.0 - smoothstep(0.25, 1.0, abs(t) / (0.40 + 0.75 * h))) * smoothstep(0.35, 0.60, 0.5 * (r.x + h)); o += vec2(k, -s) * clamp(d / px, -1.0, 1.0) * exp(-abs(d) / 0.085) * e; rub = max(rub, e * exp(-abs(d) / max(0.012, px))); }
+  return vec3(o, rub);
+}
 float soft_(vec2 p) { return shNoise(p) * 0.56 + shNoise(mat2(1.63, 1.21, -1.21, 1.63) * p + 5.2) * 0.29 + shNoise(mat2(0.9, 4.0, -4.0, 0.9) * p + 1.7) * 0.15; }
 float line(float d, float w, float px) { return clamp((w - abs(d)) / max(px, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * w / max(px, 1e-4)); }
 float dashes(float s, float pitch, float px) { float f = abs(fract(s / pitch) - 0.5) * 2.0; return mix(smoothstep(0.30, 0.45, f), 0.62, smoothstep(0.12, 0.35, px / pitch)); }
@@ -148,11 +159,14 @@ void main() {
   float px = length(fwidth(vP)) * 0.7, rib = vF.z, edge = vF.w, along = vF.y * (edge / max(1.0 - min(vF.y, 0.999), 1e-3)), sd = vB.x; vec2 q = bay_(vP, vB.w);
   float fine = 1.0 - smoothstep(0.002, 0.010, px), mid = 1.0 - smoothstep(0.010, 0.05, px);
   // Cloths: every bay is pieced from two or three lengths, each its own batch of dye and wax.
-  float cut = 0.34 + 0.30 * fract(sd * 9.7), cut2 = cut + 0.30, pc = step(cut, vF.y) + step(cut2, vF.y), tone = fract(sd * 13.7 + pc * 0.381), chord = edge + along;
+  float cut = 0.34 + 0.30 * fract(sd * 9.7), cut2 = cut + 0.30, chord = edge + along, s1 = (vF.y - cut) * chord, s2 = (vF.y - cut2) * chord; vec3 of_ = vec3(1.0, 0.0, 0.0); of_ = mix(of_, vec3(0.0, 1.0, 0.0), clamp(s1 / px + 0.5, 0.0, 1.0)); of_ = mix(of_, vec3(0.0, 0.0, 1.0), clamp(s2 / px + 0.5, 0.0, 1.0)); // how much of the pixel lies on each
+  float tone = dot(of_, fract(sd * 13.7 + vec3(0.0, 0.381, 0.762))), fresh = dot(of_, step(0.93, fract(sd * 5.77 + vec3(0.0, 0.713, 1.426))));
+  // The red was dipped on from the tips: it wicked toward the root in tongues, straight through the seams, and the sun has had it since. A few lengths are newer than the rest.
+  float wet_ = 4.0 * vB.y * (1.0 - vB.y), wick = shNoise(q * vec2(0.9, 2.7) + 3.7) - 0.5, dye = clamp(vB.y + wet_ * (wick * 0.70 + (tone - 0.5) * 0.08), 0.0, 1.0) * (1.0 - 0.6 * fresh), dried = (1.0 - smoothstep(0.0, 0.10, abs(dye - 0.22))) * wet_, sunned = smoothstep(0.50, 0.80, shNoise(q * vec2(0.8, 1.2) + 11.0));
   // Barked linen, as fishermen boiled their sails in oak bark: darker and redder than any sunlit cloud, so the wing stands out against all of them.
-  vec3 linen = mix(vec3(0.270, 0.128, 0.058), vec3(0.370, 0.190, 0.090), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
-  vec3 tr = mix(vec3(0.36, 0.170, 0.074), vec3(0.41, 0.088, 0.034), vB.y) * (0.92 + 0.16 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
-  float s1 = (vF.y - cut) * chord, s2 = (vF.y - cut2) * chord, seam = min(abs(s1), abs(s2)), sg = abs(s1) < abs(s2) ? s1 : s2;
+  vec3 linen = mix(vec3(0.270, 0.128, 0.058), vec3(0.370, 0.190, 0.090), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(mix(linen, tan_, dye) * (1.0 - 0.16 * dried), vec3(0.420, 0.235, 0.125), sunned * 0.24 + fresh * 0.35);
+  vec3 tr = mix(mix(vec3(0.36, 0.170, 0.074), vec3(0.41, 0.088, 0.034), dye), vec3(0.42, 0.200, 0.092), sunned * 0.25 + fresh * 0.30) * (0.92 + 0.16 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
+  float seam = min(abs(s1), abs(s2)), sg = abs(s1) < abs(s2) ? s1 : s2;
   float felled = line(sg, 0.011, px); layers += felled; thread = max(thread, line(abs(sg) - 0.007, 0.0011, px) * dashes(vF.x * vB.z, 0.011, px));
   // Pinked tape over every rib, sewn down each side, and laced through to the wood.
   float tape = line(rib, 0.021 + 0.0022 * (abs(fract(along * 90.0) - 0.5) * 4.0 - 1.0) * fine, px); layers += tape; thread = max(thread, line(rib - 0.0145, 0.0012, px) * dashes(along, 0.012, px));
@@ -165,8 +179,8 @@ void main() {
   // Life: wax rubbed thin, water marks with a hard rim, soot and hand marks, streaks blown back from the front edge.
   float a1 = soft_(q * 2.3 + sd * 3.0), a2 = soft_(q * 8.0 + 4.0), str = px < 0.055 ? soft_(vec2(q.x * 11.0, q.y * 1.1)) : 0.5; float tide = smoothstep(0.03, 0.0, abs(a1 - 0.52)) * smoothstep(0.35, 0.65, a1 * 0.4 + a2 * 0.6);
   alb *= 0.54 + 0.66 * a1 + 0.26 * a2; alb *= 1.0 - 0.22 * smoothstep(0.5, 0.75, str) * (0.4 + 0.6 * vF.y); alb *= 1.0 - 0.07 * tide; float grime = exp(-max(rib - 0.02, 0.0) * 34.0) * 0.20 + exp(-max(edge, 0.0) * 13.0) * 0.55 + 0.22 * exp(-max(along, 0.0) * 9.0); alb *= 1.0 - grime * (0.5 + a2); alb = mix(alb, alb * vec3(0.82, 0.88, 0.95) + 0.02, smoothstep(0.35, 0.85, a2) * 0.35);
-  tr *= 0.60 + 0.55 * a1 + 0.25 * a2; float weave = (sin(vF.x * vB.z * 2600.0) * sin(along * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); alb *= 1.0 + 0.10 * weave;
-  vec3 yarn = mix(vec3(0.60, 0.44, 0.27), vec3(0.50, 0.30, 0.17), vB.y); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
+  tr *= 0.60 + 0.55 * a1 + 0.25 * a2; vec2 warp = vec2(q.x * vG.y - q.y * vG.x, dot(q, vG)) + sd * 9.0; float weave = sin(warp.x * 2600.0) * sin(warp.y * 2600.0) * (1.0 - smoothstep(0.0004, 0.0012, px)); // the yarn runs dead straight, whatever the hem does alb *= 1.0 + 0.10 * weave;
+  vec3 yarn = mix(vec3(0.60, 0.44, 0.27), vec3(0.50, 0.30, 0.17), dye); alb = mix(alb, yarn, thread * 0.40 * (0.35 + 0.65 * mid)); alb = mix(alb, vec3(0.20, 0.13, 0.07), knot * 0.7);
   // Tension: creases run from the lacing and fan out of the corners, plus slack puckers beside every seam.
   float across = vF.x * vB.z, w = max(vB.z, 0.05); vec2 hd = vec2(0.0);
   // What the chase camera can still see: broad folds, fanned out from the wrist and the root where the cloth is hauled tight.
@@ -175,9 +189,18 @@ void main() {
     float dg = (vF.x < 0.5 ? across : w - across) * 0.8 + (vF.y > 0.5 ? edge : along) * 0.6, k = shNoise(vec2(((vF.x < 0.5 ? across : w - across) - (vF.y > 0.5 ? edge : along) * 0.55) * 16.0 + sd * 90.0, dg * 1.3)); hd += vec2(0.8, -0.44) * (k - 0.5) * 0.26 * smoothstep(0.0, 0.08, rib) * exp(-dg * 1.6);
     hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.055 * mid ; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
     float tb = smoothstep(0.004, 0.0, abs(rib - 0.0215)) * 0.55 + smoothstep(0.010, 0.0, abs(rib - 0.006)) * 0.25; hd.x += tb * 0.45 * (vF.x < 0.5 ? -1.0 : 1.0) * mid; hd.y += smoothstep(0.004, 0.0, abs(edge - 0.034)) * 0.5 * mid; }
-  hd = hd * (1.0 - smoothstep(0.008, 0.020, px)) + broad;
+  hd *= 1.0 - smoothstep(0.008, 0.020, px);
+  // Close up only: yarn spun thick and thin, both ways of the cloth, and old folds rubbed pale. Each is gone before it gets as fine as two pixels, so nothing here can shimmer, and the chase camera pays nothing for it.
+  if (px < 0.012) {
+    float y1 = 1.0 - smoothstep(0.0022, 0.0060, px), y2 = 1.0 - smoothstep(0.0009, 0.0026, px), big = 1.0 - smoothstep(0.005, 0.012, px), small = (1.0 - smoothstep(0.0025, 0.0060, px)) * smoothstep(0.35, 0.70, shNoise(q * 1.7)); vec2 yn = vec2(0.0);
+    if (y1 > 0.0) { vec2 c = warp, w = vec2(shNoise(c * vec2(13.0, 2.1)), shNoise(c * vec2(2.1, 13.0) + 7.0)); yn = (vec2(shNoise(vec2(c.x * 115.0 + w.x, c.y * 7.0)), shNoise(vec2(c.x * 7.0, c.y * 115.0 + w.y))) - 0.5) * y1;
+      if (y2 > 0.0) yn += (vec2(shNoise(vec2(c.x * 250.0 + 2.0 * w.x, c.y * 12.0)), shNoise(vec2(c.x * 12.0, c.y * 250.0 + 2.0 * w.y))) - 0.5) * y2; }
+    vec3 f1 = folds(q * 4.2 + 3.0, px * 4.2) * big, f2 = small > 0.0 ? folds(q * 10.5 + 9.0, px * 10.5) * small : vec3(0.0); float rub = max(f1.z, f2.z * 0.6);
+    alb *= (1.0 + 0.16 * (yn.x + yn.y)) * (1.0 + 0.22 * rub); tr *= (1.0 - 0.20 * (yn.x + yn.y)) * (1.0 - 0.14 * rub); hd += f1.xy * 0.20 + f2.xy * 0.11 + yn * 0.09;
+    vec2 wv = warp * 2600.0; hd += vec2(cos(wv.x) * sin(wv.y), sin(wv.x) * cos(wv.y)) * 0.30 * (1.0 - smoothstep(0.0004, 0.0010, px)); }
+  hd += broad;
   float wet = uWet.x; n = normalize(n - (ac * hd.x + al * hd.y) * (under ? -1.0 : 1.0));
-  float nv = dot(n, v); if (nv < 0.03) { n = normalize(n + v * (0.03 - nv)); nv = 0.03; }
+  float nv = min(dot(n, v), 1.0); if (nv < 0.03) { n = normalize(n + v * (0.03 - nv)); nv = 0.03; }
   // Light. The far side's light comes through the weave, less through every extra layer, and the ribs beneath draw their shadows on it.
   float nl = dot(n, uSunDir), nlg = dot(normalize(vN), uSunDir), cs = shCloudShadow(vW), blur = 2.2;
   float lit = gShade(vSC, 0.006 + 0.013 / max(abs(nlg), 0.09), blur); vec3 sun = shSunColor() * cs * lit; float ndl2 = max(-nl, 0.0), front = max(nl, 0.0);
@@ -198,20 +221,22 @@ void main() {
 
 // Wires: strips that always face the camera, never thinner than a pixel; what is narrower fades instead of breaking up.
 export const WIRE_VERT = GLSL_RIG + /* glsl */`
-attribute vec3 aB; attribute vec4 aW; attribute vec2 aG; uniform vec2 uRes; uniform float uTime; varying vec3 vW, vT; varying vec2 vS; varying float vA, vL;
+attribute vec3 aB; attribute vec4 aW; attribute vec3 aG; varying float vK; uniform vec2 uRes; uniform float uTime; varying vec3 vW, vT; varying vec2 vS; varying float vA, vL;
 void main() {
   vec3 a = position, b = aB, n = vec3(0.0, 1.0, 0.0); gRig(a, n, aG.x); gRig(b, n, aG.y); float t = aW.x, len = length(b - a), bow = 4.0 * t * (1.0 - t);
   vec3 p = mix(a, b, t), d = normalize(b - a); p.y -= aW.w * bow; p += normalize(cross(d, vec3(0.3, 0.2, 1.0))) * sin(uAir.z * 6.0 + len * 9.0) * 0.0022 * uAir.y * bow * min(len, 2.0);
+  vK = aG.z; if (vK > 0.0) { float k = uAir.z * (0.8 + 0.5 * vK) - t * 2.6 + vK * 40.0; p += vec3(sin(k), 0.7 * cos(k * 1.31 + 1.0), 0.0) * t * t * len * 0.14 * (0.4 + uAir.y); } // a loose thread, held at one end
   vec4 w = modelMatrix * vec4(p, 1.0); vT = normalize(mat3(modelMatrix) * d); vec3 v = cameraPosition - w.xyz; float dist = length(v);
   float px = dist * 2.0 / (projectionMatrix[1][1] * uRes.y), r = max(aW.z, px * 0.62); vA = aW.z / r; vS = vec2(aW.y, 0.0); vL = t * len; w.xyz += normalize(cross(vT, v)) * aW.y * r; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 export const WIRE_FRAG = GLSL_NOISE + GLSL_LIGHT + /* glsl */`
-varying vec3 vW, vT; varying vec2 vS; varying float vA, vL;
+varying vec3 vW, vT; varying vec2 vS; varying float vA, vL, vK;
 void main() {
   vec3 v = normalize(uCamPos - vW), side = normalize(cross(vT, v)), up = cross(side, vT); float x = clamp(vS.x, -0.98, 0.98), thin = 1.0 - smoothstep(0.35, 0.9, vA); vec3 n = normalize(side * x + up * sqrt(1.0 - x * x));
   float lay = sin((vL + x * 0.003) * 900.0) * (1.0 - thin); n = normalize(n + vT * lay * 0.3); vec3 sun = shSunColor() * shCloudShadow(vW), h = normalize(v + uSunDir);
-  float th = dot(vT, h), kk = pow(max(1.0 - th * th, 0.0), 60.0) * mix(0.35, 0.16, thin), lt = sqrt(max(1.0 - pow(dot(vT, uSunDir), 2.0), 0.0)); vec3 f0 = vec3(0.30, 0.27, 0.23);
+  float th = dot(vT, h), kk = pow(max(1.0 - th * th, 0.0), 60.0) * mix(0.35, 0.16, thin), along = dot(vT, uSunDir), lt = sqrt(max(1.0 - along * along, 0.0)); vec3 f0 = vec3(0.30, 0.27, 0.23);
   vec3 c = f0 * 0.35 * (sun * max(dot(n, uSunDir), 0.0) * 0.5 + sun * lt * 0.06 + shAmbient(n)) + f0 * shSky(reflect(-v, n)) * 0.55 + sun * f0 * kk;
+  if (vK > 0.0) c = vec3(0.34, 0.20, 0.10) * (sun * 0.45 + shAmbient(v));
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * vA;
 }`;
 

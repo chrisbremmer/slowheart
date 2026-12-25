@@ -1,6 +1,6 @@
 // The pilot: one continuous body sculpted as a distance field, then skinned with surface nets. Lies prone, head forward (-Z).
 import { V, MAT, RIG, clamp, mix, smooth } from './kit.js';
-const { JACKET, TAN, FLEECE, WOOL, SKIN, BLANKET, SCARF } = MAT, { hypot, sin, cos, abs, min, max, sqrt, floor, exp } = Math;
+const { JACKET, TAN, FLEECE, WOOL, SKIN, BLANKET, SCARF, HELMET, DARK } = MAT, { hypot, sin, cos, abs, min, max, sqrt, floor, exp } = Math;
 const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
 const cap = (x, y, z, a, b, ra, rb) => { const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2], t = clamp((px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz), 0, 1); return hypot(px - bx * t, py - by * t, pz - bz * t) - (ra + (rb - ra) * t); };
 const ell = (x, y, z, c, r) => { const a = (x - c[0]) / r[0], b = (y - c[1]) / r[1], d = (z - c[2]) / r[2], k = hypot(a, b, d), g = hypot(a / r[0], b / r[1], d / r[2]); return g > 0 ? k * (k - 1) / g : -min(...r); };
@@ -31,7 +31,7 @@ function field(x, y, z, out, detail, part) {
       j -= 0.015 * wa * fold(x * 3.2 + 7, y * 4, z * 17 + 1.5 * noise(x * 8, 1, z * 4)) + 0.013 * el * fold((x + z) * 9, y * 9, (z - x) * 24) + 0.013 * pit * fold((x * s + z) * 16, y * 6 + 3, (z - x * s) * 5) + 0.006 * fold(x * 9 + 3, y * 9, z * 7) - 0.006;
     }
     put(j, JACKET);
-    put(max(ell(x, y, z, [0, 0.10, -0.16], [0.172, 0.112, 0.36]), abs(z + 0.045) - 0.030) - 0.004, JACKET);  // hem
+    put(max(ell(x, y, z, [0, 0.10, -0.16], [0.172, 0.112, 0.36]), abs(z + 0.045) - 0.032) - 0.009, FLEECE);  // hem, sheepskin turned out: from behind, the pale line between back and legs
     // Trousers, seat to boot top.
     let t = ell(x, y, z, [0, 0.095, -0.04], [0.168, 0.110, 0.17]), leg = cap(x, y, z, q.hp, q.kn, 0.088, 0.064); leg = smin(leg, cap(x, y, z, q.kn, [q.an[0], q.an[1], 0.56], 0.064, 0.056), 0.04); t = smin(t, leg, 0.035);
     if (detail && t < 0.05) { const kn = exp(-((z - q.kn[2]) ** 2) / 0.008), hp = exp(-((z - 0.06) ** 2) / 0.008), bt = exp(-((z - 0.47) ** 2) / 0.003); t -= 0.013 * kn * fold(x * 9, y * 9 + 2, z * 21) + 0.013 * bt * (0.5 + fold(x * 7, y * 7, z * 22)) + 0.012 * hp * fold((x * s - z) * 8, y * 5, (z + x * s) * 17) + 0.005 * fold(x * 12, y * 12, z * 6) - 0.005; }
@@ -43,8 +43,8 @@ function field(x, y, z, out, detail, part) {
   } else if (part === 1) {
     // Leather flying helmet, ear flaps, seams, goggle strap, a sliver of face, and the scarf wound up to the nose.
     const hx = x, hy = y - 0.315, hz = z + 0.945; let h = ell(hx, hy, hz, [0, 0.014, 0.010], [0.082, 0.096, 0.108]); h = smin(h, ell(hx, hy, hz, [0, -0.060, -0.018], [0.056, 0.062, 0.074]), 0.05); h = smin(h, cap(hx, hy, hz, [0, 0.018, -0.100], [0, -0.018, -0.110], 0.008, 0.012), 0.018);
-    let H = max(h - 0.010, -(hz + 0.048 + max(0, hy) * 0.40)); H -= 0.0035 * exp(-((hx / 0.004) ** 2)) + 0.003 * exp(-(((abs(hx) - 0.048) / 0.004) ** 2)) * smooth(-0.02, 0.02, hy); if (detail) H -= 0.003 * fold(x * 20, y * 20, z * 20) - 0.002; put(H, JACKET); put(h, SKIN);
-    put(ell(abs(hx), hy, hz, [0.082, -0.030, 0.012], [0.018, 0.038, 0.034]), JACKET); put(max(cap(abs(hx), hy, hz, [0.086, -0.03, 0.01], [0.060, -0.10, -0.02], 0.012, 0.010), -1), TAN);
+    let H = max(h - 0.010, -(hz + 0.048 + max(0, hy) * 0.40)); H -= 0.0035 * exp(-((hx / 0.004) ** 2)) + 0.003 * exp(-(((abs(hx) - 0.048) / 0.004) ** 2)) * smooth(-0.02, 0.02, hy); if (detail) H -= 0.003 * fold(x * 20, y * 20, z * 20) - 0.002; put(H, HELMET); put(h, SKIN);
+    put(ell(abs(hx), hy, hz, [0.082, -0.030, 0.012], [0.018, 0.038, 0.034]), HELMET); put(max(cap(abs(hx), hy, hz, [0.086, -0.03, 0.01], [0.060, -0.10, -0.02], 0.012, 0.010), -1), TAN);
     const a = z - LOOP[2], b = y - LOOP[1], ax = b * 0.50 - a * 0.866, up = b * 0.866 + a * 0.50, th = Math.atan2(x, up), rad = hypot(x * 0.94, up); let w = 9; // turns of wool round the neck
     for (let k = 0; k < 3; k++) { const f = (0.5 - 0.5 * cos(th)) ** 1.4, lift = (k - 0.8) * 0.024 + 0.010 * sin(th * (1 + k) + k * 2 + 0.6) + (0.016 + 0.064 * k) * f, rr = 0.082 + 0.006 * sin(th * 2 + k * 1.7) + (k * 0.010 + 0.004) * f; let c = hypot(rad - rr, (ax - lift) * 0.80) - 0.0255 - 0.007 * f; if (detail) c -= 0.0065 * sin(th * 3 + (ax - lift) * 150 + k) * 0.8 + 0.006 * fold(x * 14, y * 14, z * 14) - 0.002; w = smin(w, c, 0.006); } put(w, SCARF);
   } else if (part === 2) {
@@ -52,14 +52,15 @@ function field(x, y, z, out, detail, part) {
     const hx = (x * s - 0.232), by = -0.045, bz = -1.226; let g = ell(hx, y, z, [0, -0.012, -1.186], [0.046, 0.026, 0.040]);
     for (let k = 0; k < 4; k++) { const fx = -0.036 + k * 0.0235, r = 0.0128 - (k === 3 ? 0.0012 : 0), p = (t, q2) => [fx + 0.002 * k, by + cos(t) * q2, bz - sin(t) * q2], f = min(cap(hx, y, z, p(-0.75, 0.036), p(0.55, 0.034), r * 1.1, r), cap(hx, y, z, p(0.55, 0.034), p(1.75, 0.030), r, r * 0.95), cap(hx, y, z, p(1.75, 0.030), p(2.8, 0.027), r * 0.95, r * 0.85)); g = smin(g, f, 0.009); }
     g = smin(g, cap(hx, y, z, [-0.036, -0.020, -1.180], [-0.030, -0.066, -1.212], 0.0145, 0.0115), 0.012);
-    const c0 = [0.004, -0.010, -1.165], c1 = [0.052, -0.004, -1.065]; let cuff = cap(hx, y, z, c0, c1, 0.036, 0.060); const along = (hx - c0[0]) * 0.43 + (z - c0[2]) * 0.90; cuff = max(cuff, along - 0.092); if (detail) cuff -= 0.003 * fold(x * 20, y * 20, z * 34) - 0.0015; g = smin(g, cuff, 0.012); put(g, TAN); put(max(cuff - 0.004, abs(along - 0.028) - 0.007), JACKET); put(max(cuff - 0.0035, abs(along - 0.086) - 0.006), JACKET);
+    const c0 = [0.004, -0.010, -1.165], c1 = [0.052, -0.004, -1.065]; let cuff = cap(hx, y, z, c0, c1, 0.036, 0.060); const along = (hx - c0[0]) * 0.43 + (z - c0[2]) * 0.90; cuff = max(cuff, along - 0.092); if (detail) cuff -= 0.003 * fold(x * 20, y * 20, z * 34) - 0.0015; g = smin(g, cuff, 0.012); put(g, TAN); put(max(cuff - 0.004, abs(along - 0.028) - 0.007), JACKET); put(max(cuff - 0.006, abs(along - 0.084) - 0.011), FLEECE);
   } else {
     // Boots: shaft with two straps, ankle, foot, welted sole and stacked heel. The soles face back, at the camera.
     const top = [q.an[0] + 0.003 * s, q.an[1] - 0.008, 0.465]; let b = cap(x, y, z, top, [q.an[0], q.an[1], q.an[2] - 0.015], 0.066, 0.044); const fx = x - q.an[0] - (0.105 - y) * 0.07 * s, t = 0.112 - y, h = z - 0.738 - t * 0.10;
     b = smin(b, cap(fx, t, h, [0, 0.01, 0], [0, 0.185, -0.004], 0.041, 0.034), 0.03); b = smin(b, ell(fx, t, h, [0.003 * s, 0.165, -0.002], [0.047, 0.060, 0.034]), 0.02); b = max(b, 0.463 - z);
     if (detail && b < 0.04) b -= 0.007 * exp(-((z - 0.675) ** 2) / 0.0022) * fold(x * 5, y * 6, z * 30) + 0.0025 * fold(x * 16, y * 16, z * 16);
     put(b, TAN);
-    const w = 0.033 + 0.014 * smooth(0.08, 0.16, t) - 0.006 * exp(-(((t - 0.075) / 0.03) ** 2)), ends = max(-t - 0.030 + (fx / w) ** 2 * 0.018, t - 0.222 + (fx / w) ** 2 * 0.034), edge = max(abs(fx) - w, ends); put(max(edge, abs(h - 0.040) - 0.0085), JACKET); put(max(edge + 0.002, t - 0.048, abs(h - 0.055) - 0.014), JACKET);
+    const w = 0.033 + 0.014 * smooth(0.08, 0.16, t) - 0.006 * exp(-(((t - 0.075) / 0.03) ** 2)), ends = max(-t - 0.030 + (fx / w) ** 2 * 0.018, t - 0.222 + (fx / w) ** 2 * 0.034), edge = max(abs(fx) - w, ends); put(max(edge, abs(h - 0.040) - 0.0085), DARK); put(max(edge + 0.002, t - 0.048, abs(h - 0.055) - 0.014), DARK);
+    put(max(cap(x, y, z, top, [q.an[0], q.an[1], 0.54], 0.073, 0.066), abs(z - 0.488) - 0.020) - 0.005 + (detail ? 0.008 * noise(x * 40, y * 40, z * 40) - 0.004 : 0), FLEECE); // lining turned over the boot tops
   }
   out[0] = d; out[1] = m; return d;
 }

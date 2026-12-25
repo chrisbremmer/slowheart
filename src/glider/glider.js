@@ -17,8 +17,8 @@ const CLOSE = 95, AFAR = 68, G = 9.81, AFTER_MIST = 22.5, rest = () => new Promi
 class Spring { constructor(w, z) { this.w = w; this.z = z; this.x = this.v = 0; } to(t, h) { this.v += ((t - this.x) * this.w * this.w - 2 * this.z * this.w * this.v) * h; this.x += this.v * h; return this.x; } zero(x = 0) { this.x = x; this.v = 0; } }
 
 function wireGeometry(wires) {
-  const P = [], B = [], W = [], Gp = [], I = [], lay = n => { for (const w of wires) { const o = P.length / 3; for (let i = 0; i <= n; i++) for (const s of [-1, 1]) { P.push(w.a.x, w.a.y, w.a.z); B.push(w.b.x, w.b.y, w.b.z); W.push(i / n, s, w.r, w.sag); Gp.push(w.ga, w.gb); } for (let i = 0; i < n; i++) { const a = o + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } } }; lay(14); const fine = I.length; lay(3);
-  const g = new THREE.BufferGeometry(), a = (k, d, s) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(d), s)); a('position', P, 3); a('aB', B, 3); a('aW', W, 4); a('aG', Gp, 2); g.setIndex(I); g.userData = { close: [0, fine], afar: [0, fine], chase: [fine, I.length - fine] }; return g;
+  const P = [], B = [], W = [], Gp = [], I = [], lay = n => { for (const w of wires) { const o = P.length / 3; for (let i = 0; i <= n; i++) for (const s of [-1, 1]) { P.push(w.a.x, w.a.y, w.a.z); B.push(w.b.x, w.b.y, w.b.z); W.push(i / n, s, w.r, w.sag); Gp.push(w.ga, w.gb, w.thread || 0); } for (let i = 0; i < n; i++) { const a = o + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } } }; lay(14); const fine = I.length; lay(3);
+  const g = new THREE.BufferGeometry(), a = (k, d, s) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(d), s)); a('position', P, 3); a('aB', B, 3); a('aW', W, 4); a('aG', Gp, 3); g.setIndex(I); g.userData = { close: [0, fine], afar: [0, fine], chase: [fine, I.length - fine] }; return g;
 }
 
 function rodGeometry(rods) {
@@ -54,11 +54,11 @@ class Shade {
 }
 
 export async function buildGlider(ctx) {
-  const { kit, wires } = buildFrame(); await rest(); kit.add(buildPilot(), kit.near); await rest(); kit.add(buildPilot(1.9), kit.far); await rest();
-  const lite = buildFrame(true).kit; lite.add(buildPilot(3)); await rest();
+  const { kit, wires } = buildFrame(); await rest(); kit.add(buildPilot(), kit.near); await rest(); const small = buildPilot(2.2); kit.add(small, kit.far); await rest(); // fine enough for shoulders, arms and legs from the chase camera
+  const lite = buildFrame(true).kit; lite.add(small); await rest();
   const body = kit.geometry(lite), cloth = buildCloth(), rig = { uWing: { value: new THREE.Vector4() }, uTail: { value: new THREE.Vector4() }, uBody: { value: new THREE.Vector4() }, uAir: { value: new THREE.Vector4(1, 0.3, 0, 0) }, uTip: { value: new THREE.Vector4() } };
   const shade = new Shade(ctx.renderer, body, cloth, rig, ctx.quality === 'low'), wet = { uWet: { value: new THREE.Vector4(0.35, 0, 0, 0) } }, rot = { uRot: { value: new THREE.Matrix3() } };
-  const rand = rng(71), pa = [], pb = []; for (let i = 0; i < 8; i++) { const s = i % 2 ? 1 : -1, p = wing(s, 0.7 + rand() * 6.8, 0.22 + rand() * 0.62); pa.push(new THREE.Vector4(p.x, p.z, 0.06 + rand() * 0.10, 0.05 + rand() * 0.07)); pb.push(new THREE.Vector4((rand() - 0.5) * 0.9, rand(), 0, 0)); }
+  const rand = rng(71), pa = [], pb = []; for (let i = 0; i < 8; i++) { const s = i % 2 ? 1 : -1, p = wing(s, 0.7 + rand() * 6.8, 0.22 + rand() * 0.62); pa.push(new THREE.Vector4(p.x, p.z, 0.08 + rand() * 0.13, 0.07 + rand() * 0.10)); pb.push(new THREE.Vector4((rand() - 0.5) * 0.9, rand(), 0, 0)); }
   const base = { ...LIGHT_UNIFORMS, ...rig, ...shade.uniforms, ...wet, ...rot }, object = new THREE.Group(), all = [], at = V();
   // Which stretch of the index lists to draw, by how large the craft stands on the screen. No geometry changes hands, so nothing uploads in the air.
   const seen = (cam, p) => cam.projectionMatrix.elements[5] * U.uRes.value.y * 0.5 / Math.max(p.distanceTo(cam.position), 0.5);

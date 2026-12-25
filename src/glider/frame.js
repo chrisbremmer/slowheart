@@ -1,5 +1,5 @@
 // Ash, brass and rigging: every hard part of the glider, and the list of wires.
-import { V, Kit, MAT, RIG, curve, line, mix, clamp, smooth } from './kit.js';
+import { V, Kit, MAT, RIG, curve, line, mix, clamp, smooth, rng } from './kit.js';
 import { EYES, meet } from './pilot.js';
 import { wing, span, wingNormal, tail, tailNormal, fin, gull, HINGE, WRIST, TIP } from './shape.js';
 const W = { rig: RIG.WING }, T = { rig: RIG.TAIL }, under = true;
@@ -62,6 +62,11 @@ export function buildFrame(lite = false) {
   rope(V(0, 0.34, -2.52), 0, MAST.clone(), 0, 0.003); rope(HINGE.clone().add(V(0, 0.07, -0.02)), 0, MAST.clone(), 0, 0.003); rope(HINGE.clone().add(V(0, -0.04, -0.02)), 0, KEEL.clone().add(V(0, 0.02, 0.5)), 0, 0.003); rope(V(0, -0.06, -2.3), 0, KEEL.clone(), 0, 0.003);
   wire(fin(3, 1), 0, tail(2, 0.9).add(V(0, 0.01, 0)), 2, 0.002); wire(fin(3, 1), 0, tail(-2, 0.9).add(V(0, 0.01, 0)), 2, 0.002);
 
+  // Loose threads at the old tears and here and there along the hem, sewn in a little way up so that they stay put when the cloth bulges, and three lacing ends come undone at the rib tips.
+  const rag = rng(5), loose = (s, u, v, len, r) => { const a = wing(s, u, v); wires.push({ a, b: a.clone().add(V((rag() - 0.5) * 0.10, -0.02 - rag() * 0.04, len)), ga: 1, gb: 1, r, sag: 0, thread: 0.1 + 0.9 * rag() }); };
+  for (const s of [-1, 1]) for (const u of s > 0 ? [2.44, 2.57, 4.10, 6.46, 6.55, 8.92] : [1.08, 4.46, 4.58, 7.45, 7.55]) loose(s, u, 0.975, 0.16 + rag() * 0.18, 0.0007 + rag() * 0.0006);
+  for (const [s, u] of [[1, 3], [-1, 2], [-1, 6]]) loose(s, u, 0.996, 0.26 + rag() * 0.16, 0.0030);
+
   // Prow: the two rails run together and curl up like the neck of a lute.
   k.tube(curve([V(0, 0.0, -2.28), V(0, 0.03, -2.45), V(0, 0.13, -2.57), V(0, 0.27, -2.59), V(0, 0.37, -2.52), V(0, 0.385, -2.43), V(0, 0.34, -2.385), V(0, 0.295, -2.41)], 34), { r: t => { const q = mix(0.030, 0.0085, t ** 0.8); return [q * 0.8, q]; }, sides: 10, e: 0.8, up: V(1, 0, 0) });
   k.turn(V(0, -0.012, -2.23), V(0, 0.18, -1), [[0.034, 0], [0.041, 0.004], [0.043, 0.012], [0.040, 0.02], [0.0375, 0.026], [0.0345, 0.12], [0.038, 0.126], [0.038, 0.14], [0.03, 0.146]], { sides: 16 });
@@ -114,7 +119,7 @@ export function buildFrame(lite = false) {
     const belt = ring(0, 0, 0.10, -0.125, 30, 0.020, 0.3); buckle(belt[8], V(-0.1, 1, 0).normalize(), V(1, 0, 0), 0.020);
     for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 18; i++) { const t = i / 18, x = s * mix(0.140, -0.105, t), z = mix(-0.71, -0.145, t); pts.push(meet(0, r => [x, r, z], 0.42)); pts[i].y += s > 0 ? 0.004 : 0; } lay(pts, (p, u) => u.set(p.x * 0.8, 1, 0), 0.0175, false); }
     k.turn(meet(0, r => [0, r, -0.387], 0.42).add(V(0, 0.005, 0)), V(0, 1, 0), [[0.018, -0.002], [0.030, 0.000], [0.032, 0.004], [0.030, 0.008], [0.022, 0.010], [0.014, 0.0125], [0.0004, 0.0135]], { sides: 16, rig: RIG.PILOT });
-    for (const s of [-1, 1]) { const x = (s > 0 ? 0.125 : 0.110) * s; ring(3, x, 0.079, 0.486, 16, 0.012, 0.13, 0, MAT.JACKET); for (const z of [0.560, 0.642]) { const q = ring(3, x, 0.08, z, 16, 0.0085, 0.13, 0.12, MAT.JACKET)[4]; buckle(q, V(0, 1, 0), V(1, 0, 0), 0.0095); } }
+    for (const s of [-1, 1]) { const x = (s > 0 ? 0.125 : 0.110) * s; ring(3, x, 0.079, 0.486, 16, 0.012, 0.13, 0, MAT.DARK); for (const z of [0.560, 0.642]) { const q = ring(3, x, 0.08, z, 16, 0.0085, 0.13, 0.12, MAT.DARK)[4]; buckle(q, V(0, 1, 0), V(1, 0, 0), 0.0095); } }
     const band = []; for (let i = 0; i <= 20; i++) { const a = mix(-0.62, Math.PI + 0.62, i / 20); band.push(meet(1, r => { const z = Math.sin(a) * r; return [Math.cos(a) * r, 0.337 + 0.32 * Math.max(z, -0.02), -0.945 + z]; }, 0.2)); } lay(band, (p, u) => u.set(p.x, 0, p.z + 0.945), 0.0125, false); }
   // Instruments: a brass compass on the prow, a bedroll lashed behind the legs, a coil of line.
   k.turn(V(0, -0.02, -1.86), V(0, 1, 0.25), [[0.03, -0.03], [0.055, -0.02], [0.062, -0.01], [0.062, 0.022], [0.068, 0.026], [0.070, 0.032], [0.066, 0.038], [0.056, 0.040], [0.052, 0.036]], { sides: 20 }); k.turn(V(0, -0.02, -1.86), V(0, 1, 0.25), [[0.054, 0.036], [0.04, 0.043], [0.02, 0.047], [0.0005, 0.048]], { sides: 16, mat: MAT.GLASS });
