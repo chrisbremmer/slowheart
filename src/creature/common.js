@@ -23,12 +23,12 @@ float selfShadow(vec3 p, vec3 n) {
 }
 float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (d * d); } // times pi, since sun colour is irradiance over pi
 float sunSpec(vec3 n, vec3 v, vec3 l, float rough, float f0) {
-  vec3 h = normalize(v + l); float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.02), nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0), a = max(rough * rough, 0.012), k = a * 0.5 + 0.02;
+  vec3 h = normalize(v + l); float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.02), nh = max(dot(n, h), 0.0), vh = clamp(dot(v, h), 0.0, 1.0), a = max(rough * rough, 0.012), k = a * 0.5 + 0.02;
   return min(ggx(nh, a) * (f0 + (1.0 - f0) * pow(1.0 - vh, 5.0)) * nl / (4.0 * (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)), 14.0);
 }
 // The same for open water, whose facets follow a bell curve: hot small glints and no wide golden skirt, which reads as bronze on black skin.
 float wetSpec(vec3 n, vec3 v, vec3 l, float rough) {
-  vec3 h = normalize(v + l); float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.05), nh = max(dot(n, h), 0.05), vh = max(dot(v, h), 0.0), a2 = max(rough * rough * rough * rough, 0.0004), c2 = nh * nh;
+  vec3 h = normalize(v + l); float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 0.05), nh = max(dot(n, h), 0.05), vh = clamp(dot(v, h), 0.0, 1.0), a2 = max(rough * rough * rough * rough, 0.0004), c2 = nh * nh;
   return min(exp((c2 - 1.0) / (c2 * a2)) / (a2 * c2 * c2) * (0.02 + 0.98 * pow(1.0 - vh, 5.0)) * nl / (4.0 * max(nl, nv)), 9.0);
 }
 // Slopes too fine for the picture do not vanish, they spread the highlight: a rough value widened by lost slope variance.
@@ -87,7 +87,7 @@ export const TILE_HIDE = /* glsl */`
   vec2 w = u + vec2(0.0160 * pf(u, vec2(4, 5)) + 0.0050 * pf(u + 0.37, vec2(13, 11)) + 0.0026 * gn(u * vec2(46, 40), vec2(46, 40)), 0.010 * pf(u + 0.1, vec2(6)));
   float r1 = gn(w * vec2(90, 9), vec2(90, 9)), r2 = gn(w * vec2(182, 26) + vec2(0.5 * r1, 0.0), vec2(182, 26)), r3 = gn(w * vec2(364, 64) + vec2(0.7 * r2, 0.0), vec2(364, 64)), b1 = smoothstep(-0.10, 0.25, gn(u * vec2(24, 13) + 5.0, vec2(24, 13))), b2 = smoothstep(-0.30, 0.15, gn(u * vec2(44, 26) + 9.0, vec2(44, 26)));
   float g1 = b1 * exp(-abs(r1) * 11.0), g2 = b2 * exp(-abs(r2) * 7.0), g3 = exp(-abs(r3) * 6.0);
-  h = 0.0110 * r1 - 0.0095 * g1 + 0.0185 * r2 - 0.0130 * g2 + 0.0125 * r3 - 0.0095 * g3 + 0.010 * pf(u + 0.21, vec2(7));
+  float am = mix(0.30, 1.35, smoothstep(-0.25, 0.30, gn(u * vec2(7, 5) + 2.0, vec2(7, 5)))), an = mix(0.45, 1.25, smoothstep(-0.20, 0.25, gn(u * vec2(15, 11) + 6.0, vec2(15, 11)))); h = 0.0110 * r1 - 0.0095 * g1 + (0.0185 * r2 - 0.0130 * g2) * am + (0.0125 * r3 - 0.0095 * g3) * an + 0.010 * pf(u + 0.21, vec2(7));
   vec3 p = vor(u * 128.0 + 0.4 * r2, vec2(128)), q = vor(u * 56.0 + 0.4 * r1, vec2(56)); float pore = step(0.76, p.z) * smoothstep(0.24, 0.08, p.x), pit = step(0.95, q.z) * smoothstep(0.22, 0.08, q.x), bead = step(p.z, 0.10) * smoothstep(0.20, 0.0, p.x);
   h += -0.012 * pore - 0.024 * pit + 0.020 * bead; k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = clamp(0.60 * g1 + 0.75 * g2 + 0.40 * g3 + 0.5 * pore + 0.7 * pit, 0.0, 1.0);`;
 // Water, 24 m: runnels along v that wander, thicken, break and bead; a foam lace; a slow tone, longer than it is wide.
