@@ -1,13 +1,14 @@
-// Water and air: what the animal drags out of the clouds and what the wind makes of it. Parts: history (where the body was), water
-// (falling sheets), spray (drops), mist (vapour), near (drops, wisps and speed close to the eye, drops on the lens).
+// Water and air: what the animal drags out of the clouds and what the wind makes of it. Parts: history (where the body was), sources (where
+// and how fast water leaves it), ribbons (sheets, torn into threads and veils), drops (loose ones), near (close to the eye and on the lens).
+// All of it is drawn with the scene and its real depth, so every edge against wing, ribbon and body is as clean as theirs.
 import * as THREE from 'three';
 import { SPINE_N } from '../core/shared.js';
 import { History } from './history.js';
-import { BODY, BODY_N } from './light.js';
+import { BODY, BODY_N, updateFront } from './light.js';
+import { BREATH } from './sources.js';
 import { bake } from './bake.js';
-import { buildWater } from './water.js';
-import { buildSpray } from './spray.js';
-import { Mist } from './mist.js';
+import { buildRibbons } from './ribbons.js';
+import { buildDrops } from './drops.js';
 import { Near } from './near.js';
 
 export const rng = a => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -30,36 +31,35 @@ class Skin {
 
 export class Fx {
   constructor(ctx) {
-    this.ctx = ctx; this.object = new THREE.Group(); this.hist = new History(ctx); this.shared = { uBlow: { value: new THREE.Vector4(-100, 1.7, 0.07, 0) }, uBlowAt: { value: new THREE.Vector4(0, 50, 0, 0) }, uCamVel: { value: new THREE.Vector3() }, uPix: { value: new THREE.Vector2(0.001, 0) } };
-    this.cam = new THREE.Vector3(); this.camSeen = false; this.top = 0; this.seen = new THREE.Matrix4(); this.skip = ctx.test ? new URLSearchParams(location.search).get('fxskip') || '' : '';
+    this.ctx = ctx; this.object = new THREE.Group(); this.hist = new History(ctx); this.shared = { ...BREATH, uCamVel: { value: new THREE.Vector3() }, uRes: ctx.U.uRes };
+    this.cam = new THREE.Vector3(); this.skip = ctx.test ? new URLSearchParams(location.search).get('fxskip') || '' : '';
   }
   async build(progress = () => {}) {
-    const ctx = this.ctx, t0 = performance.now(), rest = () => new Promise(r => setTimeout(r)), tex = bake(ctx.renderer); progress(0.4); await rest();
+    const ctx = this.ctx, t0 = performance.now(), rest = () => new Promise(r => setTimeout(r)), tex = bake(ctx.renderer); progress(0.3); await rest();
     const skin = this.skin = new Skin(ctx.creature), E = (ctx.creature.emitters || []).filter(e => e.kind !== 'blowhole'), L = 1609; this.radii = Float32Array.from({ length: BODY_N }, (_, i) => skin.radius((i + 0.5) / BODY_N * 0.98));
     // Share of the water leaving at each place: everywhere a little, most of it round the emitters.
-    const flow = (s, th) => { let f = 0.07 + 0.06 * Math.sin(s * 83 + 1) * Math.sin(s * 37 + th); for (const e of E) { const a = (s - e.s) * L / (e.width * 0.55), b = wrap(th - e.theta) / 0.8, q = a * a + b * b; if (q < 9) f += (e.kind === 'spray' ? 0.35 : 1.0) * Math.exp(-q); } return Math.min(f, 1) * (1 - 0.45 * s); };
-    const blow = (ctx.creature.emitters || []).find(e => e.kind === 'blowhole') || { s: 0.07, theta: 0 }, k = skin.at(blow.s, 0); this.shared.uBlow.value.z = blow.s; this.shared.uBlowAt.value.set(0, k[1], 0, 0); this.blowS = blow.s;
-    const q = ctx.quality; let flat; [this.water, flat] = buildWater(skin, flow, tex, this.hist, !!ctx.creature.finEdges); progress(0.7); await rest(); this.spray = buildSpray(skin, flow, this.hist, rng(71), this.shared, q, !!ctx.creature.finEdges); this.mist = new Mist(ctx, skin, flow, tex, this.hist, rng(19), this.shared, flat); this.near = new Near(ctx, skin, flow, tex, this.hist, rng(5), this.shared);
-    this.object.add(this.water, ...this.spray, this.mist.over, this.mist.stamp, ...this.near.meshes); const sc = ctx.scene, was = sc.onBeforeRender;
-    // A camera placed by hand after update() (critics' views, pictures of a frozen moment) makes the vapour again just in time.
-    sc.onBeforeRender = (r, s, camera, ...x) => { was.call(sc, r, s, camera, ...x); if (!this.ready || !this.seen.equals(camera.matrixWorld)) this.prepare(camera); this.ready = false; this.drawn = true; };
-    if (ctx.creature.drips) ctx.creature.drips.visible = false; // the creature's own simple drips: this water takes their place
+    const flow = (s, th) => { let f = 0.10 + 0.08 * Math.sin(s * 83 + 1) * Math.sin(s * 37 + th); for (const e of E) { const a = (s - e.s) * L / (e.width * 0.55), b = wrap(th - e.theta) / 0.8, q = a * a + b * b; if (q < 9) f += (e.kind === 'spray' ? 0.35 : 1.0) * Math.exp(-q); } return Math.min(f, 1) * (1 - 0.45 * s); };
+    // The falls: some forty places on the lower flanks where most of the water runs together, few of them strong.
+    const pick = rng(17), F = Array.from({ length: 44 }, (_, i) => [0.03 + 0.90 * (i + 0.8 * pick()) / 44, (pick() < 0.5 ? -1 : 1) * (1.75 + 1.3 * pick()), 0.25 + pick() ** 2]), sum = F.reduce((n, f) => n + f[2], 0);
+    const falls = { near(rnd) { let x = rnd() * sum, i = 0; while (i < 43 && (x -= F[i][2]) > 0) i++; const f = F[i], w = () => rnd() + rnd() + rnd() - 1.5; return [clamp(f[0] + w() * (0.006 + 0.006 * f[2]), 0.01, 0.96), f[1] + w() * 0.32]; } };
+    const blow = (ctx.creature.emitters || []).find(e => e.kind === 'blowhole') || { s: 0.07, theta: 0 }, k = skin.at(blow.s, 0); this.shared.uBlow.value.z = this.blowS = blow.s; this.shared.uBlowAt.value.set(0, k[1], 0, 0);
+    this.ribbons = buildRibbons(skin, flow, falls, tex, this.hist, rng(29), this.shared, ctx.quality); progress(0.6); await rest(); this.drops = buildDrops(skin, flow, falls, tex, this.hist, rng(71), this.shared, ctx.quality); progress(0.9); await rest(); this.near = new Near(ctx, skin, flow, tex, this.hist, rng(5), this.shared);
+    this.groups = {}; for (const part of [this.ribbons, this.drops]) for (const k in part) (this.groups[k] ||= []).push(...[part[k]].flat()); this.object.add(...Object.values(this.groups).flat(), ...this.near.meshes);
     this.reset(); progress(1); this.buildMs = performance.now() - t0; if (ctx.test) console.log('fx build ms', Math.round(this.buildMs));
   }
-  prepare(camera) { this.shared.uPix.value.x = 2 * Math.tan(camera.fov * Math.PI / 360) / this.ctx.U.uRes.value.y; this.mist.draw(this.ctx.renderer, camera); this.seen.copy(camera.matrixWorld); this.ready = true; }
-  reset() { this.ready = this.drawn = false; this.lastCross = -100; this.hist.reset(); this.shared.uBlow.value.x = -100; this.shared.uBlow.value.w = 0; this.blown = false; this.camSeen = false; this.shared.uCamVel.value.set(0, 0, 0); this.mist?.reset(); this.near?.reset(); }
-  leaveOut() { const k = this.skip; if (k.includes('water')) this.water.visible = false; if (k.includes('spray')) for (const m of this.spray) m.visible = false; if (k.includes('mist')) this.mist.on = this.mist.over.visible = this.mist.stamp.visible = false; if (k.includes('stamp')) this.mist.stamp.visible = false; if (k.includes('near')) for (const m of this.near.meshes) m.visible = false; } // for measuring
+  reset() { this.last = -100; this.lastUp = this.lastDown = -100; this.hist.reset(); this.shared.uBlow.value.x = -100; this.shared.uBlow.value.w = 0; this.blown = false; this.camSeen = false; this.shared.uCamVel.value.set(0, 0, 0); this.near?.reset(); }
   update(dt) {
-    const { creature, camera, time } = this.ctx, d = creature.spine.data, b = BODY.uBody.value, N = SPINE_N; this.hist.update(dt);
+    const { creature, camera, time, env } = this.ctx, d = creature.spine.data, b = BODY.uBody.value, N = SPINE_N, h = this.hist, u = this.shared; h.update(dt); updateFront(env);
     for (let i = 0; i < BODY_N; i++) { const f = (i + 0.5) / BODY_N * 0.98 * (N - 1), k = Math.floor(f), g = f - k, o = k * 4; b[i].set(d[o] + (d[o + 4] - d[o]) * g, d[o + 1] + (d[o + 5] - d[o + 1]) * g, d[o + 2] + (d[o + 6] - d[o + 2]) * g, this.radii[i] * d[o + 3]); }
     // It breathes out once, when the head is clear of the cloud and its climb is nearly spent.
-    const i = Math.round(this.blowS * (N - 1)), dry = this.hist.dry[i], v = N * 12 + i * 4, climb = d[v + 1] / Math.max(Math.hypot(d[v], d[v + 1], d[v + 2]), 1); if (dry < 0) this.blown = false;
-    if (!this.blown && dry > 1.5 && climb < 0.42) { this.blown = true; this.shared.uBlow.value.x = time; this.shared.uBlow.value.w = 1; }
-    const c = camera.position, cv = this.shared.uCamVel.value; if (this.camSeen && dt > 0) { cv.subVectors(c, this.cam).divideScalar(dt); if (cv.length() > 400) cv.set(0, 0, 0); } else cv.set(0, 0, 0); this.cam.copy(c); this.camSeen = true;
-    // Nothing wet in sight: draw nothing. In the first moment everything is drawn once, so that all is compiled and uploaded.
-    let wet = time < 0.1; const h = this.hist; for (let j = 0; j < N && !wet; j += 4) wet = h.dry[j] >= 0; this.last = wet ? time : this.last > time ? -100 : this.last ?? -100; const on = wet || time - this.last < 10; this.water.visible = this.mist.over.visible = this.mist.stamp.visible = this.mist.on = on;
-    const all = time < 0.1; for (const x of h.cross) if (x.on > 0.05) this.lastCross = time; const [flank, burst, breath, fins] = this.spray; flank.visible = on; burst.visible = all || time - this.lastCross < 6; breath.visible = all || time - this.shared.uBlow.value.x < 8; fins.visible = on && !!creature.finEdges;
-    this.near.update(dt, on); if (this.skip) this.leaveOut();
-    if (this.drawn) { this.drawn = false; camera.updateMatrixWorld(); this.ctx.U.uCamPos.value.copy(c); this.prepare(camera); }
+    const i = Math.round(this.blowS * (N - 1)), dry = h.dry[i], v = N * 12 + i * 4, climb = d[v + 1] / Math.max(Math.hypot(d[v], d[v + 1], d[v + 2]), 1); if (dry < 0) this.blown = false;
+    if (!this.blown && dry > 1.5 && climb < 0.42) { this.blown = true; u.uBlow.value.x = time; u.uBlow.value.w = 1; }
+    const c = camera.position, cv = u.uCamVel.value; if (this.camSeen && dt > 0) { cv.subVectors(c, this.cam).divideScalar(dt); if (cv.length() > 400) cv.set(0, 0, 0); } else cv.set(0, 0, 0); this.cam.copy(c); this.camSeen = true;
+    // Each part is drawn only while its water can be in the air. In the first moment everything is drawn once, so that all is compiled and uploaded.
+    const all = time < 0.1; let wet = false; for (let j = 0; j < N && !wet; j += 4) wet = h.dry[j] >= 0; if (wet) this.last = time; if (h.cross[0].on > 0.05) this.lastUp = time; if (h.cross[1].on > 0.05) this.lastDown = time;
+    const G = this.groups, on = all || time - this.last < 8, k = this.skip; for (const m of G.body) m.visible = on; for (const m of G.up) m.visible = all || time - this.lastUp < 9; for (const m of G.down) m.visible = all || time - this.lastDown < 12.6; for (const m of G.breath) m.visible = all || time - u.uBlow.value.x < 8;
+    this.near.update(dt, on);
+    if (k) for (const n of ['ribbons', 'drops']) if (k.includes(n)) for (const m of Object.values(this[n]).flat()) m.visible = false; // for measuring
+    if (k.includes('near')) for (const m of this.near.meshes) m.visible = false;
   }
 }
