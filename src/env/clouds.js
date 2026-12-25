@@ -248,17 +248,23 @@ void main() {
   oFar = vec4(min(S, vec3(400.0)), T); oMeta = vec4(min(tm, 60000.0), min(tObj, 60000.0), max(bare.r, max(bare.g, bare.b)), 1.0); oNear = vec4(min(Sn, vec3(400.0)), Tn);
 }`;
 
-// Sunlit share of the air, slice by slice: this is what makes the light shafts.
+// Sunlit share of the air, slice by slice: this is what makes the light shafts. Every slice is the same walk away from the camera, cut off
+// sooner or later, so one walk per column gives all sixteen (four targets of four channels); PACK lays them out as the atlas shSunlitAir() reads.
 const SHAFTS = /* glsl */`
-precision highp float; precision highp sampler3D; layout(location=0) out vec4 o; uniform mat4 uInvVP; ${GLSL_LIGHT}
+precision highp float; precision highp sampler3D; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2; layout(location=3) out vec4 o3; uniform mat4 uInvVP; ${GLSL_LIGHT}
 void main() {
-  ivec2 c = ivec2(gl_FragCoord.xy), t = c / ivec2(uShaft); vec2 uv = (vec2(c - t * ivec2(uShaft))) / (uShaft - 1.0); int k = t.y * 4 + t.x;
-  vec4 h = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); float a = 0.0, w = 0.0, d0 = 0.0;
-  for (int i = 0; i <= k * 2 + 1; i++) {
+  vec2 uv = vec2(ivec2(gl_FragCoord.xy)) / (uShaft - 1.0); vec4 h = uInvVP * vec4(uv * 2.0 - 1.0, 1.0, 1.0); vec3 rd = normalize(h.xyz / h.w - uCamPos); float a = 0.0, w = 0.0, d0 = 0.0; float r[16];
+  for (int i = 0; i < 32; i++) {
     float d1 = ${SHAFT.near.toFixed(1)} * exp2(float(i - 1) * 0.25), dt = d1 - d0, d = (d0 + d1) * 0.5; vec3 p = uCamPos + rd * d; d0 = d1; float n = dt * exp(-max(p.y, -200.0) / 620.0) * exp(-d / 26000.0);
-    if (p.y < -60.0) n *= 0.25; a += n * shCloudShadow(p); w += n;
+    if (p.y < -60.0) n *= 0.25; a += n * shCloudShadow(p); w += n; if ((i & 1) == 1) r[i >> 1] = a / max(w, 1e-5);
   }
-  o = vec4(a / max(w, 1e-5));
+  o0 = vec4(r[0], r[1], r[2], r[3]); o1 = vec4(r[4], r[5], r[6], r[7]); o2 = vec4(r[8], r[9], r[10], r[11]); o3 = vec4(r[12], r[13], r[14], r[15]);
+}`;
+const PACK = /* glsl */`
+precision highp float; layout(location=0) out vec4 o; uniform sampler2D s0, s1, s2, s3; uniform vec2 uShaft;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy), t = c / ivec2(uShaft), q = c - t * ivec2(uShaft); int k = t.y * 4 + t.x, j = k & 3;
+  vec4 v = k < 4 ? texelFetch(s0, q, 0) : k < 8 ? texelFetch(s1, q, 0) : k < 12 ? texelFetch(s2, q, 0) : texelFetch(s3, q, 0); o = vec4(j == 0 ? v.r : j == 1 ? v.g : j == 2 ? v.b : v.a);
 }`;
 // One pass over the full picture: the new cloud rays joined with the last frames, then objects over clouds over sky.
 // Weights keep very bright samples from sparkling; the clamp keeps history from trailing.
@@ -340,7 +346,9 @@ export class Clouds {
     this.coneRt = target(4, 4, { format: THREE.RedFormat, type: F, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.coneSize = new THREE.Vector2(4, 4); const pix = { value: 0.001 };
     this.cone = pass({ ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, uInvVP: { value: this.invVP }, uSize: { value: this.coneSize }, uPix: pix, uWakeOn: { value: 1 } }, CONE);
     this.shaftRt = target(SX * 4, SY * 4, { type: THREE.UnsignedByteType, format: THREE.RedFormat }); const { tShaft, uShaftVP, ...rest } = LIGHT_UNIFORMS;
+    this.shaft4 = target(SX, SY, { count: 4, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); const S4 = this.shaft4.textures;
     this.shaft = pass({ ...rest, tShaft: { value: null }, uShaftVP: { value: new THREE.Matrix4() }, uInvVP: { value: this.invVP } }, SHAFTS); tShaft.value = this.shaftRt.texture; uShaftVP.value = this.vp;
+    this.pack = pass({ s0: { value: S4[0] }, s1: { value: S4[1] }, s2: { value: S4[2] }, s3: { value: S4[3] }, uShaft: LIGHT_UNIFORMS.uShaft }, PACK);
     this.march = pass({ tCone: { value: this.coneRt.texture }, ...LIGHT_UNIFORMS, ...FIELD_UNIFORMS, ...WAKE_UNIFORMS, tDepth: { value: depthTexture }, uInvVP: { value: this.invVP }, uJit: { value: this.jit }, uLow: { value: this.low }, uPix: pix, uWakeOn: { value: 1 }, uRain: { value: RAIN.map(a => new THREE.Vector4(...a)) } }, march(this.Q, true));
     // What clouds need when the sun is behind us costs every ray, even where it adds nothing: when no ray looks that way, a leaner copy draws the same picture.
     this.lean = pass(this.march.uniforms, march(this.Q, false)); this.dir = new THREE.Vector3();
@@ -351,7 +359,7 @@ export class Clouds {
   // Before the scene is drawn: this frame's matrices, and the haze the materials will read.
   prepare(camera) {
     this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this.invVP.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
-    draw(this.ctx.renderer, this.shaft, this.shaftRt);
+    draw(this.ctx.renderer, this.shaft, this.shaft4); draw(this.ctx.renderer, this.pack, this.shaftRt);
   }
   // Returns the finished scene in linear light.
   render(camera) {
