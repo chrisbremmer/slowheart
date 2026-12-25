@@ -151,7 +151,7 @@ void main() {
   float cut = 0.34 + 0.30 * fract(sd * 9.7), cut2 = cut + 0.30, pc = step(cut, vF.y) + step(cut2, vF.y), tone = fract(sd * 13.7 + pc * 0.381), chord = edge + along;
   // Barked linen, as fishermen boiled their sails in oak bark: darker and redder than any sunlit cloud, so the wing stands out against all of them.
   vec3 linen = mix(vec3(0.270, 0.128, 0.058), vec3(0.370, 0.190, 0.090), tone), tan_ = mix(vec3(0.200, 0.052, 0.027), vec3(0.255, 0.075, 0.038), tone), alb = mix(linen, tan_, vB.y);
-  vec3 tr = mix(vec3(0.36, 0.170, 0.074), vec3(0.41, 0.088, 0.034), vB.y) * (0.85 + 0.3 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
+  vec3 tr = mix(vec3(0.36, 0.170, 0.074), vec3(0.41, 0.088, 0.034), vB.y) * (0.92 + 0.16 * tone); float layers = 0.0, raise = 0.0, thread = 0.0;
   float s1 = (vF.y - cut) * chord, s2 = (vF.y - cut2) * chord, seam = min(abs(s1), abs(s2)), sg = abs(s1) < abs(s2) ? s1 : s2;
   float felled = line(sg, 0.011, px); layers += felled; thread = max(thread, line(abs(sg) - 0.007, 0.0011, px) * dashes(vF.x * vB.z, 0.011, px));
   // Pinked tape over every rib, sewn down each side, and laced through to the wood.
@@ -181,9 +181,12 @@ void main() {
   // Light. The far side's light comes through the weave, less through every extra layer, and the ribs beneath draw their shadows on it.
   float nl = dot(n, uSunDir), nlg = dot(normalize(vN), uSunDir), cs = shCloudShadow(vW), blur = 2.2;
   float lit = gShade(vSC, 0.006 + 0.013 / max(abs(nlg), 0.09), blur); vec3 sun = shSunColor() * cs * lit; float ndl2 = max(-nl, 0.0), front = max(nl, 0.0);
-  float slide = dot(uSunDir, ac) / max(abs(nlg), 0.16) * 0.016, dr = (vF.x < 0.5 ? rib : -rib) + slide * (under ? -1.0 : 1.0), soft = 0.004 + 0.010 * abs(slide) * 30.0 + px, wood = 1.0 - smoothstep(0.009, 0.009 + soft, abs(dr)) * 1.0;
-  float bat = 1.0 - smoothstep(0.005, 0.005 + soft, abs((vF.x - 0.5) * vB.z + slide * 0.5)); if (vB.w == 1.0 && vP.x * vP.x < 7.29) wood = max(wood, bat * 0.75);
-  float rs = 0.0; if (vB.w == 1.0) { float vv = 0.60, ds = (vF.y - vv) * chord + dot(uSunDir, al) / max(abs(nlg), 0.16) * 0.03; if (vP.x * vP.x < 14.0) rs = 1.0 - smoothstep(0.016, 0.030 + px + 0.012, abs(ds)); }
+  float slide = dot(uSunDir, ac) / max(abs(nlg), 0.16) * 0.016, dr = (vF.x < 0.5 ? rib : -rib) + slide * (under ? -1.0 : 1.0), soft0 = 0.004 + 0.30 * abs(slide), soft = soft0 + px;
+  // Widths are those of the bars in frame.js: ribs deeper than wide, so that slanting light draws them broader; round fingers beyond the wrist; thin ones in the tail.
+  // A shadow spread over a whole pixel is that much weaker, or the ribs seen from the chase camera turn into a dark grid.
+  float rv = clamp(vF.y, 0.0, 1.0), rr = vB.w != 1.0 ? mix(0.0115, 0.0050, rv) : vP.x * vP.x > 7.29 ? mix(0.0150, 0.0065, rv) : 0.0085 + mix(0.0155, 0.0085, rv) * min(abs(slide) / 0.016, 1.5), wood = (1.0 - smoothstep(rr, rr + soft, abs(dr))) * (rr + 0.5 * soft0) / (rr + 0.5 * soft);
+  float bat = (1.0 - smoothstep(0.005, 0.005 + soft, abs((vF.x - 0.5) * vB.z + slide * 0.5))) * (0.005 + 0.5 * soft0) / (0.005 + 0.5 * soft); if (vB.w == 1.0 && vP.x * vP.x < 7.29) wood = max(wood, bat * (0.50 + 0.40 * fract(sd * 7.1)));
+  float rs = 0.0; if (vB.w == 1.0) { float vv = 0.60, ds = (vF.y - vv) * chord + dot(uSunDir, al) / max(abs(nlg), 0.16) * 0.03; if (vP.x * vP.x < 14.0) rs = (1.0 - smoothstep(0.016, 0.042 + px, abs(ds))) * 0.029 / (0.029 + 0.5 * px); }
   float block = 1.0 - max(wood, rs) * 0.90, thin = pow(0.58, layers); vec3 T = tr * thin * 1.05; bool top = !under; // wood is always on the lower side
   float fw = 0.75 + 2.2 * pow(max(dot(-v, uSunDir), 0.0), 3.0); vec3 L = alb * (sun * front * (top ? 1.0 : mix(1.0, block, 0.0)) + shAmbient(n) * vec3(top ? 1.0 : 0.80));
   L += T * (sun * ndl2 * fw * block + shAmbient(-n) * 0.75 * (0.45 + 0.55 * block)); L += alb * T * sun * 0.06;
