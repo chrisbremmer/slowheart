@@ -23,9 +23,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#101c30;color:var(--sa
 #view{position:fixed;inset:0;width:100%;height:100%;display:block}
 /* The loading picture is the game's own first frame (made by src/ui/cover.mjs). The day comes up on it as the world is built. */
 #load{position:fixed;inset:0;z-index:4;--soft:url(data:image/webp;base64,UklGRiIBAABXRUJQVlA4IBYBAAAQBwCdASosABQAPu1krlGppSQiqrgKATAdiWYAnTK4vJ8zGUktC+YcmgpJjx5Ihy0R83d7Lw35U6WXuOolRPWpuAD+oiGOiDHQgVrSvsKQT70l3wDSo5M7Kc2Xjlb8tkiSCDobWBVxcOeVdj3/sK1Z9oAs0wrsrQst/xAxKTmTvTQzTc3MArN04dXb5T5C3DSCbWUFNUhmo52dDxV5bI4VYmWmLhu6zzWVhnI/1bXUngPEeJbeHAcjiCIVWZzokGJ5uZSwwnt3SVuBcBAzQneAZ74VP1qU+/PSmk8mhdCFGE69H3SeIyh8qwfPQdIaipUFuYm9FWGtd2tNwrJtF3yaZj2J4JWJ6J10yIaXe3kARTYyyAAAAA==);background:url(src/ui/cover.webp) center/cover,var(--soft) center/cover #25406b;transition:opacity .9s ease-out}
-#load::after{content:"";position:absolute;inset:0;background:#3b4563;mix-blend-mode:multiply;opacity:calc(1 - .95*var(--dawn,0));transition:opacity .5s linear}
-/* Darkens like less light in the lens: it multiplies the picture, so cream cloud stays cream and does not turn grey. */
-#shade{position:fixed;inset:0;z-index:5;pointer-events:none;mix-blend-mode:multiply;transition:opacity .5s ease-out;background:linear-gradient(#8d95a6,#fff 44%),radial-gradient(120% 78% at 0 100%,#77706f,#858083 30%,#bdbabd 58%,#fff 82%);background-blend-mode:multiply}
+#load::after{content:"";position:absolute;inset:0;background:#0d1428;opacity:calc(.77 - .74*var(--dawn,0));transition:opacity .5s linear}
+/* Less light behind the letters: near-black, thinly laid on, which darkens a picture like a filter does. No blend mode: older Safari loses that on a wide window and shows a solid sheet.
+   One patch lies behind the line under the title, one behind the words at the foot; --words and --reach are how high and how far right those go (ui.js measures them). */
+#shade{--words:max(190px,20vh);--reach:640px;--behind:#0a142782,#0a14276d 55%,#0a142700;--head-dark:radial-gradient(58% 24% at 21% 26%,var(--behind));--foot-dark:radial-gradient(calc(2*var(--reach)) calc(2.75*var(--words)) at 0 100%,#0a0604ab,#0a06049c 62%,#0a060400);position:fixed;inset:0;z-index:5;pointer-events:none;transition:opacity .5s ease-out;background:linear-gradient(#0a142770,#0a142700 44%),var(--head-dark),var(--foot-dark)}
+@media (orientation:portrait){#shade{--head-dark:radial-gradient(105% 14% at 32% 15%,var(--behind));--foot-dark:linear-gradient(0deg,#0a0604ab,#0a06049c var(--words),#0a060400 calc(var(--words) + 190px))}}
+@media (max-height:560px) and (min-width:560px){#shade{--words:80px;--behind:#0a142796,#0a142784 60%,#0a142700;--head-dark:radial-gradient(76% 34% at 27% 31%,var(--behind));--foot-dark:linear-gradient(0deg,#0a0604ab,#0a060499 var(--words),#0a060400 calc(var(--words) + 130px))}}
 #load.gone{opacity:0;pointer-events:none}
 #front{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;justify-content:space-between;padding:calc(clamp(18px,3.6vh,44px) + var(--top)) var(--edge) calc(clamp(24px,5vh,56px) + var(--foot));pointer-events:none}
 h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(min(58px,17vw),min(16vw,21vh),212px);line-height:.98;letter-spacing:-.022em}
@@ -83,9 +86,9 @@ h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(min(58p
     else if (e.target && e.target.tagName === 'LINK') { if (e.target.rel === 'stylesheet' && ours(e.target.href)) B.fail('Part of the game did not arrive.', 'Check your connection, then reload.', true); }
     else if (e.message && (ours(e.filename) || /specifier|does not resolve/i.test(e.message))) B.fail('Slowheart could not start.', e.message);
   }, true);
-  var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
+  // The game's own canvas, as main.js wants it: three.js finds this context there and need not make a second one.
+  var gl = null; try { gl = $('view').getContext('webgl2', { antialias: false, powerPreference: 'high-performance' }); } catch (e) {}
   if (!gl) B.fail('This browser cannot draw the sky.', 'Slowheart needs WebGL 2. Try a current Chrome, Edge, Firefox or Safari, and check that hardware acceleration is on.');
-  else { var x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
   var got = 0, big = /three\.(core|module)\.js/, seen = {};
   try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { if (!/\.js(\?|$)/.test(e.name) || seen[e.name]) return; seen[e.name] = 1; got += big.test(e.name) ? 0.1 : 0.006; }); B.set(Math.min(got, 0.3)); }).observe({ type: 'resource', buffered: true }); } catch (e) {}
 })();
