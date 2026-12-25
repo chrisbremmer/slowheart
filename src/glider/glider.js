@@ -67,9 +67,8 @@ export async function buildGlider(ctx) {
   add(body, new THREE.ShaderMaterial({ uniforms: base, vertexShader: BODY_VERT, fragmentShader: BODY_FRAG }));
   add(cloth, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...base, uPatch: { value: pa }, uPatchB: { value: pb } }, vertexShader: CLOTH_VERT, fragmentShader: CLOTH_FRAG }));
   add(wireGeometry(wires), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, uniforms: { ...LIGHT_UNIFORMS, ...rig, uRes: U.uRes }, vertexShader: WIRE_VERT, fragmentShader: WIRE_FRAG }), AFTER_MIST);
-  // Bars: first their colour with soft edges, then the depth of their middle, by which clouds and mist know that something is there.
-  const rods = rodGeometry(lite.rods), rod = { side: THREE.DoubleSide, transparent: true, uniforms: { ...base, uRes: U.uRes }, vertexShader: ROD_VERT, fragmentShader: ROD_FRAG };
-  add(rods, new THREE.ShaderMaterial({ ...rod, depthWrite: false, premultipliedAlpha: true }), AFTER_MIST); add(rods, new THREE.ShaderMaterial({ ...rod, colorWrite: false, defines: { CORE: 1 } }), AFTER_MIST + 0.1);
+  // Bars: soft-edged strips that also write their depth, by which clouds and mist know that something is there.
+  add(rodGeometry(lite.rods), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, premultipliedAlpha: true, uniforms: { ...base, uRes: U.uRes }, vertexShader: ROD_VERT, fragmentShader: ROD_FRAG }), AFTER_MIST);
   const scarf = new Scarf({ ...rig, ...shade.uniforms }); scarf.mesh.geometry.boundingSphere = new THREE.Sphere(V(0, 0.4, 0.4), 6.8); scarf.mesh.onBeforeRender = pick; object.add(scarf.mesh); shade.maps[0].scene.add(scarf.caster);
 
   // State that lags the flight: springs for wings, surfaces, body and head.

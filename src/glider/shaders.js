@@ -170,7 +170,7 @@ void main() {
   // Tension: creases run from the lacing and fan out of the corners, plus slack puckers beside every seam.
   float across = vF.x * vB.z, w = max(vB.z, 0.05); vec2 hd = vec2(0.0);
   // What the chase camera can still see: broad folds, fanned out from the wrist and the root where the cloth is hauled tight.
-  vec2 fan = vB.w == 1.0 ? vec2(abs(vP.x) - 2.70, vP.z + 1.42) : vec2(q.x, q.y + 2.0); float ray = atan(fan.x, fan.y + 0.35) * 9.0, far_ = length(fan); vec2 broad = vec2(shNoise(vec2(ray, far_ * 0.9 + 3.0)) - 0.5, shNoise(vec2(ray * 0.6 + 11.0, far_ * 1.6)) - 0.5) * 0.20 + (vec2(shNoise(q * vec2(5.0, 2.2) + sd * 40.0), shNoise(q * vec2(4.0, 6.5) + sd * 20.0)) - 0.5) * 0.12;
+  vec2 fan = vB.w == 1.0 ? vec2(abs(vP.x) - 2.70, vP.z + 1.42) : vec2(q.x, q.y + 2.0); float ray = atan(fan.x, fan.y + 0.35) * 9.0, far_ = length(fan); vec2 broad = vec2(shNoise(vec2(ray, far_ * 0.9 + 3.0)) - 0.5, shNoise(vec2(ray * 0.6 + 11.0, far_ * 1.6)) - 0.5) * 0.20 + (vec2(a1, a2) - 0.5) * 0.15;
   if (px < 0.020) { float ph = along * 40.0 + shNoise(vec2(along * 7.0, sd * 50.0)) * 11.0, fade = exp(-rib / 0.075), am = 0.15 * fade * smoothstep(0.25, 0.75, shNoise(vec2(along * 5.0 + 3.0, sd * 70.0))); hd.y += cos(ph + rib * 26.0) * am; hd.x += cos(ph + rib * 26.0) * am * 0.5 * (vF.x < 0.5 ? 1.0 : -1.0);
     float dg = (vF.x < 0.5 ? across : w - across) * 0.8 + (vF.y > 0.5 ? edge : along) * 0.6, k = shNoise(vec2(((vF.x < 0.5 ? across : w - across) - (vF.y > 0.5 ? edge : along) * 0.55) * 16.0 + sd * 90.0, dg * 1.3)); hd += vec2(0.8, -0.44) * (k - 0.5) * 0.26 * smoothstep(0.0, 0.08, rib) * exp(-dg * 1.6);
     hd += (vec2(shNoise(q * 21.0), shNoise(q * 21.0 + 31.0)) - 0.5) * 0.055 * mid ; hd.x += (shNoise(q * 150.0) - 0.5) * 0.045 * fine; hd.y += (shNoise(q * 150.0 + 5.0) - 0.5) * 0.045 * fine;
@@ -226,11 +226,7 @@ void main() {
 export const ROD_FRAG = HEAD + /* glsl */`
 varying vec3 vW, vT, vSC, vCol; varying vec3 vR; varying float vAo;
 void main() {
-  float d = abs(vR.x), a = clamp(min(d + 0.5, vR.y) - max(d - 0.5, -vR.y), 0.0, 1.0);
-#ifdef CORE
-  if (a < 0.5) discard; gl_FragColor = vec4(0.0); return;
-#endif
-  if (a < 0.01) discard;
+  float d = abs(vR.x), a = clamp(min(d + 0.5, vR.y) - max(d - 0.5, -vR.y), 0.0, 1.0); if (a < 0.12) discard; // what is left also writes depth, so the faintest rim must not
   vec3 v = normalize(uCamPos - vW), side = normalize(cross(vT, v)), up = cross(side, vT); float x = clamp(vR.x / max(vR.y, 1.2), -0.9, 0.9);
   // Light over the whole round of the bar, leaning toward the side this pixel shows.
   vec3 n = normalize(side * x + up * sqrt(1.0 - x * x)), nb = normalize(side * 0.75 + up * 0.66), nc = normalize(side * -0.75 + up * 0.66); float dif = 0.5 * max(dot(n, uSunDir), 0.0) + 0.25 * (max(dot(nb, uSunDir), 0.0) + max(dot(nc, uSunDir), 0.0));
