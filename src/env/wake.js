@@ -9,12 +9,13 @@ import { pass, draw, target } from './pass.js';
 
 const G = 144, GY = 32, CELL = 22, YC = 28, YB = -430, TX = 8, TY = 4, SEG = 40;
 const SN = [512, 256], SM = 4.2, FN = 256, FM = 5;           // body shadow map and glider trail map, metres per texel
+const COVER = 55, SLOPE = 270;                               // top of the cloud that covers the body, metres below 0, and how it falls off to the sides
 export const WAKE_UNIFORMS = {
   tWake: LIGHT_UNIFORMS.tWake, uWakeBox: LIGHT_UNIFORMS.uWakeBox, tBody: { value: null }, uBody: { value: new THREE.Vector4() }, uSunX: { value: new THREE.Vector3() }, uSunY: { value: new THREE.Vector3() },
-  uShape: { value: 0 }, tTrail: { value: null }, uTrail: { value: new THREE.Vector4() }, uWakeMin: { value: new THREE.Vector4() }, uWakeMax: { value: new THREE.Vector4() },
+  uShape: { value: 0 }, uCalm: { value: 0 }, tTrail: { value: null }, uTrail: { value: new THREE.Vector4() }, uWakeMin: { value: new THREE.Vector4() }, uWakeMax: { value: new THREE.Vector4() },
 };
 export const GLSL_WAKE = /* glsl */`
-uniform highp sampler2D tWake, tBody, tTrail; uniform vec4 uWakeBox, uBody, uTrail, uWakeMin, uWakeMax; uniform vec3 uSunX, uSunY; uniform float uShape;   // uShape: 1 while the whole body is under the cloud
+uniform highp sampler2D tWake, tBody, tTrail; uniform vec4 uWakeBox, uBody, uTrail, uWakeMin, uWakeMax; uniform vec3 uSunX, uSunY; uniform float uShape, uCalm;   // uShape: 1 while the whole body is under the cloud. uCalm: 1 once it has come up
 // Inside the part of the world the creature has touched in the last seconds?
 bool nearWake(vec3 p) { return all(greaterThan(p, uWakeMin.xyz)) && all(lessThan(p, uWakeMax.xyz)); }
 vec4 wakeAt(vec3 p) {
@@ -28,6 +29,11 @@ vec4 wakeAt(vec3 p) {
   vec2 g = (p.xz - uTrail.xy) / ${(FN * FM).toFixed(1)};
   if (all(greaterThan(g, vec2(0.0))) && all(lessThan(g, vec2(1.0)))) { vec2 t = textureLod(tTrail, g, 0.0).rg; float h = p.y - t.g; r.y -= t.r * 13.0 * smoothstep(60.0, 10.0, abs(h)); }
   return r;
+}
+// Wherever the body lies or travels under the deck there is cloud over it: where the deck is torn open a bank wells up round it.
+// D: distance to the deck as it is baked; k: what wakeAt found there.
+float cover(float D, float y, vec4 k) {
+  if (k.w > 280.0 || D < 12.0) return D; float w = max(k.w, 0.0), m = (max(y - k.y, y - 60.0) + ${COVER.toFixed(1)} + w * w / ${SLOPE.toFixed(1)}) / (1.0 + w * 0.0055), s = max(45.0 - abs(D - m), 0.0); return mix(D, min(D, m) - s * s / 180.0, smoothstep(12.0, 60.0, D));   // where the deck is whole it is left as it is
 }
 // Sunlight left after the creature has blocked some of it.
 float bodyShadow(vec3 p) {
@@ -129,6 +135,11 @@ export class Wake {
     }
     return best;
   }
+  // Top of the cloud that covers the body at x, z, where the deck itself is open.
+  cover(x, z) {
+    let d = 320, s = null; if (this.fresh) return -1e9; for (let i = 0; i < SEG; i++) { const q = this.seg[i], e = Math.hypot(q.x - x, q.z - z); if (e < d && q.y < 0) { d = e; s = q; } } if (!s) return -1e9;
+    let y = -COVER; for (let i = 0; i < 6; i++) { const w = Math.max(0, Math.hypot(d, y - s.y) - s.w); y += (-COVER - w * w / SLOPE - y) * 0.5; } return y;
+  }
   // Follow the places where the body goes through the cloud top. Each opens in a second or two and lives on for a while after the tail is through.
   crossings(dt) {
     const S = this.seg, H = (x, z) => this.ctx.env.cloudHeight(x, z); if (this.fresh) for (const c of this.cross) { c.on = 0; c.age = 99; }
@@ -148,7 +159,7 @@ export class Wake {
     for (let i = 0; i < SEG; i++) { const x = i / (SEG - 1) * (SPINE_N - 1), a = Math.min(SPINE_N - 2, x | 0), t = x - a, o = a * 4, L = q => d[o + q] * (1 - t) + d[o + 4 + q] * t; this.seg[i].set(L(0), L(1), L(2), this.rad[i] * L(3)); this.vel[i].set(L(3 * row), L(3 * row + 1), L(3 * row + 2), 0); mx += this.seg[i].x / SEG; my += this.seg[i].y / SEG; mz += this.seg[i].z / SEG; }
     this.crossings(dt);
     // The deck over the front of the body, and whether all of it is still under.
-    let top = 0; for (let i = 2; i < 26; i += 4) top += Math.min(60, Math.max(-140, this.ctx.env.cloudHeight(this.seg[i].x, this.seg[i].z))) / 6; const ut = this.m.uniforms.uTop; ut.value = this.fresh ? top : ut.value + (top - ut.value) * (1 - Math.exp(-dt / 2)); const us = WAKE_UNIFORMS.uShape, want = Math.max(0, 1 - 3 * Math.max(this.cross[0].on, this.cross[1].on)); us.value = this.fresh ? want : us.value + (want - us.value) * (1 - Math.exp(-dt / 2.5));
+    let top = 0; for (let i = 2; i < 26; i += 4) top += Math.min(60, Math.max(-140, this.ctx.env.cloudHeight(this.seg[i].x, this.seg[i].z))) / 6; const ut = this.m.uniforms.uTop; ut.value = this.fresh ? top : ut.value + (top - ut.value) * (1 - Math.exp(-dt / 2)); const us = WAKE_UNIFORMS.uShape, want = Math.max(0, 1 - 3 * Math.max(this.cross[0].on, this.cross[1].on)); us.value = this.fresh ? want : us.value + (want - us.value) * (1 - Math.exp(-dt / 2.5)); const uc = WAKE_UNIFORMS.uCalm, up = uc.value > 0.02 || want < 0.5 ? 1 : 0; uc.value = this.fresh ? up * +(want < 0.5) : uc.value + (up - uc.value) * (1 - Math.exp(-dt / 4));
     // Bounds of everything touched lately: they open at once and close over the life of the wake.
     const lo = WAKE_UNIFORMS.uWakeMin.value, hi = WAKE_UNIFORMS.uWakeMax.value, z = this.fresh ? 1 : 1 - Math.exp(-dt / 14); let R = 0, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const s of this.seg) { R = Math.max(R, s.w); x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); z0 = Math.min(z0, s.z); z1 = Math.max(z1, s.z); } R = (R * 1.1 + 7) * 6;

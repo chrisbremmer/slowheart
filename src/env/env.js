@@ -27,7 +27,8 @@ export class Env {
   // Height of the cloud tops, from the same field that is drawn.
   cloudHeight(x, z) {
     const f = this.field; if (!f) return 0; const n = f.HN, u = (x / TILE + 0.5 - Math.floor(x / TILE + 0.5)) * n - 0.5, v = (z / TILE + 0.5 - Math.floor(z / TILE + 0.5)) * n - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, h = f.height, w = n - 1;
-    return (h[(j & w) * n + (i & w)] * (1 - a) + h[(j & w) * n + ((i + 1) & w)] * a) * (1 - b) + (h[((j + 1) & w) * n + (i & w)] * (1 - a) + h[((j + 1) & w) * n + ((i + 1) & w)] * a) * b;
+    const y = (h[(j & w) * n + (i & w)] * (1 - a) + h[(j & w) * n + ((i + 1) & w)] * a) * (1 - b) + (h[((j + 1) & w) * n + (i & w)] * (1 - a) + h[((j + 1) & w) * n + ((i + 1) & w)] * a) * b;
+    return y < -60 && this.wake.cover ? Math.max(y, this.wake.cover(x, z)) : y;   // a rift is closed where the body lies in it
   }
   // 0 in clear air, 1 inside cloud, with the hole round the creature left out. Knows overhangs and anvils.
   cloudDensity(p) {
