@@ -209,7 +209,7 @@ void main() {
         if (front && t >= tObj) { front = false; Sn = S; Tn = T; }
         p = ro + rd * t;
         float m = mix(40.0, 16.0, smoothstep(900.0, 5000.0, t)); vec3 f = textureLod(tFar, shVolUv(p), 0.0).rgb; style = f.z; float gap = 56.0 + m - min(t * uPix * 2.0, 50.0), leap = f.x - gap;
-        if (slope < 0.125) leap = max(leap, f.y - 8.0 * (gap - 32.0));
+        if (slope < 0.125) leap = max(leap, f.y - max(8.0 * (gap - 32.0), gap));   // never closer to a wall of cloud than the rule above: far off, eight times the pixel allowance let rays start up to 80 m inside a tower, as flat pale patches
         if (leap > 45.0 && uWakeOn > 0.5 && nearWake(p)) leap = max(min(leap, f.x - gap - 130.0), min(leap, wakeAt(p).w - 150.0));   // near the body the cloud may stand further out than the field knows
         if (leap <= 45.0) { leapt = false; break; }
         t += leap; in_ = false; dp = -1.0;
