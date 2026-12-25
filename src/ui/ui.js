@@ -9,8 +9,8 @@ const el = (tag, props, ...kids) => { const e = Object.assign(document.createEle
 const JUMPS = ['glide', 'shape', 'breach-start', 'breach-apex', 'breach-fall', 'after'];
 // What the hands are on decides the hint. ctx.input.device names the last one used.
 const HOLD = { mouse: 'Hold the left button to boost', keys: 'Hold Shift to boost', touch: 'Hold the right side to boost', pad: 'Hold A to boost' };
-const CHARGE = 'Dip to the cloud tops or pass close by the creature to fill it. Hitting it spills some.';
-const REFILL = 'Dip to the cloud tops to refill', LOW = 0.2; // shown while there is less boost than this, until the player has filled it once
+const CHARGE = 'It fills slowly by itself, and much faster close over the cloud tops or close by the creature. Hitting the creature spills some.';
+const REFILL = 'Skim the cloud tops to fill it faster', LOW = 0.2; // shown while there is less boost than this, until the player has filled it once
 const CONTROLS = {
   mouse: [['Steer', 'Mouse, arrow keys or W A S D'], ['Boost', 'Hold the left button or Shift. ' + CHARGE], ['Pause', 'Escape']],
   touch: [['Steer', 'Drag on the left side'], ['Boost', 'Hold the right side. ' + CHARGE]],
@@ -162,7 +162,8 @@ export class Ui {
     const f = this.ctx.flight, s = this.seen, step = dt > 0 ? (f.boost - this.lastBoost) / dt : 0; this.lastBoost = f.boost;
     this.rate += (Math.min(Math.max(step / FAST, 0), 1) - this.rate) * (1 - Math.exp(-dt * 7));
     if (f.boosting) this.usedBoost = true; else if (this.hintLeft > 0) this.hintLeft -= dt;   // the hint goes away by itself
-    if (this.usedBoost && !this.knowsFill && !f.boosting) { this.gained += Math.max(0, step * dt); if (this.gained > 0.35) this.knowsFill = true; }
+    // What the air gives by itself does not count: it teaches nothing.
+    if (this.usedBoost && !this.knowsFill && !f.boosting) { if (step > 0.05) this.gained += step * dt; if (this.gained > 0.35) this.knowsFill = true; }
     if (f.spills !== this.spills) { if (f.spills > this.spills) this.spilled = 1.8; this.spills = f.spills; } else if (this.spilled > 0) this.spilled -= dt;
     this.sayWhere(dt);
     const speed = Math.round(f.speed * 3.6); if (speed !== s.speed) { s.speed = speed; this.knots.textContent = speed; }
