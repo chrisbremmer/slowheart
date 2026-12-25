@@ -12,7 +12,7 @@ const DEG = Math.PI / 180, SPAN = 10.5;
 const LENS = [58, 78], SIZE = [0.165, 0.145], WIDEST = 0.125; // field of view, and share of the frame width the span fills, at cruise and flat out, and with the lens pulled back for the creature
 const TILT = 0.33, LOW = 0.36;                      // the rig looks down on the glider by this much, and holds it this far below centre
 const EYES = 28, HEAD = 0.035;                      // points along the body the operator watches, and which of it is the head
-const WALK = 40 * DEG, WALK_LATE = 62 * DEG, WING = 15 * DEG;             // furthest walk round the glider; least angle at which the wing may be seen from above
+const WALK = 40 * DEG, WALK_LATE = 100 * DEG, WING = 15 * DEG;             // furthest walk round the glider; least angle at which the wing may be seen from above
 const PUNCH = 72, PUNCH_TIME = 0.13;                // boost opens the lens: degrees a second given to its spring, over this long
 const WIDER = 17, ROOM = [27, 44], HOLD = 4.5;      // pull-back: most degrees of lens, for a creature that spreads over this many degrees; seconds the eye stays on the hole it left
 const soft = (x, m) => m * Math.tanh(x / m);
@@ -41,7 +41,10 @@ export class ChaseCamera {
 
   step(dt) {
     const b = this.b, G = b.pos, v = b.speed, path = b.path, P = this.pos, d = this.d, calm = this.ctx.settings?.reducedShake ? 1 : 0; this.t += dt;
-    const heading = b.yaw + wrap(Math.atan2(-path.x, -path.z) - b.yaw) * smooth(0.05, 0.3, Math.hypot(path.x, path.z)), by = this.boomYaw.to(this.boomYaw.x + wrap(heading - this.boomYaw.x), 4.1, 0.95, dt);
+    const by0 = this.boomYaw.x, heading = b.yaw + wrap(Math.atan2(-path.x, -path.z) - b.yaw) * smooth(0.05, 0.3, Math.hypot(path.x, path.z)), by = this.boomYaw.to(this.boomYaw.x + wrap(heading - this.boomYaw.x), 4.1, 0.95, dt);
+    // The tail stays where it is while the player turns: what the operator aims at is held against the world, not dragged round with the glider.
+    // Without this every turn during the dive swung the tail out of the picture, although it was still well within reach.
+    const swing = (by - by0) * this.dive; this.poiYaw.x -= swing; this.orbit.x = clamp(this.orbit.x - swing * this.watch.x * smooth(2.0, 1.5, Math.abs(this.poiYaw.x)), -WALK_LATE, WALK_LATE);
     this.observe(by, dt); const see = this.watch.x, wide = this.wide.x, off = this.poiYaw.x;
 
     // Lens first, since the distance hangs on it. Boost gives it a punch, spread over a few frames.
@@ -52,7 +55,7 @@ export class ChaseCamera {
 
     // Boom, and the walk round the glider. Busy hands get less of it: they need to see where they are going.
     const busy = Math.abs(b.sx.x), slope = Math.min(Math.asin(clamp(path.y, -1, 1)), 0.5 * (b.pitch + b.pathPitch)), bp = this.boomPitch.to(slope * (slope > 0 ? lerp(0.62, 0.35, see) : 0.82), 3.8, 1, dt);
-    const orbit = this.orbit.to(soft(off * lerp(0.66, 0.8, this.dive), lerp(WALK, WALK_LATE, this.dive)) * see * (1 - 0.4 * smooth(0.5, 1, busy)), 1.45, 1, dt), tilt = this.tilt.to(lerp(TILT, 0.30, see) + 0.06 * smooth(-0.1, -0.6, path.y), 1.8, 1, dt);
+    const orbit = this.orbit.to(soft(off * lerp(0.66, 0.85, this.dive), lerp(WALK, WALK_LATE, this.dive)) * see * (1 - 0.4 * (1 - this.dive) * smooth(0.5, 1, busy)), 1.45, 1, dt), tilt = this.tilt.to(lerp(TILT, 0.30, see) + 0.06 * smooth(-0.1, -0.6, path.y), 1.8, 1, dt);
     const yaw = by + orbit, pitch = clamp(bp - tilt, -1.3, 0.6), cp = Math.cos(pitch); d.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
 
     // Mass. Along the path it is heavy, across it lighter.
@@ -81,7 +84,7 @@ export class ChaseCamera {
     const s = this.ctx.creature.spine; if (!s) return; const b = this.b, G = b.pos, D = s.data, n = D.length / 16, V = n * 12, late = this.dive, rear = smooth(0.5, 0.25, this.out), Q = this.seenAt ||= new Float64Array(EYES * 3), O = this.hole; let sum = 0, all = 0, ax = 0, az = 0, al = 0, qx = 0, qy = 0, qz = 0, out = 0, edge = -1;
     for (let i = 0; i < EYES; i++) {
       const u0 = 0.01 + 0.97 * i / (EYES - 1), j = Math.round(u0 * (n - 1)) * 4, x = D[j] - G.x, y = D[j + 1] - G.y, z = D[j + 2] - G.z, l = Math.hypot(x, y, z) || 1, over = D[j + 1] + 30 - b.top(D[j], D[j + 2]), o = smooth(-60, 30, over); Q[i * 3] = 0; if (o <= 0) continue; if (edge < 0) edge = j;
-      const u = o * Math.exp(-l / 900), f = (-Math.sin(by) * x - Math.cos(by) * z) / l, w = u * smooth(-0.95, 0, f) * lerp(1, (0.15 + 2.2 * u0 * u0) * lerp(smooth(-0.1, 0.55, f), 1, rear), late);   // the tail counts once it has come round to the front, not while it is still passing overhead
+      const u = o * Math.exp(-l / 900), f = (-Math.sin(by) * x - Math.cos(by) * z) / l, w = u * smooth(-0.95, 0, f) * lerp(1, (0.15 + 2.2 * u0 * u0) * lerp(smooth(-0.62, 0.1, f), 1, rear), late);   // the tail counts once it has come round to the front, not while it is still passing overhead
       out += smooth(0, 60, over); all += u; ax += x * u; az += z * u; al += l * u; sum += w; qx += x / l * w; qy += y / l * w; qz += z / l * w; Q[i * 3] = w; Q[i * 3 + 1] = Math.atan2(-x, -z); Q[i * 3 + 2] = Math.asin(y / l);
     }
     this.excite *= Math.exp(-dt / 5); this.out = out / EYES; const e = b.sight, k = Math.round(HEAD * (n - 1)) * 4, vy = D[V + k + 1], hx = D[k] - G.x, hy = D[k + 1] - G.y, hz = D[k + 2] - G.z, over = D[k + 1] - b.top(D[k], D[k + 2]), l = Math.hypot(hx, hy, hz) || 1;
