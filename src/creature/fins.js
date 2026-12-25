@@ -86,18 +86,23 @@ void main() {
   float solid = max(smoothstep(0.5, 4.5, vF.x), smoothstep(0.0, 0.4, vF.y)), meat = mix(solid, max(smoothstep(0.7, 4.0, fl), smoothstep(0.0, 0.4, vF.y)), 0.5), fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist); vec4 h2 = texture(tHide, q.yx / 17.0 + 0.3), h3 = fB > 0.01 ? texture(tSkin, q / 5.0) : vec4(0.5);
   vec2 g = (t.xy - 0.5) * mix(1.0, 0.45, vF.y) + (h1.yx * 2.0 - 1.0) * fA * mix(0.12, 0.17, meat) + (h2.yx * 2.0 - 1.0) * fA * 0.07 + (hb.xy * 2.0 - 1.0) * 0.12 + (h3.xy * 2.0 - 1.0) * fB * 0.5;
   vec3 G = D * g.x + C * g.y; N = normalize(N0 - (G - N0 * dot(G, N0))); if (dot(N, V) < 0.04) N = normalize(N + V * (0.04 - dot(N, V)));
-  float nv = max(dot(N, V), 0.0), nl = dot(N, uSunDir), n0l = dot(N0, uSunDir), sun = shCloudShadow(vW) * selfShadow(vW + uSunDir * 7.0, vec3(0.0)); vec3 S = shSunColor() * sun;
+  // The body's shadow reaches the sheet past growth, chains and spray: four looks at the shadow map, 4 to 17 m apart and unevenly, give it a broad ragged edge and not the map's own stair.
+  float nv = max(dot(N, V), 0.0), nl = dot(N, uSunDir), n0l = dot(N0, uSunDir), n0v = dot(N0, V), sr = 3.0 + 9.0 * h1.z, sun; { vec3 sp = vW + uSunDir * 7.0, so = (C + D) * sr, sq = (C - D) * (12.0 - sr);
+    sun = shCloudShadow(vW) * 0.25 * (selfShadow(sp + so, vec3(0.0)) + selfShadow(sp - so, vec3(0.0)) + selfShadow(sp + sq, vec3(0.0)) + selfShadow(sp - sq, vec3(0.0))); } vec3 S = shSunColor() * sun;
   // ---- the hide's own dark skin, a little thinner and redder on the sheet ----
   float var = hb.z, var2 = texture(tHide, q / 640.0 + 0.3).z; vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (h1.z - 0.5)); alb = mix(alb, vec3(0.014, 0.012, 0.016) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.65, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
   float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * fl + 1.5 * pow(max(fl - 1.1, 0.0), 1.5) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
-  vec3 T = vec3(0.76, 0.52, 0.30) * exp(-od * vec3(0.47, 0.90, 1.08)); /* amber that sinks through blood red into the dark with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
-  col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
+  vec3 T = vec3(0.80, 0.60, 0.50) * exp(-od * vec3(0.47, 0.95, 1.00)); /* pale where it is thin, sinking through blood red into the dark with depth, as in a bat's wing. The sun here is orange already: a web that held back all the blue as well came out a flat orange with a tenth of the red in blue, where the bat's wing keeps a third */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
+  col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + mix(0.34, 0.15, smoothstep(0.7, 2.4, od)) * shAmbient(-N0)); // in the body's shadow a thin web still glows with the sky behind it; a thick one stays dark
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
   float px = max(length(dFdx(vW)), length(dFdy(vW))), film = mix(0.40, 1.0, smoothstep(0.30, 0.70, 0.45 * hb.z + 0.35 * var2 + 0.20 * h1.z + 0.12 * fresh + 0.08 * wt.x * (0.4 + fresh))); vec3 Nf = normalize(mix(N0, N, 0.8)), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.25);
-  col += skin(vW, N, Nf, V, S, widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.26 + 0.08 * h3.z, 0.3 * vs), 1.0, px + 0.40, film, (1.0 - 0.5 * T.r) * mix(0.55, 1.0, solid) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * solid), 1.0);
+  // Seen edge on, a sheet of ridges shows the flanks of its ridges, which face the eye: it does not turn into a pane that mirrors the whole sky (from behind at 29 s that made the crest a strip
+  // of glass, as bright as the sky beyond it). Its far side gets no sun on its water, and the glints along the ridges do not line up into the rungs of a rope ladder.
+  float facing = smoothstep(0.25, 0.85, n0v);
+  col += skin(vW, N, Nf, V, S * smoothstep(-0.22, 0.06, n0l), widen(clamp(0.44 + 0.16 * (h1.z - 0.5), 0.28, 0.6), vs + 0.02), widen(0.26 + 0.08 * h3.z, 0.3 * vs), mix(0.12, 1.0, facing), px + 0.40, film, (1.0 - 0.5 * T.r) * mix(0.55, 1.0, solid) * (1.0 - 0.55 * smoothstep(-0.1, -0.8, N0.y) * solid), mix(0.35, 1.0, facing));
   col = mix(col, vec3(0.6) * (S * (max(nl, 0.0) + 0.25 * back) + shAmbient(N)), 0.16 * fresh * wt.y * smoothstep(0.3, 0.8, wt.x + wt.z * 0.5));
 #ifdef LIMB
   float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } float own = max(smoothstep(0.12, 0.60, vF.y), 1.0 - up); if (own > 0.002) col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), own);
@@ -133,21 +138,40 @@ function paint(W, H, rows, wrap, grow) {
   const t = new THREE.DataTexture(px, W, H * rows, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = wrap ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
 }
 const dome = (d, r, a) => a * Math.max(0, 1 - (d / r) ** 2), cone = (d, r, a) => a * Math.max(0, 1 - d / r), cut = (d, r) => 0.5 + (r - d) / 4;
+// The crest. Strong spines at uneven distances carry the web as the ribs of a fan do. Between them stand thinner rays that fork twice on the way up, and
+// some that only begin part of the way, so the lines grow finer and closer toward the edge and no two stretches are alike.
+function growCrest(r, len, ref, put) {
+  // home: the lean a ray settles into again after a fork; forks: at which heights it divides, as parts of the whole; near: how far a spine holds the web up
+  const ray = (x, y, a, home, curl, r0, amp, forks, top, near) => {
+    const p = [], at = forks.length ? forks[0] * ref : 1e9; let w = 0;
+    while (p.length < 80) { const t = y / ref; p.push([x, y, Math.max(r0 * (1 - 0.62 * t), 0.13), amp]); if (y >= at || y >= top * ref) break; w = w * 0.85 + (r() - 0.5) * 0.016; a += (home + curl * t - a) * 0.16 + w; x += Math.sin(a); y += Math.cos(a); }
+    if (p.length > 2) { put(p, 0, dome); if (near) put(p.map(q => [q[0], q[1], near, 1]), 3, cone); }
+    if (y >= at && y < top * ref) { const d = (0.08 + 0.06 * r()) * (1 + Math.min(1.3, r0 * (1 - 0.62 * y / ref) / 0.45)), thin = 0.64 + 0.12 * r(), sd = r() < 0.5 ? 1 : -1, rest = forks.slice(1); // a thick ray parts wider
+      ray(x, y, a + sd * d, home + sd * 0.015, curl, r0 * thin, amp * 0.88, rest, top - 0.05 * r(), near); ray(x, y, a - sd * d * (0.7 + 0.5 * r()), home - sd * 0.015, curl, r0 * (thin + 0.08), amp * 0.94, rest, top, near); }
+  };
+  const spines = []; for (let x = 3 * r(); x < len - 8; x += 9 + 5 * r() + 13 * r() * r()) spines.push([x, -0.25 + 0.28 * (r() - 0.5), 0.12 * (r() - 0.5)]);
+  spines.forEach(([x0, lean, curl], i) => {
+    const [x1, lean1, curl1] = spines[i + 1] || [spines[0][0] + len, spines[0][1], spines[0][2]], gap = x1 - x0, m = Math.max(1, Math.round(gap / (3.6 + 1.8 * r()))), fan = 0.12 * (r() - 0.2);
+    ray(x0, 1.3, lean, lean, curl, 1.05 + 0.75 * r(), 0.85 + 0.15 * r(), r() < 0.6 ? [0.60 + 0.20 * r()] : [], 1.04, 6 + 0.36 * gap);
+    for (let j = 1; j < m; j++) { const u = (j + 0.6 * (r() - 0.5)) / m, a = lean + (lean1 - lean) * u + fan * (u - 0.5), c = curl + (curl1 - curl) * u, late = r() < 0.22 ? (0.28 + 0.26 * r()) * ref : 1.3;
+      ray(x0 + gap * u + Math.tan(a) * late, late, a + 0.05 * (r() - 0.5), a, c, late > 2 ? 0.50 + 0.2 * r() : 0.36 + 0.40 * r() * r(), 0.42 + 0.30 * r(), late > 2 ? [0.66 + 0.2 * r()] : [0.26 + 0.22 * r(), 0.58 + 0.22 * r()], 0.90 + 0.14 * r(), 0); }
+  });
+}
 function growMembrane(row, line, rib) {
   const r = rng(9001 + row * 77 + (rib ? 500 : 0)), len = rib ? RIB[0] : LEN[row], ref = rib ? RIB[1] : REF[row], end = rib ? 1.05 * len : len, k = len / 232, put = (...a) => line(len, ref, ...a), lean = u => rib ? -0.25 : 0.12 + 0.95 * u;
   // walk from (x, y); a is the angle from straight back, toward the tip
   const walk = (x, y, a, bend, r0, r1, amp, wob, stop) => { const p = []; let w = 0; while (y < stop * ref && x < end + 2 && y > 0.03 * ref) { const t = y / ref; p.push([x, y, r0 + (r1 - r0) * t, amp]); w += (r() - 0.5) * wob; w *= 0.85; a += bend + w; x += Math.sin(a) * 1.4; y += Math.cos(a) * 1.4; if (p.length > 160) break; } return p; };
   const finger = (x, y, a, r0, amp, depth) => {
-    const p = walk(x, y, a, rib ? 0.004 : -0.006, r0, r0 * 0.28, amp, 0.02, 1.02); if (p.length < 3) return; put(p, 0, dome); put(p.map(q => [q[0], q[1], 12 * (rib ? 0.5 : Math.max(k, 0.6)), 1]), 3, cone);
-    if (depth > 0) { const i = Math.floor(p.length * (0.30 + 0.32 * r())), q = p[i]; if (q) for (const s of r() < 0.6 ? [1] : [1, -1]) finger(q[0], q[1], a + (rib ? 0.0 : -0.1) + s * (rib ? 0.05 + 0.05 * r() : 0.13 + 0.12 * r()), r0 * (0.74 - 0.3 * q[1] / ref), amp * 0.9, depth - 1); }
+    const p = walk(x, y, a, -0.006, r0, r0 * 0.28, amp, 0.02, 1.02); if (p.length < 3) return; put(p, 0, dome); put(p.map(q => [q[0], q[1], 12 * Math.max(k, 0.6), 1]), 3, cone);
+    if (depth > 0) { const i = Math.floor(p.length * (0.30 + 0.32 * r())), q = p[i]; if (q) for (const s of r() < 0.6 ? [1] : [1, -1]) finger(q[0], q[1], a - 0.1 + s * (0.13 + 0.12 * r()), r0 * (0.74 - 0.3 * q[1] / ref), amp * 0.9, depth - 1); }
   };
-  const n = rib ? 34 : row < 2 ? 10 : 9; for (let i = 0; i < n; i++) { const u = rib ? (i + 0.9 * r()) / n : 0.02 + (i + 0.75 * r()) / n * 0.92; finger(u * len, (rib ? 0.0 : 0.10) * ref + 1.5, lean(u) + (rib ? 0.05 : 0.12) * (r() - 0.5), rib ? 0.45 + 0.75 * r() * r() : (1.7 - 0.7 * u) * Math.max(k, 0.7), (rib ? 0.45 : 0.7) + 0.3 * r(), 2); }
+  const n = row < 2 ? 10 : 9; if (rib) growCrest(r, len, ref, put); else for (let i = 0; i < n; i++) { const u = 0.02 + (i + 0.75 * r()) / n * 0.92; finger(u * len, 0.10 * ref + 1.5, lean(u) + 0.12 * (r() - 0.5), (1.7 - 0.7 * u) * Math.max(k, 0.7), 0.7 + 0.3 * r(), 2); }
   // thin muscle strands between the fingers, in loose groups
   for (let g = 0; g < (rib ? 14 : 13); g++) { const u = r(), y = (0.18 + 0.4 * r()) * ref, m = 3 + Math.floor(r() * 6), gap = 1.8 + 1.6 * r(); for (let i = 0; i < m; i++) put(walk(u * len + i * gap, y + r() * 4, lean(u) + 0.08 * (r() - 0.5), 0, 0.42, 0.2, 0.16 + 0.12 * r(), 0.012, y / ref + 0.15 + 0.25 * r()).concat([[-99, -99, 0, 0]]).slice(0, -1), 0, dome); }
   // veins
   const taken = new Map(); let vid = 0; // a vein that meets an older one joins it and stops
   const vein = (x, y, a, r0, depth) => { const me = ++vid; const p = [], base = a; let w = 0, m = 14 + r() * 34 * (depth + 1) / 3; for (let i = 0; i < m && y < ref && y > 0; i++) { const cell = Math.round(x / 1.3) + ':' + Math.round(y / 1.3), was = taken.get(cell); taken.set(cell, me); p.push([x, y, r0 * (1 - 0.65 * i / m), 0.50 + 0.50 * r0 / 0.7]); if (was && was !== me && i > 5) break; w = w * 0.8 + (r() - 0.5) * 0.44; a += w * 0.5 + (base - a) * 0.10; x += Math.sin(a) * 1.1; y += Math.cos(a) * 1.1; if (depth > 0 && i > 3 && r() < 0.15) vein(x, y, a + (r() < 0.5 ? -1 : 1) * (0.5 + 0.5 * r()), r0 * 0.62, depth - 1); } if (p.length > 2) put(p, 1, dome); };
-  for (let i = 0; i < (rib ? 11 : row < 2 ? 17 : 12); i++) { const u = (i + r()) / (rib ? 11 : row < 2 ? 17 : 12); vein(u * len, (0.08 + 0.12 * r()) * ref, lean(u) + 0.7 * (r() - 0.5), 0.70, 3); }
+  const nv = rib ? 11 : row < 2 ? 24 : 17; for (let i = 0; i < nv; i++) { const u = (i + r()) / nv; vein(u * len, (0.08 + 0.12 * r()) * ref, lean(u) + 0.7 * (r() - 0.5), 0.70, 3); }
   // a few old tears, closed to a point, following the fingers
   const tears = rib ? [0.13, 0.42, 0.71, 0.88] : row === 0 ? [0.34, 0.61, 0.80] : row === 1 ? [0.27, 0.52, 0.86] : row === 2 ? [0.36, 0.70] : [0.52];
   for (const u of tears) { const deep = (0.10 + 0.16 * r()), a = lean(u) * 0.8; let x = u * len, y = ref * (1 - deep), p = [], m = 12, w = (0.7 + 0.9 * r()) * Math.max(k, 0.7), h = 0; for (let i = 0; i <= m; i++) { const t = i / m; p.push([x, y, w * (0.04 + 0.96 * t ** 1.6) - 0.12, 1]); h += (r() - 0.5) * 0.16; x += Math.sin(a + h) * deep * ref / m; y += Math.cos(a + h) * deep * ref / m * 1.15; } put(p, 2, cut); }
@@ -160,10 +184,15 @@ vec4 web(vec2 uv) { // height, optical depth, metres to the edge
   float row = floor(uv.y * uRows), v = fract(uv.y * uRows), sd = row * 31.0; if (mod(row, 2.0) > 0.5) v = 1.0 - v; int k = int(row); vec2 m = vec2(uLen[k], uRef[k]), p = vec2(uv.x, v) * m; vec4 l = texture(tLines, uv);
   float big = fb2(p, 0.05, sd), mid = fb2(p, 0.20, sd + 7.0), fin = fb2(p, 1.0, sd + 3.0), soft = smoothstep(0.0, 1.0, l.a);
   float calm = uRows > 1.5 && row > 1.5 ? 0.42 : 1.0, ed = m.y * (0.030 + 0.066 * (1.0 - soft) * calm) + calm * (6.0 * pow(wrapN(p.x, 0.05, sd), 2.0) + 2.2 * wrapN(p.x, 0.2, sd + 2.0) + 0.5 * wrapN(p.x, 0.8, sd + 4.0) + 0.14 * wrapN(p.x, 2.4, sd + 5.0));
+  // The crest hangs in lobes between its spines, ragged at every size, and each ray ends in a small point of its own.
+  if (uRows < 1.5) ed = m.y * (0.020 + 0.13 * (1.0 - soft)) + 2.6 * pow(wrapN(p.x, 0.05, sd), 2.0) + 1.5 * wrapN(p.x, 0.2, sd + 2.0) + 0.9 * wrapN(p.x, 0.8, sd + 4.0) + 0.30 * wrapN(p.x, 2.4, sd + 5.0) - 1.3 * l.r;
   if (uRows > 1.5) ed *= mix(0.12, 1.0, smoothstep(0.02, 0.24, uv.x)); float e = (1.0 - v) * m.y - ed; if (uRows > 1.5) e = min(e, (1.0 - uv.x) * m.x - 1.0); if (l.b > 0.004) e = min(e, (0.5 - l.b) * 4.0 + 0.25 * (fin - 0.5));
-  float od = mix(0.74, 0.46, smoothstep(0.12, 0.92, v)) * (0.65 + 0.7 * big) + 0.42 * (mid - 0.45) + 0.40 * (fin - 0.45) + l.r * 3.0 * mix(1.0, 0.45, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
+  // A living web is cloudy, three times as thick in one place as in another (a bat's wing lets 1.6 to 2.2 times more light through its clear places than its dull ones).
+  float od = mix(0.80, 0.50, smoothstep(0.12, 0.92, v)) * (0.30 + 1.45 * smoothstep(0.24, 0.72, big)) + 0.80 * (mid - 0.45) + 0.40 * (fin - 0.45) + l.r * 3.0 * mix(1.0, 0.45, v) + l.g * 0.80 + 0.8 * smoothstep(0.7, 0.0, e);
   if (uRows < 1.5) od = od * 1.45 + 0.25;
-  float speck = smoothstep(0.72, 0.80, fb2(p + 40.0, 1.4, sd + 11.0)); od = max(od - 0.45 * speck, 0.12);
+  // thin pale flecks, and old scratches that healed thin: curved hair lines, in patches
+  float speck = smoothstep(0.68, 0.78, fb2(p + 40.0, 1.4, sd + 11.0)), scar = smoothstep(0.030, 0.006, abs(fb2(vec2(p.x, p.y * 2.6) + 17.0, 0.15, sd + 19.0) - 0.47)) * smoothstep(0.50, 0.66, fb2(p + 9.0, 0.10, sd + 23.0));
+  od = max(od - 0.60 * speck - 0.50 * scar, 0.12);
   float h = 1.0 * l.r * mix(1.0, 0.5, v) + 0.16 * l.g + 1.3 * soft + 1.1 * mid + 0.22 * fin; return vec4(h, od, e, 0.0);
 }
 void main() { vec2 u = gl_FragCoord.xy / uSize, e = 1.0 / uSize; float row = floor(u.y * uRows), s = mod(row, 2.0) > 0.5 ? -1.0 : 1.0; int k = int(row); vec4 c = web(u);
