@@ -49,9 +49,9 @@ vec3 hideShade(vec3 Nl, float limb) {
   w = pow(w, vec3(7.0)); w /= w.x + w.y + w.z; w = max(w - 0.06, 0.0); w /= w.x + w.y + w.z; // rarely more than two projections at once
   float fB = 1.0 - smoothstep(30.0, 130.0, dist), bald = 1.0 - onBody, soft = (1.0 - 0.85 * moss) * (1.0 - 0.5 * enc), eyeD = length(vec2(a - EYE_AT.x, (at - EYE_AT.y) * vS.z)), lids = 1.0 - smoothstep(13.0, 44.0, eyeD); // the lids are the smoothest skin it has
   // ---- fine relief: ridges, then pores ----
-  vec3 G = vec3(0.0), Gm = vec3(0.0), Gf = vec3(0.0); float amp = soft * (1.0 - 0.80 * lids) * (1.0 + 0.2 * squeeze) * (1.0 - 0.55 * scar) * (1.0 - 0.92 * smoothstep(0.05, 0.45, m.z)) * mix(0.55, 1.0, smoothstep(120.0, 260.0, a)); vec4 d1 = tri(tHide, vQ, q1, q2, w, 1.0 / 36.0, A, X, Y, G, 1.35 * amp), d2 = vec4(0.5);
+  vec3 G = vec3(0.0), Gm = vec3(0.0), Gf = vec3(0.0); float amp = soft * (1.0 - 0.50 * lids) * (1.0 + 0.2 * squeeze) * (1.0 - 0.55 * scar) * (1.0 - 0.92 * smoothstep(0.05, 0.45, m.z)) * mix(0.55, 1.0, smoothstep(120.0, 260.0, a)); vec4 d1 = tri(tHide, vQ, q1, q2, w, 1.0 / 36.0, A, X, Y, G, 1.35 * amp), d2 = vec4(0.5);
 #if QUAL > 0 && !defined(LIMB) // a shoulder also reads its fin's map; with the close skin it would need 17 textures, and three.js warns above 16
-  if (fB > 0.01) d2 = tri(tSkin, vQ, q1, q2, w, 1.0 / 5.0, A, X, Y, G, fB * soft * (1.0 - 0.6 * lids) * (0.85 - 0.3 * m.z));
+  if (fB > 0.01) d2 = tri(tSkin, vQ, q1, q2, w, 1.0 / 5.0, A, X, Y, G, fB * soft * (1.0 - 0.2 * lids) * (0.85 - 0.3 * m.z));
 #endif
   // From far off the ridges are not drawn larger to stay in sight: a whale seen whole shows no grain at all, only its gloss (see 'lost' below).
   vec4 ms = vec4(0.5); if (moss > 0.02) ms = tri(tMoss, vQ, q1, q2, w, 1.0 / 5.5, A, X, Y, Gm, 0.62 * (1.0 - smoothstep(200.0, 700.0, dist)));
@@ -62,7 +62,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   alb = mix(alb, white * (0.45 + 0.9 * d1.z), 0.80 * pale);
   vec4 wv = tri(tFilm, vQ, q1, q2, w, 1.0 / 32.0, A, X, Y, Gf, 1.0); // the film of water, and in w the rings where barnacles sat
   float ring = smoothstep(0.25, 0.75, tn.w + 0.4 * (d1.z - 0.5)) * wv.w * (1.0 - moss) * (1.0 - max(m.z, e.z)) * onBody;
-  alb = mix(alb, vec3(0.0045, 0.0055, 0.0080), 0.75 * e.w); alb = mix(alb, white * (0.45 + 0.7 * d1.z), clamp(scar * (0.5 + 0.5 * d1.z) * 0.62, 0.0, 0.9)); alb = mix(alb, white * 1.7, clamp(1.4 * ring, 0.0, 0.92));
+  alb = mix(alb, vec3(0.0045, 0.0055, 0.0080), 0.75 * e.w); alb = mix(alb, white * (0.45 + 0.7 * d1.z), clamp(scar * (0.5 + 0.5 * d1.z) * 0.62, 0.0, 0.9)); alb = mix(alb, white * 1.3, clamp(0.8 * ring, 0.0, 0.55));
   // round a colony the skin is scarred pale; between the shells lies a crust of small ones, tan with cream tips
   if (gwn.y + gwn.w > 0.01) { vec4 c = texture(tMoss, vec2(a, th * vS.z) / 5.3); float far = smoothstep(150.0, 600.0, dist), k = gwn.w * 0.72 + 1.00 * (d1.z - 0.5) + 0.80 * (c.z - 0.5) * (1.0 - 0.6 * far), crust = smoothstep(0.54, 0.70, k), tip = (0.30 + 0.45 * c.w) * (0.25 + 0.95 * smoothstep(0.30, 0.70, 0.5 * d1.z + 0.5 * c.z));
     alb = mix(alb, white * (0.30 + 0.9 * d1.z), 0.42 * gwn.y * smoothstep(0.30, 0.80, d1.z + 0.35 * (gwn.y - 0.5) + 0.25 * (d1.w - 0.3)) * (1.0 - crust)); alb = mix(alb, mix(mix(vec3(0.016, 0.016, 0.017), vec3(0.25, 0.245, 0.235), tip), vec3(0.085, 0.081, 0.077), far), 0.95 * crust); N = normalize(N - crust * (1.0 - far) * 1.2 * ((c.x - 0.5) * SA + (c.y - 0.5) * aro)); enc = max(enc, crust); }

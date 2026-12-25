@@ -112,7 +112,7 @@ export const RINGS = /* glsl */`
 float rings(vec2 u, float n0, float n1) {
   float rg = 0.0; for (int o = 0; o < 2; o++) { float n = o == 0 ? n0 : n1; vec2 g = u * n + float(o) * 0.37 + 0.045 * vec2(pn(u * 22.0, vec2(22)), pn(u * 22.0 + 9.0, vec2(22))), c0 = floor(g);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = c0 + vec2(x, y); float id = h1(c + 17.0 * float(o + 1), vec2(n)); if (id < 0.45) continue; vec2 e = g - c - 0.5 - 0.40 * (vec2(h1(c + 5.0, vec2(n)), h1(c + 41.0, vec2(n))) * 2.0 - 1.0); float R = mix(0.09, 0.50, pow(h1(c + 63.0, vec2(n)), 2.2)), d = length(e * vec2(1.0, 1.0 + 0.25 * (id - 0.6))) / R, an = atan(e.y, e.x), st = 0.13 + 0.07 * h1(c + 23.0, vec2(n)), wob = 0.05 * pn(u * 90.0, vec2(90));
-      float ring = smoothstep(st * 1.35, st * 0.55, abs(d - 0.86 + wob)) * (0.10 + 0.90 * smoothstep(-0.35, 0.25, pn(vec2(an * 1.5915 + id * 9.0, id * 7.0) , vec2(10, 7)))), tick = 0.40 * smoothstep(0.2, 0.9, sin(an * floor(9.0 + 8.0 * id))) * smoothstep(0.40, 0.75, d) * smoothstep(0.95, 0.85, d); rg = mix(rg, max(ring, tick + 0.10 * smoothstep(1.0, 0.8, d)) * (0.10 + 0.90 * h1(c + 87.0, vec2(n))), smoothstep(1.08, 0.98, d)); } }
+      float ring = smoothstep(st * 1.35, st * 0.55, abs(d - 0.86 + wob)) * (0.10 + 0.90 * smoothstep(-0.35, 0.25, pn(vec2(an * 1.5915 + id * 9.0, id * 7.0) , vec2(10, 7)))), tick = 0.12 * smoothstep(0.2, 0.9, sin(an * floor(9.0 + 8.0 * id))) * smoothstep(0.40, 0.75, d) * smoothstep(0.95, 0.85, d); rg = mix(rg, max(ring, tick + 0.10 * smoothstep(1.0, 0.8, d)) * (0.10 + 0.90 * h1(c + 87.0, vec2(n))), smoothstep(1.08, 0.98, d)); } }
   return rg;
 }`;
 // Water, 24 m: runnels along v that wander, thicken, break and bead; a foam lace; a slow tone; and in l the pale rings old barnacles leave.

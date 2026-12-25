@@ -94,7 +94,7 @@ void main() {
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
   float x = vF.x * mix(0.42, 1.55, smoothstep(0.16, 0.62, t.z)), od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * x + 1.7 * pow(max(x - 1.0, 0.0), 1.6) + 7.0 * vF.y; // the flesh runs out along the sinews and ends early between them od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
-  vec3 T = vec3(0.80, 0.47, 0.26) * exp(-od * vec3(0.52, 0.78, 0.92)); /* one amber that only gets darker with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
+  vec3 T = vec3(0.80, 0.47, 0.26) * exp(-od * vec3(0.52, 0.78, 0.92)) * (1.0 - smoothstep(2.4, 5.0, od)); /* one amber that only gets darker with depth, as in a bat's wing; through the thick root nothing comes at all, where without the cut it glowed dark red */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0), px = max(length(dFdx(vW)), length(dFdy(vW))); vec4 wv = texture(tFilm, q / 32.0); float lie = 0.5 * (hb.z - 0.5) + 1.3 * (wv.z - 0.5) + 0.25 * hb.w + 0.12 * fresh - 0.12, ed = max(0.03, 0.75 * fwidth(lie)), film = mix(smoothstep(-ed, ed, lie), 0.35, smoothstep(50.0, 260.0, dist));
