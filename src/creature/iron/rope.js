@@ -125,6 +125,12 @@ export class Ropes {
     for (let i = e - 1; i > a; i--) lam[i] -= up[i] * lam[i + 1];
     for (let i = a + 1, z1 = pin ? e - 1 : e; i <= z1; i++) { const p = lam[i], q = i < e ? lam[i + 1] : 0, j = i < e ? i + 1 : i; x[i] += dx[j] * q - dx[i] * p; y[i] += dy[j] * q - dy[i] * p; z[i] += dz[j] * q - dz[i] * p; }
   }
+  // Deep under the clouds nobody sees the chains: they ride along on the body just as they lie, and wake in time to hang freely when they come up.
+  _deep(d) { for (let i = 16; i < 76; i += 4) if (d[i * 4 + 1] > -170) return false; return true; }
+  _ride(d, dt) {
+    const { x, y, z, px, py, pz, h } = this; for (let i = 0; i < this.count; i++) { px[i] = x[i]; py[i] = y[i]; pz[i] = z[i]; this._point(d, i, h[i]); x[i] = this.ox; y[i] = this.oy; z[i] = this.oz; }
+    this.still = true;
+  }
   // Two nodes `far` links apart come no closer than least[i], so a chain runs in curves, never in corners.
   _jam(a, e, far, least, pin) {
     const { x, y, z } = this;
@@ -163,6 +169,7 @@ export class Ropes {
     const d = this.spine.data, o = this.old, m = 32 * 4, { x, y, z, px, py, pz, vx, vy, vz, seg, h } = this;
     this.turn ^= 1; const jump = Math.hypot(d[m] - o[m], d[m + 1] - o[m + 1], d[m + 2] - o[m + 2]) > 12 + 400 * dt;
     if (jump) { this.anchored = true; this._lay(this.roots); this._seat(); return; } // gone deep and come up elsewhere, out of sight
+    if (this.asleep = this._deep(d)) { this._ride(d, dt); o.set(d); return; }
     const A = this.anchor, inv = 1 / dt, { bx: ex, by: ey, bz: ez } = this;
     if (this.still) { // just laid out: move along with the skin (its own speed table is wrong in the step of a jump)
       this.still = false; for (let i = 0; i < this.count; i++) { const hc = Math.min(h[i], 12); this._point(d, i, hc); const qx = this.ox, qy = this.oy, qz = this.oz; this._point(o, i, hc); vx[i] = ex[i] = (qx - this.ox) * inv; vy[i] = ey[i] = (qy - this.oy) * inv; vz[i] = ez[i] = (qz - this.oz) * inv; }

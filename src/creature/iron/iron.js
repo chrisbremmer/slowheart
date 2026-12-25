@@ -121,22 +121,22 @@ export function buildIron(ctx, creature) {
       void main(){ SpineFrame f = shSpine(aRest.x); float c = cos(aRest.y), s = sin(aRest.y); vec3 n = f.up * c + f.right * s, sd = f.right * c - f.up * s; vW = f.pos + n * (aRest.z * f.scale + aRest.w);
         vN = f.tan * normal.x + n * normal.y + sd * normal.z; vT = f.tan; vB = sd; vUv = uv; vMat = aMat; vH = aRest.w; gl_Position = biased(vW, mix(1.1, 0.25, smoothstep(0.7, 1.0, aMat.z))); }`,
     fragmentShader: GLSL_NOISE + GLSL_LIGHT + `varying vec3 vW, vN, vT, vB; varying vec2 vUv; varying vec4 vMat; varying float vH;
-      // Skin grain runs out from the wound: fine creases round it, a few soft lumps, no dots.
+      // Lumpy, knotted scar: soft lumps and a few crooked creases.
       float far = 0.0;
-      float bump(vec2 p){ float a = atan(p.y, p.x), r = length(p); vec2 q = p + 0.35 * vec2(shNoise(p * 1.1), shNoise(p * 1.1 + 7.0)); float c = shNoise(vec2(a * 9.0 + 2.0 * shNoise(p * 0.5), r * 0.55)), k = shNoise(q * 1.6);
-        return 0.62 * k + 0.22 * (1.0 - abs(2.0 * c - 1.0)) * smoothstep(7.0, 2.0, r) + 0.16 * shNoise(q * 6.5) + 0.08 * shNoise(q * 15.0); }
+      float bump(vec2 p){ float a = atan(p.y, p.x), r = length(p); vec2 q = p + 0.55 * vec2(shNoise(p * 1.1), shNoise(p * 1.1 + 7.0)); float c = shNoise(vec2(a * 5.0 + 3.0 * shNoise(p * 0.5), r * 0.9)), k = shNoise(q * 1.6);
+        return 0.66 * k + 0.12 * (1.0 - abs(2.0 * c - 1.0)) * smoothstep(7.0, 2.0, r) + 0.18 * shNoise(q * 5.5) + 0.09 * shNoise(q * 13.0); }
       void main(){ far = smoothstep(40.0, 200.0, length(uCamPos - vW)); float e = 0.035, h = bump(vUv), raw = smoothstep(0.15, 0.75, vMat.y + 0.35 * (shNoise(vUv * 3.1) - 0.5)); vec2 g = far > 0.98 ? vec2(0.0) : vec2(bump(vUv + vec2(e, 0)) - h, bump(vUv + vec2(0, e)) - h) / e * 0.09;
         vec3 n = normalize(mix(normalize(vN) - (vT * g.x + vB * g.y) * (1.0 - far), normalize(cross(vB, vT)), 0.75 * far)), v = normalize(uCamPos - vW);
         float scar = smoothstep(0.35, 0.95, vMat.x * 0.9 + 0.5 * (h - 0.45)) , r = length(vUv);
-        vec3 alb = mix(vec3(0.008, 0.011, 0.017), vec3(0.024, 0.031, 0.043), h); float ring = smoothstep(9.5, 4.5, r + 2.5 * (shNoise(vUv * 0.45) - 0.5)) * smoothstep(0.9, 2.6, r); alb = mix(alb, vec3(0.128, 0.122, 0.136) * (0.50 + 0.7 * h), ring * (0.35 + 0.45 * scar)); /* proud pale scar round it */ alb = mix(alb, mix(vec3(0.030, 0.010, 0.010), vec3(0.066, 0.022, 0.020), h), raw);
-        float rustRun = smoothstep(0.38, 0.72, shNoise(vec2(vUv.y * 1.3 + 0.8 * shNoise(vUv * 0.6), vUv.x * 0.10)) + 0.25 * h) * smoothstep(2.0, -3.0, vUv.x) * smoothstep(15.0, 3.0, r); alb = mix(alb, vec3(0.105, 0.040, 0.020), rustRun * 0.62 * (1.0 - raw)); // rust and old blood washed back along the skin
+        vec3 alb = mix(vec3(0.008, 0.011, 0.017), vec3(0.024, 0.031, 0.043), h); float ring = smoothstep(9.5, 4.5, r + 2.5 * (shNoise(vUv * 0.45) - 0.5)) * smoothstep(0.9, 2.6, r); alb = mix(alb, mix(vec3(0.092, 0.072, 0.076), vec3(0.245, 0.215, 0.218), smoothstep(0.30, 0.75, h)), ring * (0.50 + 0.40 * scar)); /* proud pale scar round it */ alb = mix(alb, mix(vec3(0.060, 0.012, 0.010), vec3(0.200, 0.052, 0.040), h), raw);
+        float rustRun = smoothstep(0.38, 0.72, shNoise(vec2(vUv.y * 1.3 + 0.8 * shNoise(vUv * 0.6), vUv.x * 0.10)) + 0.25 * h) * smoothstep(2.0, -3.0, vUv.x) * smoothstep(15.0, 3.0, r); alb = mix(alb, vec3(0.120, 0.054, 0.034), rustRun * 0.50 * (1.0 - raw)); // rust and old blood washed back along the skin
         float g0 = dot(alb, vec3(0.3, 0.5, 0.2)); alb = mix(alb, vec3(0.85, 0.98, 1.2) * g0 * 0.9, 0.7 * far * (1.0 - max(max(raw, ring), rustRun)));
         float ao = vMat.w, nl = max(dot(n, uSunDir), 0.0), nv = max(dot(n, v), 0.02); vec3 sun = shSunColor() * shCloudShadow(vW) * smoothstep(0.1, 0.6, ao) * (1.0 - 0.7 * raw); // the lips shade the hole
         vec3 c = alb * (sun * nl + shAmbient(n) * ao), hh = normalize(uSunDir + v); float ro = mix(mix(0.42, 0.3, raw), 0.6, far), a2 = ro * ro * ro * ro, nh = max(dot(n, hh), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
-        c += sun * nl * (0.03 + 0.97 * pow(1.0 - max(dot(v, hh), 0.0), 5.0)) * a2 / (d * d) * 0.25; c += shSky(reflect(-v, n)) * (0.03 + 0.7 * pow(1.0 - nv, 5.0)) * ao;
+        c += sun * nl * (0.03 + 0.97 * pow(1.0 - max(dot(v, hh), 0.0), 5.0)) * a2 / (d * d) * 0.25; c += mix(shAmbient(n), shSky(reflect(-v, n)), 0.45) * (0.03 + 0.42 * pow(1.0 - nv, 5.0)) * ao;
         float cov = smoothstep(0.30, 0.95, vMat.z + 0.9 * (h - 0.55) * smoothstep(1.0, 0.8, vMat.z)); if (cov < 0.01) discard;
         gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * cov; }` });
-  poles.forEach((p, k) => { const m = new THREE.Mesh(woundGeometry({ s: p.h.s, theta: p.h.theta, r: p.h.r, size: 11.5 + (k % 3) * 0.9, lift: 1.25 + 0.45 * ((k * 0.618) % 1), seed: 50 + k }, hide, BODY_LENGTH), woundMat); m.frustumCulled = false; m.renderOrder = 1; m.onBeforeRender = (r, sc, cam) => { const d = cam.position.distanceTo(p.pos) * Math.tan(cam.fov * Math.PI / 360), [full, rough] = m.geometry.userData.cut; if (d < 55) m.geometry.setDrawRange(0, full); else m.geometry.setDrawRange(full, d > 420 ? 0 : rough); }; object.add(m); own.push(m.geometry); });
+  poles.forEach((p, k) => { const m = new THREE.Mesh(woundGeometry({ s: p.h.s, theta: p.h.theta, r: p.h.r, size: 11.5 + (k % 3) * 0.9, lift: 1.25 + 0.45 * ((k * 0.618) % 1), seed: 50 + k }, hide, BODY_LENGTH), woundMat); m.frustumCulled = false; m.renderOrder = 1; p.mw = m; object.add(m); own.push(m.geometry); });
 
   const MULT = { blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: false, depthWrite: false };
   // What is left of the light when the sun is blocked by `sh` and the sky by `ao`; haze in front of the hide is not darkened.
@@ -227,10 +227,13 @@ export function buildIron(ctx, creature) {
     M4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(M4); seen.p.copy(cam.position); seen.q.copy(cam.quaternion); seen.fov = cam.fov;
     for (const k of kinds) for (const l of k) l.n = 0; const px = 1080 / (2 * Math.tan(cam.fov * Math.PI / 360));
     for (let e = 0; e < elems; e++) { const o = e * 4; ball.center.set(data[o], data[o + 1], data[o + 2]); ball.radius = 4 * eD[e] + 10; if (!frustum.intersectsSphere(ball)) continue; const s = eD[e] * px / Math.max(ball.center.distanceTo(cam.position), 1), L = kinds[eKind[e]][s > 20 ? 0 : s > 9 ? 1 : s > 3 ? 2 : s > 1.3 ? 3 : 4]; L.ids.array[L.n++] = e; }
-    // Both detail levels stay in the scene, so both are uploaded at the start; the one not needed draws nothing.
-    for (const p of poles) { const d = p.eyeW.distanceTo(cam.position) * Math.tan(cam.fov * Math.PI / 360), near = d < 75; p.m.geometry.setDrawRange(0, near ? Infinity : 0); p.ml.geometry.setDrawRange(0, near ? 0 : d < 190 ? Infinity : p.ml.geometry.userData.core); /* far off: no rope, straps or barb */ }
+    // Every detail level stays in the scene and is drawn once at the start (main.js), so nothing is left to upload in the air; what is not needed is hidden.
+    for (const p of poles) {
+      const zoom = Math.tan(cam.fov * Math.PI / 360), d = p.eyeW.distanceTo(cam.position) * zoom; p.m.visible = d < 75; p.ml.visible = d >= 75; p.ml.geometry.setDrawRange(0, d < 190 ? Infinity : p.ml.geometry.userData.core); // far off: no rope, straps or barb
+      const w = p.pos.distanceTo(cam.position) * zoom, [full, rough] = p.mw.geometry.userData.cut; ball.center.copy(p.pos); ball.radius = 18; p.mw.visible = w < 420 && frustum.intersectsSphere(ball); if (w < 55) p.mw.geometry.setDrawRange(0, full); else p.mw.geometry.setDrawRange(full, rough);
+    }
     let w = 0; for (let e = 0; e < width; e++) { const o = e * 4; if (data[2 * width * 4 + o + 3] < 0.43) continue; ball.center.set(data[o], data[o + 1], data[o + 2]); ball.radius = 22; if (ball.center.distanceTo(cam.position) < 420 && frustum.intersectsSphere(ball)) wIds.array[w++] = e; } wGeo.instanceCount = w; if (w) wIds.needsUpdate = true;
-    for (const k of kinds) for (const l of k) { l.g.instanceCount = l.n; if (l.n) l.ids.needsUpdate = true; }
+    for (const k of kinds) for (const l of k) { l.g.instanceCount = l.n; l.m.visible = l.n > 0; if (l.n) l.ids.needsUpdate = true; }
   }
   kinds[0][0].m.onBeforeRender = () => {}; ribbonMesh.onBeforeRender = (r, s, cam) => { if (cam === ctx.camera && (cam.position.distanceToSquared(seen.p) > 100 || Math.abs(cam.quaternion.dot(seen.q)) < 0.9995 || cam.fov !== seen.fov)) sort(cam); }; // a cut: corrected from the next frame on
 
@@ -244,7 +247,7 @@ export function buildIron(ctx, creature) {
     step(dt) { if (!(dt > 0)) return; anchors(dt); ropes.step(dt); },
     update(dt) {
       if (dt === 0 || fresh) { poles.forEach(place); }
-      links(fresh ? 0 : dt); fresh = false; const S = U.uSunDir.value;
+      if (fresh || !ropes.asleep) links(fresh ? 0 : dt); fresh = false; const S = U.uSunDir.value;
       poles.forEach((p, k) => {
         const sp = p.vel.length(), u = p.uni; a.copy(p.vel).multiplyScalar(-0.0026 * sp); a.y -= 9.81; a.normalize(); p.hang.lerp(a, dt ? 1 - Math.exp(-2.2 * dt) : 1).normalize(); u.uHang.value.copy(p.hang);
         p.wet = p.pos.y < 0 ? Math.min(1, p.wet + dt * 2) : 0.24 + (p.wet - 0.24) * Math.exp(-dt / 9); u.uBody.value.y = p.wet; const N = u.uHideN.value; N.x = p.normal.x; N.y = p.normal.y; N.z = p.normal.z;
