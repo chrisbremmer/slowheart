@@ -2,7 +2,7 @@
 //   node tools/checks/help.test.mjs       a few seconds, no graphics card
 import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { head } from './help.mjs';
-const TOOLS = path.dirname(path.dirname(fileURLToPath(import.meta.url))), list = ['check.mjs', 'shot.mjs', 'perf.mjs', 'compare.mjs', 'play.mjs', 'blind.mjs', 'merge-check.mjs', 'serve.mjs', 'woff2.mjs', 'checks/live.mjs', 'checks/prove.mjs', 'checks/help.test.mjs'];
+const TOOLS = path.dirname(path.dirname(fileURLToPath(import.meta.url))), list = ['check.mjs', 'shot.mjs', 'perf.mjs', 'compare.mjs', 'play.mjs', 'blind.mjs', 'merge-check.mjs', 'serve.mjs', 'woff2.mjs', 'checks/live.mjs', 'checks/prove.mjs', 'checks/help.test.mjs', 'checks/prove.test.mjs', 'checks/merge-check.test.mjs'];
 let failed = 0; const ok = (c, what, got = '') => { if (!c) failed++; console.log(`${c ? '  ok  ' : '  FAIL'} ${what}  ${got}`); };
 for (const tool of list) for (const flag of ['--help', '-h']) {
   if (tool.endsWith('.test.mjs')) { if (flag === '-h') ok(head(new URL(path.basename(tool), import.meta.url)).includes('node tools/' + tool), `${tool}: its head says how to call it`); continue; }
