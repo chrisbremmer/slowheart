@@ -6,6 +6,7 @@ import { recipes, COUNT, FIRST, LIVE } from './bake.js';
 
 const C = 343, N = 128, NOSE = 2, TAIL = 123; // speed of sound, spine samples and which of them are the two ends
 const CALL_LEAD = 9.5, BURST_T0 = 0.75;       // the call starts this long before the breach; the burst sample peaks after T0
+const CLEAR = 60, STAY = 1.2, FLOOR = -120;   // the head has broken out once it stands this many metres clear; an end has gone in once it has stayed in this long; a gap in the clouds counts as cloud from here down
 const AIR = 48000;                            // after d metres of air the treble is 3 dB down at AIR / sqrt(d) hertz. Cool damp air is met by 36000: 900 m take 8 dB off 2 kHz; small speakers get a little more
 const LAG = 0.15;                             // the game may run this many seconds ahead of the sound clock before it counts as a jump
 const ECHO_LINES = [[0.463, -0.7], [0.829, 0.75], [1.381, -0.3], [1.931, 0.5], [0.613, 0.25], [1.117, -0.55]]; // seconds to each wall and back, and its side
@@ -51,6 +52,7 @@ const CALLS = [
 ];
 const ROARS = [[['roar', 0, 1, 1]], [['bray', 0, 1, 1], ['grunts', 3.4, 0.6, 1.1]], [['cry', 0, 0.85, 1.1], ['roar', 2.7, 1, 1.05]], [['rise', 0, 0.8, 1.15], ['bray', 2.9, 1, 0.92]]];
 const MOANS = [[['sigh', 0, 1, 0.95]], [['low', 0, 1.3, 1], ['ask', 3.9, 0.95, 0.9]], [['ask', 0, 0.8, 0.85], ['sigh', 3.6, 0.9, 0.86]], [['sigh', 0, 0.9, 1.05], ['low', 4.2, 0.8, 0.9]]];
+const RUNS = [[['rise', 0, 1, 1.15]], [['ask', 0, 1.05, 1.04]], [['cry', 0, 0.95, 1.08]]]; // one more cry as it turns upward out of the deep for its run
 // The nth of an endless row in which all of a list come once, in an order of its own, before any returns; never the same twice running.
 const pick = (list, n, seed) => { const k = list.length, a = list.map((_, i) => i), turn = g => { const r = rng(seed + g * 7919); for (let i = k - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } }; let last = -1; for (let g = 0; ; g++) { a.sort((x, y) => x - y); turn(g); if (a[0] === last) [a[0], a[1]] = [a[1], a[0]]; if (n < k) return list[a[n]]; n -= k; last = a[k - 1]; } };
 
@@ -101,7 +103,7 @@ export class Audio {
     if (stop) this.rest = setTimeout(() => ac.suspend?.().catch(() => {}), 180); else if (ac.state !== 'running' && ac.state !== 'closed') ac.resume?.().catch(() => {});
   }
   resetState() {
-    this.r = rng(4711 + this.seed); this.sung += this.breaches || 0; this.breaches = 0; this.high = [false, false]; this.called = -1; this.calledAt = this.roaredAt = -99; this.noseUp = null; this.lastBurst = this.lastSplash = -99; this.lastSlam = [1, 1]; this.slamAt = NOSE; this.force = 1; this.moanAt = this.outAt = this.inAt = this.dripAt = Infinity; this.masses = 0; this.moans = 0; this.wet = 0;
+    this.r = rng(4711 + this.seed); this.sung += this.breaches || 0; this.breaches = 0; this.high = [false, false]; this.called = -1; this.calledAt = this.roaredAt = -99; this.noseUp = null; this.lastBurst = this.lastSplash = -99; this.lastSlam = [1, 1]; this.slamAt = NOSE; this.force = 1; this.moanAt = this.outAt = this.inAt = this.dripAt = this.comes = Infinity; this.sinks = [Infinity, Infinity]; this.fell = [0, 0]; this.sankAt = [-99, -99]; this.ran = -1; this.rush = 0; this.masses = 0; this.moans = 0; this.wet = 0;
     this.song.length = this.mouthful.length = this.crown.length = 0; this.singFrom = Infinity; this.singTo = -1; this.singLoud = 0; this.cried = true; this.left = 0; this.nvyWas = null; this.nva = 0; this.rest1 = 0; this.nextCreak = this.nextGroan = this.nextClank = this.nextTick = 0;
     this.gap = 1e4; this.gapT = 0; this.gapSide = 0; this.gapUp = 0; this.dwell = 0; this.irritate = 0; this.beatT = 0; this.beatWas = 0; this.inCloud = 0; this.punchAt = -9; this.boostWas = false; this.boost = 0; this.speed = 62; this.rollWas = 0; this.flutter = 0; this.dive = 0; this.deck = 0; this.a0 = this.a1 = 0;
     this.ahead = 1; for (const c of this.chains) { c.u = c.was = c.tug = 0; c.next = 0; c.on = false; }
@@ -216,14 +218,16 @@ export class Audio {
   call(T) { const n = this.turn; this.mouthful.length = 0; const v = this.say(this.em.mouth, 1, 'under', UNDER, { rate: 1 + 0.03 * hash(n, 91) }, T - this.calledAt); if (v) this.mouthful.push(v); this.phrase(pick(CALLS, n, this.seed), CALL, n, this.calledAt); }
   roar() { this.phrase(pick(ROARS, this.turn, this.seed + 1), ROAR, this.turn + 300, this.roaredAt, this.roaredAt + this.left - 0.3); }
   // One end of the body goes in: first the head, some ten seconds later the tail. How hard comes from how fast it falls. Right beside the ear the slam is held back.
-  splash(part, strength) {
-    const tail = part === 'tail', t = this.lastSplash = this.ctx.time, i = this.slamAt = tail ? TAIL : NOSE, d = this.ctx.creature.spine.data;
-    this.cried = true; this.inAt = tail ? Infinity : 30; if (tail) { this.moanAt = t + 9; this.outAt = this.dripAt = Infinity; }
+  // since: how long ago it went through the tops. strength 0: it slid in too slowly for a slam, and nothing is heard.
+  splash(part, strength, since = 0) {
+    const tail = part === 'tail', t = this.ctx.time - since, i = tail ? TAIL : NOSE, d = this.ctx.creature.spine.data;
+    this.cried = true; this.inAt = tail ? Infinity : 30; if (tail) { this.moanAt = t + 9; this.outAt = this.dripAt = Infinity; } if (!strength) return; this.lastSplash = t; this.slamAt = i;
     this.crown.length = 0; for (let j = 0, at = t + 1.1 + 1.2 * strength; j < (tail ? 4 : 3); j++, at += 0.65 + 0.6 * this.r()) this.crown.push(at); // what is thrown up comes back down
-    this.lastSlam = [BOOM * strength * this.spare(d[i * 4], d[i * 4 + 1], d[i * 4 + 2], 0.42, 1000), tail ? 1.22 : 1]; if (!this.still) this.say(this.em.entry, i, 'boom', this.lastSlam[0], { rate: this.lastSlam[1], once: true });
+    this.lastSlam = [BOOM * strength * this.spare(d[i * 4], d[i * 4 + 1], d[i * 4 + 2], 0.42, 1000), tail ? 1.22 : 1]; if (!this.still) this.say(this.em.entry, i, 'boom', this.lastSlam[0], { rate: this.lastSlam[1], once: true }, since);
   }
   // How much of its strength a slam keeps so close to the ear: least at the body, all of it from `far` metres on.
   spare(x, y, z, least, far) { const c = this.ctx.camera.position; return mix(least, 1, smooth(0, far, Math.hypot(x - c.x, y - c.y, z - c.z))); }
+  far(i) { const d = this.ctx.creature.spine.data, c = this.ctx.camera.position, a = i * 4; return Math.hypot(d[a] - c.x, d[a + 1] - c.y, d[a + 2] - c.z); } // metres to spine sample i
 
   // ---- where things are ----
   at(em, i, dy = 0) { const d = this.ctx.creature.spine.data, a = i * 4; em.x = d[a]; em.y = d[a + 1] + dy; em.z = d[a + 2]; }
@@ -249,25 +253,39 @@ export class Audio {
     } catch (e) { if (this.offline) throw e; this.live = false; this.out.gain.setTargetAtTime(0, t, 0.1); console.warn('Sound stopped:', e.message); } // sound must never stop the flight
   }
   // What is worth remembering, whether or not anything is heard. Answers true for the frame in which it happened.
-  sawCall(T) { const next = this.ctx.director?.next ?? Infinity; if (next === this.called || next - T >= CALL_LEAD || next - T <= 1) return false; this.called = next; this.calledAt = T; this.breaches++; this.moanAt = Infinity; return true; }
-  // An end goes back in: it has stood well clear of the clouds and now falls through their tops, the head before the tail. Seen on the body itself: the
-  // director's `splash` also takes the top of a high tower of cloud for the deck, and would let the slam sound in mid-air.
+  sawCall(T) { const next = this.ctx.director?.next ?? Infinity; if (next === this.called || next - T >= CALL_LEAD || next - T <= 1) return false; this.called = next; this.calledAt = T; this.breaches++; this.moanAt = Infinity; this.cried = true; return true; }
+  // An end goes back in: it has stood well clear of the clouds and now falls through their tops, the head before the tail, each once in a leap. Seen on the
+  // body itself: the director's `splash` also takes the top of a high tower of cloud for the deck, and would let the slam sound in mid-air. The real sky is
+  // rough: an end may clip the top of a tower and come out into clear air again, or fall into a gap. So the slam waits until the end has stayed in for
+  // STAY seconds. Its sound needs longer than that to arrive, and the wait is taken off the way: it is heard as if it had begun when the end went through.
   sawEnds(T) {
     const d = this.ctx.creature.spine.data, env = this.ctx.env; if (!env.cloudHeight) return;
     for (let k = 0; k < 2; k++) {
-      const i = (k ? TAIL : NOSE) * 4, y = d[i + 1], top = Math.min(env.cloudHeight(d[i], d[i + 2]) || 0, 140), fall = -d[N * 12 + i + 1]; if (y > Math.max(top, 0) + 40) { this.high[k] = true; continue; }
-      if (this.high[k] && y <= top && fall >= 15 && !(k && this.high[0])) { this.high[k] = false; this.splash(k ? 'tail' : 'head', (k ? 0.6 : 1) * clamp(fall / 85, 0.5, 1.25)); }
+      const i = (k ? TAIL : NOSE) * 4, y = d[i + 1], top = clamp(env.cloudHeight(d[i], d[i + 2]) || 0, FLOOR, 140), fall = -d[N * 12 + i + 1];
+      if (y > Math.max(top, 0) + 40) { if (T - this.sankAt[k] > 12) this.high[k] = true; this.sinks[k] = Infinity; continue; }
+      if (!this.high[k] || (k && this.high[0])) continue; if (y > top + 25) { this.sinks[k] = Infinity; continue; } // out in clear air again: it only clipped a tower
+      if (this.sinks[k] === Infinity) { if (y > top || fall <= 0) continue; this.sinks[k] = T; this.fell[k] = fall; }
+      const since = T - this.sinks[k]; if (this.fell[k] < 15) this.fell[k] = Math.max(this.fell[k], fall); if (since < Math.min(STAY, this.far(k ? TAIL : NOSE) / C - 0.1)) continue;
+      this.high[k] = false; this.sinks[k] = Infinity; this.sankAt[k] = T - since; this.splash(k ? 'tail' : 'head', this.fell[k] < 15 ? 0 : (k ? 0.6 : 1) * clamp(this.fell[k] / 85, 0.5, 1.25), since);
     }
   }
-  // From the nose really passing through the deck in full rush, not from a timer. Gathering itself, it may show its nose slowly in a hollow of the clouds:
-  // that is not the breach, and the breach that then starts from there is not missed.
+  // From the nose really passing through the deck in full rush, not from a timer. Gathering itself, it may show its nose slowly in a hollow of the clouds, or
+  // hump out fast and sink back when the player turns away: that is not the breach, and the breach that then starts from there is not missed. So the burst
+  // waits until the head stands CLEAR metres out and still climbs. As with the slams, the wait is taken off the seconds the sound needs to arrive.
   sawBurst(T, s) {
-    const was = this.noseUp, out = this.noseUp = s.nh > 0 && (was || s.nvy > 20); if (!out || was !== false || T - this.lastBurst <= 12 || T < this.called - 3) return false;
-    this.lastBurst = T; this.force = clamp(s.speed / FAST, 0.6, 1.2); this.cried = false; this.outAt = 22; this.inAt = Infinity; this.crown.length = 0; this.dripAt = T + 9; this.masses = 0; this.wet = 1; this.moanAt = T + 55; return true;
+    const was = this.noseUp, out = this.noseUp = s.nh > 0 && (was || s.nvy > 20); if (!out) { this.comes = Infinity; return false; }
+    if (was === false && T - this.lastBurst > 12 && T >= this.called - 3) { this.comes = T; this.rush = s.speed; }
+    if (!(this.comes <= T) || s.nvy <= 20 || (s.nh < CLEAR && T - this.comes < this.far(NOSE) / C - 0.1)) return false;
+    const at = this.lastBurst = Math.max(this.comes, T - 1.5); this.comes = Infinity; this.force = clamp(this.rush / FAST, 0.6, 1.2); this.cried = false; this.outAt = 22; this.inAt = Infinity; this.crown.length = 0; this.dripAt = at + 9; this.masses = 0; this.wet = 1; this.moanAt = at + 55; return true;
+  }
+  // Late for its leap it dives for a run-up. As it turns upward out of the deep, well after its call, it cries once more: that cry and the burst belong together.
+  sawRun(T, s) {
+    if (this.ran === this.called || this.calledAt <= this.lastBurst || T < this.called - 1 || s.nvy < 40 || s.nh > -150) return false;
+    this.ran = this.called; return !this.song.length && T > this.singTo - (this.em?.mouth.d ?? 0) / C + 0.6;
   }
   // Past its highest point, the head still well up in the open, it cries again. `left`: seconds until the head goes in, as it is falling now.
   sawCry(T, s) {
-    if (this.cried || s.nvy > -9) return false; this.cried = true; if (s.nh < 60) return false;
+    if (this.cried || s.nvy > -9 || s.nh < 60) return false; this.cried = true;
     const a = clamp(-this.nva, 4, 20); this.left = (s.nvy + Math.sqrt(s.nvy * s.nvy + 2 * a * s.nh)) / a; this.roaredAt = T; return true;
   }
   // Falling water, too, goes by what the body does: a mass for every hundred metres or so that have come up through the deck, one for every two hundred
@@ -285,7 +303,7 @@ export class Audio {
   }
   // For each frame of a jump, in place of update(): makes no sound, but the burst, the cry and the falling water keep their times.
   follow(dt) { if (!this.dead) this.track(dt, this.ctx.time); }
-  track(dt, T) { if (!this.ctx.creature.spine?.data) return; const s = this.scan(dt); this.sawCall(T); this.sawBurst(T, s); this.sawCry(T, s); this.sawEnds(T); this.shed(T, s); this.wet = s.upA > 0.05 ? 1 : this.wet * Math.exp(-dt / 16); this.beatWas = this.ctx.creature.heart ?? 0; }
+  track(dt, T) { if (!this.ctx.creature.spine?.data) return; const s = this.scan(dt); this.sawCall(T); this.sawRun(T, s); this.sawBurst(T, s); this.sawCry(T, s); this.sawEnds(T); this.shed(T, s); this.wet = s.upA > 0.05 ? 1 : this.wet * Math.exp(-dt / 16); this.beatWas = this.ctx.creature.heart ?? 0; }
   // One pass over the body: its nearest point, where it goes up and down through the deck and how hard, how much of it hangs in the air, and its nose.
   scan(dt) {
     const s = this.seen, sp = this.ctx.creature.spine.data, c = this.ctx.camera.position, V = N * 12, env = this.ctx.env, deck = this.deck; let bd = 1e18, ad = 1e18; s.best = 0; s.up = s.down = s.ab = s.a0 = s.a1 = -1; s.upA = s.downA = s.air = 0;
@@ -328,10 +346,12 @@ export class Audio {
     const { creature, flight: f, camera: cam, director } = this.ctx, sp = creature.spine?.data; if (!sp) return; const e = this.em, w = this.w, V = N * 12, cx = cam.position.x, cy = cam.position.y, cz = cam.position.z, s = this.scan(dt), { best, up, down, ab, nh, nvy } = s, deck = this.deck;
 
     // The call before the breach: it starts with a pressure that is felt more than heard. It saves its breath once it rushes upward.
-    if (this.sawCall(T)) this.call(T); if (this.calledAt > this.lastBurst && this.song.length && T > this.called - 4 && nvy > 20 && nh > -200) this.song.length = 0;
-    if (this.sawBurst(T, s)) { this.breakOff(); this.say(e.exit, NOSE, 'burst', BURST * this.force, { offset: BURST_T0 * 0.6, rate: 0.94 + 0.08 * this.force, once: true }); }
+    if (this.sawCall(T)) this.call(T); if (this.calledAt > this.lastBurst && this.song.length && T > this.called - 4 && nvy > 40 && nh > -200) this.song.length = 0;
+    if (this.sawRun(T, s)) this.phrase(pick(RUNS, this.turn, this.seed + 3), CALL, this.turn + 900, T);
+    if (this.sawBurst(T, s)) { this.breakOff(); this.say(e.exit, NOSE, 'burst', BURST * this.force, { offset: BURST_T0 * 0.6, rate: 0.94 + 0.08 * this.force, once: true }, T - this.lastBurst); }
     if (this.sawCry(T, s)) this.roar();
-    if (T > this.moanAt) { this.moanAt = T + 26 + 16 * this.r(); if (director?.phase !== 'breach' && (director?.next ?? Infinity) - T > CALL_LEAD + 10) this.phrase(pick(MOANS, this.turn + this.moans, this.seed + 2), MOAN, 600 + this.moans++, T); }
+    // Far off, between two leaps, it moans; only as much of it as is over well before the next call.
+    if (T > this.moanAt) { this.moanAt = T + 26 + 16 * this.r(); const until = (director?.next ?? Infinity) - CALL_LEAD - 1.5; if (director?.phase !== 'breach' && until - T > 4.2) this.phrase(pick(MOANS, this.turn + this.moans, this.seed + 2), MOAN, 600 + this.moans++, T, until); }
     this.sing(T); this.sawEnds(T); this.shed(T, s); this.wet = s.upA > 0.05 ? 1 : this.wet * Math.exp(-dt / 16);
 
     // Roar where the body tears up through the cloud, and the pressure building just before; the same going in; water off the arch.
