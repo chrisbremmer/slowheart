@@ -4,19 +4,93 @@
 <meta charset="utf-8">
 <title>Slowheart</title>
 <meta name="claude:search" content="Slowheart is a 3D flying game. You steer a tiny glider over a sea of clouds at sunrise while a mile-long creature breaches beside you. Realistic look with volumetric clouds. A browser flight game and arcade glider.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101c30">
+<link rel="preload" as="image" type="image/webp" href="./src/ui/cover.webp" fetchpriority="high">
 <link rel="icon" href="data:,">
+<link rel="preload" as="font" type="font/woff2" href="./assets/fonts/brygada1918-italic.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="./assets/fonts/brygada1918.woff2" crossorigin>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#1a2a44;color:#fff;font:16px/1.5 system-ui,sans-serif;touch-action:none;user-select:none}
+/* Only what the loading screen and the title need, so words appear before any script. The rest is src/ui/ui.css.
+   The picture fills the screen; words and buttons keep clear of notches, round corners and the bars of an app around it (--top, --foot, --edge).
+   The lettering is Brygada 1918, shipped with the game (assets/fonts, SIL Open Font License), so no other site is asked for it. It may still come late. The next in line are as wide as it is, within a twentieth (Apple, then Windows, then Linux); Georgia's bold italic is a sixth wider. */
+@font-face{font-family:'Brygada 1918';font-weight:400 700;font-display:swap;src:url(./assets/fonts/brygada1918.woff2) format('woff2')}
+@font-face{font-family:'Brygada 1918';font-style:italic;font-weight:400 700;font-display:swap;src:url(./assets/fonts/brygada1918-italic.woff2) format('woff2')}
+:root{--ink:#0e1a2c;--sail:#f8edd8;--dim:#d8d3c8;--brass:#e2ae57;--top:env(safe-area-inset-top,0px);--foot:env(safe-area-inset-bottom,0px);--edge:max(clamp(20px,4.2vw,72px),env(safe-area-inset-left,0px) + 12px,env(safe-area-inset-right,0px) + 12px);--serif:'Brygada 1918','Iowan Old Style','Palatino Linotype',Palatino,'URW Palladio L',P052,Charter,'Noto Serif',Georgia,serif;--ticks:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 10%)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#101c30;color:var(--sail);font:400 17px/1.45 var(--serif);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block}
-#load{position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center;background:#1a2a44}#load[hidden]{display:none}
-#load h1{font-size:44px;margin:0;font-weight:500}#track{width:min(320px,70vw);height:3px;background:#ffffff33}#bar{height:100%;width:0;background:#ffc078}
+/* The loading picture is the game's own first frame (made by src/ui/cover.mjs). The day comes up on it as the world is built. */
+#load{position:fixed;inset:0;z-index:4;--soft:url(data:image/webp;base64,UklGRiIBAABXRUJQVlA4IBYBAAAQBwCdASosABQAPu1krlGppSQiqrgKATAdiWYAnTK4vJ8zGUktC+YcmgpJjx5Ihy0R83d7Lw35U6WXuOolRPWpuAD+oiGOiDHQgVrSvsKQT70l3wDSo5M7Kc2Xjlb8tkiSCDobWBVxcOeVdj3/sK1Z9oAs0wrsrQst/xAxKTmTvTQzTc3MArN04dXb5T5C3DSCbWUFNUhmo52dDxV5bI4VYmWmLhu6zzWVhnI/1bXUngPEeJbeHAcjiCIVWZzokGJ5uZSwwnt3SVuBcBAzQneAZ74VP1qU+/PSmk8mhdCFGE69H3SeIyh8qwfPQdIaipUFuYm9FWGtd2tNwrJtF3yaZj2J4JWJ6J10yIaXe3kARTYyyAAAAA==);background:url(src/ui/cover.webp) center/cover,var(--soft) center/cover #25406b;transition:opacity .9s ease-out}
+#load::after{content:"";position:absolute;inset:0;background:#3b4563;mix-blend-mode:multiply;opacity:calc(1 - .95*var(--dawn,0));transition:opacity .5s linear}
+/* Darkens like less light in the lens: it multiplies the picture, so cream cloud stays cream and does not turn grey. */
+#shade{position:fixed;inset:0;z-index:5;pointer-events:none;mix-blend-mode:multiply;transition:opacity .5s ease-out;background:linear-gradient(#8d95a6,#fff 44%),radial-gradient(120% 78% at 0 100%,#77706f,#858083 30%,#bdbabd 58%,#fff 82%);background-blend-mode:multiply}
+#load.gone{opacity:0;pointer-events:none}
+#front{position:fixed;inset:0;z-index:6;display:flex;flex-direction:column;justify-content:space-between;padding:calc(clamp(18px,3.6vh,44px) + var(--top)) var(--edge) calc(clamp(24px,5vh,56px) + var(--foot));pointer-events:none}
+h1{margin:0 0 0 -.03em;font-style:italic;font-weight:600;font-size:clamp(min(58px,17vw),min(16vw,21vh),212px);line-height:.98;letter-spacing:-.022em}
+#premise{margin:.35em 0 0;font-size:clamp(17px,min(2.3vw,3vh),27px);line-height:1.3;max-width:34em;text-wrap:balance}
+#wait{max-width:min(400px,100%)}
+#msg{font-size:20px;line-height:1.35}
+#track{position:relative;height:14px;margin-top:10px;width:min(300px,100%);color:#f8edd899;background:var(--ticks) 0 0/100% 7px no-repeat,linear-gradient(currentColor,currentColor) 100% 0/1px 7px no-repeat}
+#bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--brass);transform:scaleX(0);transform-origin:0 0;transition:transform .35s ease-out}
+#track::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:currentColor}
+#fault{margin:10px 0 0;font-size:15px;color:var(--dim);text-wrap:pretty;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+#again{margin-top:18px;pointer-events:auto}
+.plate{font:600 19px/1.2 var(--serif);min-height:48px;padding:10px 24px 12px;border:0;border-radius:3px;background:var(--sail);color:var(--ink);cursor:pointer}
+.plate:hover{background:#fff}
+:focus-visible{outline:3px solid var(--brass);outline-offset:4px}
+@media (prefers-reduced-motion:reduce){#load,#load::after,#shade,#bar{transition-duration:.01s}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<link rel="modulepreload" href="./vendor/three.core.js">
+<link rel="modulepreload" href="./vendor/three.module.js">
+<link rel="modulepreload" href="./src/main.js">
 </head>
 <body>
-<canvas id="view"></canvas>
-<div id="load"><h1>Slowheart</h1><div id="track"><div id="bar"></div></div><div id="msg">Gathering clouds</div></div>
+<canvas id="view" aria-label="The flight. Steer with the keyboard, mouse or touch."></canvas>
+<div id="load"></div>
+<main id="front">
+  <header><h1>Slowheart</h1><p id="premise">Something a mile long swims under the clouds. Fly beside it.</p></header>
+  <div id="wait" role="status"><div id="msg">Loading</div><div id="track"><div id="bar"></div></div><p id="fault">If nothing moves here, scripts are off or blocked. Turn on JavaScript, or open Slowheart in a tab of its own.</p><button id="again" class="plate" type="button" hidden>Reload the page</button></div>
+</main>
+<div id="shade"></div>
+<script>
+// Runs before the libraries arrive: shows how much has landed, and says so plainly when something cannot work.
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, top = 0, B = window.shBoot = { failed: false, ready: false };
+  $('fault').hidden = true; // its first words are for a page where this script may not run
+  // The first three tenths are the download, the rest is building the world.
+  B.set = function (f, text) {
+    if (B.failed) return; if (f > top) { top = Math.min(f, 1); $('bar').style.transform = 'scaleX(' + top + ')'; $('load').style.setProperty('--dawn', top.toFixed(3)); }
+    if (text && $('msg').textContent !== text) $('msg').textContent = text;
+  };
+  // final: nothing that happens later can make this one good, so clear() leaves it.
+  B.fail = function (text, detail, final) {
+    if (final) B.final = true; if (B.failed) return; B.failed = true; $('load').hidden = false; $('load').className = ''; $('front').inert = false; $('front').classList.remove('away'); $('wait').hidden = false; $('track').hidden = true; $('wait').setAttribute('role', 'alert');
+    $('msg').textContent = text; $('fault').textContent = detail || ''; $('fault').hidden = !detail; $('again').hidden = false; $('again').focus();
+  };
+  // The world was built after all: whatever went wrong on the way was not needed.
+  B.clear = function () {
+    if (!B.failed || B.final) return; B.failed = false; $('wait').setAttribute('role', 'status'); $('track').hidden = false; $('msg').textContent = ''; $('fault').hidden = $('again').hidden = true;
+  };
+  $('again').addEventListener('click', function () { location.reload(); });
+  // Only the game's own files count. A browser extension or a script of the page around the game may throw as it likes.
+  var home = new URL('./', document.baseURI).href, ours = function (url) { return !!url && (url.indexOf(home + 'src/') === 0 || url.indexOf(home + 'vendor/') === 0); };
+  addEventListener('error', function (e) {
+    if (B.ready || B.failed) return;
+    if (e.target && e.target.tagName === 'SCRIPT') { if (ours(e.target.src)) B.fail('Part of the game did not arrive.', 'Check your connection, then reload.'); }
+    else if (e.target && e.target.tagName === 'LINK') { if (e.target.rel === 'stylesheet' && ours(e.target.href)) B.fail('Part of the game did not arrive.', 'Check your connection, then reload.', true); }
+    else if (e.message && (ours(e.filename) || /specifier|does not resolve/i.test(e.message))) B.fail('Slowheart could not start.', e.message);
+  }, true);
+  var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
+  if (!gl) B.fail('This browser cannot draw the sky.', 'Slowheart needs WebGL 2. Try a current Chrome, Edge, Firefox or Safari, and check that hardware acceleration is on.');
+  else { var x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); }
+  var got = 0, big = /three\.(core|module)\.js/, seen = {};
+  try { new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { if (!/\.js(\?|$)/.test(e.name) || seen[e.name]) return; seen[e.name] = 1; got += big.test(e.name) ? 0.1 : 0.006; }); B.set(Math.min(got, 0.3)); }).observe({ type: 'resource', buffered: true }); } catch (e) {}
+})();
+</script>
 <script type="module" src="./src/main.js"></script>
+<link rel="stylesheet" href="./src/ui/ui.css">
 </body>
 </html>
