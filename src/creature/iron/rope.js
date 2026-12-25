@@ -2,7 +2,9 @@
 // Every node keeps its own (s, theta) on the body, so one cheap linear lookup per step replaces a nearest-point search.
 import { SPINE_N, BODY_LENGTH } from '../../core/shared.js';
 
-const CARRY = 0.88, GRIP = 0.7; // share of the body's acceleration passed on; friction
+const CARRY = 0.90, GRIP = 0.7; // share of the body's acceleration passed on; friction
+const SWAY = 0.55, SOAK = 5; // how fast iron comes to rest against the body, per second: in air, and deep in the cloud where nobody sees it turn round
+const NEAR = 2, BEND2 = 0.968, WIDE = 6, BEND6 = 0.84; // links jam against each other: least distance between nodes 2 and 6 apart, as a share of the chain between them
 const N = SPINE_N, W = N * 4, TAU = Math.PI * 2, clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 // Radius of the hide over (s, angle), sampled once from creature.surface(), so any body shape works.
@@ -43,11 +45,13 @@ export class Ropes {
     this.count = n; const F = () => new Float32Array(n);
     this.x = new Float64Array(n); this.y = new Float64Array(n); this.z = new Float64Array(n);
     this.px = new Float64Array(n); this.py = new Float64Array(n); this.pz = new Float64Array(n);
-    this.vx = F(); this.vy = F(); this.vz = F(); this.bx = F(); this.by = F(); this.bz = F(); this.dx = new Float64Array(n); this.dy = new Float64Array(n); this.dz = new Float64Array(n); this.lam = new Float64Array(n); this.up = new Float64Array(n);
+    this.vx = F(); this.vy = F(); this.vz = F(); this.bx = F(); this.by = F(); this.bz = F(); this.dx = new Float64Array(n); this.dy = new Float64Array(n); this.dz = new Float64Array(n); this.lam = new Float64Array(n); this.up = new Float64Array(n); this.len = new Float64Array(n);
     this.s = new Float64Array(n); this.th = F(); this.h = F(); this.nx = F(); this.ny = F(); this.nz = F(); this.R = F(); this.seg = F();
     chains.forEach((c, k) => this.seg.set(c.seg, this.chains[k].a + 1));
-    this.g = new Float64Array(16); this.anchor = new Float64Array(chains.length * 3); this.first = true; this.turn = 0;
+    this.g = new Float64Array(16); this.anchor = new Float64Array(chains.length * 3); this.first = true; this.anchored = false; this.turn = 0;
+    this.min2 = this._least(NEAR, BEND2); this.min6 = this._least(WIDE, BEND6);
   }
+  _least(far, part) { const out = new Float64Array(this.count); for (const c of this.chains) for (let i = c.a + far; i <= c.a + c.n; i++) { let l = 0; for (let j = i - far + 1; j <= i; j++) l += this.seg[j]; out[i] = l * part; } return out; }
   // Body frame at s by linear interpolation of a spine table: g = pos 0-2, tan 3-5, up 6-8, right 9-11, metres per unit s, scale.
   _frame(d, s) {
     const f = clamp(s, 0, 1) * (N - 1), i = Math.min(f | 0, N - 2), t = f - i, u = 1 - t, a = i * 4, b = a + 4, g = this.g;
@@ -78,68 +82,98 @@ export class Ropes {
     this.ox = g[0] + (g[6] * c + g[9] * n) * r; this.oy = g[1] + (g[7] * c + g[10] * n) * r; this.oz = g[2] + (g[8] * c + g[11] * n) * r;
   }
   // Lay every chain straight back along the hide from its anchor.
-  reset(roots) {
-    this.first = true; this.turn = 0;
+  reset(roots) { this.roots = roots; this.first = true; this.anchored = false; this.turn = 0; this._lay(roots); this._seat(); }
+  _lay(roots) {
     this.chains.forEach((c, k) => {
       if (c.pin) { // from the ring to where it has grown in: one slack curve toward the belly, as long as the chain is
         let len = 0; for (let i = c.a + 1; i <= c.a + c.n; i++) len += this.seg[i]; const s0 = roots[k].s, t0 = roots[k].theta, [s1, t1] = c.pin, top = roots[k].height, D = Math.abs(s1 - s0) * BODY_LENGTH, R = this.hide.at((s0 + s1) / 2, (t0 + t1) / 2), side = Math.sign(t1 || 1), sag = 2 * Math.sqrt(Math.max(D * (len - Math.hypot(D, (t1 - t0) * R)), 0)) / Math.PI / R * side; let run = 0;
-        for (let i = c.a; i <= c.a + c.n; i++) { run += this.seg[i]; const u = Math.min(run / len, 1), q = Math.min(run / (top * 1.35), 1), e = 1 - q * q * (3 - 2 * q); this.s[i] = s0 + (s1 - s0) * u; this.th[i] = t0 + (t1 - t0) * u + sag * Math.sin(Math.PI * u); this.h[i] = c.clear + (top - c.clear) * e; }
+        for (let i = c.a; i <= c.a + c.n; i++) { run += this.seg[i]; const u = Math.min(run / len, 1), q = Math.min(run / (top * 2.2), 1), e = 1 - q * q * (3 - 2 * q); this.s[i] = s0 + (s1 - s0) * u; this.th[i] = t0 + (t1 - t0) * u + sag * Math.sin(Math.PI * u); this.h[i] = c.clear + (top - c.clear) * e; }
         return;
       }
       let s = roots[k].s; const top = roots[k].height; let run = 0;
       for (let i = c.a; i <= c.a + c.n; i++) {
-        run += this.seg[i]; const q = Math.min(run / (top * 1.35), 1), e = 1 - q * q * (3 - 2 * q);
+        run += this.seg[i]; const q = Math.min(run / (top * 2.2), 1), e = 1 - q * q * (3 - 2 * q);
         this.s[i] = clamp(s, 0.002, 0.995); this.th[i] = roots[k].theta + Math.sin(run * 0.021 + k * 2.1) * 0.10 * Math.min(run / 40, 1); this.h[i] = c.clear + (top - c.clear) * e;
         s += this.seg[i] / BODY_LENGTH * (0.45 + 0.55 * q);
       }
     });
-    this._seat();
   }
-  // Put nodes back at their stored places on a body that has jumped, moving with it.
+  // Put nodes at their stored places, at rest against the body.
   _seat() {
     const d = this.spine.data;
     for (let i = 0; i < this.count; i++) {
       this._point(d, i, this.h[i]); this.x[i] = this.px[i] = this.ox; this.y[i] = this.py[i] = this.oy; this.z[i] = this.pz[i] = this.oz;
-      const f = this.s[i] * (N - 1), a = 3 * W + Math.round(f) * 4; this.vx[i] = d[a]; this.vy[i] = d[a + 1]; this.vz[i] = d[a + 2]; this.bx[i] = d[a]; this.by[i] = d[a + 1]; this.bz[i] = d[a + 2]; this.locate(i);
+      this.locate(i);
     }
-    this.old.set(d); this.first = false;
+    // Hung in the air over a bent body the nodes are too near or too far apart: bring them together here, without speed. Left to the
+    // next steps the chain would crack like a whip.
+    const { x, y, z, px, py, pz } = this, dt = 1 / 120; this.grip = 0; this.vx.fill(0); this.vy.fill(0); this.vz.fill(0); this.bx.fill(0); this.by.fill(0); this.bz.fill(0);
+    this.chains.forEach((c, k) => { const a = c.a, e = a + c.n, l = c.pin ? e - 1 : e; if (this.anchored) { const gx = this.anchor[k * 3] - x[a], gy = this.anchor[k * 3 + 1] - y[a], gz = this.anchor[k * 3 + 2] - z[a], m = c.n * 0.5; for (let i = a; i < a + m; i++) { const u = 1 - (i - a) / m, q = u * u * (3 - 2 * u); x[i] += gx * q; y[i] += gy * q; z[i] += gz * q; } }
+      for (let n = 0; n < 30; n++) { this.turn ^= 1; for (let i = a; i <= e; i++) { px[i] = x[i]; py[i] = y[i]; pz[i] = z[i]; } if (n > 5 && n < 26) { this._jam(a, e, WIDE, this.min6, c.pin); this._jam(a, e, NEAR, this.min2, c.pin); } this._reach(a, e, c.pin); this._touch(a, l, c.clear, dt, true); }
+      this._reach(a, e, c.pin); this._lengths(a, e, c.pin); for (let i = a; i <= e; i++) { px[i] = x[i]; py[i] = y[i]; pz[i] = z[i]; } });
+    this.old.set(d); this.first = false; this.still = true; this.grip = GRIP;
   }
   // All link lengths of one chain at once: they form a tridiagonal system, solved directly, so a long chain neither stretches nor gains energy.
   _lengths(a, e, pin) { // pin: the far end is held too
-    const { x, y, z, seg, dx, dy, dz, lam, up } = this;
+    const { x, y, z, seg, dx, dy, dz, lam, up, len } = this, give = pin ? 0.012 : 1e-4; let X = x[a], Y = y[a], Z = z[a];
+    for (let i = a + 1; i <= e; i++) { const qx = x[i] - X, qy = y[i] - Y, qz = z[i] - Z, l = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1e-6, r = 1 / l; X += qx; Y += qy; Z += qz; dx[i] = qx * r; dy[i] = qy * r; dz[i] = qz * r; len[i] = l; }
+    let off = 0, u = 0, w = 0; // off: how this link pulls on the one before it
     for (let i = a + 1; i <= e; i++) {
-      const qx = x[i] - x[i - 1], qy = y[i] - y[i - 1], qz = z[i] - z[i - 1], l = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1e-6; dx[i] = qx / l; dy[i] = qy / l; dz[i] = qz / l;
-      const off = i > a + 1 ? -(dx[i] * dx[i - 1] + dy[i] * dy[i - 1] + dz[i] * dz[i - 1]) : 0, m = (i === a + 1 || (pin && i === e) ? 1 : 2) + (pin ? 0.012 : 1e-4) - off * (i > a + 1 ? up[i - 1] : 0);
-      up[i] = i < e ? -(dx[i] * (x[i + 1] - x[i]) + dy[i] * (y[i + 1] - y[i]) + dz[i] * (z[i + 1] - z[i])) / (Math.sqrt((x[i + 1] - x[i]) ** 2 + (y[i + 1] - y[i]) ** 2 + (z[i + 1] - z[i]) ** 2) || 1e-6) / m : 0;
-      lam[i] = (l - seg[i] - off * (i > a + 1 ? lam[i - 1] : 0)) / m;
+      const m = 1 / ((i === a + 1 || (pin && i === e) ? 1 : 2) + give - off * u), next = i < e ? -(dx[i] * dx[i + 1] + dy[i] * dy[i + 1] + dz[i] * dz[i + 1]) : 0;
+      lam[i] = w = (len[i] - seg[i] - off * w) * m; up[i] = u = next * m; off = next;
     }
     for (let i = e - 1; i > a; i--) lam[i] -= up[i] * lam[i + 1];
     for (let i = a + 1, z1 = pin ? e - 1 : e; i <= z1; i++) { const p = lam[i], q = i < e ? lam[i + 1] : 0, j = i < e ? i + 1 : i; x[i] += dx[j] * q - dx[i] * p; y[i] += dy[j] * q - dy[i] * p; z[i] += dz[j] * q - dz[i] * p; }
   }
-  // Two nodes `far` links apart come no closer than `part` of the chain between them.
-  _jam(a, e, far, part, pin) {
-    const { x, y, z, seg } = this;
+  // Deep under the clouds nobody sees the chains: they ride along on the body just as they lie, and wake in time to hang freely when they come up.
+  _deep(d) { for (let i = 16; i < 76; i += 4) if (d[i * 4 + 1] > -170) return false; return true; }
+  _ride(d, dt) {
+    const { x, y, z, px, py, pz, h } = this; for (let i = 0; i < this.count; i++) { px[i] = x[i]; py[i] = y[i]; pz[i] = z[i]; this._point(d, i, h[i]); x[i] = this.ox; y[i] = this.oy; z[i] = this.oz; }
+    this.still = true;
+  }
+  // Two nodes `far` links apart come no closer than least[i], so a chain runs in curves, never in corners.
+  _jam(a, e, far, least, pin) {
+    const { x, y, z } = this;
     for (let i = a + far; i <= e; i++) {
-      const p = i - far; let min = 0; for (let j = p + 1; j <= i; j++) min += seg[j]; min *= part; const dx = x[i] - x[p], dy = y[i] - y[p], dz = z[i] - z[p], l2 = dx * dx + dy * dy + dz * dz;
-      if (l2 < min * min) { const l = Math.sqrt(l2) || 1e-6, f = (min - l) / l * 0.5, wp = p === a ? 0 : 1; x[p] -= dx * f * wp; y[p] -= dy * f * wp; z[p] -= dz * f * wp; if (!pin || i < e) { x[i] += dx * f; y[i] += dy * f; z[i] += dz * f; } }
+      const p = i - far, min = least[i], dx = x[i] - x[p], dy = y[i] - y[p], dz = z[i] - z[p], l2 = dx * dx + dy * dy + dz * dz; if (l2 >= min * min) continue;
+      const wp = p === a ? 0 : 1, wi = pin && i === e ? 0 : 1, l = Math.sqrt(l2) || 1e-6, f = (min - l) / l / Math.max(wp + wi, 1), m = i - (far >> 1);
+      x[p] -= dx * f * wp; y[p] -= dy * f * wp; z[p] -= dz * f * wp; x[i] += dx * f * wi; y[i] += dy * f * wi; z[i] += dz * f * wi;
+      if (far === 2) { const k = f * 0.9, ux = (x[i] + x[p]) * 0.5 - x[m], uy = (y[i] + y[p]) * 0.5 - y[m], uz = (z[i] + z[p]) * 0.5 - z[m], q = Math.min(k * 4, 0.5); x[m] += ux * q; y[m] += uy * q; z[m] += uz * q; } // and the joint between them gives way toward the straight line
     }
+  }
+  // The same from any start at all, however far off, but slower to settle: drawn along from one end, then from the other.
+  _reach(a, e, pin) {
+    const { x, y, z, seg } = this, pull = (i, j, l) => { const dx = x[i] - x[j], dy = y[i] - y[j], dz = z[i] - z[j], f = l / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6); x[i] = x[j] + dx * f; y[i] = y[j] + dy * f; z[i] = z[j] + dz * f; };
+    if (pin) for (let i = e - 1; i > a; i--) pull(i, i + 1, seg[i + 1]); for (let i = a + 1, l = pin ? e - 1 : e; i <= l; i++) pull(i, i - 1, seg[i]);
+  }
+  // Whipped round so hard that the quick solution above left a corner or a stretched link?
+  _wrong(a, e) {
+    const { x, y, z, seg, min2 } = this;
+    for (let i = a + 1; i <= e; i++) { const l = (x[i] - x[i - 1]) ** 2 + (y[i] - y[i - 1]) ** 2 + (z[i] - z[i - 1]) ** 2, s = seg[i]; if (l > 1.05 * s * s) return true; if (i > a + 1 && (x[i] - x[i - 2]) ** 2 + (y[i] - y[i - 2]) ** 2 + (z[i] - z[i - 2]) ** 2 < 0.93 * min2[i] * min2[i]) return true; }
+    return false;
   }
   // Keep nodes on top of the hide, with friction against the skin's own movement at that very spot.
   _touch(a, e, clear, dt, first) {
     const { x, y, z, px, py, pz, bx, by, bz, h, nx, ny, nz } = this;
     for (let i = a + 1; i <= e; i++) {
-      if (!first && h[i] > clear + 3) continue; this.locate(i); const gap = h[i] - clear; if (gap > 0.03) continue;
+      if (h[i] > clear + (first ? 6 : 1.2) && (!first || (i + this.turn) & 1)) continue; this.locate(i); // high ones take turns: they cannot come down that far in two steps
+      const gap = h[i] - clear; if (gap > 0.03) continue;
       const push = Math.max(-gap, 0); x[i] += nx[i] * push; y[i] += ny[i] * push; z[i] += nz[i] * push; h[i] += push;
       let tx = x[i] - px[i] - bx[i] * dt, ty = y[i] - py[i] - by[i] * dt, tz = z[i] - pz[i] - bz[i] * dt; const k = tx * nx[i] + ty * ny[i] + tz * nz[i];
       tx -= k * nx[i]; ty -= k * ny[i]; tz -= k * nz[i]; const l = Math.sqrt(tx * tx + ty * ty + tz * tz); if (l < 1e-9) continue;
-      const f = Math.min(1, GRIP * (push + 0.0002) / l); x[i] -= tx * f; y[i] -= ty * f; z[i] -= tz * f;
+      const f = Math.min(1, this.grip * (push + 0.0002) / l); x[i] -= tx * f; y[i] -= ty * f; z[i] -= tz * f;
     }
   }
   step(dt) {
+    if (!(dt > 0)) return; // no time, no motion: the speeds below are distances over dt
     const d = this.spine.data, o = this.old, m = 32 * 4, { x, y, z, px, py, pz, vx, vy, vz, seg, h } = this;
     this.turn ^= 1; const jump = Math.hypot(d[m] - o[m], d[m + 1] - o[m + 1], d[m + 2] - o[m + 2]) > 12 + 400 * dt;
-    if (this.first || jump) { this._seat(); return; }
+    if (jump) { this.anchored = true; this._lay(this.roots); this._seat(); return; } // gone deep and come up elsewhere, out of sight
+    if (this.asleep = this._deep(d)) { this._ride(d, dt); o.set(d); return; }
     const A = this.anchor, inv = 1 / dt, { bx: ex, by: ey, bz: ez } = this;
+    if (this.still) { // just laid out: move along with the skin (its own speed table is wrong in the step of a jump)
+      this.still = false; for (let i = 0; i < this.count; i++) { const hc = Math.min(h[i], 12); this._point(d, i, hc); const qx = this.ox, qy = this.oy, qz = this.oz; this._point(o, i, hc); vx[i] = ex[i] = (qx - this.ox) * inv; vy[i] = ey[i] = (qy - this.oy) * inv; vz[i] = ez[i] = (qz - this.oz) * inv; }
+    }
     for (let k = 0; k < this.chains.length; k++) {
       const c = this.chains[k], a = c.a, e = a + c.n, pin = c.pin;
       px[a] = x[a]; py[a] = y[a]; pz[a] = z[a]; x[a] = A[k * 3]; y[a] = A[k * 3 + 1]; z[a] = A[k * 3 + 2];
@@ -153,18 +187,20 @@ export class Ropes {
         // Neighbours take turns, since the hide's own speed changes slowly from step to step.
         if ((i + this.turn) & 1) {
           const hc = Math.min(h[i], 12); this._point(d, i, hc); const qx = this.ox, qy = this.oy, qz = this.oz; this._point(o, i, hc);
-          const wx = (qx - this.ox) * inv, wy = (qy - this.oy) * inv, wz = (qz - this.oz) * inv; ux += (wx - ex[i]) * CARRY; uy += (wy - ey[i]) * CARRY; uz += (wz - ez[i]) * CARRY; ex[i] = wx; ey[i] = wy; ez[i] = wz;
+          const wx = (qx - this.ox) * inv, wy = (qy - this.oy) * inv, wz = (qz - this.oz) * inv; const cx = wx - ex[i], cy = wy - ey[i], cz = wz - ez[i], hard = Math.min(Math.sqrt(cx * cx + cy * cy + cz * cz) * inv / 160, 1), k = CARRY + (1 - CARRY) * hard; ux += cx * k; uy += cy * k; uz += cz * k; ex[i] = wx; ey[i] = wy; ez[i] = wz;
         }
-        const w = clamp((60 - y[i]) / 140, 0, 1), q = 1 / (1 + (0.00038 + 0.0021 * w * w) * Math.sqrt(ux * ux + uy * uy + uz * uz) * dt);
+        const w = clamp((60 - y[i]) / 140, 0, 1), rest = Math.min((SWAY + SOAK * w * w) * dt, 0.5); ux += (ex[i] - ux) * rest; uy += (ey[i] - uy) * rest; uz += (ez[i] - uz) * rest;
+        const q = 1 / (1 + (0.00038 + 0.0021 * w * w) * Math.sqrt(ux * ux + uy * uy + uz * uz) * dt);
         ux *= q; uy = uy * q - 9.81 * dt; uz *= q; px[i] = x[i]; py[i] = y[i]; pz[i] = z[i]; x[i] += ux * dt; y[i] += uy * dt; z[i] += uz * dt;
       }
       if (pin) { this.s[e] = pin[0]; this.th[e] = pin[1]; this._point(d, e, -0.5); x[e] = this.ox; y[e] = this.oy; z[e] = this.oz; this.locate(e); }
-      this._jam(a, e, 2, 0.955, pin); this._jam(a, e, 5, 0.80, pin); // links jam against each other: a chain runs in curves, never in corners
+      this._jam(a, e, WIDE, this.min6, pin); this._jam(a, e, NEAR, this.min2, pin);
       const l = pin ? e - 1 : e; this._lengths(a, e, pin); this._lengths(a, e, pin); this._touch(a, l, c.clear, dt, true); this._lengths(a, e, pin); this._touch(a, l, c.clear, dt); this._lengths(a, e, pin); this._touch(a, l, c.clear, dt);
+      for (let n = 0; n < 4 && this._wrong(a, e); n++) { this._jam(a, e, WIDE, this.min6, pin); this._jam(a, e, NEAR, this.min2, pin); this._reach(a, e, pin); this._touch(a, l, c.clear, dt); }
       for (let i = a + 1; i <= e; i++) {
-        const rx = (x[i] - px[i]) * inv - ex[i], ry = (y[i] - py[i]) * inv - ey[i], rz = (z[i] - pz[i]) * inv - ez[i], l = Math.sqrt(rx * rx + ry * ry + rz * rz), f = l > 45 ? 45 / l : 1;
+        const rx = (x[i] - px[i]) * inv - ex[i], ry = (y[i] - py[i]) * inv - ey[i], rz = (z[i] - pz[i]) * inv - ez[i], l = Math.sqrt(rx * rx + ry * ry + rz * rz), f = l > 26 ? 26 / l : 1;
         // A snap that jerks taut keeps only part of its kick: tons of iron do not twitch.
-        const nx1 = ex[i] + rx * f, ny1 = ey[i] + ry * f, nz1 = ez[i] + rz * f, ax = nx1 - vx[i], ay = ny1 - vy[i], az = nz1 - vz[i], al = Math.sqrt(ax * ax + ay * ay + az * az), top = 260 * dt, q = al > top ? (top + (al - top) * 0.25) / al : 1;
+        const nx1 = ex[i] + rx * f, ny1 = ey[i] + ry * f, nz1 = ez[i] + rz * f, ax = nx1 - vx[i], ay = ny1 - vy[i], az = nz1 - vz[i], al = Math.sqrt(ax * ax + ay * ay + az * az), top = 190 * dt, q = al > top ? (top + (al - top) * 0.12) / al : 1;
         vx[i] += ax * q; vy[i] += ay * q; vz[i] += az * q;
       }
     }
