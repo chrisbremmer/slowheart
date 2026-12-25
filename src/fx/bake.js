@@ -25,30 +25,38 @@ void main() {
   float co = comets(uv, vec2(13., 5.), 11.) * 0.62 + comets(uv, vec2(31., 9.), 17.) * 0.38, st = strands(uv, 23.);
   gl_FragColor = vec4(st, clamp(co * 0.8, 0., 1.), beads(uv, vec2(96., 96.), 31.) , fb * 1.03);
 }`;
-// Four casts of torn water, thrown upward. First how much water there is at each place: a wedge, nearly solid at its root, that opens into threads
-// and clumps the further it flies, each thread as far as its own speed took it.
+// Four casts of torn water. First how much water there is at each place. Three are thrown upward: a froth at the root, out of which single jets fly,
+// each as far as its own speed took it, crossing one another, lumpy at the head and thin behind. The fourth has no beginning and no end: a veil of blown spray.
 const TEAR = COMMON + /* glsl */`
 float fb(vec2 p, float s) { float a = 0.0, g = 0.5; vec2 n = vec2(512.0); for (int i = 0; i < 4; i++) { a += g * vn(p, n, s + float(i)); p = p * 2.03 + 11.7; g *= 0.5; } return a / 0.9375; }
-void main() { vec2 c = floor(vUv * 2.0), q = fract(vUv * 2.0); float s = 60.0 + 17.0 * (c.x + 2.0 * c.y), x = q.x * 2.0 - 1.0, y = q.y;
-  float a = x / (0.46 + 0.46 * y); a += (fb(q * vec2(3.0, 2.5) + s, s) - 0.5) * 0.50 * y;            // threads fan out and wander
-  float reach = (0.16 + 0.62 * fb(vec2(a * 2.4 + 9.0, s), s + 1.0) + 0.36 * fb(vec2(a * 11.0 + 40.0, s), s + 2.0)) * (1.0 - 0.45 * a * a), u = y / max(reach, 0.05);
-  float th = fb(vec2(a * 9.0 + 30.0, y * 1.7 + s), s + 3.0), fine = fb(vec2(a * 30.0 + 90.0, y * 4.5 + s), s + 4.0), cl = fb(vec2(a * 7.0 + 30.0, y * 9.0 + s), s + 5.0), side = smoothstep(1.05, 0.45, abs(a) + 0.5 * (th - 0.5) + 0.35 * (fine - 0.5)) * smoothstep(1.0, 0.86, abs(x)) * smoothstep(0.0, 0.05, y) * smoothstep(1.0, 0.90, y);
-  float d = smoothstep(1.08, 0.10, u) * (0.62 + 0.75 * th * (0.5 + cl)) * mix(1.0, smoothstep(0.30, 0.66, th * 0.55 + fine * 0.45), smoothstep(0.05, 0.55, u)) * mix(1.0, 1.35 * smoothstep(0.32, 0.62, cl), smoothstep(0.25, 0.9, u));
-  float halo = smoothstep(1.7, 0.15, u) * smoothstep(0.25, 0.65, 0.5 * cl + 0.5 * th) * smoothstep(1.25, 0.35, abs(a)) * smoothstep(1.0, 0.86, abs(x)) * smoothstep(1.0, 0.86, y) * smoothstep(0.0, 0.05, y);
-  gl_FragColor = vec4(d * side, halo, 0.0, 1.0); }`;
+void main() { vec2 c = floor(vUv * 2.0), q = fract(vUv * 2.0); float id = c.x + 2.0 * c.y, s = 60.0 + 17.0 * id, x = q.x * 2.0 - 1.0, y = q.y;
+  float rim = smoothstep(1.0, 0.80, abs(x)) * smoothstep(1.0, 0.88, y) * smoothstep(0.0, 0.03, y); vec2 w = (vec2(fb(q * 5.0 + s, s), fb(q * 5.0 + s + 40.0, s + 1.0)) - 0.5) * vec2(0.13, 0.09);
+  float d = 0.0, halo = 0.0;
+  if (id < 2.5) {
+    float wide = id < 0.5 ? 0.42 : id < 1.5 ? 0.66 : 1.05; vec2 p = vec2(x, y);   // no bends: in the air a sheet is drawn out to many times its length, and every bend would show as a crimp
+    for (int i = 0; i < 34; i++) { vec3 r = h3(vec3(float(i), s, 1.0)), k = h3(vec3(float(i), s, 2.0)); float big = k.x * k.x * k.x, a = (r.x - 0.5) * 2.0, L = (0.26 + 0.72 * r.y * (0.40 + 0.60 * big)) * (1.0 - 0.42 * a * a) * (id > 1.5 ? 0.86 : 1.0);
+      float t = p.y / L, cx = a * 0.42 + (a * 0.8 + (r.z - 0.5) * 0.6) * wide * p.y * (0.8 + 0.3 * t) + (k.z - 0.5) * 0.24 * p.y * p.y, u = p.x - cx; if (t < 0.0 || t > 1.4) continue;
+      float hw = (0.016 + 0.050 * big) * (0.6 + 2.2 * t), e = u / hw, along = p.y * 20.0 - abs(u) * 6.0, lump = fb(vec2(u * 30.0 + r.x * 90.0, along + r.y * 90.0), s + 5.0), fibre = fb(vec2(u / hw * 2.2 + r.y * 50.0, p.y * 5.0), s + 6.0);
+      float g = exp(-e * e) * smoothstep(1.20, 0.55, t + 0.5 * (lump - 0.5)) * mix(1.15, 0.46, smoothstep(0.0, 0.8, t)); d += g * mix(1.0, 2.6 * smoothstep(0.36, 0.72, 0.6 * lump + 0.4 * fibre), smoothstep(0.08, 0.7, t)) * (0.40 + 0.8 * k.y);
+      halo += exp(-e * e * 0.12) * smoothstep(1.35, 0.5, t) * smoothstep(0.05, 0.4, t) * 0.22; }
+    float bed = fb(vec2(x * 3.6 + 7.0, y * 5.0) + s, s + 8.0), fro = fb(q * vec2(30.0, 22.0) + s, s + 9.0); d += 1.25 * smoothstep(0.14 + 0.70 * bed * bed * 1.6, -0.02, y + 0.16 * (fro - 0.5)) * smoothstep(0.92, 0.30, abs(x) + 0.6 * (bed - 0.5)) * smoothstep(0.18, 0.72, fro);
+    d *= smoothstep(0.0, 0.14, y - 0.12 * fro + 0.04);                                                 // the root is torn as well: cut straight it would look like paper
+  } else { vec2 p = q + w * vec2(0.35, 1.0); float win = pow(max(sin(3.1416 * clamp(p.x, 0.0, 1.0)) * sin(3.1416 * clamp(p.y, 0.0, 1.0)), 0.0), 1.35);
+    float th = fb(vec2(p.x * 15.0, p.y * 2.2) + s, s + 3.0), cl = fb(p * vec2(6.0, 4.0) + s, s + 5.0), fine = fb(vec2(p.x * 44.0, p.y * 7.0) + s, s + 6.0); d = win * (0.10 + 1.1 * smoothstep(0.34, 0.74, th * 0.6 + fine * 0.4)) * smoothstep(0.24, 0.66, cl) * 0.62; halo = win * (0.35 + 0.9 * cl); }
+  gl_FragColor = vec4(min(d, 1.0) * rim, min(halo, 1.0) * rim, 0.0, 1.0); }`;
 // Then the drops: where water is dense they run together, where it is thin each stands alone, so the edge dissolves grain by grain and has no outline.
 // red: water, green: the finest drops, blown furthest, blue: how much water, smooth, for shade and mist.
 const DROPS = COMMON + /* glsl */`uniform sampler2D tTear;
 float grain(vec2 q, vec2 o, float n, float s, float gain, bool far) { vec2 p = q * n, i = floor(p); float a = 0.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 c = i + vec2(x, y); vec3 r = h3(vec3(c + o * 700.0, s)); vec2 m = (c + 0.5 + (r.xy - 0.5) * 0.9) / n; if (any(lessThan(m, vec2(0.004))) || any(greaterThan(m, vec2(0.996)))) continue; vec4 t = texture2D(tTear, (m + o) * 0.5);
     if (r.z > (far ? t.g : t.r) * gain) continue; vec3 k = h3(vec3(c.yx + o.yx * 900.0, s + 5.0)); vec2 d = (q - m) * n; d.y *= 0.62; float z = 0.26 + 0.40 * k.x * k.x; a = max(a, smoothstep(z, z * 0.3, length(d)) * (0.45 + 0.55 * k.y)); } return a; }
-void main() { vec2 o = floor(vUv * 2.0), q = fract(vUv * 2.0); vec4 t = texture2D(tTear, vUv); float core = smoothstep(0.42, 0.95, t.r);
-  float r = max(core * 0.92, max(grain(q, o, 230.0, 1.0, 1.0, false), max(grain(q, o, 150.0, 2.0, 0.55, false), grain(q, o, 84.0, 3.0, 0.10, false)))); gl_FragColor = vec4(r, max(grain(q, o, 230.0, 4.0, 0.22, true), grain(q, o, 120.0, 5.0, 0.030, true)), t.r, 1.0); }`;
+void main() { vec2 o = floor(vUv * 2.0), q = fract(vUv * 2.0); vec4 t = texture2D(tTear, vUv); float core = smoothstep(0.42, 0.95, t.r) * (0.72 + 0.28 * vn(q * vec2(64.0, 40.0), vec2(512.0), 3.0));
+  float r = max(core * 0.92, max(grain(q, o, 330.0, 1.0, 0.95, false), max(grain(q, o, 190.0, 2.0, 0.50, false), grain(q, o, 96.0, 3.0, 0.10, false)))); gl_FragColor = vec4(r, max(grain(q, o, 330.0, 4.0, 0.20, true), grain(q, o, 150.0, 5.0, 0.028, true)), t.r, 1.0); }`;
 export function bake(renderer) {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), scene = new THREE.Scene(), cam = new THREE.Camera(); quad.frustumCulled = false; scene.add(quad);
   const mat = f => new THREE.ShaderMaterial({ uniforms: { tTear: { value: null } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: f, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   const was = renderer.getRenderTarget(), fall = new THREE.WebGLRenderTarget(1024, 1024, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 2 });
   quad.material = mat(FALL); renderer.setRenderTarget(fall); renderer.render(scene, cam); quad.material.dispose();
-  const tear = new THREE.WebGLRenderTarget(1024, 1024, { depthBuffer: false }), torn = new THREE.WebGLRenderTarget(1024, 1024, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
+  const tear = new THREE.WebGLRenderTarget(1024, 1024, { depthBuffer: false }), torn = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 2 });
   quad.material = mat(TEAR); renderer.setRenderTarget(tear); renderer.render(scene, cam); quad.material.dispose(); quad.material = mat(DROPS); quad.material.uniforms.tTear.value = tear.texture; renderer.setRenderTarget(torn); renderer.render(scene, cam); quad.material.dispose(); quad.geometry.dispose(); tear.dispose();
   renderer.setRenderTarget(was); return { fall: fall.texture, torn: torn.texture };
 }
