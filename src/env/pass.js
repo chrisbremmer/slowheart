@@ -5,6 +5,10 @@ geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1,
 const mesh = new THREE.Mesh(geo); mesh.frustumCulled = false; scene.add(mesh); scene.matrixWorldAutoUpdate = false;
 export const pass = (uniforms, fragmentShader, extra = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: 'out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'in vec2 vUv;\n' + fragmentShader, ...extra });
 export function draw(renderer, material, target = null, layer = 0) { renderer.setRenderTarget(target, layer); mesh.material = material; renderer.render(scene, cam); }
+// Asks for the programs of all these at once, so that they are linked side by side instead of one by one at their first use.
+export function ahead(renderer, materials) { const kit = new THREE.Group(); for (const m of materials) kit.add(new THREE.Mesh(geo, m)); renderer.compile(kit, cam); }
+// Waits until they are, and asks the only questions that need an answer. Once drawing has begun each answer would have to wait for all that was drawn before.
+export function settle(renderer, materials) { for (const m of materials) { const p = renderer.properties.get(m).currentProgram; p.getUniforms(); p.getAttributes(); } }
 export const target = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false, generateMipmaps: false, ...o });
 // 32-bit float targets where the device can draw (and add) into them, 16-bit otherwise.
 export function floatType(renderer) { const g = renderer.getContext(); return g.getExtension('EXT_color_buffer_float') && g.getExtension('EXT_float_blend') ? THREE.FloatType : THREE.HalfFloatType; }

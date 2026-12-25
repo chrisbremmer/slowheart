@@ -2,22 +2,23 @@
 import * as THREE from 'three';
 import { LIGHT_UNIFORMS, TILE, Y0, Y1, volV } from './lighting.js';
 import { bakeSky } from './atmosphere.js';
-import { bakeField, FIELD_UNIFORMS } from './cloudfield.js';
+import { bakeField, fieldKit, FIELD_UNIFORMS } from './cloudfield.js';
 import { Wake } from './wake.js';
 import { Clouds } from './clouds.js';
 import { Post } from './post.js';
 import { quality } from './quality.js';
 export class Env {
   constructor(ctx) { this.ctx = ctx; const Q = this.Q = quality(ctx.quality); this.wake = new Wake(ctx); this.clouds = new Clouds(ctx, Q); this.post = new Post(ctx, Q); this.clouds.off = ctx.quality === 'noclouds'; }
+  early() { this.kit = fieldKit(this.ctx.renderer); }
   async build(progress = () => {}) {
     const r = this.ctx.renderer, sky = bakeSky(), L = LIGHT_UNIFORMS;
     L.uSunCol.value.copy(sky.sun); sky.sh.forEach((v, i) => L.uSH.value[i].copy(v)); L.uDeckCol.value.copy(sky.deck); L.tSkyLut.value = sky.texture;
     progress(0.1); await new Promise(ok => setTimeout(ok));
-    const f = this.field = bakeField(r, this.Q); L.tSunVol.value = f.sun; FIELD_UNIFORMS.tMac.value = f.mac; FIELD_UNIFORMS.tFar.value = f.far; FIELD_UNIFORMS.tLobe.value = f.lobe; FIELD_UNIFORMS.tVeil.value = f.veil;
+    const f = this.field = bakeField(r, this.Q, this.kit); L.tSunVol.value = f.sun; FIELD_UNIFORMS.tMac.value = f.mac; FIELD_UNIFORMS.tFar.value = f.far; FIELD_UNIFORMS.tLobe.value = f.lobe; FIELD_UNIFORMS.tVeil.value = f.veil;
     progress(0.8); await new Promise(ok => setTimeout(ok));
     this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.Q.msaa, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
     this.rt.depthTexture.minFilter = this.rt.depthTexture.magFilter = THREE.NearestFilter;
-    this.wake.build(); this.clouds.build(this.rt.depthTexture); this.post.build(this.rt, this.clouds); r.setRenderTarget(null);
+    this.wake.build(); this.post.build(this.rt, this.clouds); this.clouds.build(this.rt, this.post.cirrus.texture); r.setRenderTarget(null);
   }
   // Depth of the solid scene, resolved at the end of each scene pass: while the scene is being drawn this is the last frame's.
   get depthTexture() { return this.rt.depthTexture; }

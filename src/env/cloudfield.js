@@ -4,7 +4,7 @@
 // (optical depth toward the sun) and a sky-openness volume, so the renderer never needs long light marches.
 import * as THREE from 'three';
 import { TILE, Y0, Y1, LIGHT_DIR, GLSL_CAST, GLSL_WARP, volY } from './lighting.js';
-import { pass, draw, target, volume, floatType, mipmap, rng, GLSL_TILE_NOISE } from './pass.js';
+import { pass, ahead, settle, draw, target, volume, floatType, mipmap, rng, GLSL_TILE_NOISE } from './pass.js';
 
 const K = 12, PAD = 112;                                     // smoothing of the union, reach of a lump, metres
 const FX = 256, FY = 64, FLAT = 8;                           // far-distance volume: 64 m. g: heights count FLAT-fold, for level rays
@@ -64,13 +64,14 @@ function growTower(out, r, X, Z, R, H, o = {}) {
   for (let i = 0; i < k; i++) { const a = away + (r() - 0.5) * 2.2, off = R * (0.75 + 0.3 * r()), y = 60 + r() * H * 0.25; let x = X + Math.cos(a) * off + lx * y, z = Z + Math.sin(a) * off + lz * y, yy = y; for (let j = 0; j < 8; j++) { out.push([x, yy, z, 30 + 60 * r(), 1.8 + 1.8 * r(), 1]); x += (r() - 0.3) * 120; z += (r() - 0.5) * 90; yy += (r() - 0.45) * 60; } }
 }
 // Placement is directed near the start, where the opening plays, and elsewhere gathered in families with open sky between them.
+const PLACED = [
+  [-1750, -7450, 1250, 2620, { anvil: 1, wind: 0.25, shear: 0.10 }], [-3900, -5900, 780, 1350, {}], [-1350, -3050, 480, 1020, { lean: 0.5, shear: 0.26 }], [-2300, -4000, 600, 760, {}],
+  [2450, -8000, 850, 1700, { shear: 0.22 }], [2300, -6600, 420, 760, {}], [450, -9300, 560, 1250, {}],
+  [-4000, 900, 1150, 2600, { anvil: 1, wind: 2.2, lean: 2.6, shear: 0.08 }], [-2750, 1750, 560, 1150, {}], [-5200, 200, 560, 1300, {}], [-4300, 2300, 480, 820, {}], [-2600, -1300, 330, 520, {}],
+  [2300, 2500, 620, 1400, { shear: 0.24 }], [3300, 1700, 460, 850, {}],
+];
 export function growTowers() {
-  const r = rng(9043), out = [], list = [
-    [-1750, -7450, 1250, 2620, { anvil: 1, wind: 0.25, shear: 0.10 }], [-3900, -5900, 780, 1350, {}], [-1350, -3050, 480, 1020, { lean: 0.5, shear: 0.26 }], [-2300, -4000, 600, 760, {}],
-    [2450, -8000, 850, 1700, { shear: 0.22 }], [2300, -6600, 420, 760, {}], [450, -9300, 560, 1250, {}],
-    [-4000, 900, 1150, 2600, { anvil: 1, wind: 2.2, lean: 2.6, shear: 0.08 }], [-2750, 1750, 560, 1150, {}], [-5200, 200, 560, 1300, {}], [-4300, 2300, 480, 820, {}], [-2600, -1300, 330, 520, {}],
-    [2300, 2500, 620, 1400, { shear: 0.24 }], [3300, 1700, 460, 850, {}],
-  ];
+  const r = rng(9043), out = [], list = [...PLACED];
   const near = (x, z, a, b) => { let dx = Math.abs(x - a), dz = Math.abs(z - b); dx = Math.min(dx, TILE - dx); dz = Math.min(dz, TILE - dz); return Math.hypot(dx, dz); };
   const hl = Math.hypot(LIGHT_DIR.x, LIGHT_DIR.z), slope = LIGHT_DIR.y / hl, sx = LIGHT_DIR.x / hl, sz = LIGHT_DIR.z / hl;
   // Keep the flight path clear, and most of the lane between it and the sun.
@@ -102,10 +103,10 @@ const NOISE = GLSL_TILE_NOISE;
 const HEAD = 'precision highp float; precision highp sampler3D; layout(location=0) out vec4 o;\n';
 const uvw = `const float TILE = ${TILE.toFixed(1)};\n` + GLSL_WARP;
 
-export function bakeField(renderer, Q) {
-  const [NX, NY] = Q.field, [LX, LY] = Q.light, LN = Q.lobe, F = floatType(renderer), DEEP = F === THREE.FloatType ? 6.5 : 4.4;   // half floats overflow deeper down
-  // Deck height, periodic. r height, g base height, b metres inside the edge of an opening (negative outside).
-  const deck = target(1024, 1024, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+// Every material the field is baked with, linked side by side. Env.early() has this done before anything is built; without it the bake
+// asks for one program after another and waits for each.
+export function fieldKit(renderer) {
+  const F = floatType(renderer), DEEP = F === THREE.FloatType ? 6.5 : 4.4;   // half floats overflow deeper down
   const mDeck = pass({}, HEAD + NOISE + `void main(){ vec2 p = vUv;
     vec2 w = p + 0.010 * vec2(tNoise2(p * 7., 7, 3), tNoise2(p * 7., 7, 4)) + 0.0035 * vec2(tNoise2(p * 31., 31, 5), tNoise2(p * 31., 31, 6));
     // Weather of the deck, kilometres wide: billowing country, smooth lanes, combed rolls, broken fields.
@@ -136,24 +137,13 @@ export function bakeField(renderer, Q) {
     float vale = max(smoothstep(1.2, .55, length((vs - vec2(1500., -160.)) / vec2(520., 1500.))), smoothstep(1.2, .5, length((vs - vec2(820., 520.)) / vec2(700., 300.)))); h = mix(h, .55 * h - 210., vale * smoothstep(-200., 200., pw.y));
     h = mix(h, .65 * h - 42., dive);   // kept at the height of the deck around it
     o = vec4(h, -330. + 70. * tNoise2(w * 17., 17, 31), gap, 1.); }`);
-  draw(renderer, mDeck, deck);
-
-  // Sphere splats: each writes exp(-distance / K), summed, for a smooth union of any number of spheres.
-  const { out: base, anvils } = growTowers(), all = [];
-  for (const s of base) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const x = s[0] + i * TILE, z = s[2] + j * TILE, e = s[3] + PAD; if (x + e > -TILE / 2 && x - e < TILE / 2 && z + e > -TILE / 2 && z - e < TILE / 2) all.push([x, s[1], z, s[3], s[4], s[5]]); }
-  all.sort((a, b) => a[1] - a[3] - b[1] + b[3]);
-  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-  g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(all.flatMap(q => q.slice(0, 4))), 4)); g.setAttribute('aT', new THREE.InstancedBufferAttribute(new Float32Array(all.flatMap(q => q.slice(4))), 2)); g.instanceCount = all.length;
   const mSplat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { uY: { value: 0 } }, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation,
     vertexShader: `in vec4 aS; in vec2 aT; uniform float uY; out vec3 q; flat out vec3 r; void main(){ float dy = (uY - aS.y) * mix(aT.x, 1.0, smoothstep(0.0, ${PAD.toFixed(1)}, abs(uY - aS.y) - aS.w / aT.x)), e = aS.w + ${PAD.toFixed(1)}, h = sqrt(max(e * e - dy * dy, 0.0)); q = vec3(position.xy * h, uY - aS.y); r = vec3(aS.w, aT);
       gl_Position = h > 0.0 ? vec4((aS.xz + position.xy * h) / ${(TILE / 2).toFixed(1)}, 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0); }`,
     fragmentShader: `precision highp float; in vec3 q; flat in vec3 r; layout(location=0) out vec4 o; void main(){ float d = length(q) - r.x;
       if (r.y > 1.01) { vec3 a = q * vec3(1.0, 1.0, r.y) / r.x, b = a * vec3(1.0, 1.0, r.y) / r.x; float k = length(a); d = k * (k - 1.0) / max(length(b), 1e-5); }
       float e = d > ${PAD.toFixed(1)} ? 0.0 : exp(-max(d, -${(DEEP * K).toFixed(1)}) / ${K.toFixed(1)}); o = vec4(e, e * r.z, 0.0, 1.0); }` });
-  const sm = new THREE.Mesh(g, mSplat), ss = new THREE.Scene(), cam = new THREE.Camera(); sm.frustumCulled = false; ss.add(sm);
-  const layer = target(NX, NX, { type: F, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  const mac = volume(NX, NX, NY, { format: THREE.RedFormat });
-  const mRes = pass({ tE: { value: layer.texture }, tDeck: { value: deck.texture }, uY: { value: 0 } }, HEAD + NOISE + `uniform sampler2D tE, tDeck; uniform float uY;
+  const mRes = pass({ tE: { value: null }, tDeck: { value: null }, uY: { value: 0 } }, HEAD + NOISE + `uniform sampler2D tE, tDeck; uniform float uY;
     void main(){ vec2 e = vec2(1. / 1024., 0.); vec4 k = texture(tDeck, vUv); float h = k.r;
       vec2 g = vec2(texture(tDeck, vUv + e.xy).r - texture(tDeck, vUv - e.xy).r, texture(tDeck, vUv + e.yx).r - texture(tDeck, vUv - e.yx).r) / 32.;
       float d = (uY - h) / sqrt(1. + min(dot(g, g), 9.));
@@ -164,29 +154,74 @@ export function bakeField(renderer, Q) {
       float E = texture(tE, vUv).r + exp(-clamp(d, -80., 200.) / ${K.toFixed(1)}); d = -${K.toFixed(1)} * log(max(E, 1e-6));
       float b = k.g - uY, s = clamp(.5 + .5 * (d - b) / 60., 0., 1.); d = mix(b, d, s) + 60. * s * (1. - s);
       o = vec4((d - (${D_LO.toFixed(1)})) / ${(D_HI - D_LO).toFixed(1)}); }`);
-  for (let i = 0; i < NY; i++) {
-    const y = volY((i + 0.5) / NY); mSplat.uniforms.uY.value = mRes.uniforms.uY.value = y;
-    renderer.setRenderTarget(layer); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(ss, cam); draw(renderer, mRes, mac, i);
-  }
-
-  // Far distances: relax a coarse volume so empty space can be crossed in a few long steps.
-  let a = volume(FX, FX, FY, { type: THREE.HalfFloatType }), b = volume(FX, FX, FY, { type: THREE.HalfFloatType });
-  const soft = target(FX, FX, { type: F, format: THREE.RGFormat });
-  const mF0 = pass({ t: { value: mac.texture }, tS: { value: soft.texture }, uZ: { value: 0 } }, HEAD + NOISE + uvw + `uniform sampler3D t; uniform sampler2D tS; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
+  const mF0 = pass({ t: { value: null }, tS: { value: null }, uZ: { value: 0 } }, HEAD + NOISE + uvw + `uniform sampler3D t; uniform sampler2D tS; uniform float uZ; void main(){ float m = 1.; for (int k = 0; k < 27; k++) { vec3 q = vec3(k % 3, (k / 3) % 3, k / 9) - 1.; m = min(m, textureLod(t, vec3(vUv, uZ) + q * vec3(1. / ${FX}., 1. / ${FX}., 1. / ${FY}.) * 0.4, 0.).r); }
     m = m * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; // b: how smooth and veiled the cloud is here. Towers are always crisp; the deck drifts between lumpy and silky over kilometres.
     vec2 p = vUv; float lane = tNoise2(vec2(24. * p.x - 16. * p.y, 8. * p.x + 8. * p.y) + .8 * tNoise2(p * 13., 13, 64), 8, 63), s = .5 + 1.5 * lane + 1.5 * tNoise2(p * 11., 11, 61) + .7 * tNoise2(p * 27., 27, 62); s = smoothstep(.42, .95, s) * mix(.42, .85, smoothstep(190., 60., volY(uZ))); vec2 e = texture(tS, vUv).rg; s = max(s, e.g / max(e.r, 1e-5) * smoothstep(.0005, .01, e.r));
     o = m > 108. ? vec4(3000., 9000., s, 0.) : vec4(m, m, s, 0.); }`);
   const mF1 = pass({ t: { value: null }, uZ: { value: 0 }, uS: { value: 1 } }, HEAD + uvw + `uniform sampler3D t; uniform float uZ, uS; void main(){ vec2 m = vec2(1e9); ivec3 c = ivec3(ivec2(gl_FragCoord.xy), int(uZ));
     for (int k = 0; k < 27; k++) { ivec3 q = (ivec3(k % 3, (k / 3) % 3, k / 9) - 1) * int(uS), n = c + q; if (n.z < 0 || n.z >= ${FY}) continue; n.xy = (n.xy + ${FX * 4}) % ${FX}; vec3 l = vec3(q) * vec3(${TILE / FX}., ${TILE / FX}., 1.); l.z = volY((float(n.z) + .5) / ${FY}.) - volY((float(c.z) + .5) / ${FY}.); m = min(m, texelFetch(t, n, 0).rg + vec2(length(l), length(l * vec3(1., 1., ${FLAT}.)))); } o = vec4(m, texelFetch(t, c, 0).b, 0.); }`);
-  for (let z = 0; z < FY; z++) { mF0.uniforms.uZ.value = (z + 0.5) / FY; mSplat.uniforms.uY.value = volY((z + 0.5) / FY); renderer.setRenderTarget(soft); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(ss, cam); draw(renderer, mF0, a, z); }
+  const mT0 = pass({ t: { value: null }, uZ: { value: 0 }, uD: { value: new THREE.Vector3() } }, HEAD + uvw + `uniform sampler3D t; uniform float uZ; uniform vec3 uD; void main(){ float s = 0.; for (int k = 0; k < 3; k++) { vec3 e = uD * (float(k) + .5) / 3., c = vec3(vUv + e.xz / TILE, volV(volY(uZ) + e.y)); s += c.z > 1. ? 0. : smoothstep(6., -26., textureLod(t, c, 0.).r * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}); } o = vec4(s / 3. * length(uD) * ${SIGMA}); }`);
+  const mT1 = pass({ t: { value: null }, uZ: { value: 0 }, uD: { value: new THREE.Vector3() } }, HEAD + uvw + `uniform sampler3D t; uniform float uZ; uniform vec3 uD; void main(){ vec3 c = vec3(vUv, uZ), n = vec3(vUv + uD.xz / TILE, volV(volY(uZ) + uD.y)); o = vec4(textureLod(t, c, 0.).r + (n.z > 1. ? 0. : textureLod(t, n, 0.).r)); }`);
+  const mAdd = pass({ t: { value: null }, tS: { value: null }, uZ: { value: 0 }, uW: { value: 1 } }, HEAD + `uniform sampler3D t, tS; uniform float uZ, uW; void main(){ vec3 c = vec3(vUv, uZ); o = vec4(textureLod(tS, c, 0.).r + uW * exp(-.30 * textureLod(t, c, 0.).r)); }`);
+  const mLobe = pass({ uZ: { value: 0 } }, HEAD + NOISE + `uniform float uZ; void main(){ vec3 p = vec3(vUv, uZ);
+    vec3 w = p + .035 * vec3(tNoise(p * 5., 5, 1), tNoise(p * 5., 5, 2), tNoise(p * 5., 5, 3)) + .012 * vec3(tNoise(p * 13., 13, 4), tNoise(p * 13., 13, 5), tNoise(p * 13., 13, 6));
+    float b = .56 * tBump(w * 4., 4, 7) + .29 * tBump(w * 9., 9, 8) + .15 * tBump(w * 19., 19, 9);
+    float f = .5 + .55 * tNoise(w * 6., 6, 14) + .4 * tNoise(w * 13., 13, 15) + .25 * tNoise(w * 27., 27, 16);
+    o = vec4(b, f, .5 + .9 * tNoise(p * 2., 2, 17) + .4 * tNoise(p * 5., 5, 18), 1.); }`);
+  const mPack = pass({ t: { value: null }, tN: { value: null }, tS: { value: null }, tL: { value: null }, uZ: { value: 0 }, uD: { value: LIGHT_DIR } }, HEAD + NOISE + uvw + GLSL_CAST + `uniform sampler3D t, tS, tN, tL; uniform float uZ; uniform vec3 uD; void main(){ vec3 c = vec3(vUv, uZ); float d = textureLod(t, c, 0.).r;
+    float y = volY(uZ); vec2 g = fract(vUv - uD.xz / uD.y * y / TILE), w = (g - .5) * TILE; float k = smoothstep(1.2, .7, length((w - vec2(0., -4700.)) / vec2(1900., 1250.))) * smoothstep(190., 80., y) * smoothstep(-.10, .10, tNoise2(g * 23., 23, 101) + .4 * tNoise2(g * 61., 61, 102) + .04); d = mix(d, min(d, textureLod(tN, c, 0.).r), k);
+    // Behind the start the shadows of banks nearer the sun are part of the solid light.
+    vec3 q = vec3(w.x, y, w.y), jw = vec3(tNoise(q / 260. + 40., 256, 105), 0., 0.) * 2.2;
+    d += 26. * castShade(tL, vec3((vUv.x - .5) * TILE, y, (vUv.y - .5) * TILE), jw) * smoothstep(-330., 60., (vUv.y - .5) * TILE) * smoothstep(7900., 6800., (vUv.y - .5) * TILE); o = vec4(exp(-.10 * d), textureLod(tS, c, 0.).r, 0., 1.); }`);
+  const mTop = pass({ t: { value: null }, tL: { value: null }, uZ: { value: 0 } }, HEAD + uvw + `uniform sampler3D t, tL; uniform float uZ; const mat3 LR = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.0, 0.48, 0.64, 0.60);
+    void main(){ float d = textureLod(t, vec3(vUv, uZ), 0.).r * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; if (d < 45.) { vec3 p = vec3((vUv.x - .5) * TILE, volY(uZ), (vUv.y - .5) * TILE); vec4 n = textureLod(tL, LR * p / 384., 2.5); d -= 52. * (.55 + .75 * n.b) * (n.r - ${LOBE_MEAN}) + 8.; }
+    o = vec4(clamp(.5 - d / 128., 0., 1.)); }`);   // with the big lobes, and a little margin for the small ones
+  const ANVILS = PLACED.filter(t => t[4].anvil).length;
+  const mVeil = pass({ uA: { value: null } }, HEAD + NOISE + `uniform vec4 uA[${ANVILS}]; void main(){ vec2 p = (vUv - .5) * ${TILE.toFixed(1)}; float T = 0.; vec2 u = vUv;
+    p += 620. * vec2(tNoise2(u * 11., 11, 81), tNoise2(u * 11., 11, 82)) + 330. * vec2(tNoise2(u * 27., 27, 83), tNoise2(u * 27., 27, 84)) + 150. * vec2(tNoise2(u * 61., 61, 85), tNoise2(u * 61., 61, 86)) + 80. * vec2(tNoise2(u * 143., 143, 87), tNoise2(u * 143., 143, 88));
+    for (int i = 0; i < ${ANVILS}; i++) { vec4 a = uA[i]; vec2 d = p - a.xy; d -= ${TILE.toFixed(1)} * round(d / ${TILE.toFixed(1)}); vec2 c = vec2(cos(a.w), sin(a.w)); float x = dot(d, c) / a.z, y = (d.y * c.x - d.x * c.y) / a.z;
+      float along = x < 0. ? length(vec2(x / .95, y / .95)) : 0., wide = .95 + .42 * max(x, 0.), e = x < 0. ? 1. - along : (1. - abs(y) / wide) * smoothstep(5.2, 1.2, x);
+      float fib = 1.2 * tNoise(vec3(x * 1.1, y * 3.1, 3.), 64, 91) + .7 * tNoise(vec3(x * 2.3, y * 8.3, 5.), 128, 92) + .4 * tNoise(vec3(x * 7., y * 19., 5.), 128, 93);
+      e += fib * .42 * smoothstep(-.4, 1.6, x + 1.) * smoothstep(-.12, .25, e); T = max(T, smoothstep(.02, .85, e)); }
+    o = vec4(T); }`);
+  const all = { mDeck, mSplat, mRes, mF0, mF1, mT0, mT1, mAdd, mLobe, mPack, mVeil, mTop }; ahead(renderer, Object.values(all)); return { F, all };
+}
+
+export function bakeField(renderer, Q, { F, all } = fieldKit(renderer)) {
+  const { mDeck, mSplat, mRes, mF0, mF1, mT0, mT1, mAdd, mLobe, mPack, mVeil, mTop } = all; settle(renderer, Object.values(all));
+  const [NX, NY] = Q.field, [LX, LY] = Q.light, LN = Q.lobe;
+  // Deck height, periodic. r height, g base height, b metres inside the edge of an opening (negative outside).
+  const deck = target(1024, 1024, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+  draw(renderer, mDeck, deck);
+
+  // Sphere splats: each writes exp(-distance / K), summed, for a smooth union of any number of spheres.
+  const { out: base, anvils } = growTowers(), flat = [], H = TILE / 2;
+  for (const s of base) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const x = s[0] + i * TILE, z = s[2] + j * TILE, e = s[3] + PAD; if (x + e > -H && x - e < H && z + e > -H && z - e < H) flat.push(x, s[1], z, s[3], s[4], s[5]); }
+  // In the order of their feet, so that a layer leaves out whatever starts above it. One number holds the foot, to a millionth of a metre, and the place in the list.
+  const n = flat.length / 6, PLACE = 2 ** 19, order = new Float64Array(n), foot = new Float64Array(n), aS = new Float32Array(n * 4), aT = new Float32Array(n * 2);
+  for (let k = 0; k < n; k++) order[k] = Math.round((flat[k * 6 + 1] - flat[k * 6 + 3] + 4096) * 2 ** 20) * PLACE + k;
+  order.sort(); for (let k = 0; k < n; k++) { const q = (order[k] % PLACE) * 6; aS[k * 4] = flat[q]; aS[k * 4 + 1] = flat[q + 1]; aS[k * 4 + 2] = flat[q + 2]; aS[k * 4 + 3] = flat[q + 3]; aT[k * 2] = flat[q + 4]; aT[k * 2 + 1] = flat[q + 5]; foot[k] = flat[q + 1] - flat[q + 3]; }
+  const below = y => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (foot[m] < y) a = m + 1; else b = m; } return a; };
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('aS', new THREE.InstancedBufferAttribute(aS, 4)); g.setAttribute('aT', new THREE.InstancedBufferAttribute(aT, 2));
+  const sm = new THREE.Mesh(g, mSplat), ss = new THREE.Scene(), cam = new THREE.Camera(); sm.frustumCulled = false; ss.add(sm);
+  const layer = target(NX, NX, { type: F, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const mac = volume(NX, NX, NY, { format: THREE.RedFormat }); mRes.uniforms.tE.value = layer.texture; mRes.uniforms.tDeck.value = deck.texture;
+  for (let i = 0; i < NY; i++) {
+    const y = volY((i + 0.5) / NY); mSplat.uniforms.uY.value = mRes.uniforms.uY.value = y; g.instanceCount = below(y + PAD + 1);
+    renderer.setRenderTarget(layer); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(ss, cam); draw(renderer, mRes, mac, i);
+  }
+
+  // Far distances: relax a coarse volume so empty space can be crossed in a few long steps.
+  let a = volume(FX, FX, FY, { type: THREE.HalfFloatType }), b = volume(FX, FX, FY, { type: THREE.HalfFloatType });
+  const soft = target(FX, FX, { type: F, format: THREE.RGFormat }); mF0.uniforms.t.value = mac.texture; mF0.uniforms.tS.value = soft.texture;
+  for (let z = 0; z < FY; z++) { mF0.uniforms.uZ.value = (z + 0.5) / FY; mSplat.uniforms.uY.value = volY((z + 0.5) / FY); g.instanceCount = below(volY((z + 0.5) / FY) + PAD + 1); renderer.setRenderTarget(soft); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(ss, cam); draw(renderer, mF0, a, z); }
   for (const s of [32, 16, 8, 4, 2, 1, 1]) { mF1.uniforms.t.value = a.texture; mF1.uniforms.uS.value = s; for (let z = 0; z < FY; z++) { mF1.uniforms.uZ.value = z; draw(renderer, mF1, b, z); } [a, b] = [b, a]; }
   b.dispose();
 
   // Optical depth along a direction by doubling: depth over 2L is depth over L here plus depth over L one stride further on.
   const f16 = { format: THREE.RedFormat, type: THREE.HalfFloatType }; let p = volume(LX, LX, LY, f16), q = volume(LX, LX, LY, f16), sum = volume(LX, LX, LY, f16), sum2 = volume(LX, LX, LY, f16), sun = volume(LX, LX, LY, { format: THREE.RGFormat });
-  const mT0 = pass({ t: { value: mac.texture }, uZ: { value: 0 }, uD: { value: new THREE.Vector3() } }, HEAD + uvw + `uniform sampler3D t; uniform float uZ; uniform vec3 uD; void main(){ float s = 0.; for (int k = 0; k < 3; k++) { vec3 e = uD * (float(k) + .5) / 3., c = vec3(vUv + e.xz / TILE, volV(volY(uZ) + e.y)); s += c.z > 1. ? 0. : smoothstep(6., -26., textureLod(t, c, 0.).r * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}); } o = vec4(s / 3. * length(uD) * ${SIGMA}); }`);
-  const mT1 = pass({ t: { value: null }, uZ: { value: 0 }, uD: { value: new THREE.Vector3() } }, HEAD + uvw + `uniform sampler3D t; uniform float uZ; uniform vec3 uD; void main(){ vec3 c = vec3(vUv, uZ), n = vec3(vUv + uD.xz / TILE, volV(volY(uZ) + uD.y)); o = vec4(textureLod(t, c, 0.).r + (n.z > 1. ? 0. : textureLod(t, n, 0.).r)); }`);
-  const mAdd = pass({ t: { value: null }, tS: { value: null }, uZ: { value: 0 }, uW: { value: 1 } }, HEAD + `uniform sampler3D t, tS; uniform float uZ, uW; void main(){ vec3 c = vec3(vUv, uZ); o = vec4(textureLod(tS, c, 0.).r + uW * exp(-.30 * textureLod(t, c, 0.).r)); }`);
+  mT0.uniforms.t.value = mac.texture;
   const each = (m, rt) => { for (let z = 0; z < LY; z++) { m.uniforms.uZ.value = (z + 0.5) / LY; draw(renderer, m, rt, z); } };
   const depth = (dir, len, passes) => { mT0.uniforms.uD.value.copy(dir).multiplyScalar(len); each(mT0, p); for (let i = 0; i < passes; i++) { mT1.uniforms.t.value = p.texture; mT1.uniforms.uD.value.copy(dir).multiplyScalar(len * 2 ** i); each(mT1, q); [p, q] = [q, p]; } };
   for (let z = 0; z < LY; z++) { renderer.setRenderTarget(sum, z); renderer.clear(); }
@@ -194,37 +229,18 @@ export function bakeField(renderer, Q) {
   for (const [x, y, z, w] of dirs) { depth(new THREE.Vector3(x, y, z).normalize(), 36, 4); mAdd.uniforms.t.value = p.texture; mAdd.uniforms.tS.value = sum.texture; mAdd.uniforms.uW.value = w; each(mAdd, sum2); [sum, sum2] = [sum2, sum]; }
   // Lobes: three octaves of packed round bumps (r), wisps (g), slow variation (b).
   const lobe = volume(LN, LN, LN, { minFilter: THREE.LinearMipmapLinearFilter }, THREE.RepeatWrapping);
-  const mLobe = pass({ uZ: { value: 0 } }, HEAD + NOISE + `uniform float uZ; void main(){ vec3 p = vec3(vUv, uZ);
-    vec3 w = p + .035 * vec3(tNoise(p * 5., 5, 1), tNoise(p * 5., 5, 2), tNoise(p * 5., 5, 3)) + .012 * vec3(tNoise(p * 13., 13, 4), tNoise(p * 13., 13, 5), tNoise(p * 13., 13, 6));
-    float b = .56 * tBump(w * 4., 4, 7) + .29 * tBump(w * 9., 9, 8) + .15 * tBump(w * 19., 19, 9);
-    float f = .5 + .55 * tNoise(w * 6., 6, 14) + .4 * tNoise(w * 13., 13, 15) + .25 * tNoise(w * 27., 27, 16);
-    o = vec4(b, f, .5 + .9 * tNoise(p * 2., 2, 17) + .4 * tNoise(p * 5., 5, 18), 1.); }`);
   for (let z = 0; z < LN; z++) { mLobe.uniforms.uZ.value = (z + 0.5) / LN; draw(renderer, mLobe, lobe, z); }
   mipmap(renderer, lobe);
   // Past the breach the great towers would leave the whole deck in shade for kilometres. There the light finds gaps between them:
   // in patches, each followed down its own beam, only cloud within 2 km casts a shadow.
   depth(LIGHT_DIR, 32, 6); [p, sum2] = [sum2, p]; depth(LIGHT_DIR, 32, 8);
-  const mPack = pass({ t: { value: p.texture }, tN: { value: sum2.texture }, tS: { value: sum.texture }, tL: { value: lobe.texture }, uZ: { value: 0 }, uD: { value: LIGHT_DIR } }, HEAD + NOISE + uvw + GLSL_CAST + `uniform sampler3D t, tS, tN, tL; uniform float uZ; uniform vec3 uD; void main(){ vec3 c = vec3(vUv, uZ); float d = textureLod(t, c, 0.).r;
-    float y = volY(uZ); vec2 g = fract(vUv - uD.xz / uD.y * y / TILE), w = (g - .5) * TILE; float k = smoothstep(1.2, .7, length((w - vec2(0., -4700.)) / vec2(1900., 1250.))) * smoothstep(190., 80., y) * smoothstep(-.10, .10, tNoise2(g * 23., 23, 101) + .4 * tNoise2(g * 61., 61, 102) + .04); d = mix(d, min(d, textureLod(tN, c, 0.).r), k);
-    // Behind the start the shadows of banks nearer the sun are part of the solid light.
-    vec3 q = vec3(w.x, y, w.y), jw = vec3(tNoise(q / 260. + 40., 256, 105), 0., 0.) * 2.2;
-    d += 26. * castShade(tL, vec3((vUv.x - .5) * TILE, y, (vUv.y - .5) * TILE), jw) * smoothstep(-330., 60., (vUv.y - .5) * TILE) * smoothstep(7900., 6800., (vUv.y - .5) * TILE); o = vec4(exp(-.10 * d), textureLod(tS, c, 0.).r, 0., 1.); }`);
-  each(mPack, sun);
+  mPack.uniforms.t.value = p.texture; mPack.uniforms.tN.value = sum2.texture; mPack.uniforms.tS.value = sum.texture; mPack.uniforms.tL.value = lobe.texture; each(mPack, sun);
   // The high veil: anvils blown off the tallest crowns, seen as one thin sheet of ice far above. r: thickness, 0 to 1.
   const veil = target(1024, 1024, { type: THREE.UnsignedByteType, format: THREE.RedFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
-  const mVeil = pass({ uA: { value: anvils.map(a => new THREE.Vector4(...a)) } }, HEAD + NOISE + `uniform vec4 uA[${anvils.length}]; void main(){ vec2 p = (vUv - .5) * ${TILE.toFixed(1)}; float T = 0.; vec2 u = vUv;
-    p += 620. * vec2(tNoise2(u * 11., 11, 81), tNoise2(u * 11., 11, 82)) + 330. * vec2(tNoise2(u * 27., 27, 83), tNoise2(u * 27., 27, 84)) + 150. * vec2(tNoise2(u * 61., 61, 85), tNoise2(u * 61., 61, 86)) + 80. * vec2(tNoise2(u * 143., 143, 87), tNoise2(u * 143., 143, 88));
-    for (int i = 0; i < ${anvils.length}; i++) { vec4 a = uA[i]; vec2 d = p - a.xy; d -= ${TILE.toFixed(1)} * round(d / ${TILE.toFixed(1)}); vec2 c = vec2(cos(a.w), sin(a.w)); float x = dot(d, c) / a.z, y = (d.y * c.x - d.x * c.y) / a.z;
-      float along = x < 0. ? length(vec2(x / .95, y / .95)) : 0., wide = .95 + .42 * max(x, 0.), e = x < 0. ? 1. - along : (1. - abs(y) / wide) * smoothstep(5.2, 1.2, x);
-      float fib = 1.2 * tNoise(vec3(x * 1.1, y * 3.1, 3.), 64, 91) + .7 * tNoise(vec3(x * 2.3, y * 8.3, 5.), 128, 92) + .4 * tNoise(vec3(x * 7., y * 19., 5.), 128, 93);
-      e += fib * .42 * smoothstep(-.4, 1.6, x + 1.) * smoothstep(-.12, .25, e); T = max(T, smoothstep(.02, .85, e)); }
-    o = vec4(T); }`);
-  draw(renderer, mVeil, veil);
+  mVeil.uniforms.uA.value = anvils.map(a => new THREE.Vector4(...a)); draw(renderer, mVeil, veil);
   // For play: the solid read back once at 32 m x 28 m, and from it the top of the cloud you would land on (not of an anvil overhead).
   const HN = 512, HY = 72, solid = new Uint8Array(HN * HN * HY), row = new Uint8Array(HN * HN * 4), slice = target(HN, HN, { type: THREE.UnsignedByteType }), height = new Float32Array(HN * HN);
-  const mTop = pass({ t: { value: mac.texture }, tL: { value: lobe.texture }, uZ: { value: 0 } }, HEAD + uvw + `uniform sampler3D t, tL; uniform float uZ; const mat3 LR = mat3(0.36, 0.48, -0.80, -0.80, 0.60, 0.0, 0.48, 0.64, 0.60);
-    void main(){ float d = textureLod(t, vec3(vUv, uZ), 0.).r * ${(D_HI - D_LO).toFixed(1)} + ${D_LO.toFixed(1)}; if (d < 45.) { vec3 p = vec3((vUv.x - .5) * TILE, volY(uZ), (vUv.y - .5) * TILE); vec4 n = textureLod(tL, LR * p / 384., 2.5); d -= 52. * (.55 + .75 * n.b) * (n.r - ${LOBE_MEAN}) + 8.; }
-    o = vec4(clamp(.5 - d / 128., 0., 1.)); }`);   // with the big lobes, and a little margin for the small ones
+  mTop.uniforms.t.value = mac.texture; mTop.uniforms.tL.value = lobe.texture;
   for (let z = 0; z < HY; z++) { mTop.uniforms.uZ.value = (z + 0.5) / HY; draw(renderer, mTop, slice); renderer.readRenderTargetPixels(slice, 0, 0, HN, HN, row); for (let i = 0, o = z * HN * HN; i < HN * HN; i++) solid[o + i] = row[i * 4]; }
   for (let i = 0; i < HN * HN; i++) {
     let h = Y0, open = 0;
@@ -232,5 +248,5 @@ export function bakeField(renderer, Q) {
     height[i] = h;
   }
   renderer.setRenderTarget(null); [layer, p, q, sum, sum2, slice, soft, deck].forEach(t => t.dispose()); [mDeck, mSplat, mRes, mF0, mF1, mT0, mT1, mAdd, mPack, mLobe, mTop, mVeil].forEach(m => m.dispose()); g.dispose();
-  return { mac: mac.texture, far: a.texture, sun: sun.texture, lobe: lobe.texture, veil: veil.texture, height, solid, HN, HY, spheres: all.length };
+  return { mac: mac.texture, far: a.texture, sun: sun.texture, lobe: lobe.texture, veil: veil.texture, height, solid, HN, HY, spheres: n };
 }

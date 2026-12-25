@@ -63,8 +63,6 @@ export class History {
     for (let i = COL_F * 4; i < C; i += 8) { r[i] += b[i + 4] * ahead; r[i + 1] += b[i + 5] * ahead; r[i + 2] += b[i + 6] * ahead; } this.put(this.k + 1, r);
     this.t = t; this.uniforms.uNow.value = t;
   }
-  // Crossing of the cloud top at time tb on the CPU, as crossAt() below: place on the body, strength, height, speed.
-  crossed(which, tb, o) { const r = Math.round(tb * HZ), A = (((r % ROWS) + ROWS) % ROWS) * C + (COL_X + which) * 4, d = this.data; o[0] = d[A]; o[1] = d[A + 1]; o[2] = d[A + 2]; o[3] = d[A + 3]; return o; }
   // The same lookup on the CPU: centre line position, velocity and dryness at body place s, time tb.
   at(s, tb, o) {
     const f = clamp(s, 0, 1) * (N - 1), i = Math.min(Math.floor(f), N - 2), g = f - i, q = tb * HZ, r0 = Math.floor(q), e = q - r0, d = this.data, A = (((r0 % ROWS) + ROWS) % ROWS) * C, B = ((((r0 + 1) % ROWS) + ROWS) % ROWS) * C, V = COL_V * 4;
@@ -87,7 +85,7 @@ vec4 crossAt(int which, float tb) { float e; ivec2 y = hrow(max(tb, uSince), e);
 float dryAt(float s, float tb) { float e; ivec2 y = hrow(max(tb, uSince), e); return tb < uSince ? -1.0 : hx(int(clamp(s, 0.0, 1.0) * ${(N - 1).toFixed(1)}), y, e).w; }
 vec4 finAt(float fin, float u, float tb, out vec3 vel) { float e; ivec2 y = hrow(max(tb, uSince), e); float f = clamp(u, 0.0, 0.999) * ${(FIN_PTS - 1).toFixed(1)}; int j = int(f), c = ${COL_F} + (int(fin) * ${FIN_PTS} + j) * 2; f -= float(j); vel = mix(hx(c + 1, y, e), hx(c + 3, y, e), f).xyz; vec4 p = mix(hx(c, y, e), hx(c + 2, y, e), f); if (tb < uSince) p.w = -1.0; return p; }
 // How hard it pours, by seconds since that part came out of the cloud.
-float pour(float dry) { return smoothstep(0.0, 0.35, dry) * (0.95 * exp(-dry / 5.0) + 0.13 * exp(-dry / 16.0)); }
+float pour(float dry) { return smoothstep(0.0, 0.35, dry) * (0.80 * exp(-dry / 6.5) + 0.30 * exp(-dry / 18.0)); }
 // Way travelled after a seconds with drag k, from velocity v0. Heavy water keeps its forward speed longer than its fall would
 // suggest (it drags the air along), so the drag along the flight is a share h of k. That keeps falls hanging under the animal.
 const vec3 AIR = vec3(1.6, 0.0, -0.9);

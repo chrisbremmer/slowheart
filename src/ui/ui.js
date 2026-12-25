@@ -10,15 +10,19 @@ const JUMPS = ['glide', 'shape', 'breach-start', 'breach-apex', 'breach-fall', '
 // What the hands are on decides the hint. ctx.input.device names the last one used.
 const HOLD = { mouse: 'Hold the left button to boost', keys: 'Hold Shift to boost', touch: 'Hold the right side to boost', pad: 'Hold A to boost' };
 const CHARGE = 'It fills slowly by itself, and much faster close over the cloud tops or close by the creature. Hitting the creature spills some.';
-const REFILL = 'Skim the cloud tops to fill it faster', LOW = 0.2; // shown while there is less boost than this, until the player has filled it once
+const REFILL = 'Skim the cloud tops to fill it faster', LOW = 0.2; // shown while there is less boost than this, until the player has filled it once, and for a while after a press that did nothing
+const SKIMMED = 0.4;  // of FAST: less is not worth a word
+const WORTH = 0.05;   // boost a second from skimming itself. What the air gives alone is neither called filling nor does it teach how to fill
 const CONTROLS = {
-  mouse: [['Steer', 'Mouse, arrow keys or W A S D'], ['Boost', 'Hold the left button or Shift. ' + CHARGE], ['Pause', 'Escape']],
-  touch: [['Steer', 'Drag on the left side'], ['Boost', 'Hold the right side. ' + CHARGE]],
-  pad: [['Steer', 'Left stick'], ['Boost', 'Hold A or the right trigger. ' + CHARGE], ['Pause', 'Start']],
+  mouse: [['Steer', 'Mouse, arrow keys or W A S D'], ['Boost', 'Hold the left button or Shift'], ['Pause', 'Escape']],
+  touch: [['Steer', 'Drag on the left side'], ['Boost', 'Hold the right side']],
+  pad: [['Steer', 'Left stick'], ['Boost', 'Hold A or the right trigger'], ['Pause', 'Start']],
 };
 const START = { mouse: 'Click or press Enter to fly', touch: 'Tap to fly', pad: 'Press A to fly' };
 const SOUND = { touch: 'Tap for sound' }, SOUND_ELSE = 'Click or press a key for sound';
 const NOTE = 'slowheart.note';   // set once the phone note has been closed
+const TEACH = 25;   // seconds of flight
+const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i; // a browser that draws without a graphics card names one of these
 const FAST = 0.16;   // boost gained per second that counts as filling at full tilt
 const PHASE = { glide: 'Quiet flight', shape: 'Something below', breach: 'Breach', free: 'Free flight' };
 
@@ -26,7 +30,7 @@ export class Ui {
   constructor(ctx) {
     this.ctx = ctx; ctx.settings ||= loadSettings();
     this.builtQuality = ctx.settings.quality;   // ctx.quality is settled in main.js, before any part is made
-    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = this.knowsFill = false; this.gained = 0; this.spills = 0; this.spilled = 0; this.cue = 0; this.cued = -1; this.silent = 0; this.hintLeft = 14; this.noteLeft = 0;
+    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = this.knowsFill = false; this.gained = 0; this.spills = 0; this.spilled = 0; this.cue = 0; this.cued = -1; this.silent = 0; this.denied = 0; this.noteLeft = 0;
     this.frames = new Float32Array(90); this.frameAt = 0; this.lastNow = 0;
     this.touch = matchMedia('(pointer: coarse)').matches; this.phone = this.touch && Math.min(screen.width, screen.height) < 600; this.hasPad = false; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
   }
@@ -46,6 +50,8 @@ export class Ui {
     else if (gl.getSyncParameter(this.fence, gl.SYNC_STATUS) === gl.SIGNALED || ++this.waiting > 300) { gl.deleteSync(this.fence); this.waiting = 0; this.lift(); }
   }
   lift() {
+    // Asked only now: while the page loads, a question to the graphics card waits for everything it was given before, which is seconds.
+    if (SOFT.test(this.card())) this.buildNote('This browser draws without its graphics card, so the flight will crawl. Turn on hardware acceleration in its settings.');
     const load = $('load'); window.shBoot.clear(); window.shBoot.ready = true; $('wait').hidden = true; this.menu.hidden = false; this.go.focus({ preventScroll: true, focusVisible: false });
     load.className = 'gone'; setTimeout(() => { load.hidden = true; }, 950);
   }
@@ -65,9 +71,10 @@ export class Ui {
     document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); addEventListener('blur', away);
     document.addEventListener('pointerlockchange', () => { const on = !!document.pointerLockElement; document.body.classList.toggle('locked', on); if (!on) away(); });
     document.addEventListener('fullscreenchange', () => this.syncFull());
-    // A resize clears the canvas, and nothing redraws it while the game is paused. A few frames let the clouds settle again.
+    // A new size or picture quality starts the clouds afresh, and nothing redraws them while the game is paused. A few frames let them settle again.
     let settle = 0; const redraw = () => { if (!game.paused || settle-- <= 0) { settle = 0; return; } this.ctx.env.render(this.ctx.scene, this.ctx.camera); requestAnimationFrame(redraw); };
-    addEventListener('resize', () => { if (!game.paused) return; const idle = !settle; settle = 40; if (idle) requestAnimationFrame(redraw); });
+    const again = () => { if (!game.paused) return; const idle = !settle; settle = 40; if (idle) requestAnimationFrame(redraw); };
+    addEventListener('resize', again); events.addEventListener('settings', e => { if (e.key === 'quality') again(); });
     renderer.domElement.addEventListener('webglcontextlost', () => {
       this.hidePanel(); window.SH?.run(false); this.hud.hidden = this.dusk.hidden = this.aim.hidden = true; this.stop.hidden = true; this.numbers.hidden = true; this.say(''); this.menu.hidden = true;
       window.shBoot.fail('The graphics card let go of the game.', 'This can happen when the computer sleeps or another program needs the card. Reloading brings the sky back.', true);
@@ -84,22 +91,32 @@ export class Ui {
     if (this.phone) this.buildPhoneNote();
     this.writeControls();
     $('front').append(this.menu);
+    // The shade is as large as the words need, whatever the screen and the lettering.
+    const fit = new ResizeObserver(() => { const m = this.menu.getBoundingClientRect(), s = this.steer.getBoundingClientRect(), put = (k, v) => $('shade').style.setProperty(k, Math.round(v) + 'px'); if (m.height) put('--words', innerHeight - m.top); if (s.width) put('--reach', s.right); }); fit.observe(this.menu); fit.observe(this.steer);
     // The whole picture is the button; the plate is there for the eye and the keyboard. A click event, so sound and mouse capture are allowed.
-    $('front').addEventListener('click', e => { this.begin(); this.grab(e); }); $('front').classList.add('live');
+    // A click without a pointer (detail 0) is a key, or a pad, which begin() knows by itself.
+    $('front').addEventListener('click', e => { if (!e.detail && !this.touch) this.ctx.input.use('keys'); this.begin(); this.grab(e); }); $('front').classList.add('live');
   }
   // Said once, and only on a phone. The line about turning it shows while it is upright.
   buildPhoneNote() {
     this.menu.append(el('p', { id: 'turn', textContent: 'Turn your phone sideways for a wider view.' }));
     let closed = false; try { closed = !!localStorage.getItem(NOTE); } catch { /* no storage: it shows again next time */ } if (closed) return;
-    const x = el('button', { type: 'button', ariaLabel: 'Close this note', textContent: '\u00d7' }), note = el('aside', { id: 'phone' }, el('span', { textContent: 'Best on a computer for now. A phone may run it slowly.' }), x);
-    note.addEventListener('click', e => e.stopPropagation()); x.addEventListener('click', () => { note.remove(); try { localStorage.setItem(NOTE, '1'); } catch { /* as above */ } });
-    $('front').querySelector('header').append(note); // under the title, clear of the glider
+    this.buildNote('Best on a computer for now. A phone may run it slowly.', () => { try { localStorage.setItem(NOTE, '1'); } catch { /* as above */ } });
   }
+  // One note under the title, clear of the glider. The newest takes the place of an older one.
+  buildNote(text, closed) {
+    const x = el('button', { type: 'button', ariaLabel: 'Close this note', textContent: '\u00d7' }), note = el('aside', { id: 'phone' }, el('span', { textContent: text }), x);
+    note.addEventListener('click', e => e.stopPropagation()); x.addEventListener('click', () => { note.remove(); closed?.(); });
+    $('phone')?.remove(); $('front').querySelector('header').append(note);
+  }
+  // The graphics card by its own name, as far as the browser tells.
+  card() { try { const gl = this.ctx.renderer.getContext(), name = String(gl.getParameter(gl.RENDERER)), more = /^WebKit/.test(name) && gl.getExtension('WEBGL_debug_renderer_info'); return more ? String(gl.getParameter(more.UNMASKED_RENDERER_WEBGL)) : name; } catch { return ''; } } // Firefox tells at once, and warns when asked the other way
   // What the player is holding: the last device used in flight, or a pad that has just been picked up.
   hands() { const d = this.ctx.input.device; return d === 'pad' || (this.hasPad && !this.ctx.game.started) ? 'pad' : d === 'touch' || (this.touch && d !== 'keys') ? 'touch' : d === 'keys' ? 'keys' : 'mouse'; }
   writeControls() {
     const h = this.hands(), k = h === 'keys' ? 'mouse' : h; if (this.shown === k) return; this.shown = k; this.go.textContent = START[k];
-    for (const list of [this.steer, this.help]) list?.replaceChildren(...CONTROLS[k].map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b }))));
+    // The title says how to fill it in a few words, the panel in full.
+    for (const [list, fill] of [[this.steer, REFILL + '.'], [this.help, CHARGE]]) list?.replaceChildren(...CONTROLS[k].map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: a === 'Boost' ? b + '. ' + fill : b }))));
   }
 
   // ---- gamepad in the menus ----
@@ -121,10 +138,10 @@ export class Ui {
   // ---- in flight ----
   buildReadout() {
     this.knots = el('span', { className: 'speed', textContent: '0' }); this.fill = el('i', { className: 'fill' }); this.stream = el('i', { className: 'stream' }); this.fill.append(this.stream);
-    this.rule = el('div', { className: 'rule' }, this.fill); this.word = el('div', { className: 'word' });
+    this.rule = el('div', { className: 'rule' }, el('div', { className: 'tank' }, this.fill)); this.word = el('div', { className: 'word' });
     this.hud = el('div', { id: 'hud', hidden: true, ariaHidden: 'true' }, el('div', { className: 'line' }, this.knots, el('span', { className: 'unit', textContent: 'km/h' })), this.rule, this.word);
-    // Before the first drag and the first boost on a touch screen: where the thumbs go.
-    this.where = el('div', { id: 'thumbs', hidden: true, ariaHidden: 'true' }, el('p', { textContent: 'Drag to steer' }), el('p', { textContent: 'Hold to boost' })); document.body.append(this.where); this.whereLeft = 9;
+    // On a touch screen: where the thumbs go. Each circle stays until its own half has been used, or for TEACH seconds of flight.
+    this.where = el('div', { id: 'thumbs', hidden: true, ariaHidden: 'true' }, el('p', { textContent: 'Drag to steer' }), el('p', { textContent: 'Hold to boost' })); document.body.append(this.where); this.whereLeft = TEACH; this.steered = 0;
     this.thumb = el('i'); this.stick = el('div', { id: 'stick', hidden: true }, this.thumb); document.body.append(this.stick);
     this.note = el('div', { id: 'note', role: 'status' });
     this.stop = el('button', { id: 'stop', type: 'button', hidden: true, ariaLabel: 'Pause' }, el('i'), el('i'));
@@ -161,9 +178,9 @@ export class Ui {
     this.drawAim();
     const f = this.ctx.flight, s = this.seen, step = dt > 0 ? (f.boost - this.lastBoost) / dt : 0; this.lastBoost = f.boost;
     this.rate += (Math.min(Math.max(step / FAST, 0), 1) - this.rate) * (1 - Math.exp(-dt * 7));
-    if (f.boosting) this.usedBoost = true; else if (this.hintLeft > 0) this.hintLeft -= dt;   // the hint goes away by itself
-    // What the air gives by itself does not count: it teaches nothing.
-    if (this.usedBoost && !this.knowsFill && !f.boosting) { if (step > 0.05) this.gained += step * dt; if (this.gained > 0.35) this.knowsFill = true; }
+    if (f.boosting) this.usedBoost = true;
+    const own = f.body?.charging, skim = own === undefined ? step > SKIMMED * FAST : own > WORTH; // the flight's own word for it; without one, more than the air ever gives
+    if (this.usedBoost && !this.knowsFill && !f.boosting) { if (skim && step > 0) this.gained += step * dt; if (this.gained > 0.35) this.knowsFill = true; }
     if (f.spills !== this.spills) { if (f.spills > this.spills) this.spilled = 1.8; this.spills = f.spills; } else if (this.spilled > 0) this.spilled -= dt;
     this.sayWhere(dt);
     const speed = Math.round(f.speed * 3.6); if (speed !== s.speed) { s.speed = speed; this.knots.textContent = speed; }
@@ -174,16 +191,28 @@ export class Ui {
     const t = this.ctx.input.touch, held = !!t?.active;   // the stick that appears under a thumb
     if (held === this.stick.hidden) this.stick.hidden = !held;
     if (held) { this.stick.style.transform = 'translate(' + t.ox.toFixed(1) + 'px,' + t.oy.toFixed(1) + 'px)'; this.thumb.style.transform = 'translate(' + (t.tx - t.ox).toFixed(1) + 'px,' + (t.ty - t.oy).toFixed(1) + 'px)'; }
-    if (this.whereLeft > 0) { this.whereLeft = this.hands() !== 'touch' || (this.usedBoost && (held || this.dragged)) ? 0 : this.whereLeft - dt; if (held) this.dragged = true; const off = this.whereLeft <= 0 || this.ctx.autoplay; if (this.where.hidden !== off) this.where.hidden = off; }
-    const auto = this.ctx.autoplay, empty = f.boost < LOW, asks = this.ctx.input.state.boost && empty; // held on an empty bar: say why nothing happens
-    const word = f.boosting ? '' : this.spilled > 0 && !auto ? 'Too hard, boost spilled' : f.boost > 0.985 ? 'Boost full' : this.rate > 0.12 ? 'Filling' : auto ? '' : asks || (this.usedBoost && !this.knowsFill && empty) ? REFILL : this.usedBoost || this.hintLeft <= 0 ? '' : this.hint();
+    const auto = this.ctx.autoplay; this.teach(dt, t, held, auto);
+    const low = f.boost < LOW && !f.boosting; if (low !== this.low) { this.low = low; this.rule.classList.toggle('low', low); }
+    if (low && !auto && this.ctx.input.state.boost) this.denied = 2.5; else if (this.denied > 0) this.denied -= dt; // held on an empty bar: say why nothing happens, long enough to be read
+    const word = f.boosting ? '' : this.spilled > 0 && !auto ? 'Too hard, boost spilled' : f.boost > 0.985 ? 'Boost full' : skim && this.rate > SKIMMED ? 'Filling' : auto ? '' : this.denied > 0 || (this.usedBoost && !this.knowsFill && low) ? REFILL : this.usedBoost || !this.where.hidden ? '' : this.hint(); // how to boost stays until it has been done once
     if (word !== s.word) { s.word = word; if (word) this.word.textContent = word; this.word.classList.toggle('on', !!word); }
   }
 
-  // The leap is called: one line says where to look, and goes when the nose is out. The words follow the player's own turning.
+  // A touch is not yet steering: the first circle goes for good once the stick has been held over for half a second in all. While a thumb is
+  // down the stick itself is there instead.
+  teach(dt, t, held, auto) {
+    if (this.whereLeft <= 0) return; if (!auto) this.whereLeft -= dt; if (held && Math.abs(t.x) + Math.abs(t.y) > 0.25) this.steered += dt;
+    const [a, b] = this.where.children, known = this.steered > 0.5; if (this.hands() !== 'touch' || (known && this.usedBoost)) this.whereLeft = 0;
+    const off = this.whereLeft <= 0 || auto; if (this.where.hidden !== off) this.where.hidden = off;
+    if (a.hidden !== (known || held)) a.hidden = known || held; if (b.hidden !== this.usedBoost) b.hidden = this.usedBoost;
+  }
+
+  // The leap is called: one line says where to look, and goes when the nose is out, or after a while if the nose stays in a tower.
+  // The words follow the player's own turning.
   sayWhere(dt) {
     const d = this.ctx.director; if (this.ctx.autoplay || d.since < 0) { if (this.cue) { this.cue = 0; this.say(''); } return; } if (this.cued === d.since) return;
-    const a = d.rising(); if (a !== a) { this.cued = d.since; this.cue = 0; this.say(''); return; } if ((this.cue -= dt) > 0) return; this.cue = 0.8;
+    if (this.ctx.creature.motion?.pending) { if (this.cue) { this.cue = 0; this.say(''); } return; } // it is still trying places for its leap: a side named now is often the wrong one
+    const a = d.rising(); if (a !== a || this.ctx.time - d.since > 12) { this.cued = d.since; this.cue = 0; this.say(''); return; } if ((this.cue -= dt) > 0) return; this.cue = 0.8;
     const b = Math.abs(a), text = b < 0.30 ? 'It is rising ahead of you' : b > 2.1 ? 'It is rising behind you' : a > 0 ? 'It is rising on your left' : 'It is rising on your right'; if (this.note.textContent !== text) this.say(text, 9); else this.noteLeft = 9;
   }
 

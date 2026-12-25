@@ -11,6 +11,14 @@ export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79
 // ok(condition, text) collects one line; a check passes when no condition was false.
 export function report() { const r = { pass: true, lines: [], pictures: [] }; r.ok = (c, text) => { if (!c) r.pass = false; r.lines.push((c ? '     ' : ' BAD ') + text); return c; }; r.note = text => r.lines.push('     ' + text); return r; }
 
+// ---- where the time goes ----
+// Milliseconds spent flying (the game's own simulation), drawing (handing work to the graphics card) and reading back (mostly waiting for it), and seconds of flight.
+// What is left of a check is its own arithmetic. check.mjs --times prints it.
+export const spent = { fly: 0, draw: 0, read: 0, seconds: 0 };
+{ const count = (o, name, key) => { const own = o[name]; o[name] = function (...a) { const t = performance.now(); try { return own.apply(this, a); } finally { spent[key] += performance.now() - t; } }; }; count(R, 'render', 'draw'); count(gl, 'readPixels', 'read');
+  const own = SH.step; SH.step = function (n = 1, dt = 1 / 60) { const t = performance.now(), d = spent.draw + spent.read; try { return own.call(this, n, dt); } finally { spent.fly += performance.now() - t - (spent.draw + spent.read - d); spent.seconds += n * dt; } }; }
+export async function run(name) { const was = { ...spent }, t = performance.now(), r = await checks[name]({}), all = performance.now() - t, o = {}; for (const k in spent) o[k] = spent[k] - was[k]; o.rest = all - o.fly - o.draw - o.read; r.spent = o; return r; }
+
 // ---- time ----
 const autopilotStep = ctx.autopilot.step;
 export function silent(fn) { ctx.env.render = () => {}; try { return fn(); } finally { delete ctx.env.render; } } // simulate without drawing
@@ -37,11 +45,11 @@ export function picture(name, p, w, h, paint, scale = 1) {
 }
 
 // ---- depth ----
-// Draws only the creature, without multisampling, and reads back: view depth in metres (FAR where nothing was drawn), radiance, not-a-number flag.
+// Draws only one thing, the creature unless told otherwise, without multisampling, and reads back: view depth in metres (FAR where nothing was drawn), radiance, not-a-number flag.
 export const FAR = 30000;
 export class DepthEye {
-  constructor(w, h) {
-    this.w = w; this.h = h; this.data = new Float32Array(w * h * 4);
+  constructor(w, h, what = ctx.creature.object) {
+    this.w = w; this.h = h; this.what = what; this.data = new Float32Array(w * h * 4);
     this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) });
     this.out = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
     gl.getExtension('EXT_float_blend');
@@ -58,8 +66,8 @@ export class DepthEye {
   shoot(only, read = true, fine = false) {
     const c = ctx.camera, aspect = c.aspect, hidden = []; c.aspect = this.w / this.h; c.updateProjectionMatrix(); c.updateMatrixWorld(); ctx.U.uCamPos.value.copy(c.position);
     const hide = o => { if (o.visible) { o.visible = false; hidden.push(o); } };
-    for (const o of ctx.scene.children) if (o !== ctx.creature.object) hide(o);
-    const layers = []; if (only) ctx.creature.object.traverse(o => { if (o.material && !only(o)) { layers.push([o, o.layers.mask]); o.layers.mask = 0; } });
+    for (const o of ctx.scene.children) if (o !== this.what) hide(o);
+    const layers = []; if (only) this.what.traverse(o => { if (o.material && !only(o)) { layers.push([o, o.layers.mask]); o.layers.mask = 0; } });
     this.mat.uniforms.uNF.value.set(c.near, c.far);
     for (const [j, x, y] of fine ? [[0, -0.125, -0.375], [1, 0.375, -0.125], [2, -0.375, 0.125], [3, 0.125, 0.375]] : [[0, 0, 0]]) {
       if (fine) c.setViewOffset(this.w, this.h, x, y, this.w, this.h); R.setRenderTarget(this.rt); R.setClearColor(0, 0); R.clear(); R.render(ctx.scene, c);

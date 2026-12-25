@@ -7,7 +7,6 @@ const SHAPE = 8;                    // the shape shows this long before each bre
 const WAIT_AT = 12, WAIT_MOST = 6;  // last moment to hold the countdown for a player who could not see it, and the longest hold
 const QUIET = 24;                   // at least this long between the tail going in and the next breach
 const LONGEST = 50;                 // a breach is over after this, whatever the body does
-const DECK = 140;                   // cloud tops above this belong to towers, metres
 const ENDS = [{ part: 'head', s: 0.02, weight: 1 }, { part: 'tail', s: 0.97, weight: 0.6 }];
 
 export class Director {
@@ -41,7 +40,7 @@ export class Director {
   // Read from the spine: each end must rise well clear of the cloud, not just cross a gap in it, then fall through it, the head first.
   // What counts is the deck. A head that flies over or through the top of a tower on its way is not back in the clouds.
   watch(i) {
-    if (this.wet[i]) return; const { creature, env, events, time } = this.ctx, sp = creature.spine, { part, s, weight } = ENDS[i], y = sp._row(s, 0, 1), top = Math.min(env.cloudHeight(sp._row(s, 0, 0), sp._row(s, 0, 2)), DECK);
+    if (this.wet[i]) return; const { creature, env, events, time } = this.ctx, sp = creature.spine, { part, s, weight } = ENDS[i], y = sp._row(s, 0, 1), top = Math.min(env.cloudHeight(sp._row(s, 0, 0), sp._row(s, 0, 2)), 140); // the deck, not a tower beside the body: fx/history.js reads it the same way
     if (!this.up[i]) { this.up[i] = y > Math.max(top, 0) + 40; return; } if (i && !this.wet[0]) return;
     const fall = -sp._row(s, 3, 1); if (y > top || fall < 15) return;
     const x = sp._row(s, 0, 0), z = sp._row(s, 0, 2), strength = weight * Math.min(Math.max(fall / 85, 0.5), 1.25);
