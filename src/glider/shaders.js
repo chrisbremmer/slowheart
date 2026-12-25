@@ -226,7 +226,7 @@ void main() {
 export const ROD_FRAG = HEAD + /* glsl */`
 varying vec3 vW, vT, vSC, vCol; varying vec3 vR; varying float vAo;
 void main() {
-  float d = abs(vR.x), a = clamp(min(d + 0.5, vR.y) - max(d - 0.5, -vR.y), 0.0, 1.0); 
+  float d = abs(vR.x), a = clamp(min(d + 0.5, vR.y) - max(d - 0.5, -vR.y), 0.0, 1.0);
 #ifdef CORE
   if (a < 0.5) discard; gl_FragColor = vec4(0.0); return;
 #endif
