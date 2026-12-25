@@ -49,6 +49,7 @@ const COME = Math.atan2(ARCH[1][0] - ARCH[0][0], ARCH[1][1] - ARCH[0][1]) - 0.06
 const before = (d, o) => { const a = COME, q = Math.max(0, 1 - d / BEND); o.r = ARCH[0][0] - BEND * (Math.cos(a * q) - Math.cos(a)) / a; o.f = ARCH[0][1] - BEND * (Math.sin(a) - Math.sin(a * q)) / a - Math.max(0, d - BEND); return o; };
 const LEAN = [[0, 0, 0], [0, 0, 60], [0, 0, 130], [80, 0, 0], [-80, 0, 0], [0, 100, 0], [0, -100, 0], [170, 0, 40], [-170, 0, 40], [0, 170, 40], [0, -170, 40], [130, 0, 130], [-130, 0, 130], [0, 130, 130], [0, -130, 130]]; // ways to drift off the player: right, forward, up
 const I_TOP = 4, I_IN = 8, WINDUP_T = 4.8, SAG = 88;                    // way points at the top and where it goes in; seconds before the call at which it gathers; how far the arch sinks while it hangs
+const HANG = 87, PULL = { up: 9.8, down: 11.4 };           // speed over the top, m/s, and what climbing costs and falling gives, m/s2
 const ROLL = { see: 1.32, most: 0.8 };                     // the player should stand so far round from its back, radians, and no further; and the most it rolls for that
 const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wave: a kilometre long at the head, 760 m at the tail, running back a little faster than the body runs forward
 const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
@@ -168,7 +169,7 @@ export class Motion {
   // Heavy work is cut into pieces, one at every step, so that no frame pays for all of it.
   // How clear a leap would keep: of all their futures for 15 seconds, and of the likeliest one until the tail is in. From what the player does later it leans away.
   room(c) { return Math.min(this.clearance(c), this.clearance(c, 1, 0, 0, 0, 67, -3, 4)); }
-  take(c) { this.jobs.push(() => this.soften(c, 'X', this.px), () => this.soften(c, 'Y', this.py), () => this.soften(c, 'Z', this.pz), () => { this.lay(c); this.arch = { E: c.E, A: c.A, D: c.D, clear: c.clear, place: c.place }; this.bad = false; this.look = 0.4; this.why = [Math.round(c.clear), c.place.side, Math.round(c.place.df), Math.round(c.place.dr)]; }); }
+  take(c) { this.jobs.push(() => this.soften(c, 'X', this.px), () => this.soften(c, 'Y', this.py), () => this.soften(c, 'Z', this.pz), () => { this.lay(c); this.arch = { E: c.E, A: c.A, D: c.D, K: c.K ||= this.marks(c), clear: c.clear, place: c.place }; this.bad = false; this.look = 0.4; this.why = [Math.round(c.clear), c.place.side, Math.round(c.place.df), Math.round(c.place.dr)]; }); }
   // Seconds until the nose of the leap already laid is out.
   toBurst() { return Math.max(0, (this.arch.E - this.h) * DS / Math.max(this.speed, 90)); }
   // How much less it asks for by now, and how much less of one already laid for a player who goes round and round: they will look away from any, and back.
@@ -237,11 +238,14 @@ export class Motion {
   // How far a place on its way takes part in that, and how soon after the nose: over several hundred metres, or its neck would bend like a tap.
   loose(c, k, age) { return smooth((k - c.E + 90) / 130) * (1 - smooth((k - c.D - 40) / 260)) * smooth(age / 11); }
   hang(c, k) { return smooth((k - c.E - 15) / (c.A - c.E + 30)) * (1 - smooth((k - c.D - 30) / 200)); }
-  // Gather, launch, hang, fall, coast: speed wanted when the nose is at k.
-  pace(c, k) {
-    const K = c.K ||= this.marks(c), m = (k - c.E) * DS; let w = K[0][1]; for (let i = 1; i < K.length; i++) { if (m <= K[i - 1][0]) break; w = mix(K[i - 1][1], K[i][1], smooth((m - K[i - 1][0]) / (K[i][0] - K[i - 1][0]))); } return w;
+  // Speed wanted when the nose is at k. It gathers slowly, and once the nose is out it is a thing thrown: every metre it climbs costs it speed, it hangs a moment at the
+  // top, and every metre it falls gives speed back, a little more than it cost, for by then a mile of body hangs over the edge and pulls. Then the drag of the deep.
+  pace(c, k) { const K = c.K ||= this.marks(c), i = clamp((k - K.k0) * 0.25 + 8, 0, K.v.length - 1.001), j = Math.floor(i); return K.v[j] + (K.v[j + 1] - K.v[j]) * (i - j); } // taken 130 m ahead, for it answers late
+  marks(c) {
+    const n = Math.ceil(c.Y.length / 4), v = new Float64Array(n), Y = c.Y, y = k => Y[clamp(Math.round(k - c.k0), 0, Y.length - 1)], top = y(c.A), at = k => Math.sqrt(HANG * HANG + 2 * (k < c.A ? PULL.up : PULL.down) * Math.max(0, top - y(k))), out = at(c.E), end = at(c.D);
+    for (let i = 0; i < n; i++) { const k = c.k0 + i * 4, d = (k - c.D) * DS; v[i] = k < c.E ? mix(out, 106, smooth((c.E - k) * DS / 480)) : k < c.D ? at(k) : mix(mix(end, 138, smooth(d / 420)), 66, smooth((d - 950) / 1150)); }
+    return { k0: c.k0, v };
   }
-  marks(c) { const top = (c.A - c.E) * DS, end = (c.D - c.E) * DS; return [[-380, 112], [-60, 142], [top * 0.5, 134], [top + 60, 92], [top + 330, 88], [end + 60, 116], [end + 420, 134], [end + 1000, 134], [end + 1550, 116], [end + 2100, 66]]; }
   // How fast the back is rolling at a path point, radians a step: what is left of its turn once the bend is taken out.
   spin(k) {
     const { px, py, pz, ux, uy, uz } = this, at = i => { const a = (i + 1) & PM, b = (i - 1) & PM, x = px[a] - px[b], y = py[a] - py[b], z = pz[a] - pz[b], l = 1 / Math.hypot(x, y, z); return [x * l, y * l, z * l]; }, S = at(k - 4), T = at(k - 1);
