@@ -6,7 +6,8 @@ const AX = [0.40, 0.86, 1.32, 1.78, 2.24, 2.70], AZ = [-1.04, -1.20, -1.31, -1.3
 const BX = [0.34, 0.90, 1.45, 2.00, 2.56, 3.10, 3.66, 4.20, 4.66, 5.00, 5.24], BZ = [1.02, 1.16, 1.25, 1.32, 1.38, 1.40, 1.36, 1.24, 1.02, 0.70, 0.26];
 const GX = [0, 0.9, 1.8, 2.7, 3.6, 4.5, 5.4], GY = [0.20, 0.50, 0.84, 1.11, 1.28, 1.41, 1.56]; // rises all the way out, so that from behind the wing shows its cloth, not its edge
 export const gull = x => crAt(GY, clamp(Math.abs(x) / 0.9, 0, 5.999));
-export const scoop = u => { const a = u - Math.floor(u); return 4 * a * (1 - a) * (u > 9 ? 0.10 : u > 5 ? 0.085 : 0.055); }; // the free edge is cut in hollows between ribs
+const CUT = [1.10, 0.86, 1.22, 0.94, 1.12, 1.16, 0.82, 1.10, 0.92, 1]; // cut by hand: no two hollows alike
+export const scoop = u => { const a = u - Math.floor(u); return 4 * a * (1 - a) * (u > 9 ? 0.10 : u > 5 ? 0.085 : 0.055) * CUT[Math.min(Math.floor(u), 9)]; }; // the free edge is cut in hollows between ribs
 // Same as wing(), but v ignores the hollows, so lines of equal v run straight across the ribs.
 export const span = (side, u, v, lift) => wing(side, u, Math.min(v / (1 - scoop(u)), 1), lift);
 // u runs across the ribs (integers sit on a rib), v from the leading edge to the trailing edge.

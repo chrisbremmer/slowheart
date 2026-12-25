@@ -9,7 +9,7 @@ import { buildFrame } from './frame.js';
 import { buildCloth } from './cloth.js';
 import { buildPilot } from './pilot.js';
 import { Scarf, Vapour } from './trail.js';
-import { BODY_VERT, BODY_FRAG, CLOTH_VERT, CLOTH_FRAG, WIRE_VERT, WIRE_FRAG, SHADOW_VERT, SHADOW_FRAG } from './shaders.js';
+import { BODY_VERT, BODY_FRAG, CLOTH_VERT, CLOTH_FRAG, WIRE_VERT, WIRE_FRAG, ROD_VERT, ROD_FRAG, SHADOW_VERT, SHADOW_FRAG } from './shaders.js';
 
 // Drawn size, in pixels per metre, above which each level is used; below the last it is the chase mesh (a span of about 330 pixels).
 const CLOSE = 95, AFAR = 31, G = 9.81, rest = () => new Promise(r => setTimeout(r));
@@ -18,6 +18,11 @@ class Spring { constructor(w, z) { this.w = w; this.z = z; this.x = this.v = 0; 
 function wireGeometry(wires) {
   const P = [], B = [], W = [], Gp = [], I = [], lay = n => { for (const w of wires) { const o = P.length / 3; for (let i = 0; i <= n; i++) for (const s of [-1, 1]) { P.push(w.a.x, w.a.y, w.a.z); B.push(w.b.x, w.b.y, w.b.z); W.push(i / n, s, w.r, w.sag); Gp.push(w.ga, w.gb); } for (let i = 0; i < n; i++) { const a = o + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } } }; lay(14); const fine = I.length; lay(3);
   const g = new THREE.BufferGeometry(), a = (k, d, s) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(d), s)); a('position', P, 3); a('aB', B, 3); a('aW', W, 4); a('aG', Gp, 2); g.setIndex(I); g.userData = { close: [0, fine], afar: [0, fine], chase: [fine, I.length - fine] }; return g;
+}
+
+function rodGeometry(rods) {
+  const P = [], T = [], R = [], O = [], I = []; for (const b of rods) { const o = P.length / 3; for (const q of b.o) for (const s of [-1, 1]) { P.push(q.p.x, q.p.y, q.p.z); T.push(q.t.x, q.t.y, q.t.z); R.push(s, q.r, b.rig, b.seed); O.push(b.ao, b.mat ? 1 : 0); } for (let i = 0; i < b.o.length - 1; i++) { const a = o + i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  const g = new THREE.BufferGeometry(), a = (k, d, s) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(d), s)); a('position', P, 3); a('aT', T, 3); a('aR', R, 4); a('aO', O, 2); g.setIndex(I); g.userData = { close: [0, 0], afar: [0, 0], chase: [0, I.length] }; return g;
 }
 
 // A private shadow map: the whole craft seen from the sun, in glider space. This is what puts the pilot, mast and spars onto the cloth.
@@ -50,7 +55,7 @@ class Shade {
 export async function buildGlider(ctx) {
   const { kit, wires } = buildFrame(); await rest(); kit.add(buildPilot(), kit.near); await rest(); kit.add(buildPilot(1.9), kit.far); await rest();
   const lite = buildFrame(true).kit; lite.add(buildPilot(3)); await rest();
-  const body = kit.geometry(lite), cloth = buildCloth(), rig = { uWing: { value: new THREE.Vector4() }, uTail: { value: new THREE.Vector4() }, uBody: { value: new THREE.Vector4() }, uAir: { value: new THREE.Vector4(1, 0.3, 0, 0) } };
+  const body = kit.geometry(lite), cloth = buildCloth(), rig = { uWing: { value: new THREE.Vector4() }, uTail: { value: new THREE.Vector4() }, uBody: { value: new THREE.Vector4() }, uAir: { value: new THREE.Vector4(1, 0.3, 0, 0) }, uTip: { value: new THREE.Vector4() } };
   const shade = new Shade(ctx.renderer, body, cloth, rig, ctx.quality === 'low'), wet = { uWet: { value: new THREE.Vector4(0.35, 0, 0, 0) } }, rot = { uRot: { value: new THREE.Matrix3() } };
   const rand = rng(71), pa = [], pb = []; for (let i = 0; i < 8; i++) { const s = i % 2 ? 1 : -1, p = wing(s, 0.7 + rand() * 6.8, 0.22 + rand() * 0.62); pa.push(new THREE.Vector4(p.x, p.z, 0.06 + rand() * 0.10, 0.05 + rand() * 0.07)); pb.push(new THREE.Vector4((rand() - 0.5) * 0.9, rand(), 0, 0)); }
   const base = { ...LIGHT_UNIFORMS, ...rig, ...shade.uniforms, ...wet, ...rot }, object = new THREE.Group(), all = [], at = V();
@@ -61,6 +66,7 @@ export async function buildGlider(ctx) {
   add(body, new THREE.ShaderMaterial({ uniforms: base, vertexShader: BODY_VERT, fragmentShader: BODY_FRAG }));
   add(cloth, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...base, uPatch: { value: pa }, uPatchB: { value: pb } }, vertexShader: CLOTH_VERT, fragmentShader: CLOTH_FRAG }));
   add(wireGeometry(wires), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, uniforms: { ...LIGHT_UNIFORMS, ...rig, uRes: U.uRes }, vertexShader: WIRE_VERT, fragmentShader: WIRE_FRAG }), 5);
+  add(rodGeometry(lite.rods), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, uniforms: { ...base, uRes: U.uRes }, vertexShader: ROD_VERT, fragmentShader: ROD_FRAG }), 4);
   const scarf = new Scarf({ ...rig, ...shade.uniforms }); scarf.mesh.geometry.boundingSphere = new THREE.Sphere(V(0, 0.4, 0.4), 6.8); scarf.mesh.onBeforeRender = pick; object.add(scarf.mesh); shade.maps[0].scene.add(scarf.caster);
   const vapour = new Vapour(ctx); ctx.scene.add(vapour.mesh);
 
@@ -94,7 +100,7 @@ export async function buildGlider(ctx) {
       for (let i = 0; i < 2; i++) { const s = i ? S.r.x : S.l.x; tips[i].copy(tipAt[i]); tips[i].y += s; tips[i].applyQuaternion(f.quat).add(f.pos); } vapour.update(dt, tips, amount);
     },
   };
-  const count = k => [body, cloth, all[2].geometry, scarf.mesh.geometry].reduce((n, g) => n + g.userData[k][1] / 3, 0); api.stats = { triangles: count('close'), afar: count('afar'), chase: count('chase') };
+  const count = k => [...all.map(q => q.geometry), scarf.mesh.geometry].reduce((n, g) => n + g.userData[k][1] / 3, 0); api.stats = { triangles: count('close'), afar: count('afar'), chase: count('chase') };
   for (const level of [1, 0]) shade.render(SUN_DIR, 0.14, level); // both maps are made now, not in the air
   api.debug = { S, rig, amount }; return api;
 }

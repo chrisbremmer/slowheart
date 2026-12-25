@@ -8,6 +8,7 @@ uniform vec4 uWing;   // tip rise left, tip rise right, warp left, warp right
 uniform vec4 uTail;   // pitch, twist, yaw, fin bend
 uniform vec4 uBody;   // lean -1..1, pull -1..1, head turn, head nod
 uniform vec4 uAir;    // billow, flutter, phase, breath
+uniform vec4 uTip;    // how far the outer wings trail behind the inner ones, left and right; -, -
 vec3 gRot(vec3 v, vec3 a, float t) { float c = cos(t), s = sin(t); return v * c + cross(a, v) * s + a * dot(a, v) * (1.0 - c); }
 void gRig(inout vec3 p, inout vec3 n, float g) {
   if (g < 0.5) return;
@@ -15,7 +16,8 @@ void gRig(inout vec3 p, inout vec3 n, float g) {
     float s = clamp((abs(p.x) - 0.40) / 4.8, 0.0, 1.1), sd = sign(p.x), up = p.x < 0.0 ? uWing.x : uWing.y, wp = (p.x < 0.0 ? uWing.z : uWing.w) * s * s * (1.6 - 0.6 * s);
     float zc = mix(-0.75, 0.15, s * s), back = p.z - zc, sweep = up * 0.05 * s * back;
     float slope = up * (0.7 + 1.95 * s * s * 0.35) * s / 2.4;
-    p.y += up * s * s * (0.7 + 0.3 * s) + wp * back - sweep; p.x -= sd * slope * slope * 0.35 * s;
+    float late = (p.x < 0.0 ? uTip.x : uTip.y) * s * s; slope += late * s * 0.8;
+    p.y += up * s * s * (0.7 + 0.3 * s) + late * s * s + wp * back - sweep; p.x -= sd * slope * slope * 0.35 * s;
     n = normalize(n + vec3(-sd * slope * n.y, sd * slope * n.x, -wp * n.y + 0.0) + vec3(0.0, wp * n.z, 0.0));
   } else if (g < 2.5) {
     vec3 h = vec3(0.0, 0.13, 2.46), q = p - h; float k = smoothstep(0.0, 1.2, length(q));
@@ -23,9 +25,9 @@ void gRig(inout vec3 p, inout vec3 n, float g) {
     q = gRot(gRot(q, ax, pt), az, tw); n = gRot(gRot(n, ax, pt), az, tw); p = h + q;
   } else if (g < 3.5) {
     float sh = smoothstep(0.75, -0.55, p.z), hd = smoothstep(-0.74, -0.86, p.z) * smoothstep(0.10, 0.20, p.y) * smoothstep(0.19, 0.13, abs(p.x)), grip = smoothstep(-0.95, -1.17, p.z) * smoothstep(0.15, 0.02, p.y);
-    float legs = smoothstep(0.0, 0.75, p.z), tw = uBody.x * -0.20 * sh; vec3 q = p;
+    float legs = smoothstep(0.0, 0.75, p.z), tw = uBody.x * -0.30 * sh; vec3 q = p;
     float mv = sh * (1.0 - grip);
-    q.x += uBody.x * (0.10 * mv + 0.05 * (1.0 - legs) - 0.05 * legs); q.z += uBody.y * 0.045 * mv; q.y += (abs(uBody.y) * 0.012 + uBody.y * 0.035) * mv + uAir.w * 0.004 * mv;
+    q.x += uBody.x * (0.13 * mv + 0.07 * (1.0 - legs) - 0.09 * legs); q.z += uBody.y * 0.045 * mv; q.y += (abs(uBody.y) * 0.012 + uBody.y * 0.035) * mv + uAir.w * 0.004 * mv;
     vec3 az = vec3(0.0, 0.0, 1.0); q = mix(q, vec3(0.0, 0.10, 0.0) + gRot(q - vec3(0.0, 0.10, 0.0), az, tw), 1.0 - grip); n = gRot(n, az, tw * (1.0 - grip));
     q.x += sin(uAir.z * 0.31) * 0.006 * legs;
     vec3 nk = vec3(uBody.x * 0.10, 0.21, -0.82); float a = uBody.z * hd, b = uBody.w * hd; q = nk + gRot(gRot(q - nk, vec3(0.0, 1.0, 0.0), a), vec3(1.0, 0.0, 0.0), b); n = gRot(gRot(n, vec3(0.0, 1.0, 0.0), a), vec3(1.0, 0.0, 0.0), b);
@@ -37,7 +39,7 @@ float gCloth(float a, float v, float w, float seed) {
   float s = sin(3.14159265 * a), arch = s * (0.75 + 0.25 * s), k = max(v, 0.0);
   float bil = uAir.x * w * 0.052 * arch * pow(k, 0.45) * (1.0 - 0.55 * k);
   float ph = uAir.z + seed * 40.0, fl = sin(ph - k * 7.0 + a * 2.0) * 0.6 + sin(ph * 1.73 - k * 12.0 - a * 3.0 + 1.0) * 0.4;
-  return bil + uAir.y * w * 0.030 * s * fl * k * k * k;
+  return bil + uAir.y * w * 0.070 * s * fl * k * k * k;
 }
 void gClothMove(inout vec3 p, inout vec3 n, vec3 along, vec4 fab, vec4 bay) {
   float e = 0.02, w = max(bay.z, 0.02), h = gCloth(fab.x, fab.y, w, bay.x), ha = gCloth(fab.x + e, fab.y, w, bay.x), hv = gCloth(fab.x, fab.y + e, w, bay.x);
@@ -206,4 +208,24 @@ void main() {
   float th = dot(vT, h), kk = pow(max(1.0 - th * th, 0.0), 60.0) * mix(0.35, 0.16, thin), lt = sqrt(max(1.0 - pow(dot(vT, uSunDir), 2.0), 0.0)); vec3 f0 = vec3(0.30, 0.27, 0.23);
   vec3 c = f0 * 0.35 * (sun * max(dot(n, uSunDir), 0.0) * 0.5 + sun * lt * 0.06 + shAmbient(n)) + f0 * shSky(reflect(-v, n)) * 0.55 + sun * f0 * kk;
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * vA;
+}`;
+
+// Bars as the chase camera sees them: strips that face it, whose edges fade over exactly one pixel, so a bar thinner than a pixel grows faint instead of breaking into beads.
+export const ROD_VERT = GLSL_RIG + /* glsl */`
+attribute vec3 aT; attribute vec4 aR; attribute vec2 aO; uniform vec2 uRes; uniform mat4 uShadeM; varying vec3 vW, vT, vSC, vCol; varying vec3 vR; varying float vAo;
+void main() {
+  vec3 p = position, q = position + aT * 0.03, n = vec3(0.0, 1.0, 0.0); gRig(p, n, aR.z); gRig(q, n, aR.z); vSC = (uShadeM * vec4(p, 1.0)).xyz; vec4 w = modelMatrix * vec4(p, 1.0); vT = normalize(mat3(modelMatrix) * (q - p));
+  vec3 v = cameraPosition - w.xyz; float px = length(v) * 2.0 / (projectionMatrix[1][1] * uRes.y), R = aR.y / px, h = R + 0.6; vR = vec3(aR.x * h, R, h);
+  vCol = (aO.y > 0.5 ? vec3(0.150, 0.072, 0.033) : vec3(0.345, 0.222, 0.112)) * (0.78 + 0.45 * fract(aR.w * 7.31)); vAo = aO.x; w.xyz += normalize(cross(vT, v)) * aR.x * h * px; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+export const ROD_FRAG = HEAD + /* glsl */`
+varying vec3 vW, vT, vSC, vCol; varying vec3 vR; varying float vAo;
+void main() {
+  float d = abs(vR.x), a = clamp(min(d + 0.5, vR.y) - max(d - 0.5, -vR.y), 0.0, 1.0); if (a < 0.01) discard;
+  vec3 v = normalize(uCamPos - vW), side = normalize(cross(vT, v)), up = cross(side, vT); float x = clamp(vR.x / max(vR.y, 1.2), -0.9, 0.9);
+  // Light over the whole round of the bar, leaning toward the side this pixel shows.
+  vec3 n = normalize(side * x + up * sqrt(1.0 - x * x)), nb = normalize(side * 0.75 + up * 0.66), nc = normalize(side * -0.75 + up * 0.66); float dif = 0.5 * max(dot(n, uSunDir), 0.0) + 0.25 * (max(dot(nb, uSunDir), 0.0) + max(dot(nc, uSunDir), 0.0));
+  vec3 all = shSunColor() * shCloudShadow(vW), h = normalize(v + uSunDir); float sh = gShade(vSC, 0.07, 1.6), th = dot(vT, h), kk = pow(max(1.0 - th * th, 0.0), 24.0) * 0.05 * smoothstep(0.0, 0.2, dif);
+  vec3 c = vCol * (all * sh * dif + shAmbient(n) * vAo + all * (1.0 - sh) * vec3(0.105, 0.070, 0.034) * vAo) + all * sh * kk + shAmbient(up) * 0.03 * vAo;
+  gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * a;
 }`;
