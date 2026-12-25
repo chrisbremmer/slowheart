@@ -21,6 +21,7 @@ function fly(sec, plan, { fps = 60, calm = false, high = 400, each } = {}) {
 const level = () => {}, turn = (s, t) => { if (t > 2 && t < 4) s.x = 1; };
 
 console.log('\nThe model');
+check('full craft built before any camera came close (1 = yes)', g.debug.full ? 1 : 0, 0, 0); g.debug.grow(); // from here on the close-up meshes are checked too
 let broken = 0; ctx.flight.object.add(g.object); g.object.traverse(o => { if (o.geometry) for (const k in o.geometry.attributes) for (const v of o.geometry.attributes[k].array) if (!Number.isFinite(v)) broken++; });
 check('numbers in the meshes that are not numbers', broken, 0, 0); check('triangles from the chase camera', g.stats.chase, 4000, 12500);
 

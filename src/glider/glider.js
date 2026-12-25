@@ -33,13 +33,13 @@ class Shade {
     this.r = renderer; this.cam = new THREE.OrthographicCamera(); this.cam.matrixAutoUpdate = false; this.level = -1;
     const part = (g0, [from, count]) => { const g = new THREE.BufferGeometry(); for (const k in g0.attributes) if (k !== 'uv') g.setAttribute(k, g0.attributes[k]); g.setIndex(new THREE.BufferAttribute(g0.index.array.slice(from, from + count), 1)); return g; };
     const mat = [false, true].map(c => new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, uniforms: rig, vertexShader: SHADOW_VERT, fragmentShader: SHADOW_FRAG, defines: c ? { CLOTH: 1 } : {} }));
-    this.maps = ['fine', 'chase'].map((k, i) => {
+    this.maps = []; this.make = (i, body) => { // 1: the map for the chase camera, there from the start. 0: the fine one, made with the full craft when a camera first comes close
       const w = small || i ? 1024 : 2048, depth = new THREE.DepthTexture(w, w / 2, THREE.UnsignedIntType); depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
       const scene = new THREE.Scene(), add = (g, m) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; scene.add(q); }; scene.matrixWorldAutoUpdate = false;
       add(part(body, i ? body.userData.chaseCasters : [0, body.userData.casters]), mat[0]); add(part(cloth, i ? cloth.userData.chase : cloth.userData.close), mat[1]);
-      return { scene, depth, rt: new THREE.WebGLRenderTarget(w, w / 2, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) };
-    });
-    this.uniforms = { tShade: { value: this.maps[0].depth }, uShadeM: { value: new THREE.Matrix4() }, uShadeR: { value: 10 } };
+      return this.maps[i] = { scene, depth, rt: new THREE.WebGLRenderTarget(w, w / 2, { depthTexture: depth, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }) };
+    }; this.make(1, body);
+    this.uniforms = { tShade: { value: this.maps[1].depth }, uShadeM: { value: new THREE.Matrix4() }, uShadeR: { value: 10 } };
     this.hull = [[5.35, 1.6, 0.3], [5.35, 1.3, 0.3], [3.2, 1.45, -1.5], [3.2, 1.0, 1.45], [4.8, 1.55, 1.1], [1.5, 0.6, 3.55], [1.5, 0.1, 3.55], [0.4, -0.2, 3.5]].flatMap(([x, y, z]) => [V(x, y, z), V(-x, y, z)]).concat(V(0, 0.45, -2.65), V(0, 1.85, -0.6), V(0, -0.7, -0.9), V(0, -0.4, 0.9), V(0, 1.0, 3.0));
     this.X = V(); this.Y = V(); this.m = new THREE.Matrix4(); this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   }
@@ -54,22 +54,24 @@ class Shade {
 }
 
 export async function buildGlider(ctx) {
-  const { kit, wires } = buildFrame(); await rest(); kit.add(buildPilot(), kit.near); await rest(); const small = buildPilot(2.2); kit.add(small, kit.far); await rest(); // fine enough for shoulders, arms and legs from the chase camera
-  const lite = buildFrame(true).kit; lite.add(small); await rest();
-  const body = kit.geometry(lite), cloth = buildCloth(), rig = { uWing: { value: new THREE.Vector4() }, uTail: { value: new THREE.Vector4() }, uBody: { value: new THREE.Vector4() }, uAir: { value: new THREE.Vector4(1, 0.3, 0, 0) }, uTip: { value: new THREE.Vector4() } };
+  const small = buildPilot(2.2); await rest(); // fine enough for shoulders, arms and legs from the chase camera
+  const { kit: lite, wires } = buildFrame(true); lite.add(small); await rest(); // the wires are the same list in both builds
+  const body = lite.alone(), cloth = buildCloth(), rig = { uWing: { value: new THREE.Vector4() }, uTail: { value: new THREE.Vector4() }, uBody: { value: new THREE.Vector4() }, uAir: { value: new THREE.Vector4(1, 0.3, 0, 0) }, uTip: { value: new THREE.Vector4() } };
   const shade = new Shade(ctx.renderer, body, cloth, rig, ctx.quality === 'low'), wet = { uWet: { value: new THREE.Vector4(0.35, 0, 0, 0) } }, rot = { uRot: { value: new THREE.Matrix3() } };
   const rand = rng(71), pa = [], pb = []; for (let i = 0; i < 8; i++) { const s = i % 2 ? 1 : -1, p = wing(s, 0.7 + rand() * 6.8, 0.22 + rand() * 0.62); pa.push(new THREE.Vector4(p.x, p.z, 0.08 + rand() * 0.13, 0.07 + rand() * 0.10)); pb.push(new THREE.Vector4((rand() - 0.5) * 0.9, rand(), 0, 0)); }
   const base = { ...LIGHT_UNIFORMS, ...rig, ...shade.uniforms, ...wet, ...rot }, object = new THREE.Group(), all = [], at = V();
   // Which stretch of the index lists to draw, by how large the craft stands on the screen. No geometry changes hands, so nothing uploads in the air.
   const seen = (cam, p) => cam.projectionMatrix.elements[5] * U.uRes.value.y * 0.5 / Math.max(p.distanceTo(cam.position), 0.5);
-  const pick = (r, s, cam, g) => { const p = seen(cam, at.setFromMatrixPosition(object.matrixWorld)), u = g.userData; g.setDrawRange(...(p > CLOSE ? u.close : p > AFAR ? u.afar : u.chase)); };
+  const pick = (r, s, cam, g) => { const p = seen(cam, at.setFromMatrixPosition(object.matrixWorld)), u = g.userData; if (p > AFAR) grow(); g.setDrawRange(...((p > CLOSE ? u.close : p > AFAR ? u.afar : u.chase) || u.chase)); };
   const add = (g, m, order = 0) => { const q = new THREE.Mesh(g, m); g.boundingSphere = new THREE.Sphere(V(0, 0.4, 0.4), 6.8); q.renderOrder = order; q.onBeforeRender = pick; object.add(q); all.push(q); return q; };
-  add(body, new THREE.ShaderMaterial({ uniforms: base, vertexShader: BODY_VERT, fragmentShader: BODY_FRAG }));
+  const hull = add(body, new THREE.ShaderMaterial({ uniforms: base, vertexShader: BODY_VERT, fragmentShader: BODY_FRAG }));
   add(cloth, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...base, uPatch: { value: pa }, uPatchB: { value: pb } }, vertexShader: CLOTH_VERT, fragmentShader: CLOTH_FRAG }));
   add(wireGeometry(wires), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, premultipliedAlpha: true, uniforms: { ...LIGHT_UNIFORMS, ...rig, uRes: U.uRes }, vertexShader: WIRE_VERT, fragmentShader: WIRE_FRAG }), AFTER_MIST);
   // Bars: soft-edged strips that also write their depth, by which clouds and mist know that something is there.
   add(rodGeometry(lite.rods), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, premultipliedAlpha: true, uniforms: { ...base, uRes: U.uRes }, vertexShader: ROD_VERT, fragmentShader: ROD_FRAG }), AFTER_MIST);
-  const scarf = new Scarf({ ...rig, ...shade.uniforms }); scarf.mesh.geometry.boundingSphere = new THREE.Sphere(V(0, 0.4, 0.4), 6.8); scarf.mesh.onBeforeRender = pick; object.add(scarf.mesh); shade.maps[0].scene.add(scarf.caster);
+  const scarf = new Scarf({ ...rig, ...shade.uniforms }); scarf.mesh.geometry.boundingSphere = new THREE.Sphere(V(0, 0.4, 0.4), 6.8); scarf.mesh.onBeforeRender = pick; object.add(scarf.mesh);
+  // The full craft for close cameras is most of the glider's building time and memory, and play never needs it: it comes on at a span of about 700 pixels, and the closest the chase camera gets is 350. So it is built the first time a camera comes that close, in one go; from then on all is as if it had always been there.
+  let full = false; const grow = () => { if (full) return; full = true; const { kit } = buildFrame(); kit.add(buildPilot(), kit.near); kit.add(small, kit.far); const g = kit.geometry(lite); g.boundingSphere = body.boundingSphere; hull.geometry = g; shade.make(0, g).scene.add(scarf.caster); };
 
   // State that lags the flight: springs for wings, surfaces, body and head.
   // The wings swing about once a second and take two or three swings to come to rest, the outer half later than the inner: that is what makes them look long and heavy.
@@ -99,11 +101,12 @@ export async function buildGlider(ctx) {
       u.uTail.value.set(-0.25 * S.hy.x + om.x * 0.03 + 0.04 + shake, -0.24 * S.hx.x + om.z * 0.02, 0, 0); u.uBody.value.set(S.lean.x, S.pull.x, S.turn.x, S.nod.x); u.uAir.value.set(clamp(0.55 + 0.45 * S.load.x, -0.6, 2.4), clamp((0.14 + 0.24 * k * k) * (0.4 + 0.6 * calm) + rough * 0.9, 0, 1.6), phase, Math.sin(t * 1.9) - 7 * smooth(1.2, 5, S.load.x)); // a hard pull presses the pilot down into the sling
       wet.uWet.value.x = 0.38; rot.uRot.value.setFromMatrix4(M.makeRotationFromQuaternion(f.quat)); scarf.update(dt, f.quat, f.vel, speed);
       const level = seen(ctx.camera, f.pos) > AFAR ? 0 : 1; // the camera has already moved this frame
+      if (!level) grow();
       if (tick++ % (level ? 3 : 2) === 0 || level !== shade.level) shade.render(sun.copy(SUN_DIR).applyQuaternion(inv), Math.max(S.l.x, S.r.x), level);
     },
   };
-  const count = k => [...new Set(all.map(q => q.geometry)), scarf.mesh.geometry].reduce((n, g) => n + g.userData[k][1] / 3, 0); api.stats = { triangles: count('close'), afar: count('afar'), chase: count('chase') };
-  for (const m of shade.maps) ctx.renderer.compile?.(m.scene, shade.cam); // their programs side by side, not one by one
-  for (const level of [1, 0]) shade.render(SUN_DIR, 0.14, level); // both maps are made now, not in the air
-  api.debug = { S, rig }; return api;
+  const count = k => [...new Set(all.map(q => q.geometry)), scarf.mesh.geometry].reduce((n, g) => n + (g.userData[k] || [0, 0])[1] / 3, 0); api.stats = { get triangles() { return count('close'); }, get afar() { return count('afar'); }, get chase() { return count('chase'); } }; // close and afar leave the body out until the full craft is built
+  ctx.renderer.compile?.(shade.maps[1].scene, shade.cam); // its programs side by side, not one by one
+  shade.render(SUN_DIR, 0.14, 1); // the chase map is made now, not in the air
+  api.debug = { S, rig, grow, get full() { return full; } }; return api;
 }
