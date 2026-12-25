@@ -14,6 +14,7 @@ import { Fx } from './fx/fx.js';
 import { Audio } from './audio/audio.js';
 import { Ui } from './ui/ui.js';
 import { loadSettings } from './ui/settings.js';
+import { Rehearsal } from './ui/rehearsal.js';
 
 const params = new URLSearchParams(location.search), TEST = params.has('test');
 const canvas = document.getElementById('view');
@@ -117,21 +118,27 @@ window.SH = {
   },
 };
 async function boot() {
-  const jobs = [['Gathering clouds', ctx.env], ['Waking something old', ctx.creature], ['Folding wings', ctx.flight], ['Raising spray', ctx.fx]];
-  ctx.ui.build();
-  for (let i = 0; i < jobs.length; i++) { ctx.ui.progress(i / (jobs.length + 1), jobs[i][0]); await new Promise(r => setTimeout(r)); await jobs[i][1].build(f => ctx.ui.progress((i + f) / (jobs.length + 1), jobs[i][0])); }
-  ctx.glider = await buildGlider(ctx); ctx.flight.object.add(ctx.glider.object);
-  ctx.scene.add(ctx.creature.object, ctx.flight.object, ctx.fx.object); addEventListener('resize', onResize); resize(); reset();
+  const first = new Rehearsal(ctx), wings = { object: ctx.flight.object, async build() { await ctx.flight.build(); ctx.glider = await buildGlider(ctx); ctx.flight.object.add(ctx.glider.object); } };
+  // Each part: its share of the wait, the words, what to bring up to date before it is drawn for the first time, and from which point of its own
+  // build() on it asks the graphics card for no more answers. From there on the card can finish the materials of the parts before it, unnoticed.
+  const jobs = [[0.10, 'Folding wings', wings], [0.30, 'Gathering clouds', ctx.env, () => ctx.glider.update(1 / 60, ctx.flight)], [0.30, 'Waking something old', ctx.creature, () => ctx.creature.update(0), 0.6], [0.10, 'Raising spray', ctx.fx]];
+  let done = 0; const work = f => new Promise(r => setTimeout(r)).then(f); ctx.ui.build(); first.early(jobs.map(j => j[2]));
+  for (const [share, text, part, look, calm = 2] of jobs) {
+    ctx.ui.progress(done, text); await work(() => part.build(f => { ctx.ui.progress(done + share * f, text); if (f >= calm) first.now(); })); done += share;
+    if (part.object) ctx.scene.add(part.object); if (look) first.note(() => { look(); draw(); });
+  }
+  ctx.ui.progress(done, 'Almost there'); addEventListener('resize', onResize); resize();
   // Compile and draw everything once before play, so nothing compiles in the air.
-  ctx.ui.progress(jobs.length / (jobs.length + 1), 'Almost there'); await renderer.compileAsync(ctx.scene, ctx.camera);
-  // Everything is drawn once at full, also what would skip itself from here (no instances in view, an empty draw range, hidden until a hard turn):
+  // Everything is drawn at full, also what would skip itself from here (no instances in view, an empty draw range, hidden until a hard turn):
   // the graphics card only finishes building a material at its first real draw, and in the air that is a stop of a tenth of a second.
-  simulate(1 / 60); const kept = [];
-  ctx.scene.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isLine) return; const g = o.geometry, own = Object.hasOwn(o, 'onBeforeRender'); kept.push([o, o.frustumCulled, o.visible, own ? o.onBeforeRender : null, g.instanceCount, g.drawRange.start, g.drawRange.count]); o.frustumCulled = false; o.visible = true; if (own) o.onBeforeRender = () => {}; if (g.instanceCount === 0) g.instanceCount = 1; g.setDrawRange(0, Infinity); });
-  draw(); draw();
-  for (const [o, culled, seen, hook, n, start, count] of kept.reverse()) { o.frustumCulled = culled; o.visible = seen; if (hook) o.onBeforeRender = hook; if (n === 0) o.geometry.instanceCount = 0; o.geometry.setDrawRange(start, count); }
+  const all = first.play(() => {
+    reset(); simulate(1 / 60); const kept = [];
+    ctx.scene.traverse(o => { if (!o.isMesh && !o.isPoints && !o.isLine) return; const g = o.geometry, own = Object.hasOwn(o, 'onBeforeRender'); kept.push([o, o.frustumCulled, o.visible, own ? o.onBeforeRender : null, g.instanceCount, g.drawRange.start, g.drawRange.count]); o.frustumCulled = false; o.visible = true; if (own) o.onBeforeRender = () => {}; if (g.instanceCount === 0) g.instanceCount = 1; g.setDrawRange(0, Infinity); });
+    draw(); draw();
+    for (const [o, culled, seen, hook, n, start, count] of kept.reverse()) { o.frustumCulled = culled; o.visible = seen; if (hook) o.onBeforeRender = hook; if (n === 0) o.geometry.instanceCount = 0; o.geometry.setDrawRange(start, count); }
+  });
   // Fly to 13 s without drawing, past the moment the creature plans its leap (12.4 s): the first time costs 10 ms, with the code already compiled about 5.
   reset(); for (const h = 1 / 60; ctx.time < 13;) { ctx.time += h; ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
-  reset(); ctx.ui.progress(1, ''); ctx.ui.ready(); SH.isReady = true; if (!TEST) { ctx.autoplay = true; run(true); }
+  await all; reset(); ctx.ui.progress(1, ''); ctx.ui.ready(); SH.isReady = true; if (!TEST) { ctx.autoplay = true; run(true); }
 }
 boot().catch(e => { console.error(e); ctx.ui.failed('Slowheart could not start: ' + e.message); });
