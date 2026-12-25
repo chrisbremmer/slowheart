@@ -95,7 +95,7 @@ void main() {
     if (B.z < 0.0) fill = max(fill, (1.0 - B.w) * low * smoothstep(S * 5.0, S * 3.0, q));   // once the tail is under, cloud pours back in and shuts the hole
     hw = min(hw, mix(400.0, e2 - S * 0.42 + 60.0 * smoothstep(A.z - 40.0, A.z - 300.0, p.y), step(0.35, B.x * low * B.w * (B.z > 0.0 ? 1.0 : step(2.5, B.y)))));
   }
-  h.xyz = mix(mix(h.xyz, n, a * (1.0 - 0.9 * K)), Y, K * (1.0 - exp(-uDt * 6.0)));
+  h.xyz = mix(mix(h.xyz, n, a * (1.0 - 0.9 * K)), Y, K * (1.0 - exp(-uDt * 4.5)));   // 4.5, not 6: at 6 a finger of the collar could rise through the line of sight to the body within two frames, a pale bar that popped up on the fin
   o = vec4(h.xyz, min(hw + fill * uDt * 38.0, 400.0));
 }`;
 export class Wake {
