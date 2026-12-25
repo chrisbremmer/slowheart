@@ -22,8 +22,9 @@ function world({ cloud = () => 0, tube = { x: 0, y: -3000, r: 50, speed: 0 } } =
   ctx.flight = new Flight(ctx); ctx.flight.reset(); return ctx;
 }
 // The real opening, body as round as its girth, over gently rolling cloud.
-function opening(hands) {
-  const ctx = base((x, z) => 26 * Math.sin(x / 210) * Math.sin(z / 260)); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const spine = new Spine(), motion = new Motion(spine, ctx.director.pilot.view), f = Spine.makeFrame();
+const rolling = (x, z) => 26 * Math.sin(x / 210) * Math.sin(z / 260);
+function opening(hands, cloud = rolling) {
+  const ctx = base(cloud); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const spine = new Spine(), motion = new Motion(spine, ctx.director.pilot.view), f = Spine.makeFrame();
   const R = s => 58 * Math.min(1, Math.sqrt(s / 0.05)) * Math.min(1, 1.15 - s);
   ctx.creature = { spine, step: h => motion.step(h), breach(p, y) { motion.breach(p, y); ctx.events.dispatchEvent(new Event('breach')); }, surface(s, th) { spine.frame(s, f); const n = f.up.clone().multiplyScalar(Math.cos(th)).addScaledVector(f.right, Math.sin(th)); return { point: f.pos.clone().addScaledVector(n, R(s)), normal: n, tangent: f.tan.clone(), velocity: f.vel.clone() }; },
     project(p) { const s = spine.nearest(p); spine.frame(s, f); const n = p.clone().sub(f.pos), l = n.length() || 1; n.divideScalar(l); return { distance: l - R(s), s, theta: Math.atan2(n.dot(f.right), n.dot(f.up)), normal: n, velocity: f.vel.clone() }; } };
@@ -118,6 +119,12 @@ part('Turning during the dive', () => {
     const l = tail.slice(Math.max(0, end - 180), Math.max(1, end)); check(`${screen}, ${way}: a fluke in the picture for the last 3 s before they go under`, end < 0 ? 0 : l.reduce((a, b) => a + b, 0) / l.length, x ? 0.9 : 0.6, 1);   // hands off: the mark the wide screen has above
     check(`${screen}, ${way}: glider in the picture, wing tips and all`, tips / n, 0.99, 1); check(`${screen}, ${way}: fastest turn of the camera`, spin, 0, 100, 'deg/s');
   }
+});
+// The leap goes over a cloud tower on its way: that is not the moment it is back in the clouds.
+part('A tower under the leap', () => {
+  const head = c => c.creature.spine.data.subarray(8, 11), top = [0, -1e9, 0]; let c = opening(none), most = -1e9, past = false; fly(c, 40, none, 60, () => { const h = head(c); most = Math.max(most, h[1]); if (!past && most > 200 && h[1] < most - 50) { past = true; top.splice(0, 3, ...h); } }); // where the nose is already falling
+  const tower = (x, z) => rolling(x, z) + (top[1] + 60) * Math.exp(-1 * (Math.hypot(x - top[0], z - top[2]) / 170) ** 4), at = []; c = opening(none, tower); let dive = 0; c.events.addEventListener('splash', e => at.push(e.detail.part, head(c)[1])); fly(c, 44, none, 60, f => { if (!dive && f.cam.dive > 0.05) dive = head(c)[1]; });
+  check('the leap goes this high', most, 200, 500, 'm'); check('one splash for the head, first', at[0] === 'head' && at.indexOf('head', 1) < 0 ? 1 : 0, 1, 1); check('height of the nose when it splashes', at[1], -150, 140, 'm'); check('and when the camera turns to the tail', dive, -250, 140, 'm');
 });
 part('Rough handling', () => {
   const c = world(), f = c.flight, s = c.input.state, sane = () => [...f.pos.toArray(), ...f.vel.toArray(), ...f.quat.toArray(), f.speed, f.boost, ...c.camera.position.toArray(), ...c.camera.quaternion.toArray(), c.camera.fov].every(Number.isFinite) ? 1 : 0;
