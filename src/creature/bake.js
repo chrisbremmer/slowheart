@@ -52,7 +52,7 @@ export class Baker {
         if (uMode == 0) { ${TILE_HIDE}
         } else if (uMode == 1) { // close skin, 5 m
           vec2 w = u + 0.012 * vec2(pf(u, vec2(8)), pf(u + 0.37, vec2(8))); vec3 a = vor(w * vec2(30, 22), vec2(30, 22)), p = vor(u * 46.0 + 9.0, vec2(46));
-          h -= 0.005 * (1.0 - smoothstep(0.0, 0.30, a.y)) * smoothstep(-0.1, 0.4, pf(u + 0.6, vec2(4))); h += 0.022 * pf(u, vec2(9, 16)) + 0.0045 * pn(w * vec2(44, 70), vec2(44, 70)) + 0.0016 * pn(w * vec2(110, 160), vec2(110, 160)); float pore = step(0.74, p.z) * (1.0 - smoothstep(0.06, 0.26, p.x)); h -= 0.012 * pore; k = 0.5 + 0.5 * pf(u + 0.3, vec2(6)); j = 1.0 - smoothstep(0.0, 0.18, a.y); l = pore;
+          h -= 0.005 * (1.0 - smoothstep(0.0, 0.30, a.y)) * smoothstep(-0.1, 0.4, pf(u + 0.6, vec2(4))); float r1 = pn(w * vec2(13, 104), vec2(13, 104)), r2 = pn(w * vec2(29, 243) + 5.0, vec2(29, 243)); h += 0.012 * pf(u, vec2(5, 19)) + 0.0042 * (r1 - 0.45 * r1 * r1) + 0.0018 * (r2 - 0.45 * r2 * r2); vec3 o = vor(u * 23.0 + 3.0, vec2(23)); float pore = max(step(0.74, p.z) * (1.0 - smoothstep(0.06, 0.26, p.x)), step(0.4, o.z) * smoothstep(0.12 + 0.05 * o.z, 0.05, o.x)); h -= 0.010 * pore; k = 0.5 + 0.5 * pf(u + 0.3, vec2(6)); j = 1.0 - smoothstep(0.0, 0.18, a.y); l = pore;
         } else if (uMode == 2) { ${TILE_WATER}
         } else if (uMode == 4) { ${TILE_MARK}
         } else { // moss, 9 m: cushions and blades
