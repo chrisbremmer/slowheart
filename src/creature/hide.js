@@ -18,7 +18,7 @@ void main() {
 }`;
 export const HIDE_SHADE = GLSL_LIT + GLSL_SKIN + GLSL_WARP + GLSL_GROWN + /* glsl */`
 varying vec3 vW, vT, vUp, vQ; varying vec4 vS; varying vec2 vG; // vQ: place on the resting body. vS: s, theta, radius, how much the bend squeezes the skin here. vG: metres on the skin, along and round
-uniform sampler2D tNrm, tMask, tMore, tFold, tWater; uniform vec4 uRect; uniform float uWin, uHeart; uniform highp sampler2D uExtra; const float GLINT = 1.9;
+uniform sampler2D tNrm, tMask, tMore, tFold, tWater; uniform vec4 uRect; uniform float uWin, uHeart; uniform highp sampler2D uExtra; const float GLINT = 3.0, FORM = 1.9, LID = 0.9; // how much brighter a lean toward the sun's side makes fine ridges, folds of the body, and the folds round the eye, which flashed like foil at more
 #define SKYWARD normalize(uSunDir + vec3(0.0, 0.25, 0.0))
 const vec2 EYE_AT = vec2(${EYE.a.toFixed(1)}, ${EYE.theta.toFixed(4)});
 float dryAt(float s) { float f = s * 127.0; int i = int(f); return mix(texelFetch(uExtra, ivec2(i, 0), 0).w, texelFetch(uExtra, ivec2(min(i + 1, 127), 0), 0).w, fract(f)); }
@@ -47,7 +47,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   float tone = texture(tWater, vG / vec2(230.0, 150.0) + 0.13).z, age = dryAt(s), fresh = exp(-age / 9.0) * step(age, 90.0), open0 = (1.0 - moss) * (1.0 - 0.8 * enc), edge = 0.030 + 0.16 * smoothstep(0.03, 1.2, px);
   float lie = smoothstep(0.50, 0.97, rad.y), wet = smoothstep(0.25, 0.70, tone + 0.25 * fresh + 0.20 * lids), level = 0.50 * (tone - 0.62) + 0.10 * fresh + 0.05 * lids + 0.10 * (d1.z - 0.5) - 0.42 * (1.0 - lie), film = open0 * smoothstep(-edge, edge, level - rel + 0.055 * (nick - 0.35));
   vec2 t1 = (d1.xy * 2.0 - 1.0) * k1, t2 = (d2.xy * 2.0 - 1.0) * k2, gs = g + vec2(t1.x + t2.x, -t1.y - t2.y), gw = mix(gb, g, 0.55) + vec2(t1.x, -t1.y) * 0.34 + vec2(t2.x, -t2.y) * 0.16;
-  vec3 Nb = normalize(rad - SA * gb.x + aro * gb.y), N = normalize(rad - SA * gs.x + aro * gs.y), Nf = normalize(rad - SA * gw.x + aro * gw.y); float nb = dot(Nb, V); N = normalize(N + V * max(0.03 - dot(N, V), 0.0)); Nf = normalize(Nf + V * max(0.03 - dot(Nf, V), 0.0));
+  vec3 Nb = normalize(rad - SA * gb.x + aro * gb.y), Ng = normalize(rad - SA * g.x + aro * g.y), N = normalize(rad - SA * gs.x + aro * gs.y), Nf = normalize(rad - SA * gw.x + aro * gw.y); float nb = dot(Nb, V); N = normalize(N + V * max(0.03 - dot(N, V), 0.0)); Nf = normalize(Nf + V * max(0.03 - dot(Nf, V), 0.0));
   float ao = e.w * gao * (1.0 - 0.60 * crease) * (1.0 - 0.40 * nick), wound = smoothstep(0.34, 0.62, m.z + 0.30 * (d1.z - 0.5) + 0.30 * (d2.z - 0.5));
   // ---- colour of the skin itself: black. Pigment is missing on the throat, in scars and rings and on worn crests ----
   vec3 alb = skinAlbedo(0.40 + 0.22 * (d1.z - 0.5) + 0.20 * (d2.z - 0.5) + 0.34 * crest); float sharp = smoothstep(0.30, 0.04, px), pale = max(p.w, 0.8 * scar), torn = pale + (0.55 * (d1.z - 0.5) + 0.55 * (d2.z - 0.5) - 0.30 * nick) * smoothstep(0.02, 0.25, pale); /* close up its soft edge breaks along the ridges of the skin */ pale = mix(pale, smoothstep(0.16, 0.52, torn), 0.85 * sharp) * (1.0 - moss) * (1.0 - wound);
@@ -68,7 +68,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   float clear = clamp(0.36 - 0.18 * wet + 0.10 * (d1.z - 0.5) + 0.10 * crest - 0.10 * crease + 0.42 * moss + 0.30 * enc + 0.35 * bone + 0.10 * raw, 0.17, 1.0), rough = widen(clear, v1 + gone * soft), fr = widen(0.105 + 0.05 * d2.z, 0.35 * v2 + 0.10 * gone);
   float dull = (1.0 - 0.75 * moss) * (1.0 - 0.6 * enc) * (1.0 - 0.7 * bone), hz = smoothstep(0.0, 0.80, e.w * gao) * (1.0 - 0.70 * crease) * (1.0 - 0.62 * nick * (1.0 - 0.75 * film)) * dull * (0.34 + 0.66 * smoothstep(-0.65, 0.05, dot(reflect(-V, Nf), Nb)));
   // The sky is brightest round the sun and falls off all the way across: a ridge that leans that way flashes, one that leans off goes dark. This is what makes fine relief show on wet black skin.
-  vec3 Mr = normalize(mix(N, Nf, film)); hz *= clamp(exp2(GLINT * dot(reflect(-V, Mr) - reflect(-V, Nb), SKYWARD)), 0.25, 4.0);
+  vec3 Mr = normalize(mix(N, Nf, film)); vec3 Rg = reflect(-V, Ng); hz *= clamp(exp2(soft * (1.0 - 0.8 * max(raw, wound)) * (GLINT * dot(reflect(-V, Mr) - Rg, SKYWARD) + mix(FORM, LID, lids) * dot(Rg - reflect(-V, Nb), SKYWARD))), 0.25, 4.0);
   col += shine(N, Nf, V, S, rough, fr, film, hz, clear);
   // a slow heart, seen only through the thin flesh deep in the old wounds
   col += vec3(1.0, 0.13, 0.03) * uHeart * wound * (1.0 - bone) * smoothstep(0.55, 0.95, m.z) * (0.25 + 0.75 * smoothstep(0.35, 0.7, d1.z)) * 0.085;
@@ -118,8 +118,10 @@ export function buildBody(grid, maps, group) {
 }
 export function eyePatch(grid, w, h, rect, maps) {
   const pos = new Float32Array(w * h * 3), idx = [], ring = (i, n) => crowd(Math.min(Math.max((i - 1) / (n - 3), 0), 1)); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3] = (rect[0] + (rect[2] - rect[0]) * ring(i, w)) / L; pos[k * 3 + 1] = rect[1] + (rect[3] - rect[1]) * ring(j, h); pos[k * 3 + 2] = grid[k * 4]; if (i < w - 1 && j < h - 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const hi = idx.length, next = (i, n) => i === 0 || i === n - 2 ? 1 : Math.min(3, n - 2 - i); for (let j = 0; j < h - 1; j += next(j, h)) for (let i = 0; i < w - 1; i += next(i, w)) { const k = j * w + i, x = next(i, w), y = next(j, h) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); }
-  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const c = g.boundingSphere.center, e = cam.position, n = m.userData.out, far = c.distanceTo(e) > 450 || (n && (e.x - c.x) * n.x + (e.y - c.y) * n.y + (e.z - c.z) * n.z < 0); g.setDrawRange(far ? hi : 0, far ? idx.length - hi : hi); }; return m;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const hi = idx.length, next = (i, n, st) => i === 0 || i === n - 2 ? 1 : Math.min(st, n - 2 - i);
+  // Lighter copies: every third line for a patch that faces away or is 450 m off, every sixth beyond 560 m, where a line of it is under a pixel wide. The rim keeps its own ring in all of them.
+  const light = st => { const from = idx.length; for (let j = 0; j < h - 1; j += next(j, h, st)) for (let i = 0; i < w - 1; i += next(i, w, st)) { const k = j * w + i, x = next(i, w, st), y = next(j, h, st) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); } return [from, idx.length - from]; }, mid = light(3), far = light(6);
+  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const c = g.boundingSphere.center, e = cam.position, n = m.userData.out, d = c.distanceTo(e), q = d > 560 ? far : d > 450 || (n && (e.x - c.x) * n.x + (e.y - c.y) * n.y + (e.z - c.z) * n.z < 0) ? mid : null; g.setDrawRange(q ? q[0] : 0, q ? q[1] : hi); }; return m;
 }
 // Smooth radius lookup from the same numbers the mesh was made of.
 export function radiusFrom(rad) { return (s, th) => { const u = Math.min(Math.max(warpU(s) * S, 0), S - 1e-6), v = ((th / (Math.PI * 2) + 0.5) % 1 + 1) % 1 * T, i = Math.floor(u), j = Math.floor(v), x = u - i, y = v - j, k = i * W + j; return (rad[k] * (1 - y) + rad[k + 1] * y) * (1 - x) + (rad[k + W] * (1 - y) + rad[k + W + 1] * y) * x; }; }

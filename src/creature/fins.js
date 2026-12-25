@@ -115,9 +115,19 @@ function paint(W, H, rows, wrap, grow) {
     const sx = W / len, sy = H / ref, flip = row & 1;
     for (let k = 1; k < pts.length; k++) {
       const a = pts[k - 1], b = pts[k], pad = Math.max(a[2], b[2]) + (ch === 2 ? 2 : 0), x0 = Math.floor((Math.min(a[0], b[0]) - pad) * sx), x1 = Math.ceil((Math.max(a[0], b[0]) + pad) * sx), y0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - pad) * sy)), y1 = Math.min(H - 1, Math.ceil((Math.max(a[1], b[1]) + pad) * sy)), dx = b[0] - a[0], dy = b[1] - a[1], ll = 1 / Math.max(1e-6, dx * dx + dy * dy);
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        if (!wrap && (x < 0 || x >= W)) continue; const X = (x + 0.5) / sx - a[0], Y = (y + 0.5) / sy - a[1], t = Math.min(1, Math.max(0, (X * dx + Y * dy) * ll)), d = Math.hypot(X - dx * t, Y - dy * t), r = a[2] + (b[2] - a[2]) * t, v = f(d, r, a[3] + (b[3] - a[3]) * t); if (v <= 0) continue;
-        const o = ((row * H + (flip ? H - 1 - y : y)) * W + ((x % W) + W) % W) * 4 + ch, q = Math.min(255, v * 255); if (q > px[o]) px[o] = q;
+      const far = pad * pad, ax = a[0], ay = a[1], ar = a[2], br = b[2] - ar, aa = a[3], ba = b[3] - aa, xa = wrap ? x0 : Math.max(x0, 0), xb = wrap ? x1 : Math.min(x1, W - 1);
+      // A cone has one width all along. What lies behind the start of a piece is then nearer to the piece before, what lies beyond its end
+      // nearer to the next one, but for the wedge outside the bend: each piece paints only its own strip, a tenth of its box.
+      const n = pts[k + 1], back = ch === 3 && k > 1 && dx !== 0, nx = n ? n[0] - b[0] : 0, ny = n ? n[1] - b[1] : 0, front = ch === 3 && n && dx * nx > 0;
+      for (let y = y0; y <= y1; y++) {
+        const Y = (y + 0.5) / sy - ay, line = (row * H + (flip ? H - 1 - y : y)) * W; let from = xa, to = xb;
+        if (back) { const at = (ax - Y * dy / dx) * sx - 0.5; if (dx > 0) from = Math.max(from, Math.floor(at) - 1); else to = Math.min(to, Math.ceil(at) + 1); }
+        if (front) { const e = dx - (Y - dy) * dy / dx, w = dx - (Y - dy) * ny / nx, at = (ax + (dx > 0 ? Math.max(e, w) : Math.min(e, w))) * sx - 0.5; if (dx > 0) to = Math.min(to, Math.ceil(at) + 1); else from = Math.max(from, Math.floor(at) - 1); }
+        for (let x = from; x <= to; x++) { // most of the box lies out of reach of the stroke: that is settled without a root
+          const X = (x + 0.5) / sx - ax, t = Math.min(1, Math.max(0, (X * dx + Y * dy) * ll)), ex = X - dx * t, ey = Y - dy * t, d2 = ex * ex + ey * ey; if (d2 >= far) continue;
+          const v = f(Math.sqrt(d2), ar + br * t, aa + ba * t); if (v <= 0) continue;
+          const o = (line + ((x % W) + W) % W) * 4 + ch, q = Math.min(255, v * 255); if (q > px[o]) px[o] = q;
+        }
       }
     }
   });

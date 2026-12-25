@@ -33,14 +33,18 @@ void main() {
     vec3 lc = skinAlbedo(0.2 + 0.4 * shNoise(d * 16.0)) * (S * max(dot(nn, uSunDir), 0.0) * under + shAmbient(nn) * max(ao, 0.25)) + shine(nn, nn, V, S * under, 0.40, 0.2, 0.0, open, 0.40); c = mix(c, lc, lid); }
   gl_FragColor = vec4(shAtmosphere(max(c, 0.0), vW), 1.0);
 }`;
-const LIMIT = 0.42;
+const LIMIT = 0.42, FAR = 450; // metres beyond which the light ball is drawn
 export class Eyes {
   constructor(creature, group) {
     this.c = creature; const g = new THREE.SphereGeometry(1, 96, 64); g.rotateX(Math.PI / 2); g.boundingSphere = null;
+    // From afar the ball is a few dozen pixels wide at most: every fourth point of the same ball, a sixteenth of the triangles, draws the same picture.
+    const near = Array.from(g.index.array), far = [], row = 97; for (let j = 0; j < 64; j += 4) for (let i = 0; i < 96; i += 4) { const b = j * row + i, a = b + 4, c = b + 4 * row, d = c + 4; if (j > 0) far.push(a, b, d); if (j < 60) far.push(b, c, d); }
+    g.setIndex(near.concat(far));
     this.axis = new THREE.Vector3(...EYE.axis);
     this.eyes = [1, -1].map(side => {
       const u = { uHead: { value: new THREE.Matrix3() }, uEye: { value: new THREE.Vector3() }, uGaze: { value: new THREE.Vector3() }, uLid: { value: 0 }, uPupil: { value: 0.27 } };
       const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...LIT_UNIFORMS, ...u }, vertexShader: VERT, fragmentShader: FRAG, side: side > 0 ? THREE.FrontSide : THREE.BackSide })); m.frustumCulled = false; group.add(m);
+      m.onBeforeRender = (r, sc, cam) => { const off = cam.position.distanceTo(u.uEye.value) > FAR; g.setDrawRange(off ? near.length : 0, off ? far.length : near.length); };
       return { side, u, goal: new THREE.Vector3(), hold: 0, center: u.uEye.value, gaze: u.uGaze.value, n: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() };
     });
     this.f = creature.spine.constructor.makeFrame(); this.v = new THREE.Vector3(); this.reset();

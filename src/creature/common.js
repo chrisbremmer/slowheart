@@ -49,7 +49,7 @@ vec3 mirror(vec3 r, float rough) {
   sky = mix(sky, uDeckCol * (0.40 + 0.75 * toSun), 0.80 * cloud * (1.0 - 0.55 * smoothstep(0.35, 0.95, r.y)));
   vec3 c = mix(mix(shade * vec3(0.90, 0.95, 1.0), uDeckCol, (0.10 + 0.55 * toSun * toSun) * (0.5 + cloud)) * mix(1.0, 0.70, smoothstep(0.0, -0.9, r.y)), sky, up); // looking down it sees its own shadow on the deck
   c = mix(c, shAmbient(r) * 1.1, 0.70 * smoothstep(0.12, 0.55, rough)); // a rough surface gathers the bright rim of the sky from every side
-  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)) + 0.20 * smoothstep(-0.2, 0.5, r.y); /* the veil of lit high cloud */ return mix(l * vec3(1.04, 0.945, 1.435), c, 0.14) * (0.60 + 1.75 * toSun * toSun) * 2.0; // ridges too fine to see mix gold cloud with blue sky: on black skin that is slate. The haze round the sun lights that whole side, so every ridge has a bright flank and a dark one
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722)) + 0.20 * smoothstep(-0.2, 0.5, r.y); /* the veil of lit high cloud */ return mix(l * vec3(1.04, 0.945, 1.435), c, 0.14) * (1.35 + 1.75 * toSun * toSun); // ridges too fine to see mix gold cloud with blue sky: on black skin that is slate. The haze round the sun lights that whole side, so every ridge has a bright flank and a dark one
 }
 // Share of light a wet surface mirrors, for a surface of this roughness under an open sky.
 float gloss(float nv, float rough, float f0) { vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; return f0 * (r.z - 1.04 * a) + 1.04 * a + r.w; }
@@ -58,7 +58,7 @@ float gloss(float nv, float rough, float f0) { vec4 r = rough * vec4(-1.0, -0.02
 vec3 shine(vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float film, float hz, float clear) {
   vec3 M = normalize(mix(N, Nf, film)), c = vec3(0.0); float q = mix(clear, 0.12, film);
   if (dot(S, S) > 1e-5) c = S * (sunSpec(N, V, uSunDir, rough, 0.040) * (1.0 - film) * vec3(0.55, 0.62, 0.72) + film * wetSpec(Nf, V, uSunDir, fr));
-  return c * smoothstep(0.0, 0.5, hz) + mirror(normalize(reflect(-V, M) + M * 0.45 * q), q) * gloss(max(dot(M, V), 0.0), q, mix(0.20, 0.15, film)) * hz;
+  return c * smoothstep(0.0, 0.5, hz) + mirror(normalize(reflect(-V, M) + M * 0.45 * q), q) * gloss(max(dot(M, V), 0.0), q, mix(0.11, 0.09, film)) * hz * 1.5; // dimmer seen straight on, brighter along the outline: that is what reads as wet
 }
 `;
 
@@ -87,7 +87,7 @@ export const TILE_HIDE = /* glsl */`
   vec2 w = u + vec2(0.0160 * pf(u, vec2(4, 5)) + 0.0050 * pf(u + 0.37, vec2(13, 11)) + 0.0026 * gn(u * vec2(46, 40), vec2(46, 40)), 0.010 * pf(u + 0.1, vec2(6)));
   float r1 = gn(w * vec2(90, 9), vec2(90, 9)), r2 = gn(w * vec2(182, 26) + vec2(0.5 * r1, 0.0), vec2(182, 26)), r3 = gn(w * vec2(364, 64) + vec2(0.7 * r2, 0.0), vec2(364, 64)), b1 = smoothstep(-0.10, 0.25, gn(u * vec2(24, 13) + 5.0, vec2(24, 13))), b2 = smoothstep(-0.30, 0.15, gn(u * vec2(44, 26) + 9.0, vec2(44, 26)));
   float g1 = b1 * exp(-abs(r1) * 11.0), g2 = b2 * exp(-abs(r2) * 7.0), g3 = exp(-abs(r3) * 6.0);
-  h = 0.0230 * r1 - 0.0110 * g1 + 0.0200 * r2 - 0.0110 * g2 + 0.0080 * r3 - 0.0060 * g3 + 0.010 * pf(u + 0.21, vec2(7));
+  h = 0.0110 * r1 - 0.0095 * g1 + 0.0185 * r2 - 0.0130 * g2 + 0.0125 * r3 - 0.0095 * g3 + 0.010 * pf(u + 0.21, vec2(7));
   vec3 p = vor(u * 128.0 + 0.4 * r2, vec2(128)), q = vor(u * 56.0 + 0.4 * r1, vec2(56)); float pore = step(0.76, p.z) * smoothstep(0.24, 0.08, p.x), pit = step(0.95, q.z) * smoothstep(0.22, 0.08, q.x), bead = step(p.z, 0.10) * smoothstep(0.20, 0.0, p.x);
   h += -0.012 * pore - 0.024 * pit + 0.020 * bead; k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = clamp(0.60 * g1 + 0.75 * g2 + 0.40 * g3 + 0.5 * pore + 0.7 * pit, 0.0, 1.0);`;
 // Water, 24 m: runnels along v that wander, thicken, break and bead; a foam lace; a slow tone, longer than it is wide.
