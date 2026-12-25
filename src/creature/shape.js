@@ -174,9 +174,10 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e, out vec4 tone) {
   // a few broad, shallow creases round the body; between them the skin is taut over the muscle
   { float wv = a / 74.0 + 0.9 * n3(Q * vec3(0.006, 0.011, 0.011) + 21.0) + 0.16 * n3(Q * 0.030 + 40.0) + 0.35 * cos(th), t = abs(fract(wv) - 0.5) * 2.0, amp = 0.16 * smoothstep(230.0, 420.0, a) * tailF * size * smoothstep(0.08, 0.70, n3(Q * vec3(0.012, 0.024, 0.024) + 31.0)) * smoothstep(0.35, 0.8, at1) * (1.0 - 0.78 * smoothstep(1.7, 2.2, at1) * smoothstep(560.0, 440.0, a));
     h += amp * (2.0 * sqrt(0.5 + 0.5 * cos(3.14159 * t) + 0.05) - 1.3); }
-  // low ridges that lie round the body, two to four metres from crest to crest and some ten metres long, strong in places and nearly gone in others, with a finer set on them
+  // low ridges that lie round the body, two to four metres from crest to crest and some ten metres long, strong in places and nearly gone in others, with a finer set on them.
+  // They are only a hint: at the distance of the leap they are two to four pixels wide, and any stronger they read as fur
   if (fine > 0.0) { float throat = smoothstep(1.75, 2.05, at1) * smoothstep(620.0, 480.0, a), x1 = a + 2.6 * n3(Q * 0.055 + 2.0) + 0.7 * n3(Q * 0.21 + 14.0), k = 0.22 + 0.78 * smoothstep(-0.25, 0.45, n3(Q * vec3(0.017, 0.026, 0.026) + 8.0)), r1 = n3(vec3(x1 * 0.36, Q.yz * 0.062)), r2 = n3(vec3(x1 * 0.52 + 9.0, Q.yz * 0.10)), r3 = n3(vec3(x1 * 1.05 + 5.0, Q.yz * 0.23));
-    r1 += 0.7 * r2; h += fine * size * nose * (1.0 - calm) * mix(0.40, 1.0, smoothstep(150.0, 320.0, a)) * (1.0 - 0.85 * throat) * k * (0.120 * (r1 - 0.30 * r1 * r1) + 0.042 * r3); h += fine * 0.07 * (1.0 - 0.8 * calm) * size * nose * fb3(Q * 0.33); }
+    r1 += 0.7 * r2; h += fine * size * nose * (1.0 - calm) * mix(0.40, 1.0, smoothstep(150.0, 320.0, a)) * (1.0 - 0.85 * throat) * k * (0.030 * (r1 - 0.30 * r1 * r1) + 0.010 * r3); h += fine * 0.045 * (1.0 - 0.8 * calm) * size * nose * fb3(Q * 0.33); }
   // pits along the flank
   { float c = a / 19.0, id = floor(c), cx = (fract(c) - 0.5 + 0.5 * (shHash(vec2(id, sg)) - 0.5)) * 19.0, cy = (at1 - 1.38 - 0.14 * (shHash(vec2(id, 3.0 + sg)) - 0.5)) * R0, d = length(vec2(cx, cy)); float on = smoothstep(330.0, 390.0, a) * tailF * step(0.72, shHash(vec2(floor(id / 3.0), sg + 6.0))) * (0.3 + 0.7 * shHash(vec2(id, 7.0))); d *= 1.0 + 0.3 * n3(Q * 0.5); h += on * (0.12 * gauss((d - 1.9) / 1.0) - 0.34 * gauss(d / 1.3)); }
   // old scars: a trough with a raised, pale healed edge

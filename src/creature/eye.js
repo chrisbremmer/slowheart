@@ -33,15 +33,22 @@ void main() {
     vec3 lc = skinAlbedo(0.2 + 0.4 * shNoise(d * 16.0)) * (S * max(dot(nn, uSunDir), 0.0) * under + shAmbient(nn) * max(ao, 0.25)) + skinDull(vW, nn, V, S * under, 0.42, open); c = mix(c, lc, lid); }
   gl_FragColor = vec4(bodyAir(max(c, 0.0), vW), 1.0);
 }`;
-const LIMIT = 0.42;
+const LIMIT = 0.42, FAR = 170; // FAR: beyond 330 m through the usual lens, where the whole ball would be 64 pixels wide and its opening less, the coarse one is drawn
 export class Eyes {
   constructor(creature, group) {
-    this.c = creature; const g = new THREE.SphereGeometry(1, 96, 64); g.rotateX(Math.PI / 2); g.boundingSphere = null;
-    this.axis = new THREE.Vector3(...EYE.axis);
+    this.c = creature; this.axis = new THREE.Vector3(...EYE.axis);
+    // The ball twice in one buffer: 12,000 triangles for a close look, 720 once it is a few dozen pixels wide, which it is for most of a flight. Everything it shows is worked out
+    // per pixel from the place on the ball, so the coarse one differs only in its outline, and that lies under the lids.
+    const balls = [[96, 64], [24, 16]].map(([a, b]) => { const s = new THREE.SphereGeometry(1, a, b); s.rotateX(Math.PI / 2); return s; }), n0 = balls[0].attributes.position.count, pos = new Float32Array((n0 + balls[1].attributes.position.count) * 3), i0 = balls[0].index.array, i1 = balls[1].index.array, idx = new Uint32Array(i0.length + i1.length);
+    pos.set(balls[0].attributes.position.array); pos.set(balls[1].attributes.position.array, n0 * 3); idx.set(i0); for (let i = 0; i < i1.length; i++) idx[i0.length + i] = i1[i] + n0; for (const s of balls) s.dispose();
+    const attr = new THREE.BufferAttribute(pos, 3), index = new THREE.BufferAttribute(idx, 1), fine = i0.length, coarse = i1.length;
     this.eyes = [1, -1].map(side => {
-      const u = { uHead: { value: new THREE.Matrix3() }, uEye: { value: new THREE.Vector3() }, uGaze: { value: new THREE.Vector3() }, uLid: { value: 0 }, uPupil: { value: 0.27 } };
+      const u = { uHead: { value: new THREE.Matrix3() }, uEye: { value: new THREE.Vector3() }, uGaze: { value: new THREE.Vector3() }, uLid: { value: 0 }, uPupil: { value: 0.27 } }, g = new THREE.BufferGeometry(); g.setAttribute('position', attr); g.setIndex(index);
       const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...LIT_UNIFORMS, ...u }, vertexShader: VERT, fragmentShader: FRAG, side: side > 0 ? THREE.FrontSide : THREE.BackSide })); m.frustumCulled = false; group.add(m);
-      return { side, u, goal: new THREE.Vector3(), hold: 0, center: u.uEye.value, gaze: u.uGaze.value, n: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() };
+      const e = { side, u, goal: new THREE.Vector3(), hold: 0, center: u.uEye.value, gaze: u.uGaze.value, n: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3() };
+      // The coarse ball also serves the eye on the far side of the head, of which at most a rim shows.
+      m.onBeforeRender = (r, sc, cam) => { const c = e.center, p = cam.position, dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z; if (Math.hypot(dx, dy, dz) * Math.tan(cam.fov * Math.PI / 360) > FAR || dx * e.n.x + dy * e.n.y + dz * e.n.z < 0) g.setDrawRange(fine, coarse); else g.setDrawRange(0, fine); };
+      return e;
     });
     this.f = creature.spine.constructor.makeFrame(); this.v = new THREE.Vector3(); this.reset();
   }

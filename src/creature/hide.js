@@ -48,15 +48,15 @@ vec3 hideShade(vec3 Nl, float limb) {
   w = pow(w, vec3(7.0)); w /= w.x + w.y + w.z; w = max(w - 0.06, 0.0); w /= w.x + w.y + w.z; // rarely more than two projections at once
   float fB = 1.0 - smoothstep(30.0, 130.0, dist), bald = 1.0 - onBody, soft = (1.0 - 0.85 * moss) * (1.0 - 0.5 * enc), eyeD = length(vec2(a - EYE_AT.x, (at - EYE_AT.y) * vS.z)), lids = 1.0 - smoothstep(13.0, 44.0, eyeD); // the lids are the smoothest skin it has
   // ---- fine relief: ridges, then pores ----
-  vec3 G = vec3(0.0), Gm = vec3(0.0), Gf = vec3(0.0); float amp = soft * (1.0 - 0.80 * lids) * (1.0 + 0.2 * squeeze) * (1.0 - 0.55 * scar) * (1.0 - 0.92 * smoothstep(0.05, 0.45, m.z)) * mix(0.55, 1.0, smoothstep(120.0, 260.0, a)); vec4 d1 = tri(tHide, vQ, q1, q2, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5), d3 = vec4(0.5, 0.5, 0.5, 0.0);
-#if QUAL > 0
+  vec3 G = vec3(0.0), Gm = vec3(0.0), Gf = vec3(0.0); float amp = soft * (1.0 - 0.80 * lids) * (1.0 + 0.2 * squeeze) * (1.0 - 0.55 * scar) * (1.0 - 0.92 * smoothstep(0.05, 0.45, m.z)) * mix(0.55, 1.0, smoothstep(120.0, 260.0, a)); vec4 d1 = tri(tHide, vQ, q1, q2, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5);
+#if QUAL > 0 && !defined(LIMB) // a shoulder also reads its fin's map; with the close skin it would need 17 textures, and three.js warns above 16
   if (fB > 0.01) d2 = tri(tSkin, vQ, q1, q2, w, 1.0 / 5.0, A, X, Y, G, fB * soft * (1.0 - 0.6 * lids) * (0.45 - 0.2 * m.z));
 #endif
-  float fC = smoothstep(0.05, 0.17, px); if (fC > 0.01) d3 = tri(tHide, vQ + 11.0, q1, q2, w, 1.0 / 187.0, A, X, Y, G, 0.9 * fC * amp); // from far off the same ridges five times as large, so that at every distance some are just wide enough to see
+  // From far off the ridges are not drawn larger to stay in sight: a whale seen whole shows no grain at all, only its gloss (see 'lost' below).
   vec4 ms = vec4(0.5); if (moss > 0.02) ms = tri(tMoss, vQ, q1, q2, w, 1.0 / 5.5, A, X, Y, Gm, 0.62 * (1.0 - smoothstep(200.0, 700.0, dist)));
   G += Gm * smoothstep(0.1, 0.6, moss); vec3 N = normalize(N0 - (G - N0 * dot(G, N0)));
   // ---- colour of the skin itself: black, hardly any pattern. Patches differ in how wet they are, not in paint ----
-  float wound = smoothstep(0.34, 0.62, m.z + 0.30 * (d1.z - 0.5) + 0.35 * (d2.z - 0.5) * fB), crease = max(d1.w, fC * d3.w) * amp, byEye = 1.0 - smoothstep(35.0, 90.0, eyeD), old = (1.0 - moss) * (1.0 - byEye);
+  float wound = smoothstep(0.34, 0.62, m.z + 0.30 * (d1.z - 0.5) + 0.35 * (d2.z - 0.5) * fB), crease = d1.w * amp, byEye = 1.0 - smoothstep(35.0, 90.0, eyeD), old = (1.0 - moss) * (1.0 - byEye);
   vec3 white = vec3(0.235, 0.262, 0.305), alb = skinAlbedo(1.5 * (tn.y - 0.35) + 0.5 * (d1.z - 0.5)); float pale = smoothstep(0.28, 0.72, tn.x + 0.55 * (d1.z - 0.5) + 0.30 * (d2.z - 0.5)) * old * (1.0 - 0.9 * e.w);
   alb = mix(alb, white * (0.45 + 0.9 * d1.z), 0.80 * pale);
   vec4 wv = tri(tFilm, vQ, q1, q2, w, 1.0 / 32.0, A, X, Y, Gf, 1.0); // the film of water, and in w the rings where barnacles sat
@@ -71,7 +71,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   float raw = max(smoothstep(0.03, 0.35, e.z), smoothstep(0.02, 0.20, m.z)) * (1.0 - bone); alb = mix(alb, mix(vec3(0.080, 0.052, 0.055), vec3(0.030, 0.012, 0.013), smoothstep(0.30, 0.70, d1.z + 0.3 * crease)) * (0.45 + 1.1 * d2.z), raw * 0.85);
   // ---- water: thick, still sheets with a hard edge; between them skin that is only damp ----
   float age = dryAt(s), fresh = exp(-age / 9.0) * step(age, 90.0), bare = clamp(1.0 - moss * 1.2, 0.0, 1.0) * (1.0 - 0.7 * enc) * (1.0 - bone);
-  float lie = (tn.z - 0.5) * 0.8 + (wv.z - 0.5) * 1.3 + 0.10 * fresh - 0.10 - 1.2 * lids, ed = max(0.012, 0.9 * fwidth(lie)), film = bare * mix(smoothstep(-ed, ed, lie), 0.35, smoothstep(50.0, 260.0, dist)) * (1.0 - 0.6 * max(wound, raw)); // from afar sheet and skin are one sheen
+  float lie = (tn.z - 0.5) * 0.8 + (wv.z - 0.5) * 1.3 + 0.10 * fresh - 0.10 - 1.2 * lids, ed = max(0.012, 0.9 * fwidth(lie)), film = bare * mix(smoothstep(-ed, ed, lie), 0.70 + 0.25 * fresh, smoothstep(50.0, 260.0, dist)) * (1.0 - 0.6 * max(wound, raw)); // from afar sheet and skin are one sheen, and what has just come up streams with water
   vec3 Gw = Gf + G * mix(0.45, 0.10, smoothstep(0.0, 0.22, lie)), Nf = normalize(N0 - (Gw - N0 * dot(Gw, N0)));
   // ---- light ----
   vec3 Lp = vec3(dot(uSunDir, SA), dot(uSunDir, aro), dot(uSunDir, rad)); float sun = shCloudShadow(vW) * smoothstep(-0.32, -0.10, Lp.z); if (sun > 0.01) sun *= selfShadow(vW, N0);
@@ -80,12 +80,12 @@ vec3 hideShade(vec3 Nl, float limb) {
   vec3 col = alb * (S * mix(vec3(max(nl, 0.0)), vec3(wrap, max(nl, 0.0), max(nl, 0.0)), 0.35 * (1.0 - moss)) + shAmbient(N) * ao); // red travels a little way under the skin
   if (moss > 0.02) col += moss * mc * S * (1.3 * pow(max(dot(-V, uSunDir), 0.0), 3.0) + 0.9 * pow(1.0 - clamp(nv, 0.0, 1.0), 3.0)) * wrap; // lit fuzz
   // Ridges too fine for the picture do not vanish: across them the light spreads out (lost.x), along them hardly at all.
-  vec3 nx = dFdx(N), ny = dFdy(N), fx = dFdx(Nf), fy = dFdy(Nf); vec2 lost = amp * amp * vec2(0.020, 0.0045) * smoothstep(vec2(0.04, 0.12), vec2(0.70, 1.60), vec2(px)); float vS1 = min(0.2 * (dot(nx, nx) + dot(ny, ny)), 0.05), vS2 = min(0.2 * (dot(fx, fx) + dot(fy, fy)), 0.03);
+  vec3 nx = dFdx(N), ny = dFdy(N), fx = dFdx(Nf), fy = dFdy(Nf); vec2 lost = amp * amp * vec2(0.004, 0.0012) * smoothstep(vec2(0.04, 0.12), vec2(0.70, 1.60), vec2(px)); float vS1 = min(0.2 * (dot(nx, nx) + dot(ny, ny)), 0.016), vS2 = min(0.2 * (dot(fx, fx) + dot(fy, fy)), 0.005);
   float occ = smoothstep(0.10, 0.85, ao) * (1.0 - 0.7 * e.w), dull = (1.0 - 0.75 * moss) * (1.0 - 0.6 * enc) * (1.0 - 0.8 * bone);
-  if (film < 0.99) { vec2 v = 0.0045 + 0.016 * lids + lost + vS1; vec3 r = reflect(-V, N); float k = (1.0 - film) * dull * occ * (1.0 - 0.60 * crease), open = smoothstep(-0.45, 0.10, dot(r, rad));
-    col += k * open * mirror(vW, r, 2.0 * sqrt(0.5 * (v.x + v.y))) * glaze(nv, 0.120, 0.85, 3.0); if (sun > 0.01) col += k * S * (min(sunSheen(N, SA, aro, V, v, 0.028), 5.0) + 1.6 * sunSheen(N, SA, aro, V, vec2(0.12), 0.035)); }
-  if (film > 0.01) { vec3 r = reflect(-V, Nf); float open = smoothstep(-0.45, 0.10, dot(r, rad)); vec2 v = 0.0016 + 0.35 * lost + vS2; col = mix(col, col * 0.6, film); // skin under water is darker still
-    col += film * occ * open * mirror(vW, r, 2.0 * sqrt(0.5 * (v.x + v.y))) * glaze(dot(Nf, V), 0.175, 1.0, 3.0); if (sun > 0.01) col += film * occ * S * min(sunSheen(Nf, SA, aro, V, v, 0.028), 9.0); }
+  if (film < 0.99) { vec2 v = 0.0012 + 0.016 * lids + lost + vS1; vec3 r = reflect(-V, N); float k = (1.0 - film) * dull * occ * (1.0 - 0.60 * crease), open = smoothstep(-0.45, 0.10, dot(r, rad));
+    col += k * open * mirror(vW, r, 2.0 * sqrt(0.5 * (v.x + v.y))) * glazeSkin(nv); if (sun > 0.01) col += k * S * (min(sunSheen(N, SA, aro, V, v, 0.028), 5.0) + 0.4 * sunSheen(N, SA, aro, V, vec2(0.12), 0.035)); }
+  if (film > 0.01) { vec3 r = reflect(-V, Nf); float open = smoothstep(-0.45, 0.10, dot(r, rad)); vec2 v = 0.00008 + 0.25 * lost + vS2; col = mix(col, col * 0.6, film); // skin under water is darker still
+    col += film * occ * open * mirror(vW, r, 2.0 * sqrt(0.5 * (v.x + v.y))) * glazeFilm(dot(Nf, V)); if (sun > 0.01) col += film * occ * S * min(sunSheen(Nf, SA, aro, V, v, 0.028), 9.0); }
   { vec2 g1 = vec2(q1.x, dFdx(th) * vS.z), g2 = vec2(q2.x, dFdy(th) * vS.z); float det = g1.x * g2.y - g1.y * g2.x; vec3 back = normalize(vec3(-uSunDir.x, 0.10, -uSunDir.z)), side = normalize(mix(normalize(vec3(rad.x, 0.10, rad.z)), back, 0.4)), h = normalize(V + uSunDir), h2 = normalize(V + side); vec2 nh = max(vec2(dot(h, N0), dot(h2, N0)), 0.12); // the sky is brightest low down, all round
     float knot = smoothstep(0.46, 0.66, d1.z + 0.4 * (wv.z - 0.5)); // drops stand in groups
     if (bare > 0.02 && abs(det) > 1e-7) { vec2 lean = vec2(dot(G, SA), dot(G, aro)), f = glints(vec2(a, th * vS.z), vec2(dot(h, SA), dot(h, aro)) / nh.x + 0.6 * lean, vec2(dot(h2, SA), dot(h2, aro)) / nh.y + 0.6 * lean, px, sun > 0.01 ? 0.25 + 0.75 * knot : 0.005 + 0.07 * knot, mat2(g2.y, -g1.y, -g2.x, g1.x) / det); float k = bare * occ;
@@ -138,8 +138,9 @@ export function buildBody(grid, maps, group) {
 }
 export function eyePatch(grid, w, h, rect, maps) {
   const pos = new Float32Array(w * h * 3), idx = [], ring = (i, n) => crowd(Math.min(Math.max((i - 1) / (n - 3), 0), 1)); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i; pos[k * 3] = (rect[0] + (rect[2] - rect[0]) * ring(i, w)) / L; pos[k * 3 + 1] = rect[1] + (rect[3] - rect[1]) * ring(j, h); pos[k * 3 + 2] = grid[k * 4]; if (i < w - 1 && j < h - 1) idx.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const hi = idx.length, next = (i, n) => i === 0 || i === n - 2 ? 1 : Math.min(3, n - 2 - i); for (let j = 0; j < h - 1; j += next(j, h)) for (let i = 0; i < w - 1; i += next(i, w)) { const k = j * w + i, x = next(i, w), y = next(j, h) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); }
-  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const c = g.boundingSphere.center, e = cam.position, n = m.userData.out, far = c.distanceTo(e) > 450 || (n && (e.x - c.x) * n.x + (e.y - c.y) * n.y + (e.z - c.z) * n.z < 0); g.setDrawRange(far ? hi : 0, far ? idx.length - hi : hi); }; return m;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); // Two coarser levels follow in the same list: every third point beyond 450 m or when turned away, every ninth beyond 700 m (1,000 triangles instead of 67,000). The rim and its skirt stay.
+  const lod = [[0, idx.length]], next = (i, n, st) => i === 0 || i === n - 2 ? 1 : Math.min(st, n - 2 - i); for (const st of [3, 9]) { const from = idx.length; for (let j = 0; j < h - 1; j += next(j, h, st)) for (let i = 0; i < w - 1; i += next(i, w, st)) { const k = j * w + i, x = next(i, w, st), y = next(j, h, st) * w; idx.push(k, k + x, k + y, k + x, k + x + y, k + y); } lod.push([from, idx.length - from]); }
+  g.setIndex(idx); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 40); const m = new THREE.Mesh(g, hideMaterial(maps, rect)); m.onBeforeRender = (r, sc, cam) => { const c = g.boundingSphere.center, e = cam.position, n = m.userData.out, d = c.distanceTo(e), q = lod[d > 700 ? 2 : d > 450 || (n && (e.x - c.x) * n.x + (e.y - c.y) * n.y + (e.z - c.z) * n.z < 0) ? 1 : 0]; g.setDrawRange(q[0], q[1]); }; return m;
 }
 // Smooth radius lookup from the same numbers the mesh was made of.
 export function radiusFrom(rad) { return (s, th) => { const u = Math.min(Math.max(warpU(s) * S, 0), S - 1e-6), v = ((th / (Math.PI * 2) + 0.5) % 1 + 1) % 1 * T, i = Math.floor(u), j = Math.floor(v), x = u - i, y = v - j, k = i * W + j; return (rad[k] * (1 - y) + rad[k + 1] * y) * (1 - x) + (rad[k + W] * (1 - y) + rad[k + W + 1] * y) * x; }; }

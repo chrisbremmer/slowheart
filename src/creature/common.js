@@ -46,11 +46,13 @@ vec3 skinAlbedo(float v) { return mix(vec3(0.0040, 0.0047, 0.0068), vec3(0.0150,
 // What lies in the direction r, seen by a surface at p: sky, towers and cloud deck, painted once from the shared light (MIRROR below). blur: spread of the ray in radians.
 vec3 mirror(vec3 p, vec3 r, float blur) {
   vec3 c = textureLod(tMirror, r, log2(1.0 + blur * 300.0)).rgb;
-  if (r.y < 0.05) { vec2 hit = p.xz + r.xz * min(max(p.y - 40.0, 0.0) / max(-r.y, 0.06), 2500.0); c *= mix(vec3(1.0), mix(vec3(0.24, 0.38, 0.80), vec3(1.0), shCloudShadow(vec3(hit.x, 90.0, hit.y))), smoothstep(0.05, -0.10, r.y)); } // the deck is blue where towers shade it
-  return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.90, 0.99, 1.28), c, mix(0.60, 0.40, smoothstep(0.05, 0.28, blur))); // the countless small slopes of rough skin gather gold cloud and blue sky into slate; smooth water keeps most of each
+  return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.80, 0.97, 1.42), c, mix(0.62, 0.30, smoothstep(0.04, 0.22, blur))); // the countless small slopes of rough skin gather gold cloud and blue sky into slate; smooth water keeps most of each
 }
-// Share of light sent back at this slant: almost nothing head on, nearly all of it along the skin. Head on, real water gives 0.02; lifted, as a photographer opens up for a black animal.
+// Share of light sent back at this slant: almost nothing head on, nearly all of it along the skin. Head on, real water gives 0.02; lifted a little, as a photographer opens up for a black animal.
+// It is this climb from black to mirror that makes skin read as wet: a floor much above 0.07 turns the animal grey and matte.
 float glaze(float c, float f0, float f1, float k) { return f0 + (f1 - f0) * pow(1.0 - clamp(c, 0.0, 1.0), k); }
+float glazeSkin(float c) { return glaze(c, 0.045, 0.90, 3.0); }   // skin that is only damp
+float glazeFilm(float c) { return glaze(c, 0.065, 1.00, 3.0); }   // a standing film of water
 // Sun on a surface whose small slopes follow a bell curve, wider one way (A) than the other (B). v: variance of the slopes. On fine ridges the light stretches into a band across them.
 float sunSheen(vec3 N, vec3 A, vec3 B, vec3 V, vec2 v, float f0) {
   vec3 h = normalize(V + uSunDir); float nh = dot(N, h), nl = dot(N, uSunDir), nv = dot(N, V); if (nh < 0.05 || nl <= 0.0) return 0.0; vec2 s = vec2(dot(h, A), dot(h, B)) / nh; float n2 = nh * nh;

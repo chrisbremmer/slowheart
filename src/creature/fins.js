@@ -82,7 +82,10 @@ void main() {
   vec4 t = texture(tFin, vUv.xy); if (t.w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; // t: slope, slope, optical depth / 4, metres to the torn edge
   vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 C = normalize(vC), D = normalize(vD), N0 = normalize(vN), N; if (dot(N0, V) < 0.0) N0 = -N0;
   float meat = max(smoothstep(0.7, 4.0, vF.x), smoothstep(0.0, 0.4, vF.y)), fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist); vec2 q = vUv.zw;
-  vec4 h1 = texture(tHide, q.yx / 36.0), h2 = texture(tHide, q.yx / 17.0 + 0.3), hb = texture(tHide, q / 211.0), h3 = fB > 0.01 ? texture(tSkin, q / 5.0) : vec4(0.5);
+  vec4 h1 = texture(tHide, q.yx / 36.0), h2 = texture(tHide, q.yx / 17.0 + 0.3), hb = texture(tHide, q / 211.0), h3 = vec4(0.5);
+#ifndef LIMB
+  if (fB > 0.01) h3 = texture(tSkin, q / 5.0);
+#endif
   vec2 g = (t.xy - 0.5) * mix(1.0, 0.45, vF.y) + (h1.yx * 2.0 - 1.0) * fA * mix(0.30, 0.62, meat) + (h2.yx * 2.0 - 1.0) * fA * 0.22 + (hb.xy * 2.0 - 1.0) * 0.3 + (h3.xy * 2.0 - 1.0) * fB * 0.5;
   vec3 G = D * g.x + C * g.y; N = normalize(N0 - (G - N0 * dot(G, N0))); if (dot(N, V) < 0.04) N = normalize(N + V * (0.04 - dot(N, V)));
   float nv = max(dot(N, V), 0.0), nl = dot(N, uSunDir), n0l = dot(N0, uSunDir), sun = shCloudShadow(vW) * selfShadow(vW + uSunDir * 7.0, vec3(0.0)); vec3 S = shSunColor() * sun;
@@ -96,8 +99,8 @@ void main() {
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0), px = max(length(dFdx(vW)), length(dFdy(vW))); vec4 wv = texture(tFilm, q / 32.0); float lie = 0.5 * (hb.z - 0.5) + 1.3 * (wv.z - 0.5) + 0.25 * hb.w + 0.12 * fresh - 0.12, ed = max(0.03, 0.75 * fwidth(lie)), film = mix(smoothstep(-ed, ed, lie), 0.35, smoothstep(50.0, 260.0, dist));
   vec3 Gw = D * (0.25 * g.x + wv.x * 2.0 - 1.0) + C * (0.25 * g.y + wv.y * 2.0 - 1.0), Nf = normalize(N0 - (Gw - N0 * dot(Gw, N0))), nx = dFdx(N), ny = dFdy(N); float vs = min(0.5 * (dot(nx, nx) + dot(ny, ny)), 0.10); vec2 v = vec2(0.007 + vs); float keep = (1.0 - 0.5 * T.r) * mix(0.45, 1.0, meat);
-  col += (1.0 - film) * keep * (mirror(vW, reflect(-V, N), 2.0 * sqrt(v.x)) * glaze(dot(N, V), 0.120, 0.85, 3.0) + S * min(sunSheen(N, D, C, V, v, 0.028), 5.0)); v = vec2(0.0010 + 0.3 * vs);
-  col += film * keep * (mirror(vW, reflect(-V, Nf), 2.0 * sqrt(v.x)) * glaze(dot(Nf, V), 0.175, 1.0, 3.0) + S * min(sunSheen(Nf, D, C, V, v, 0.028), 9.0));
+  col += (1.0 - film) * keep * (mirror(vW, reflect(-V, N), 2.0 * sqrt(v.x)) * glazeSkin(dot(N, V)) + S * min(sunSheen(N, D, C, V, v, 0.028), 5.0)); v = vec2(0.0010 + 0.3 * vs);
+  col += film * keep * (mirror(vW, reflect(-V, Nf), 2.0 * sqrt(v.x)) * glazeFilm(dot(Nf, V)) + S * min(sunSheen(Nf, D, C, V, v, 0.028), 9.0));
 #ifdef LIMB
   float up = smoothstep(1.5, 13.0, vLift); { vec3 bt = normalize(vT), by = normalize(vUp - bt * dot(vUp, bt)); up = max(up, smoothstep(0.93, 0.55, dot(N0, by * cos(vS.y) + cross(bt, by) * sin(vS.y)))); } col = mix(col, hideShade(N0, min(1.0 - vF.y, up)), max(smoothstep(0.12, 0.60, vF.y), 1.0 - up));
 #endif
