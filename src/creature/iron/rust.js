@@ -26,7 +26,7 @@ Rust rust(vec2 p) {
   float fl = fb(q + 0.31, ivec2(12, 13), 5, 71u) + 0.45 * fb(p, ivec2(3, 2), 2, 83u) + 0.16 * fine;
   o.flake = smoothstep(0.15, 0.21, fl);
   float dens = smoothstep(-0.35, 0.35, fb(p, ivec2(4, 2), 3, 97u));
-  o.pit = max(max(max(pits(q, ivec2(42, 21), 0.06 + 0.40 * dens, 149u), 0.95 * pits(q, ivec2(70, 35), 0.14 + 0.46 * dens, 101u)), pits(q, ivec2(130, 65), 0.08 + 0.55 * dens, 113u)), 0.75 * pits(p, ivec2(260, 130), 0.15 + 0.6 * dens, 127u));
+  o.pit = max(max(max(pits(q, ivec2(42, 21), 0.18 + 0.34 * dens, 149u), 0.95 * pits(q, ivec2(70, 35), 0.32 + 0.38 * dens, 101u)), pits(q, ivec2(130, 65), 0.08 + 0.55 * dens, 113u)), 0.75 * pits(p, ivec2(260, 130), 0.15 + 0.6 * dens, 127u));
   o.grain = 0.5 + 0.5 * fb(p, ivec2(120, 60), 4, 131u);
   o.streak = smoothstep(-0.1, 0.5, fb(p + w * 0.01, ivec2(3, 40), 4, 151u) + 0.3 * fb(p, ivec2(4, 3), 2, 163u));
   o.height = 0.30 * fb(p, ivec2(10, 6), 3, 171u) + 0.30 * o.scale * (0.8 + 0.4 * fine) - 0.16 * o.flake + 0.10 * o.flake * fine + (0.12 + 0.10 * (1.0 - o.scale) + 0.10 * o.flake) * o.grain - 0.26 * o.pit + 0.05 * fine;
@@ -65,7 +65,7 @@ Iron iron(vec2 uv, vec3 o, vec3 T, vec3 B, vec3 N, float wear, float crev, float
   r.alb = mix(rust, patina, plate); r.alb = mix(r.alb, fresh, flake * 0.85);
   r.alb = mix(r.alb, fresh * 0.9, clamp(crev * 1.3 - 0.35 + 0.5 * (a.w - 0.5), 0.0, 1.0) * 0.6);
   r.rough = mix(0.92, 0.62, plate); r.rough = mix(r.rough, 0.95, flake);
-  r.alb = mix(r.alb, vec3(0.028, 0.016, 0.013), a.z * 0.82 * (1.0 - 0.6 * wear)); r.rough = mix(r.rough, 0.9, a.z * 0.6);
+  r.alb = mix(r.alb, vec3(0.028, 0.016, 0.013), a.z * 0.88 * (1.0 - 0.6 * wear)); r.rough = mix(r.rough, 0.9, a.z * 0.6);
   // Loose flakes standing up from the scale: small pale flecks between the pits.
   float fleck = smoothstep(0.70, 0.86, c.w + 0.30 * (a.w - 0.5)) * (1.0 - a.z) * (1.0 - wear); r.alb = mix(r.alb, vec3(0.520, 0.300, 0.180), fleck * 0.55);
   // Rust runs, then thin chalky salt, both drawn out along the part.
@@ -76,7 +76,7 @@ Iron iron(vec2 uv, vec3 o, vec3 T, vec3 B, vec3 N, float wear, float crev, float
   vec2 g = (b.xy - 0.5) / 0.45 * (1.0 - 0.75 * wear);
   r.n = normalize(N - (T * g.x + B * g.y) * 1.6);
   // Each part has a brightness and a hue of its own, over a stop from one to the next, as in any heap of old chain.
-  r.alb *= 1.12 * exp2(1.35 * (fract(seed * 23.7) - 0.5) + vec3(0.48, 0.0, -0.48) * (fract(seed * 51.3) - 0.5));
+  r.alb *= 1.32 * exp2(1.35 * (fract(seed * 23.7) - 0.5) + vec3(0.48, 0.0, -0.48) * (fract(seed * 51.3) - 0.5));
   // Water soaks rust dark and lies as a film on the tight parts; pits and grain poke through.
   float film = wet * smoothstep(0.25, 0.7, 0.45 + 0.75 * wet - 0.45 * flake - 0.35 * a.w * (1.0 - plate) + 0.5 * (big2 - 0.5) + 0.35 * a.z);
   r.alb *= mix(1.0, 0.64, wet * (1.0 - r.metal)); r.alb = mix(r.alb, r.alb * r.alb * 6.0, 0.25 * wet * (1.0 - r.metal));
