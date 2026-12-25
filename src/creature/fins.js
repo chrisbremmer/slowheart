@@ -81,8 +81,9 @@ varying float vLift; // metres above the hide it grew from
 void main() {
   vec4 t = texture(tFin, vUv.xy); if (t.w + smoothstep(0.35, 1.0, vF.y) < 0.5) discard; // t: slope, slope, optical depth / 4, metres to the torn edge
   vec3 V = uCamPos - vW; float dist = length(V); V /= dist; vec3 C = normalize(vC), D = normalize(vD), N0 = normalize(vN), N; if (dot(N0, V) < 0.0) N0 = -N0;
-  float meat = max(smoothstep(0.7, 4.0, vF.x), smoothstep(0.0, 0.4, vF.y)), fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist); vec2 q = vUv.zw;
-  vec4 h1 = texture(tHide, q.yx / 36.0), h2 = texture(tHide, q.yx / 17.0 + 0.3), hb = texture(tHide, q / 211.0), h3 = fB > 0.01 ? texture(tSkin, q / 5.0) : vec4(0.5);
+  vec2 q = vUv.zw; vec4 hb = texture(tHide, q / 211.0), h1 = texture(tHide, q.yx / 36.0);
+  float fl = vF.x * mix((0.30 + 0.95 * hb.z + 0.50 * h1.z) * (0.72 + 1.1 * smoothstep(0.18, 0.60, t.z)), 1.0, smoothstep(0.0, 0.3, vF.y)); // flesh runs out along the fingers in uneven tongues, not along a line
+  float meat = max(smoothstep(0.7, 4.0, fl), smoothstep(0.0, 0.4, vF.y)), fA = 1.0 - smoothstep(350.0, 1300.0, dist), fB = 1.0 - smoothstep(30.0, 130.0, dist); vec4 h2 = texture(tHide, q.yx / 17.0 + 0.3), h3 = fB > 0.01 ? texture(tSkin, q / 5.0) : vec4(0.5);
   vec2 g = (t.xy - 0.5) * mix(1.0, 0.45, vF.y) + (h1.yx * 2.0 - 1.0) * fA * mix(0.30, 0.62, meat) + (h2.yx * 2.0 - 1.0) * fA * 0.22 + (hb.xy * 2.0 - 1.0) * 0.3 + (h3.xy * 2.0 - 1.0) * fB * 0.5;
   vec3 G = D * g.x + C * g.y; N = normalize(N0 - (G - N0 * dot(G, N0))); if (dot(N, V) < 0.04) N = normalize(N + V * (0.04 - dot(N, V)));
   float nv = max(dot(N, V), 0.0), nl = dot(N, uSunDir), n0l = dot(N0, uSunDir), sun = shCloudShadow(vW) * selfShadow(vW + uSunDir * 7.0, vec3(0.0)); vec3 S = shSunColor() * sun;
@@ -90,8 +91,8 @@ void main() {
   float var = hb.z, var2 = texture(tHide, q / 640.0 + 0.3).z; vec3 alb = skinAlbedo(var * var2 * 1.9 + 0.3 * (h1.z - 0.5)); alb = mix(alb, vec3(0.014, 0.012, 0.016) * (0.5 + var), 0.6 * (1.0 - meat)); alb *= mix(1.0, 0.65, h1.w * fA);
   vec3 col = alb * (S * max(nl, 0.0) + shAmbient(N));
   // ---- light through the sheet: what is left after so many metres of living tissue ----
-  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * vF.x + 1.5 * pow(max(vF.x - 1.1, 0.0), 1.5) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
-  vec3 T = vec3(0.80, 0.47, 0.26) * exp(-od * vec3(0.52, 0.78, 0.92)); /* one amber that only gets darker with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
+  float od = t.z * 4.0 * (1.0 - 0.3 * meat) + 0.30 * (h1.z - 0.5) + 0.22 * (h2.w - 0.3) + 0.16 * fl + 1.5 * pow(max(fl - 1.1, 0.0), 1.5) + 7.0 * vF.y; od = max(od, 0.12) / clamp(1.25 * abs(dot(N0, V)), 0.16, 1.0); /* seen edge on, light has to come through far more of it */
+  vec3 T = vec3(0.76, 0.52, 0.30) * exp(-od * vec3(0.47, 0.90, 1.08)); /* amber that sinks through blood red into the dark with depth, as in a bat's wing */ float back = max((0.22 - n0l) / 1.22, 0.0), look = max(dot(-V, uSunDir), 0.0);
   col += T * (S * (0.74 * back + 0.55 * sqrt(back) * pow(look, 6.0) + 0.015 * max(n0l, 0.0)) + 0.17 * shAmbient(-N0));
   // ---- wet ----
   float fresh = exp(-vF.w / 7.0) * step(vF.w, 90.0); vec4 wt = texture(tWater, vec2(q.y, q.x * 0.6 - uTime * 5.0) / 24.0);
