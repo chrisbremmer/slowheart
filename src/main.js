@@ -35,8 +35,8 @@ ctx.input = new Input(ctx); ctx.director = new Director(ctx); ctx.autopilot = ne
 ctx.env = new Env(ctx); ctx.creature = new Creature(ctx.director.pilot.view); ctx.flight = new Flight(ctx);
 ctx.fx = new Fx(ctx);
 // Shader programs that are asked for together are linked side by side, off this thread. So this comes first of all: a part may offer early() to ask for
-// what its build() bakes with; the small bakes are rehearsed. The sound is worked out meanwhile.
-const first = new Rehearsal(ctx); ctx.env.early?.(); first.early([r => { const b = new Baker(r); b.hide(8, 8); b.hide(8, 8, [0, 0, 1, 1]); b.tile(0, 8, 1); }, makeRustMaps, bakeSpray]);
+// what its build() bakes with; the small bakes are rehearsed. Before either, the list of all programs the game is known to need. The sound is worked out meanwhile.
+const first = new Rehearsal(ctx); await first.recall(quality); ctx.env.early?.(); first.early([r => { const b = new Baker(r); b.hide(8, 8); b.hide(8, 8, [0, 0, 1, 1]); b.tile(0, 8, 1); }, makeRustMaps, bakeSpray]);
 ctx.audio = new Audio(ctx); ctx.ui = new Ui(ctx);
 const parts = [ctx.input, ctx.autopilot, ctx.director, ctx.creature, ctx.flight, ctx.fx, ctx.audio];
 let fixedCam = null;
@@ -86,7 +86,7 @@ document.addEventListener('visibilitychange', () => { last = 0; });
 // The player's own choice of quality ends the automatic one. The level itself starts with the next page load, the full number of pixels at once.
 ctx.events.addEventListener('settings', e => { if (e.key !== 'quality') return; const was = pace.scale; remember(null); pace.on = auto(); pace.reset(); if (pace.scale === was) return; if (running) sizeDue = 1; else { resize(); draw(); } });
 // A lost graphics card takes every baked texture with it: stop, let the interface say so and offer a reload.
-canvas.addEventListener('webglcontextlost', () => { lost = true; run(false); if (!forced) rememberLoss(quality); ctx.audio.setPaused(true); document.exitPointerLock?.(); }); // the pointer comes back, or nobody could press the button
+canvas.addEventListener('webglcontextlost', () => { lost = true; run(false); if (!forced && !document.hidden) rememberLoss(quality); ctx.audio.setPaused(true); document.exitPointerLock?.(); }); // the pointer comes back, or nobody could press the button
 const pct = (a, p) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : 0;
 const r1 = x => Math.round(x * 10) / 10;
 
@@ -98,7 +98,7 @@ ctx.game = {
   pause(on) { if (!this.started || lost) return; this.paused = on; ctx.audio.setPaused(on); run(!on); ctx.events.dispatchEvent(new Event('pause')); },
 };
 window.SH = {
-  isReady: false, ctx, MOMENTS, run, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { simulate(dt); draw(); } },
+  isReady: false, ctx, first, MOMENTS, run, step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) { simulate(dt); draw(); } },
   // Jump to a named moment. Critics' cameras freeze the world and let temporal effects settle.
   // Nothing is heard or written while the flight is replayed: ctx.replaying is true.
   goto(name, camOverride) {
@@ -146,8 +146,9 @@ async function boot() {
     draw(); draw();
     for (const [o, culled, seen, hook, n, start, count] of kept.reverse()) { o.frustumCulled = culled; o.visible = seen; if (hook) o.onBeforeRender = hook; if (n === 0) o.geometry.instanceCount = 0; o.geometry.setDrawRange(start, count); }
   }, f => ctx.ui.progress(done + 0.12 * f, 'Almost there'));
-  // Fly to 13 s without drawing, past the moment the creature plans its leap (12.4 s): the first time costs 10 ms, with the code already compiled about 5.
-  reset(); for (const h = 1 / 60; ctx.time < 13;) { ctx.time += h; ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
+  // Fly to 20 s without drawing, past the moments the creature looks for its first leap, lays it (13.4 s; 18.3 s in a later way of moving) and
+  // first leans away from the player (19.4 s): the first time each costs 5 to 10 ms more than later, and that would be one long frame in the air.
+  reset(); for (const h = 1 / 60; ctx.time < 20;) { ctx.time += h; ctx.autopilot.step(h); ctx.director.step(h); ctx.creature.step(h); ctx.flight.step(h); }
   await all; first.end(); reset(); ctx.ui.progress(0.97, 'Almost there'); ctx.ui.ready(); SH.isReady = true; if (!TEST) { ctx.autoplay = true; run(true); }
 }
 boot().catch(e => { console.error(e); ctx.ui.failed('Slowheart could not start: ' + e.message); });

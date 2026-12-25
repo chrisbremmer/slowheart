@@ -71,6 +71,10 @@ const tests = {
     ok(await page.evaluate(() => document.querySelector('.word.on')?.textContent) === LONGEST, 'a press on an empty bar says what fills it');
     const line = await page.evaluate(() => { const c = SH.ctx, d = c.director, u = c.ui, out = [], t = c.time; d.since = t; d.rising = () => -1; for (let i = 0; i < 40; i++) { c.time += 0.5; u.update(0.5); if (i === 1 || i === 21 || i === 25 || i === 39) out.push(u.note.classList.contains('on') ? u.note.textContent : ''); } delete d.rising; d.since = -1; c.time = t; return out; });
     ok(line[0] === 'It is rising on your right' && line[1] === line[0] && !line[2] && !line[3], 'the line about a leap goes after 12 s, even if the nose never shows', line);
+    const side = await page.evaluate(() => { const c = SH.ctx, d = c.director, u = c.ui, m = c.creature.motion, was = m.pending, t = c.time, out = [], pass = () => { for (let i = 0; i < 4; i++) { c.time += 0.5; u.update(0.5); } out.push(u.note.classList.contains('on') ? u.note.textContent : ''); }; u.cued = -1; d.since = t; d.rising = () => 1; m.pending = { t: 0 }; pass(); m.pending = null; pass(); m.pending = { t: 0 }; pass(); m.pending = was; delete d.rising; d.since = -1; c.time = t; u.update(0.02); return out; });
+    ok(!side[0] && side[1] === 'It is rising on your left' && !side[2], 'no side is named while the animal still tries places for its leap', side);
+    const fills = await page.evaluate(() => { const c = SH.ctx, u = c.ui, f = c.flight, b = f.body, was = b.charging, run = own => { f.boost = 0.3; f.boosting = false; b.charging = own; u.update(1 / 60); for (let i = 0; i < 90; i++) { f.boost += 0.09 / 60; u.update(1 / 60); } return document.querySelector('.word.on')?.textContent || ''; }, out = [run(0), run(0.2)]; b.charging = was; f.boost = b.boost; return out; });
+    ok(fills[0] !== 'Filling' && fills[1] === 'Filling', 'what the air gives by itself is not called filling', fills);
   },
   async phones({ page }) {
     const cdp = await page.context().newCDPSession(page), finger = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y]) => ({ x, y, id: 1 })) });

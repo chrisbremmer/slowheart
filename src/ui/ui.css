@@ -7,7 +7,7 @@
 #front.away,#front.away~#shade,.panel :is(#front,#shade){opacity:0;pointer-events:none;visibility:hidden;transition:opacity .5s ease-out,visibility 0s .5s}
 #front.away header{transform:translateY(-14px);transition:transform .5s ease-in}
 /* Soft dark round the letters does the rest wherever bright cloud passes behind them. */
-:root{--halo:0 0 2px #0c1624b3,0 0 7px #0c1624b3,0 1px 18px #0c1624a6}
+:root{--halo:0 0 1px #0c1624,0 0 3px #0c1624e6,0 0 3px #0c1624e6,0 0 6px #0c1624cc,0 0 6px #0c1624cc,0 1px 16px #0c162499}
 #front{text-shadow:var(--halo)}h1{text-shadow:0 1px 14px #0c162480,0 1px 2px #0c162466}#front button{text-shadow:none}
 #menu .acts{margin:0}
 #menu .steer{width:fit-content}
@@ -20,8 +20,8 @@
 
 /* In flight. */
 #hud{text-shadow:var(--halo);position:fixed;left:var(--edge);bottom:calc(clamp(18px,3.6vh,40px) + var(--foot));z-index:2;width:clamp(190px,21vh,260px);pointer-events:none;animation:arrive .6s .25s both}
-/* Less light in the corner keeps the figures readable over bright cloud. It multiplies, so the cloud keeps its colour. */
-#dusk{position:fixed;left:0;bottom:0;width:clamp(640px,80vh,1120px);height:clamp(350px,43vh,620px);z-index:1;pointer-events:none;background:radial-gradient(farthest-side at 0 100%,#000000ae,#00000095 32%,#0000004e 62%,#0000)}
+/* Less light in the corner keeps the figures readable over bright cloud: the dark blue of the cloud's own shadows, so it reads as shade. */
+#dusk{position:fixed;left:0;bottom:0;width:clamp(640px,80vh,1120px);height:clamp(350px,43vh,620px);z-index:1;pointer-events:none;background:radial-gradient(farthest-side at 0 100%,#0a1427ae,#0a142795 32%,#0a14274e 62%,#0a142700)}
 /* Steering without the pointer lock. */
 #aim{position:fixed;inset:0;z-index:2;pointer-events:none}
 #aim i,#aim b{position:absolute;left:0;top:0;border-radius:50%}
@@ -106,7 +106,7 @@ fieldset.row{display:block;padding:12px 0 14px;min-width:0}
 .sheet .steer{margin:14px 0 0;padding-top:14px;border-top:1px solid #f8edd826;font-size:16px;color:var(--dim)}
 
 /* Thumbs rest at the bottom of a touch screen: move the readout up out of their way. */
-@media (pointer:coarse){#hud{bottom:auto;top:calc(clamp(14px,3vh,32px) + var(--top));width:150px}#dusk{bottom:auto;top:0;width:620px;height:calc(260px + var(--top));background:radial-gradient(farthest-side at 0 0,#000000b5,#000000a8 42%,#0000005c 72%,#0000)}#numbers{top:calc(120px + var(--top))}#numbers .keys{display:none}}
+@media (pointer:coarse){#hud{bottom:auto;top:calc(clamp(14px,3vh,32px) + var(--top));width:150px}#dusk{bottom:auto;top:0;width:620px;height:calc(260px + var(--top));background:radial-gradient(farthest-side at 0 0,#0a1427b5,#0a1427a8 42%,#0a14275c 72%,#0a142700)}#numbers{top:calc(120px + var(--top))}#numbers .keys{display:none}}
 @media (max-height:520px){#menu .steer{margin-bottom:12px;font-size:15px}h1{font-size:clamp(48px,20vh,90px)}#front{padding-bottom:calc(18px + var(--foot))}}
 @media (max-height:560px) and (min-width:640px){#menu{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:30px}#menu .steer{margin:0}#menu .acts{flex:none;flex-wrap:nowrap}}
 @media (max-width:480px){#numbers{width:calc(100vw - 2*var(--edge));font-size:14px}}
@@ -119,4 +119,6 @@ fieldset.row{display:block;padding:12px 0 14px;min-width:0}
 /* The smallest phones: the glider needs the room of the words at the foot. The circles for the thumbs teach the same in flight. */
 @media (pointer:coarse) and (max-height:350px),(pointer:coarse) and (max-height:700px) and (orientation:portrait){#menu .steer{display:none}}
 @media (pointer:coarse) and (max-height:350px){header:has(#phone) #premise{max-width:calc(100vw - 2*var(--edge) - 220px)}.word{white-space:normal;line-height:1.2;max-width:180px}#numbers{font-size:12px;line-height:1.25}#numbers dl{gap:0 8px}}
+/* Held upright the glider flies low on the screen: the circles keep under it, with room to spare. */
+@media (pointer:coarse) and (orientation:portrait){#thumbs p{bottom:calc(clamp(26px,6vh,60px) + var(--foot))}}
 @media (pointer:coarse) and (max-height:600px) and (orientation:portrait){#thumbs p{width:108px;height:108px;font-size:15px;bottom:calc(36px + var(--foot))}}
