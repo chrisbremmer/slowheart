@@ -189,10 +189,10 @@ float body(vec2 at, float fw, out vec4 m, out vec4 e) {
   float R1 = R0 + h * smoothstep(0.0, 10.0, a) * smoothstep(1598.0, 1570.0, a);
   if (near < 60.0) {
     vec3 ex, uu; eyeAxes(ex, uu); vec2 p = vec2(dot(E, ex), dot(E, uu)); p += 0.7 * vec2(n3(E * 0.13 + 3.0 * sg), n3(E * 0.13 + 13.0)); float ay = abs(p.y + 0.3), rb = length(vec2(p.x + 8.6, ay)), rf = length(vec2(p.x - 8.6, ay)), tb = atan(ay, -(p.x + 8.6)), tf = atan(ay, p.x - 8.6);
-    float wb = smoothstep(17.0, 4.0, p.x), wf = smoothstep(-17.0, -4.0, p.x), G = tb * wb + tf * wf, fr = p.y > 0.0 ? 1.75 : 1.5, ph = G * fr + 0.85 * n3(E * 0.060 + 7.0) + 0.22 * n3(E * 0.24), ft = fract(ph), id = floor(ph), gapW = min(rb, rf) / fr;
-    float fold = smoothstep(0.0, 0.66, ft) * (1.0 - smoothstep(0.70, 1.0, ft)), st = 0.10 + 1.05 * shHash(vec2(id + (p.y > 0.0 ? 9.0 : 0.0), 3.0)), amp = min(0.24 * gapW, 0.95 - 0.35 * smoothstep(-8.0, -24.0, p.x)) * smoothstep(1.6 * fw, 5.0 * fw, gapW) * smoothstep(1.4, 3.6, bag);
-    float reach = exp(-max(bag - 3.0, 0.0) / mix(9.0, 21.0, smoothstep(2.0, -14.0, p.x))) * smoothstep(56.0, 34.0, near) * smoothstep(1.5, 7.0, below) * smoothstep(0.22, 0.62, shNoise(E * 0.075 + 20.0) + 0.30 * smoothstep(16.0, 4.0, bag)); R1 += amp * st * reach * (1.5 * fold - 0.55);
-    float w2 = abs(fract(ph * 3.0 + 0.5 * n3(E * 0.3)) - 0.5) * 2.0; R1 -= 0.10 * reach * smoothstep(0.55, 1.0, w2) * smoothstep(3.0 * fw, 9.0 * fw, gapW) * smoothstep(2.0, 5.0, bag) * min(gapW * 0.3, 1.0); // hairline creases between the folds
+    float wb = smoothstep(17.0, 4.0, p.x), wf = smoothstep(-17.0, -4.0, p.x), G = tb * wb + tf * wf, fr = p.y > 0.0 ? 1.75 : 1.5, ph0 = G * fr + 0.85 * n3(E * 0.060 + 7.0) + 0.22 * n3(E * 0.24), ph = ph0 + 0.40 * sin(ph0 * 2.1 + 0.8) + 0.13 * sin(ph0 * 5.3 + 2.0 + sg), ft = fract(ph), id = floor(ph), gapW = min(rb, rf) / fr;
+    float fold = pow(max(sin(3.14159 * pow(ft, 1.35)), 0.0), 0.42), st = 0.10 + 1.05 * shHash(vec2(id + (p.y > 0.0 ? 9.0 : 0.0), 3.0)), amp = min(0.24 * gapW, 0.95 - 0.35 * smoothstep(-8.0, -24.0, p.x)) * smoothstep(1.6 * fw, 5.0 * fw, gapW) * smoothstep(1.4, 3.6, bag);
+    float reach = exp(-max(bag - 3.0, 0.0) / mix(9.0, 21.0, smoothstep(2.0, -14.0, p.x))) * smoothstep(56.0, 34.0, near) * smoothstep(1.5, 7.0, below) * smoothstep(0.22, 0.62, shNoise(E * 0.075 + 20.0) + 0.30 * smoothstep(16.0, 4.0, bag)); R1 += amp * st * reach * (1.35 * fold - 0.80);
+    float w2 = abs(fract(ph * 3.0 + 0.5 * n3(E * 0.3)) - 0.5) * 2.0; R1 -= 0.13 * reach * smoothstep(0.70, 1.0, w2) * smoothstep(3.0 * fw, 9.0 * fw, gapW) * smoothstep(2.0, 5.0, bag) * min(gapW * 0.3, 1.0); // hairline creases between the folds
     R1 -= 1.5 * gauss((p.x - 10.4) / 2.8) * gauss((p.y + 0.4) / 1.5) + 0.9 * gauss((p.x + 11.0) / 3.6) * gauss((p.y - 0.2) / 1.1);   // sunken corners
     R1 += 0.55 * gauss((bag - 1.9) / 1.0) * smoothstep(1.0, 0.6, abs(p.x) / 10.0);                                             // rolled rims
     float bR = eyeBall(a, th, EYE_R - 0.45); if (dot(E, EYE_A) > 0.0) { float t = clamp(bag / 2.3, 0.0, 1.0); R1 = mix(bR, max(R1, bR - 60.0 * smoothstep(1.6, 2.3, bag)), sqrt(max(0.0, 1.0 - (1.0 - t) * (1.0 - t)))); }
@@ -222,7 +222,7 @@ export function marks() {
     const row = [a, t, R, turn, len, wid, bend, k, KIND[kind], r() * 61, pale, deep], reach = (len + 4 * wid + 8 + Math.abs(bend) * len * len) / R; list.push(row);
     for (const q of [TAU, -TAU]) if (Math.abs(t + q) - reach < Math.PI) { const c = row.slice(); c[1] = t + q; list.push(c); } return R;
   };
-  for (const [a0, t0, a1, t1, w, k] of SCARS) if (k > 0) { const a = (a0 + a1) / 2, t = (t0 + t1) / 2, R = sectionRadius(a, t), y = (t1 - t0) * R; put(skin, 'scar', a, t, Math.atan2(y, a1 - a0), Math.hypot(a1 - a0, y) / 2, 0.42 * w + 0.18, 0.004 * bell() * 30 / Math.max(Math.hypot(a1 - a0, y), 20), k, 0.80 * k, 0.30 * w); }
+  for (const [a0, t0, a1, t1, w, k] of SCARS) if (k > 0) { const a = (a0 + a1) / 2, t = (t0 + t1) / 2, R = sectionRadius(a, t), y = (t1 - t0) * R; put(skin, 'scar', a, t, Math.atan2(y, a1 - a0), Math.hypot(a1 - a0, y) / 2, 0.42 * w + 0.18, 0.004 * bell() * 30 / Math.max(Math.hypot(a1 - a0, y), 20), k, 0.95 * k, 0.05 + 0.09 * w); }
   // rakes: teeth leave three to six lines at once. Thickest on the flank and on the stock
   for (let i = 0; i < 190; i++) { const back = r() < 0.4, a = back ? 960 + 560 * r() : 180 + 800 * r(), n = 3 + Math.floor(r() * 4), sp = 0.9 + 1.4 * r() * (a > 900 ? 1.2 : 1), t = side() * (0.45 + 1.9 * r()); put(skin, 'rake', a, t, (r() - 0.5) * 2.6, 5 + 15 * r() * r() + (back ? 4 : 0), n * sp / 2, 0.02 * (r() - 0.5), sp, 0.45 + 0.4 * r(), 0.12); }
   // single scratches, most of them short
@@ -234,7 +234,7 @@ export function marks() {
   }
   // pits: scattered, and in loose rows down the flank
   for (let i = 0; i < 1500; i++) { const row = r() < 0.4, w = 0.24 + 0.55 * r() ** 2; put(skin, 'pit', 30 + 1480 * r(), row ? side() * (1.36 + 0.10 * bell()) : TAU * r(), 0, w * (1 + 0.8 * r()), w, 0, 1, -0.10, 0.10 + 0.26 * r() * r()); }
-  for (let i = 0; i < 130; i++) { const w = 0.9 + 2.4 * r() ** 2; put(skin, 'bite', 60 + 1300 * r(), side() * (0.5 + 2.1 * r()), 0.8 * bell(), w * (1.1 + 0.7 * r()), w, 0, 1, 0.25 + 0.5 * r(), 0.12 + 0.16 * r()); }
+  for (let i = 0; i < 130; i++) { const w = 0.9 + 2.4 * r() ** 2; put(skin, 'bite', 60 + 1300 * r(), side() * (0.5 + 2.1 * r()), 0.8 * bell(), w * (1.1 + 0.7 * r()), w, 0, 1, 0.35 + 0.5 * r(), 0.05 + 0.05 * r()); }
   // wrinkles round the body: single long creases, uneven in length, depth and distance. The throat has grooves of its own
   for (let i = 0; i < 2100; i++) { const a = 165 + 1385 * r() ** 0.92, t = TAU * r() - Math.PI, bel = Math.PI - Math.abs(t); if (bel < 1.15 && a < 640 && r() < 0.8) continue; const len = (2.5 + 26 * r() ** 2.4) * Math.min(1, 0.35 + profile(a)[0] / 60); put(skin, 'wrinkle', a, t, Math.PI / 2 + 0.26 * bell(), len, 0.13 + 0.26 * r() ** 2, 0.10 * bell() / Math.max(len, 5), 1, -0.06, 0.05 + 0.26 * r() ** 2.2); }
   // folds: what the bends press into the blubber. Crescents, some long and most short, never all the way round, and never at one distance
@@ -258,11 +258,11 @@ vec2 fine(float a, float th, float R, float cell, vec4 lo, vec4 lx) {
   // long, nearly parallel, slightly wavy ridges round the body, in three sizes that run together. Their grooves have a sharp floor, thin out and stop; loose skin has more of them than taut
   float loose = smoothstep(-0.55, 0.60, n3(Q * 0.019 + 3.0) + 0.55 * n3(Q * 0.060 + 17.0)), W = 3.6 * n3(Q * 0.036 + 31.0) + 1.3 * n3(Q * 0.115 + 41.0) + 0.34 * n3(Q * 0.42 + 51.0), kf = mix(1.15, 0.80, smoothstep(300.0, 1200.0, a)); vec3 q = vec3((a + W) * kf, Q.yz);
   float r0 = n3(q * vec3(0.30, 0.040, 0.040) + 23.0), r1 = n3(q * vec3(0.78, 0.095, 0.095) + 0.35 * r0), r2 = n3(q * vec3(1.65, 0.21, 0.21) + 7.0 + 0.30 * r1), f1 = smoothstep(-0.45, 0.35, n3(Q * vec3(0.16, 0.060, 0.060) + 61.0)), f2 = smoothstep(-0.5, 0.3, n3(Q * vec3(0.30, 0.13, 0.13) + 71.0));
-  float deep = ends * (1.0 - 0.92 * quiet) * mix(1.0, 0.50, head) * mix(0.35, 1.0, loose) * mix(0.55, 1.0, size);
-  h += deep * (0.075 * r0 - 0.110 * f1 * exp(-abs(r0) * 9.0) + 0.034 * r1 - 0.075 * f2 * exp(-abs(r1) * 6.5) + (0.016 * r2 - 0.032 * exp(-abs(r2) * 5.0)) * smoothstep(0.34, 0.20, cell));
+  float deep = ends * (1.0 - 0.62 * quiet) * mix(1.0, 0.50, head) * mix(0.35, 1.0, loose) * mix(0.55, 1.0, size);
+  h += deep * (0.020 * r0 - 0.095 * f1 * exp(-abs(r0) * min(12.0, 3.2 / cell)) + 0.018 * r1 - 0.105 * f2 * exp(-abs(r1) * min(8.0, 1.25 / cell)) + (0.012 * r2 - 0.070 * exp(-abs(r2) * min(5.5, 0.60 / cell))) * smoothstep(0.36, 0.20, cell)); // a groove is never narrower than the map can hold
   // pores and small beads
-  vec4 p1 = pores(P / vec2(3.1, 3.4) + 0.12 * vec2(n3(Q * 0.2), n3(Q * 0.2 + 9.0)), 0.80), p2 = pores(P / 1.45 + 40.0, 0.62); float s1 = p1.z * 3.2, s2 = p2.z * 1.45, k2 = smoothstep(0.30, 0.14, cell), on = ends * (1.0 - quiet), hole = exp(-p1.x * p1.x * 1.7), hole2 = exp(-p2.x * p2.x * 1.7);
-  float up = step(0.72, p1.y); h += on * (up > 0.5 ? 0.10 : -0.42) * min(s1, 0.5) * hole * (0.4 + 0.6 * p1.y) * 0.8 + on * k2 * (step(0.80, p2.y) > 0.5 ? 0.10 : -0.30) * s2 * hole2;
+  float some = smoothstep(0.0, 0.5, n3(Q * 0.045 + 57.0)); vec4 p1 = pores(P / vec2(3.1, 3.4) + 0.12 * vec2(n3(Q * 0.2), n3(Q * 0.2 + 9.0)), 0.05 + 0.40 * some), p2 = pores(P / 1.45 + 40.0, 0.10 + 0.35 * some); float s1 = p1.z * 3.2, s2 = p2.z * 1.45, k2 = smoothstep(0.30, 0.14, cell), on = ends * (1.0 - 0.7 * quiet), hole = exp(-p1.x * p1.x * 1.7), hole2 = exp(-p2.x * p2.x * 1.7);
+  float up = step(0.72, p1.y); h += on * (up > 0.5 ? 0.10 : -0.40) * min(s1, 0.36) * hole * (0.4 + 0.6 * p1.y) * 0.8 + on * k2 * (step(0.80, p2.y) > 0.5 ? 0.10 : -0.30) * s2 * hole2;
   // ---- pigment: black. Only the throat and belly are pale, frayed at the edge into dashes that run with the grooves ----
   float l1 = n3(Q * 0.0095 + 70.0), l2 = n3(Q * 0.031 + 80.0), cover = smoothstep(1.30, 0.58, bel + 0.36 * l1 + 0.17 * l2) * smoothstep(14.0, 70.0, a) * (1.0 - smoothstep(400.0, 690.0, a + 110.0 * l1)); // where the throat is pale
   cover = max(cover, 0.80 * smoothstep(0.26, 0.60, n3(Q * 0.0125 + 90.0) + 0.25 * l2) * smoothstep(1.45, 0.65, bel) * smoothstep(560.0, 700.0, a) * (1.0 - smoothstep(1230.0, 1420.0, a)));
