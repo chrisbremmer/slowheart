@@ -85,10 +85,10 @@ vec3 grownSkin(vec3 alb, vec2 p, float dist, vec3 A, vec3 B, inout vec3 N) {
     alb = mix(alb, m * mix(0.66, 1.0, t.w) * (1.0 - 0.35 * g.w), k); N = normalize(N - k * (0.50 * ((g.x - 0.5) * A + (g.y - 0.5) * B) + 0.40 * (1.0 - far) * ((t.x - 0.5) * A + (t.y - 0.5) * B)));
   }
   if (gwn.y + gwn.w < 0.01) return alb; vec4 c = smallShells(p / 11.0), o = smallShells(p.yx / 23.0 + 0.37); float nigh = 1.0 - far;
-  float halo = gwn.y * smoothstep(0.28, 0.62, f.z), e = gwn.w * (0.80 + 0.50 * (f.z - 0.5)) + 0.55 * (c.w - 0.72) * (1.0 - 0.7 * far), crust = smoothstep(0.34, 0.42 + 0.12 * far, e);
+  float halo = gwn.y * smoothstep(0.28, 0.62, f.z), e = gwn.w * (0.86 + 0.50 * (f.z - 0.5)) + 1.05 * (c.w - 0.75) * (1.0 - 0.8 * far), crust = smoothstep(0.34, 0.42 + 0.12 * far, e);
   float ring = smoothstep(0.07, 0.24, length(o.xy - 0.5)) * smoothstep(0.72, 0.80, o.w) * smoothstep(0.10, 0.45, gwn.y) * (1.0 - crust) * nigh, gap = smoothstep(0.42, 0.12, c.w) * smoothstep(0.25, 0.55, gwn.w) * nigh;
   alb = mix(alb, vec3(0.120, 0.138, 0.172) * (0.5 + 1.2 * f.z), halo * 0.62); alb = mix(alb, vec3(0.250, 0.262, 0.285), 0.42 * ring); alb *= 1.0 - 0.72 * gap;
-  N = normalize(N - crust * nigh * 1.5 * ((c.x - 0.5) * A + (c.y - 0.5) * B));
+  N = normalize(N - crust * nigh * 3.0 * ((c.x - 0.5) * A + (c.y - 0.5) * B));
   return mix(alb, mix(mix(vec3(0.066, 0.052, 0.040), vec3(0.640, 0.655, 0.655), c.z), vec3(0.335, 0.335, 0.325), far), crust * 0.97);
 }`;
 // A tile of small barnacles of all sizes. rg: slope, b: shade (ribs, dark rim, flesh in the mouth), a: 0 between the shells, else a number of its own per shell, 0.5 to 1.
@@ -107,8 +107,8 @@ function paint({ shells, mats }, trees, w, h) {
   const d = new Uint8Array(w * h * 8), put = (i, j, c, v) => { const o = (((j % h) + h) % h * w + i) * 4 + c; if (v * 255 > d[o]) d[o] = v * 255; };
   const splat = (a, t, reach, f) => { const R = Math.max(profile(a)[0], 3), i0 = Math.max(0, Math.floor(warpU((a - reach) / L) * w)), i1 = Math.min(w - 1, Math.ceil(warpU((a + reach) / L) * w)), dj = reach / R / TAU * h, jc = (t / TAU + 0.5) * h; for (let i = i0; i <= i1; i++) { const u = unwarpU((i + 0.5) / w) * L - a; for (let j = Math.floor(jc - dj); j <= jc + dj; j++) { const v = ((j + 0.5) / h - 0.5) * TAU * R - t * R, q = Math.hypot(u, v); if (q < reach) f(i, j, q, a + u, t * R + v); } } };
   // mats of crust follow the same ragged field as the shells; bleached skin frays out round them and trails toward the tail
-  for (const c of mats) { const x0 = c.t * Math.max(profile(c.a)[0], 6); splat(c.a, c.t, c.reach, (i, j, q, a, x) => { const u = a - c.a, v = x - x0, f = c.field(u, v), n = noise(a / 1.6, x / 1.6, 7), b = noise(a / 6, x / 4, 8), fade = 1 - smooth(0.75, 1, q / c.reach);
-    put(i, j, 3, c.k * fade * smooth(-0.02, 0.30, f + 0.5 * (n - 0.5) + 0.5 * (b - 0.6))); put(i, j, 1, 0.85 * fade * smooth(-0.42, 0.02, Math.max(f, c.field(u - 3.5, v)) + 0.7 * (n - 0.5) + 0.9 * (b - 0.5))); }); }
+  for (const c of mats) { const x0 = c.t * Math.max(profile(c.a)[0], 6); splat(c.a, c.t, c.reach, (i, j, q, a, x) => { const u = a - c.a, v = x - x0, f = c.field(u, v), n = noise(a / 1.6, x / 1.6, 7), b = noise(a / 6, x / 4, 8), fade = 1 - smooth(0.45, 1, q / c.reach);
+    put(i, j, 3, c.k * fade * smooth(0.0, 0.46, f + 0.5 * (n - 0.5) + 0.5 * (b - 0.6))); put(i, j, 1, 0.85 * fade * smooth(-0.42, 0.02, Math.max(f, c.field(u - 3.5, v)) + 0.7 * (n - 0.5) + 0.9 * (b - 0.5))); }); }
   for (const s of shells) { const k = s.size; splat(s.a, s.t, k * 1.3 + 4, (i, j, q, a, x) => { const n = noise(a / 1.7, x / 1.7, 7); put(i, j, 0, 1 - smooth(0.96 * k, 1.05 * k + 0.35, q)); put(i, j, 1, 0.8 * (1 - smooth(1.05 * k + 0.4, 1.2 * k + 0.8 + 2.6 * n, q)) * smooth(0.2, 0.6, n)); put(i, j, 3, 0.75 * (1 - smooth(k + 0.1, k + 0.5 + 1.5 * n, q)) * smooth(-0.35, 0.15, s.f)); }); }
   for (const s of trees) splat(s.a, s.t, s.size * 0.45, (i, j, q) => put(i, j, 0, 0.55 * (1 - smooth(0, s.size * 0.45, q))));
   for (let i = 0; i < w; i += 2) { const a = unwarpU((i + 1) / w) * L; if (a < 60 || a > 1110) continue; const R = profile(a)[0], n = Math.min(h / 2, Math.ceil(44 / R / TAU * h)); for (let j = -n; j < n; j += 2) { const v = mossAt(a, (j + 1) / h * TAU * R); if (v > 0) for (let q = 0; q < 4; q++) put(i + (q & 1), h / 2 + j + (q >> 1), 2, v); } }
