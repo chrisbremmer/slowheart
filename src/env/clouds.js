@@ -97,7 +97,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   if (back > 0.0 && p.z < 60.0) tau += 14.0 * back * smoothstep(60.0, -330.0, p.z) * castShade(tLobe, p, jig);
   vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
   if (back > 0.0) v.r = mix(v.r, textureLod(tSunVol, shVolUv(p + far + jig * vec3(110.0, 60.0, 110.0)), 0.0).r, back);
-  tau += p.y + far.y > ${TOP} ? 0.0 : mix(-10.0 * log(max(v.r, 0.004)), 15.0 * pow(1.0 - v.r, 1.4), back);   // the coarse volume shows its cells if the edge is cut hard
+  tau += p.y + far.y > ${TOP} ? 0.0 : mix(-10.0 * log(max(v.r, 0.004)), 15.0 * pow(max(1.0 - v.r, 0.0), 1.4), back);   // the coarse volume shows its cells if the edge is cut hard
   if (tau < 16.0) tau += -log(max(bodyShadow(p), 0.02));
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
   vec3 s = phases.y * exp(-tau * vec3(0.355, 0.387, 0.44)) + phases.z * exp(-tau * vec3(0.165, 0.18, 0.205)) * smoothstep(17.0, 7.0, tau);   // light that has wandered further comes out redder
@@ -133,7 +133,7 @@ vec3 ocean(vec3 p, vec3 rd) {
   vec3 n = vec3(0.0, 1.0, 0.0); vec4 a = textureLod(tLobe, vec3(q / 610.0, uTime * 0.012), 0.0), b = textureLod(tLobe, vec3(q.yx / 173.0, uTime * 0.021), 0.0);
   vec4 g = textureLod(tLobe, vec3(q / 47.0, uTime * 0.05), max(0.0, log2(length(p - uCamPos) * uPix / 0.4)));
   n.xz = (a.gb - 0.5) * 0.12 + (b.gr - 0.5) * 0.16 + (g.rg - vec2(0.56, 0.5)) * 0.22; n = normalize(n);
-  vec3 r = reflect(rd, n); r.y = max(abs(r.y), 0.30); float f = 0.02 + 0.98 * pow(1.0 - max(dot(-rd, n), 0.0), 5.0);
+  vec3 r = reflect(rd, n); r.y = max(abs(r.y), 0.30); float f = 0.02 + 0.98 * pow(1.0 - clamp(dot(-rd, n), 0.0, 1.0), 5.0);
   float lit = textureLod(tSunVol, shVolUv(p + uSunDir * (${'-430.0'} - p.y) / uSunDir.y), 0.0).r; lit = smoothstep(0.30, 0.92, lit);
   float gl = pow(max(dot(r, uSunDir), 0.0), 220.0);
   return vec3(0.004, 0.016, 0.030) * 2.0 + shSky(r) * f * 0.55 + uSunCol * lit * (gl * 9.0 * f + vec3(0.001, 0.003, 0.004));

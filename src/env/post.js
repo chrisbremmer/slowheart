@@ -32,7 +32,7 @@ vec4 compose(vec4 cl, vec4 nr, vec4 obj, float z, vec3 rd) {
   float al = clamp(obj.a, 0.0, 1.0); vec3 bg = cl.rgb;
   if (cl.a > 0.001) {
     vec3 sky = shSky(vec3(rd.x, max(rd.y, 0.0004), rd.z)); vec4 ci = textureLod(tCirrus, vec2(atan(rd.z, rd.x) / 6.2831853 + 1.0, sqrt(max(rd.y, 0.0))), 0.0); sky = sky * (1.0 - ci.a) + ci.rgb;
-    float m = dot(rd, uSunDir), ang = acos(min(m, 1.0)); sky += uSunCol * (90.0 * smoothstep(0.0062, 0.0050, ang) + 1.7 * exp(-ang * 24.0) + 0.26 * exp(-ang * 5.5)) * (1.0 - 0.7 * ci.a);
+    float m = dot(rd, uSunDir), ang = acos(clamp(m, -1.0, 1.0)); sky += uSunCol * (90.0 * smoothstep(0.0062, 0.0050, ang) + 1.7 * exp(-ang * 24.0) + 0.26 * exp(-ang * 5.5)) * (1.0 - 0.7 * ci.a);
     bg += cl.a * sky;
   }
   vec3 col = bg;
