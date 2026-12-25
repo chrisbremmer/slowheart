@@ -38,6 +38,7 @@ const LEAN = [[0, 0, 0], [0, 0, 60], [0, 0, 130], [80, 0, 0], [-80, 0, 0], [0, 1
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
 const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wave: a kilometre long at the head, 760 m at the tail, running back a little faster than the body runs forward
 const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
+const RIBS = Array.from({ length: 41 }, (_, i) => RIB_H(i / 40)), STRAY = Array.from({ length: 41 }, (_, i) => 40 * (i / 40) ** 1.7); for (const F of WIDE) F.reach = Math.hypot(F.out, F.down, F.back) + 1e-6;
 const NOW = 24; // path steps before the surface from which there is no turning back
 const FINE = 0.86, GOOD = 0.70, KEEP = 0.45, GIVE = 0.2; // what a leap must be worth to be laid early, to be laid when it is time, and to be kept. Every second after the call both give way by so much: a player who goes on turning sees a fair leap now better than a fine one later
 const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
@@ -145,7 +146,7 @@ export class Motion {
   // Will the player still see the leap already laid, and does it still keep clear of them?
   holds() { if (this.late > 9) return true; this.foresee(); return (this.stage.worth(this.arch.place, this.toBurst()) > KEEP - this.less()) && this.passes(); } // by the likeliest future alone: the others are 15 s of guessing, and giving up costs the player 5 s of waiting
   // Would the leap already laid keep clear for the next 12 seconds, or 7 when it is all but out, leaning off the player if it must? What comes later it can still lean away from.
-  passes() { const late = this.toBurst() < 2, c = { k0: 1e9, X: [], ...this.arch }, sn = Math.sin(c.place.yaw), cs = Math.cos(c.place.yaw); for (const [r, f, y] of LEAN) if (this.clearance(c, 1, cs * r - sn * f, y, -sn * r - cs * f, late ? 14 : 24) > (late ? 15 : 35)) return true; return false; }
+  passes() { const late = this.toBurst() < 2, c = { k0: 1e9, X: [], ...this.arch }, sn = Math.sin(c.place.yaw), cs = Math.cos(c.place.yaw); for (const [r, f, y] of LEAN) { const safe = late ? 15 : 35; if (this.clearance(c, 1, cs * r - sn * f, y, -sn * r - cs * f, late ? 14 : 24, safe + 1, safe) > safe) return true; } return false; }
   // The best leap that can be reached by bending on from where the nose is, or nothing. call: seconds until the moment the staging is written for.
   bend(call, least) {
     this.foresee(); let best = null, top = least; const i = (Math.floor(this.h) + 3) & PM, j = (i - 1) & PM, x = this.px[i], z = this.pz[i], way = Math.atan2(this.px[j] - x, this.pz[j] - z);
@@ -157,18 +158,23 @@ export class Motion {
     const c = best && this.draft(best, call); return c && c.clear > 35 ? c : null; // what is short of SAFE it leans away
   }
   // How near any part of it (hide, ribbon, fins, flukes) comes to the player on any of their futures, at a slow and a fast glide.
-  clearance(c, ways = WAYS, gx = 0, gy = 0, gz = 0, till = 67) {
-    const g = this.stage, X = g.x, Z = g.z, H = g.a, py = g.y, near = (x, y, z, r, k) => { let m = 1e9; for (let w = 0, i = k; w < ways; w++, i += STEPS) for (let s = -4; s < 11; s += 14) { const e = s * k * STEP, a = x - X[i] + Math.sin(H[i]) * e, b = z - Z[i] + Math.cos(H[i]) * e, d = Math.sqrt(a * a + (y - py) * (y - py) + b * b) - r; if (d < m) m = d; } return m; };
-    let h = this.h, v = this.speed, best = 1e9;
+  // most: nobody asks for more than this. least: at or below this the answer is not needed any more. Both only save work.
+  clearance(c, ways = WAYS, gx = 0, gy = 0, gz = 0, till = 67, most = 1e9, least = -1e9) {
+    const g = this.stage, X = g.x, Z = g.z, H = g.a, py = g.y, J = ways * 2, qx = this._qx ||= new Float64Array(WAYS * 2), qz = this._qz ||= new Float64Array(WAYS * 2), sx = this._sx ||= new Float64Array(WAYS * 2), sz = this._sz ||= new Float64Array(WAYS * 2), lean = gx !== 0 || gy !== 0 || gz !== 0, E = c.E + 15, K = c.X.length - 1;
+    const near = (x, y, z) => { let m = 1e18; const v = (y - py) * (y - py); for (let j = 0; j < J; j++) { const a = x - qx[j] + sx[j], b = z - qz[j] + sz[j], d = a * a + v + b * b; if (d < m) m = d; } return Math.sqrt(m); };
+    let h = this.h, v = this.speed, best = most;
     for (let k = 1; k < till; k++) {
       v += (this.pace(c, h) - v) * 0.4; h += v * STEP / DS; let lx, ly, lz;
+      for (let w = 0, i = k, j = 0; w < ways; w++, i += STEPS) { const sn = Math.sin(H[i]), cs = Math.cos(H[i]); for (let s = -4; s < 11; s += 14, j++) { const e = s * k * STEP; qx[j] = X[i]; qz[j] = Z[i]; sx[j] = sn * e; sz[j] = cs * e; } }
       for (let i = 0; i <= 40; i++) {
-        const b = i / 40, q = h - b * L / DS, n = Math.round(q - c.k0); let x, y, z; if (n >= 0) { const j = Math.min(n, c.X.length - 1); x = c.X[j]; y = c.Y[j]; z = c.Z[j]; } else { const j = Math.round(q) & PM; x = this.px[j]; y = this.py[j]; z = this.pz[j]; }
-        const w = this.hang(c, q), age = b * L / v, s = w * (1 - Math.exp(-age * age / 95)), u = this.loose(c, q, age); y += u * gy - s * SAG; x += c.dx * s * SLIDE + u * gx; z += c.dz * s * SLIDE + u * gz;
-        const r = GIRTH[i] + RIB_H(b) * (py > y ? 1 : 0.8) + 40 * b ** 1.7, d = near(x, y, z, r, k); if (d < best) best = d; // the last term is how far it may swim off its path
-        for (const F of WIDE) if (i === F.i && lx !== undefined) { const m = 1 / Math.max(1e-3, Math.hypot(lx - x, lz - z)), rx = -(lz - z) * m, rz = (lx - x) * m; for (const sg of [-1, 1]) for (const u of [0.35, 0.7, 1]) { const e = near(x + (rx * sg * F.out + (x - lx) * m * F.back) * u, y - u * F.down, z + (rz * sg * F.out + (z - lz) * m * F.back) * u, F.r, k); if (e < best) best = e; } }
+        const b = i / 40, q = h - b * L / DS, n = Math.round(q - c.k0); let x, y, z; if (n >= 0) { const j = Math.min(n, K); x = c.X[j]; y = c.Y[j]; z = c.Z[j]; } else { const j = Math.round(q) & PM; x = this.px[j]; y = this.py[j]; z = this.pz[j]; }
+        const age = b * L / v; if (q > E) { const s = this.hang(c, q) * (1 - Math.exp(-age * age / 95)); if (lean) { const u = this.loose(c, q, age); y += u * gy - s * SAG; x += c.dx * s * SLIDE + u * gx; z += c.dz * s * SLIDE + u * gz; } else { y -= s * SAG; x += c.dx * s * SLIDE; z += c.dz * s * SLIDE; } }
+        else if (lean && q > c.E - 90) { const u = this.loose(c, q, age); y += u * gy; x += u * gx; z += u * gz; }
+        const m = near(x, y, z), d = m - (GIRTH[i] + RIBS[i] * (py > y ? 1 : 0.8) + STRAY[i]); if (d < best) best = d; // the last term is how far it may swim off its path
+        for (const F of WIDE) if (i === F.i && lx !== undefined && m - F.reach - F.r < best) { const m = 1 / Math.max(1e-3, Math.hypot(lx - x, lz - z)), rx = -(lz - z) * m, rz = (lx - x) * m; for (const sg of [-1, 1]) for (const u of [0.35, 0.7, 1]) { const e = near(x + (rx * sg * F.out + (x - lx) * m * F.back) * u, y - u * F.down, z + (rz * sg * F.out + (z - lz) * m * F.back) * u) - F.r; if (e < best) best = e; } }
         lx = x; ly = y; lz = z;
       }
+      if (best <= least) return best;
     }
     return best;
   }
@@ -178,7 +184,7 @@ export class Motion {
     if (!up) { if (!a || this.h > a.D + L / DS) for (let i = 0; i < 3; i++) w[i] = 0; this.ask = 0; }
     else if ((this.rest -= dt) < 0) {
       const n = this.ask % LEAN.length, c = this._c ||= { k0: 1e9, X: [] }, g = this.give, sn = Math.sin(a.place.yaw), cs = Math.cos(a.place.yaw); if (!n) { this.foresee(); c.E = a.E; c.A = a.A; c.D = a.D; c.dx = a.dx; c.dz = a.dz; this._top = -1e9; }
-      const [r, f, y] = LEAN[n], x = cs * r - sn * f, z = -sn * r - cs * f, v = Math.min(this.clearance(c, 1, x, y, z), 100) - 0.07 * Math.hypot(x, y, z) - 0.05 * Math.hypot(x - g[0], y - g[1], z - g[2]); // the least drift that will do
+      const [r, f, y] = LEAN[n], x = cs * r - sn * f, z = -sn * r - cs * f, cost = 0.07 * Math.hypot(x, y, z), way = 0.05 * Math.hypot(x - g[0], y - g[1], z - g[2]), v = this.clearance(c, 1, x, y, z, 67, 100, this._top + cost + way - 1e-6) - cost - way; // the least drift that will do
       const b = this._g ||= [0, 0, 0]; this.ask++; if (!n && v >= 99.5) { this.ask = 0; this.rest = 0.2; w[0] = w[1] = w[2] = 0; } // clear without leaning: look again in a moment
       if (v > this._top) { this._top = v; b[0] = x; b[1] = y; b[2] = z; } if (n === LEAN.length - 1) for (let i = 0; i < 3; i++) w[i] = b[i];
     }
