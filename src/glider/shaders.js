@@ -69,8 +69,11 @@ float gShade(vec3 sc, float bias, float blur) {
   r += texture(tShade, vec3(sc.xy, z)) * 2.0;
   r += texture(tShade, vec3(sc.xy + px * vec2(1.0, 0.35), z)) + texture(tShade, vec3(sc.xy + px * vec2(-0.35, 1.0), z));
   r += texture(tShade, vec3(sc.xy + px * vec2(-1.0, -0.35), z)) + texture(tShade, vec3(sc.xy + px * vec2(0.35, -1.0), z));
+  if (blur > 2.4) { px *= 0.5; r += texture(tShade, vec3(sc.xy + px * vec2(0.7, 0.7), z)) + texture(tShade, vec3(sc.xy + px * vec2(-0.7, 0.7), z)) + texture(tShade, vec3(sc.xy + px * vec2(-0.7, -0.7), z)) + texture(tShade, vec3(sc.xy + px * vec2(0.7, -0.7), z)); return r / 10.0; } // a wide blur needs an inner ring
   return r / 6.0;
 }
+// How many texels of the shadow map one pixel of the picture covers here. Shadows finer than a pixel are then averaged, where they would flash on and off.
+float gFoot(vec3 sc, float least) { vec2 f = fwidth(sc.xy) * vec2(textureSize(tShade, 0)); return clamp(0.55 * max(f.x, f.y), least, 5.0); }
 float gGGX(vec3 n, vec3 v, vec3 l, float r) {
   vec3 h = normalize(v + l); float a = r * r, a2 = a * a, nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 1e-3), nl = max(dot(n, l), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
   return min(nl * a2 / (d * d) * 0.5 / max(mix(2.0 * nl * nv, nl + nv, a), 1e-3), 400.0);
@@ -83,7 +86,7 @@ vec3 gSky(vec3 n, vec3 v, float r) { vec3 d = reflect(-v, n); return mix(shSky(n
 const HEAD = GLSL_NOISE + GLSL_LIGHT + SHADE;
 
 export const BODY_VERT = GLSL_RIG + /* glsl */`
-attribute vec4 aInfo; uniform mat4 uShadeM; varying vec3 vW, vN, vP, vSC, vCol; varying vec2 vT; varying vec4 vI, vProp; flat varying int vMat;
+attribute vec4 aInfo; uniform mat4 uShadeM; varying vec3 vW, vP, vCol; centroid varying vec3 vN, vSC; varying vec2 vT; varying vec4 vI, vProp; flat varying int vMat;
 void main() {
   vec3 p = position, n = normal; gRig(p, n, aInfo.y); int m = int(aInfo.x + 0.5); vMat = m;
   // albedo, then roughness, metal, coat
@@ -98,10 +101,11 @@ void main() {
   vW = (modelMatrix * vec4(p, 1.0)).xyz; vN = mat3(modelMatrix) * n; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`;
 export const BODY_FRAG = HEAD + /* glsl */`
-varying vec3 vW, vN, vP, vSC, vCol; varying vec2 vT; varying vec4 vI, vProp; flat varying int vMat; uniform mat3 uRot;
+varying vec3 vW, vP, vCol; centroid varying vec3 vN, vSC; varying vec2 vT; varying vec4 vI, vProp; flat varying int vMat; uniform mat3 uRot; // centroid: the figure's triangles are smaller than a pixel from the chase camera, and a normal or a shadow place stretched out to the pixel's middle belongs to another part of him
 void main() {
   vec3 n = normalize(vN), v = normalize(uCamPos - vW), alb = vCol, bump = vec3(0.0); float px = length(fwidth(vP)), rough = vProp.x, metal = vProp.y, coat = vProp.z, fuzz = vProp.w, ao = vI.z, sd = vI.w, wet = uWet.x;
   float fine = 1.0 - smoothstep(0.002, 0.012, px), mid = 1.0 - smoothstep(0.010, 0.05, px), worn_ = 1.0 - smoothstep(0.007, 0.016, px); bool near_ = worn_ > 0.0; // wear of small parts: from the chase camera it could only flicker
+  float far_ = smoothstep(0.012, 0.030, px); // from the chase camera a pixel is three centimetres and more: grain finer than that is left out of the normal, where it could only flash
   if (vMat == 0 && mid <= 0.0) { alb *= 0.80 + 0.45 * fract(sd * 7.31); coat *= 0.85; } // from afar only the tone of each stave is left
   else if (vMat == 0) { // varnished ash: long grain, darker pores, varnish worn through on the edges and gone grey
     vec2 g = vec2(vT.x * 1.7 + sd * 31.0, vT.y * 60.0 + sd * 17.0); float w = shNoise(vec2(g.x * 2.0, g.y * 0.35)), figure = shNoise(vec2(vT.x * 5.0 + sd * 70.0, vT.y * 26.0)), ring = 0.5 + 0.5 * sin(g.y * 1.5 + w * 9.0 + sd * 60.0), pore = smoothstep(0.62, 0.9, shNoise(vec2(vT.x * 14.0, vT.y * 520.0)));
@@ -117,10 +121,10 @@ void main() {
     float g = 0.30 + 0.40 * shNoise(vP * 6.0 + sd * 9.0), p = 0.5, c = 0.5; if (near_) { g = mix(g, shFbm(vP * 17.0 + sd * 9.0), worn_); p = shNoise(vP * 340.0); c = mix(0.5, shNoise(vP * vec3(70.0, 70.0, 95.0)), worn_); } alb *= 0.70 + 0.65 * g; float rub = smoothstep(0.50, 0.85, g + 0.10 * c); alb = mix(alb, alb * 1.7 + 0.014, rub * 0.7); wet *= 0.35; rough += 0.14 * (c - 0.5) - 0.06 * rub; alb *= 1.0 - 0.25 * p * fine; bump += (vec3(p, shNoise(vP.yzx * 340.0), 0.5) - 0.5) * 0.25 * fine + (vec3(c, shNoise(vP.zxy * 80.0), 0.5) - 0.5) * 0.22 * mid;
   } else if (vMat == 4) { float a = near_ ? mix(0.5, shNoise(vP * 120.0), worn_) : 0.5, b = near_ ? mix(0.5, shNoise(vP * 260.0), worn_) : 0.5; alb *= 0.62 + 0.55 * a + 0.2 * b; bump += (vec3(a, b, shNoise(vP.yzx * 150.0)) - 0.5) * 0.9 * mid; ao *= 0.75 + 0.35 * a; }
   else if (vMat == 5 || vMat == 10 || vMat == 11) { // wool cloth
-    float tw = sin((vP.x + vP.z) * 900.0) * fine; alb *= 0.88 + 0.12 * tw + 0.30 * ((near_ ? shFbm(vP * 9.0) : shNoise(vP * 6.0)) - 0.5); if (vMat == 10) { float st = smoothstep(0.012, 0.008, abs(abs(vP.x) - 0.165)) + smoothstep(0.006, 0.003, abs(abs(vP.x) - 0.148)); alb = mix(alb, vec3(0.060, 0.105, 0.125), st * 0.85); } bump += (vec3(shNoise(vP * 60.0), shNoise(vP.yzx * 60.0), shNoise(vP.zxy * 60.0)) - 0.5) * 0.25 * mid;
+    float tw = sin((vP.x + vP.z) * 900.0) * fine; alb *= 0.88 + 0.12 * tw + 0.30 * ((near_ ? shFbm(vP * 9.0) : shNoise(vP * 6.0)) - 0.5); if (vMat == 10) { float st = clamp((0.010 - abs(abs(vP.x) - 0.165)) / px + 0.5, 0.0, 1.0) * min(1.0, 0.020 / px) + clamp((0.0045 - abs(abs(vP.x) - 0.148)) / px + 0.5, 0.0, 1.0) * min(1.0, 0.009 / px); alb = mix(alb, vec3(0.060, 0.105, 0.125), st * 0.85); } bump += (vec3(shNoise(vP * 60.0), shNoise(vP.yzx * 60.0), shNoise(vP.zxy * 60.0)) - 0.5) * 0.25 * mid;
   } else if (vMat == 6 && near_) { alb *= 0.75 + 0.5 * mix(0.5, shNoise(vT * vec2(300.0, 100.0)), worn_); }
-  rough = mix(rough, max(rough, 0.5), smoothstep(0.008, 0.02, px)); n = normalize(n + uRot * bump); float nv = clamp(dot(n, v), 0.0, 1.0); if (nv < 0.02) { n = normalize(n + v * (0.02 - nv)); nv = 0.02; }
-  float nl = dot(n, uSunDir), sh = gShade(vSC, 0.004 + 0.006 * (1.0 - max(nl, 0.0)), 1.6);
+  rough = mix(rough, max(rough, 0.5), smoothstep(0.008, 0.02, px)); n = normalize(n + uRot * bump * (1.0 - far_)); float nv = clamp(dot(n, v), 0.0, 1.0); if (nv < 0.02) { n = normalize(n + v * (0.02 - nv)); nv = 0.02; }
+  float nl = dot(n, uSunDir), sh = gShade(vSC, 0.004 + 0.006 * (1.0 - max(nl, 0.0)), gFoot(vSC, 1.6));
   vec3 open_ = shSunColor() * shCloudShadow(vW), sun = open_ * sh; wet *= 0.6 + 0.4 * n.y;
   alb *= mix(1.0, 0.72, wet * (1.0 - metal)); rough = mix(rough, rough * 0.6, wet); rough = gRough(n, clamp(rough, 0.05, 1.0));
   vec3 f0 = mix(vec3(0.04), alb, metal), dif = alb * (1.0 - metal), L = vec3(0.0);
@@ -256,7 +260,7 @@ void main() {
   vec3 v = normalize(uCamPos - vW), side = normalize(cross(vT, v)), up = cross(side, vT); float x = clamp(vR.x / max(vR.y, 1.2), -0.9, 0.9);
   // Light over the whole round of the bar, leaning toward the side this pixel shows.
   vec3 n = normalize(side * x + up * sqrt(1.0 - x * x)), nb = normalize(side * 0.75 + up * 0.66), nc = normalize(side * -0.75 + up * 0.66); float dif = 0.5 * max(dot(n, uSunDir), 0.0) + 0.25 * (max(dot(nb, uSunDir), 0.0) + max(dot(nc, uSunDir), 0.0));
-  vec3 all = shSunColor() * shCloudShadow(vW), h = normalize(v + uSunDir); float sh = gShade(vSC, 0.07, 1.6), th = dot(vT, h), kk = pow(max(1.0 - th * th, 0.0), 24.0) * 0.05 * smoothstep(0.0, 0.2, dif);
+  vec3 all = shSunColor() * shCloudShadow(vW), h = normalize(v + uSunDir); float sh = gShade(vSC, 0.07, gFoot(vSC, 1.6)), th = dot(vT, h), kk = pow(max(1.0 - th * th, 0.0), 24.0) * 0.05 * smoothstep(0.0, 0.2, dif);
   vec3 c = vCol * (all * sh * dif + shAmbient(n) * vAo + all * (1.0 - sh) * vec3(0.105, 0.070, 0.034) * vAo) + all * sh * kk + shAmbient(up) * 0.03 * vAo;
   gl_FragColor = vec4(shAtmosphere(c, vW), 1.0) * a;
 }`;
