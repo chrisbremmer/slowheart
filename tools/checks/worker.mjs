@@ -5,12 +5,13 @@ const HERE = path.dirname(fileURLToPath(import.meta.url)), [root, query, url] = 
 // These need a page nothing else has touched, or leave one behind that nothing else should use.
 export const FRESH = new Set(['compile']), SPOILS = new Set(['reset', 'compile']);
 const SMALL = { smoke: '1280x720', compile: '640x360' };
+const turn = () => process.send({ turn: true }); // the graphics card is ours: check.mjs counts its time limit from here
 let early = [], spoiled = false, page, errors, warnings, close, clean = false, seenE = 0, seenW = 0, loadMs = 0, waitMs = 0;
 async function load() {
   let t0 = Date.now(); seenE = seenW = 0;
   if (page) { // same browser, new page load: the graphics lock is already ours
     seenE = errors.length; seenW = warnings.length; await page.setViewportSize({ width: 1920, height: 1080 }); await page.reload({ waitUntil: 'load' }); await page.waitForFunction('window.SH && window.SH.isReady', null, { timeout: 90000 }).catch(e => errors.push('never became ready: ' + e.message)); waitMs = 0;
-  } else { ({ page, errors, warnings, close } = await open({ root, query, url: url || null, timeout: 90000 })); waitMs = Date.now() - t0; }
+  } else { ({ page, errors, warnings, close } = await open({ root, query, url: url || null, timeout: 90000, onTurn: turn })); waitMs = Date.now() - t0; }
   loadMs = await page.evaluate(() => performance.now()); waitMs = Math.max(0, waitMs - loadMs);
   early = [...errors.slice(seenE).map(e => 'error while loading: ' + e), ...warnings.slice(seenW).map(e => 'warning while loading: ' + e)]; seenE = errors.length; seenW = warnings.length; clean = true; spoiled = false;
   if (errors.some(e => /never became ready/.test(e))) return;
@@ -18,6 +19,7 @@ async function load() {
   await page.evaluate(async () => { const at = f => new URL('__checks/' + f, document.baseURI).href; await import(at('sim.js')); await import(at('draw.js')); window.CHECKS = (await import(at('lib.js'))).checks; });
 }
 async function run(name) {
+  if (page) turn();
   if (!page || spoiled || (FRESH.has(name) && !clean)) await load(); const fresh = clean, news = () => { const n = [...errors.slice(seenE).map(e => 'error: ' + e), ...warnings.slice(seenW).map(e => 'warning: ' + e)]; seenE = errors.length; seenW = warnings.length; return n; };
   if (errors.some(e => /never became ready/.test(e))) { const why = [...new Set(errors)].map(e => ' BAD ' + String(e).slice(0, 600)); await close(); page = null; return { pass: false, lines: why, pictures: [] }; }
   const [width, height] = (SMALL[name] || '1920x1080').split('x').map(Number); await page.setViewportSize({ width, height }); await page.waitForFunction(([w, h]) => SH.ctx.U.uRes.value.x === w && SH.ctx.U.uRes.value.y === h, [width, height], { timeout: 10000 });
