@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLSL_NOISE } from '../core/shared.js';
 import { GLSL_SHAPE, GLSL_WARP, shapeUniforms, warpU, crowd, L } from './shape.js';
-import { TILE_HIDE, TILE_WATER } from './common.js';
+import { CU, TILE_HIDE, TILE_WATER, TILE_MARK } from './common.js';
 
 const JOIN = 9; // metres over which a close window turns into the body maps
 
@@ -54,6 +54,7 @@ export class Baker {
           vec2 w = u + 0.012 * vec2(pf(u, vec2(8)), pf(u + 0.37, vec2(8))); vec3 a = vor(w * vec2(30, 22), vec2(30, 22)), p = vor(u * 46.0 + 9.0, vec2(46));
           h -= 0.005 * (1.0 - smoothstep(0.0, 0.30, a.y)) * smoothstep(-0.1, 0.4, pf(u + 0.6, vec2(4))); h += 0.022 * pf(u, vec2(9, 16)) + 0.0045 * pn(w * vec2(44, 70), vec2(44, 70)) + 0.0016 * pn(w * vec2(110, 160), vec2(110, 160)); float pore = step(0.74, p.z) * (1.0 - smoothstep(0.06, 0.26, p.x)); h -= 0.012 * pore; k = 0.5 + 0.5 * pf(u + 0.3, vec2(6)); j = 1.0 - smoothstep(0.0, 0.18, a.y); l = pore;
         } else if (uMode == 2) { ${TILE_WATER}
+        } else if (uMode == 4) { ${TILE_MARK}
         } else { // moss, 9 m: cushions and blades
           vec3 a = vor(u * 26.0 + 0.3 * pn(u * 30.0, vec2(30)), vec2(26)), b = vor(u * 70.0, vec2(70)); h = 0.22 * (0.7 - a.x) + 0.05 * (0.6 - b.x) + 0.10 * pf(u, vec2(12)) + 0.05 * pf(u + 0.2, vec2(80)); k = a.z; j = smoothstep(0.0, 0.3, a.y); l = 0.5 + 0.5 * pf(u + 0.6, vec2(6));
         }
@@ -76,7 +77,7 @@ export class Baker {
     a.textures[0].generateMipmaps = false;
     for (const m of [this.body, this.norm]) { m.uniforms.uSize.value.set(w, h); m.uniforms.uMode.value = rect ? 2 : 0; if (rect) m.uniforms.uRect.value.set(...rect); }
     this.run(this.body, a); this.norm.uniforms.tH.value = a.textures[0]; this.run(this.norm, n); const maps = { nrm: n.texture, mask: a.textures[1], extra: a.textures[2], tone: a.textures[3] };
-    if (!rect) return this.whole = maps;
+    if (!rect) { CU.tMark.value = this.tile(4, 1024, 24); return this.whole = maps; }
     const o = this.rt(w, h, THREE.HalfFloatType, { count: 4, mips: true, wrapT }), u = this.join.uniforms; for (const i of [1, 2, 3]) { o.textures[i].type = THREE.UnsignedByteType; o.textures[i].anisotropy = 4; }
     ['nrm', 'mask', 'extra', 'tone'].forEach((k, i) => { u['a' + i].value = maps[k]; u['b' + i].value = this.whole[k]; }); u.uSize.value.set(w, h); u.uRect.value.set(...rect); this.run(this.join, o); a.dispose(); n.dispose();
     return { nrm: o.textures[0], mask: o.textures[1], extra: o.textures[2], tone: o.textures[3] };
