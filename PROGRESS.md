@@ -112,3 +112,9 @@ ffmpeg -y -i NEW.jpg -vf "scale=1600:-2:flags=lanczos,sidedata=delete:type=ICC_P
 ```
 
 Keep it under 400 KB, and check that the description of the picture in README.md still fits. The present one shows `wip/opening` at 223acb5, 25 seconds into a flight. Once `wip/r2-tests` is merged, `node tools/play.mjs --root . --out DIR --query q=high` takes the same frame again as `DIR/25-rise.jpg`.
+
+## 26 December, evening: fifth published version (wip/opening 2e1dd12)
+- In: flight 78236ec (camera, lump for a near pass, pull toward the creature), interface 9513764 (true boost words, first-sight ring, stronger off-screen mark) with a crash fix found by flying in a real browser window, skin 138ae29 (wet sheen). Old slow-screen notes are dropped (new storage keys, one day).
+- Held back, not better than published: foam 98fbafc, sky 93c530c, leap b48d019 (it clashes with the new camera: five flight test lines fail when both are in).
+- Checks 18 of 18. A player reported lag and odd movement while builders loaded the computer; a quiet full-minute timing of this version is still owed.
+- Critic round 3: 17 majors. One round of four is left for the opening.
