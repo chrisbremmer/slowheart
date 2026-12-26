@@ -15,6 +15,7 @@ vec4 exRow(float s, int row, int n) { float f = clamp(s, 0.0, 1.0) * float(n - 1
 float shDry(float s) { float f = clamp(s, 0.0, 1.0) * ${(SPINE_N - 1).toFixed(1)}; int i = int(f); return mix(texelFetch(uExtra, ivec2(i, 0), 0).w, texelFetch(uExtra, ivec2(min(i + 1, ${SPINE_N - 1}), 0), 0).w, fract(f)); }
 `;
 export const GLSL_LIT = GLSL_NOISE + GLSL_LIGHT + /* glsl */`
+#define AIR_K 4.0
 uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; uniform float uShadowOn;
 // Shadow the animal throws on itself (its bends, fins, trees). n pushes the lookup off the surface.
 float selfShadow(vec3 p, vec3 n) {
@@ -34,6 +35,10 @@ float wetSpec(vec3 n, vec3 v, vec3 l, float rough) {
 // Slopes too fine for the picture do not vanish, they spread the highlight: a rough value widened by lost slope variance.
 float widen(float rough, float var) { return sqrt(sqrt(rough * rough * rough * rough + min(var, 0.35))); }
 float fres(float nv, float f0, float rough) { return f0 + (max(1.0 - rough, f0) - f0) * pow(1.0 - clamp(nv, 0.0, 1.0), 5.0); }
+// The animal is a mile long, and the air has to say so: seen from near its head the tail is paler and bluer. Every part of it passes through the same air, thickened along the ground
+// with the distance, so hide, fins, eyes and growths fade together.
+vec3 crAir(vec3 col, vec3 wp) { vec3 v = wp - uCamPos; float k = 1.0 + AIR_K * smoothstep(200.0, 1600.0, length(v)); return shAtmosphere(col, uCamPos + vec3(v.x * k, v.y, v.z * k)); }
+#define shAtmosphere crAir
 `;
 
 // ---- the one skin: hide, shoulders, arms and lids all use these, so they stay one animal ----
@@ -45,13 +50,13 @@ vec3 skinAlbedo(float v) { return mix(vec3(0.0080, 0.0115, 0.0190), vec3(0.031, 
 // rough: 0 a clean sheet of water, which keeps every outline; rough skin gathers all of it into one slate tone. far: 0 near by, 1 where a pixel holds most of a metre of skin: there the
 // outlines are dropped as well, or a round tail draws the lit clouds out into long beige streaks like driftwood.
 vec3 mirror(vec3 p, vec3 r, float rough, float far) {
-  float k = 0.06 + 0.60 * rough, up = smoothstep(-k, k, r.y), soft = max(far, smoothstep(0.10, 0.45, rough)), e = mix(0.035, 0.30, soft), ca = dot(r.xz, uSunDir.xz) / (length(uSunDir.xz) * max(length(r.xz), 1e-3)); vec3 c = vec3(0.0), shade = uSH[0] * vec3(0.36, 0.47, 0.68);
+  float k = 0.05 + 0.34 * rough, up = smoothstep(-k, k, r.y), soft = max(far, smoothstep(0.10, 0.45, rough)), e = mix(0.17, 0.30, soft), ca = dot(r.xz, uSunDir.xz) / (length(uSunDir.xz) * max(length(r.xz), 1e-3)); vec3 c = vec3(0.0), shade = uSH[0] * vec3(0.36, 0.47, 0.68);
   if (up > 0.0) { float y = max(r.y, 0.0); vec3 s = shSky(vec3(r.x, y + 0.30 * k, r.z)); vec2 q = r.xz / (y + 0.32);
     float b = textureLod(tHide, vec2(q.x * 0.115 + q.y * 0.06, q.y * 0.19 - q.x * 0.08) + 0.27, 3.0 + 4.0 * soft).z, low = smoothstep(0.42, 0.10, y), in0 = smoothstep(0.47 - e, 0.47 + e, b + 0.10 * low);
     s = mix(s, mix(shade * 1.7, uSunCol * mix(vec3(0.34, 0.41, 0.60), vec3(0.42, 0.48, 0.66), low) * mix(1.0, 0.55, far), smoothstep(0.52 - e, 0.52 + 2.0 * e, b + 0.10 * low) * mix(0.80, 0.30 + 0.70 * (0.5 - 0.5 * ca), low)), in0 * mix(0.85, 1.0, low)); c += up * s; }
   if (up < 1.0) { vec2 q = r.xz / max(-r.y, 0.12); float n = textureLod(tHide, q * 0.150 + 0.61, 2.5 + 4.5 * soft).z, lit = mix(smoothstep(0.50 - e, 0.50 + e, n), 0.42, 0.85 * soft);
     c += (1.0 - up) * mix(shade, uDeckCol * (1.0 - 0.3 * ca) * vec3(0.32, 0.42, 0.64), lit); } // the deck, seen from the animal: half of what lies below it is its own shadow and its own shaded side
-  c = mix(c, shAmbient(r) * mix(1.0, 0.60, smoothstep(0.3, -0.6, r.y)), clamp(rough * 1.2 - 0.18, 0.0, 0.6)); return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.86, 0.98, 1.30), c, mix(0.42, 0.30, soft)); // ridges finer than a pixel gather blue sky and gold cloud into one slate grey; a sheet keeps most of each
+  c = mix(c, shAmbient(r) * mix(1.0, 0.60, smoothstep(0.3, -0.6, r.y)), clamp(rough * 1.2 - 0.18, 0.0, 0.6)); return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.86, 0.98, 1.30), c, mix(0.28, 0.22, soft)); // ridges finer than a pixel gather blue sky and gold cloud into one slate grey; a sheet keeps most of each
 }
 vec3 mirror(vec3 p, vec3 r, float rough) { return mirror(p, r, rough, 0.0); }
 // Share of light sent back at this slant: least head on, nearly all of it along the skin. The climb between the two is what reads as wet; a high floor everywhere reads as grey paint.
@@ -68,9 +73,9 @@ vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
 // or the whole animal turns to grey cloth.
 vec3 skin(vec3 p, vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float hz, float px, float film, float keep, float glint) {
   vec3 M = normalize(mix(N, Nf, film)), r = reflect(-V, M), c = vec3(0.0); float far = smoothstep(0.20, 0.80, px), ro = mix(rough, fr, film);
-  float F = glaze(dot(M, V), mix(mix(0.240, 0.110, far), mix(0.360, 0.140, far), film), mix(0.80, 1.0, film));
+  float F = glaze(dot(M, V), mix(mix(0.150, 0.065, far), mix(0.400, 0.160, far), film), mix(mix(0.66, 0.70, far), mix(0.84, 0.85, far), film));
   if (dot(S, S) > 1e-5) { c = sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.30, 0.36, 0.44) * (1.0 - 0.5 * film); if (film * glint > 0.01) c += film * glint * wetSpec(Nf, V, uSunDir, fr) * mix(vec3(1.0), vec3(0.62, 0.64, 0.68), smoothstep(0.04, 0.45, px)); }
-  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), ro, far) * mix(vec3(0.80, 0.87, 1.03), vec3(0.94, 0.96, 1.00), film) * F * hz);
+  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), ro, far) * mix(vec3(0.80, 0.87, 1.03), vec3(0.84, 0.91, 1.06), film) * F * hz);
 }
 `;
 
