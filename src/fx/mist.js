@@ -68,7 +68,7 @@ export class Mist {
     const A = [], B = [], C = [], K = ctx.quality === 'low' ? 0.6 : 1, one = (s, th, kind, x, amount, life) => { A.push(s, th, kind, rnd()); B.push(x[0], x[1], x[2], amount); C.push(x[3], x[4], life); };
     for (let n = 0, i = 0; n < 90 * K && i < 20000; i++) { const s = 0.01 + 0.9 * rnd() ** 1.15, th = (rnd() < 0.5 ? -1 : 1) * (1.6 + 1.5 * rnd()); if (rnd() > flow(s, th)) continue; n++; one(s, th, 0, skin.at(s, th), 1, 3.5 + 2 * rnd()); }
     for (let i = 0; i < 64 * K; i++) { const s = 0.015 + 0.80 * rnd() ** 1.2, th = (rnd() * 2 - 1) * Math.PI; one(s, th, 0.25, skin.at(s, th), 1, 3.2 + 1.8 * rnd()); }
-    for (let i = 0; i < 170 * K; i++) one(0, (rnd() * 2 - 1) * Math.PI, 1, [0, 0, 0, 0, 0], 1, 3.6 + 2.4 * rnd());   // each serves the crossing that is under way
+    for (let i = 0; i < 110 * K; i++) one(0, (rnd() * 2 - 1) * Math.PI, 1, [0, 0, 0, 0, 0], 1, 3.6 + 2.4 * rnd());   // each serves the crossing that is under way
     for (let i = 0; i < 16 * K; i++) one(0, (rnd() * 2 - 1) * Math.PI, 2, [0, 0, 0, 0, 0], 1, 6 + 3 * rnd());
     for (let i = 0; i < 46 * K; i++) one(rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
     const S = 5, V = [], I = [], g = new THREE.InstancedBufferGeometry(); for (let j = 0; j <= S; j++) V.push(-1, j / S, 0, 1, j / S, 0); for (let j = 0; j < S; j++) { const a = j * 2; I.push(a, a + 1, a + 3, a, a + 3, a + 2); } g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setIndex(I);
