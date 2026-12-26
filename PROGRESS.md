@@ -2,10 +2,18 @@
 
 This page says where the work stands, so that anyone can pick it up. Read [docs/CONTRACTS.md](docs/CONTRACTS.md) first. Written on 24 December 2026 at about 22:15, while the second round was running. The table of branches will be out of date first.
 
+## State on 26 December 2026
+- **`main` and the private test page now hold the second round's merge** (`wip/opening` at 9896cbb): the winning skin and breach water of the blind judging, the glider's second pass, sound, growth and iron, menus and loading, the faster sky, and the fix for water over the head.
+- **Checks:** 15 of 18 pass, against 11 before the merge. Still failing, as before: in hard left, hard right and low flights the head or tail leaves the picture.
+- **Speed, quiet M1 Pro, 1920 x 1080, high quality, one minute:** without a frame limit 80 frames a second, half of the frames under 12.4 ms, 99 % under 14.8 ms, 2 of 4820 over 16.7 ms. At 60 Hz: 60 a second, 99 % under 17.5 ms, longest 24.9 ms. No shader was compiled during play.
+- **Not merged, each with a note in its branch's hand-over:** the camera that holds the leap in hard turns (`wip/r2-flight` 66b54ee, lets a player sit inside a cloud tower), the glider's third pass (`wip/r2-glider` ec98a6d), lighter relief maps (`wip/r2-skin-relief` c716531), and unfinished work on skin light, fins, falling water and trees.
+- **Blind judging:** no part passes for a photo yet. Best scores are about 60 of 100. Critic round 2 of at most 4 has not run.
+- The published page was not opened by the tests after this update: they cannot sign in. The same files were flown locally with no console errors.
+
 ## In short
 - **Stage 1 is the opening:** sky, clouds, the creature's leap beside the player, and the glider. It plays from start to end on the branch `wip/opening`.
 - **Stage 2 is the full hunt.** It has not been started. It starts only when the owner says so.
-- `main` holds the opening as it stood after the first round (`wip/opening` at 223acb5). The second round goes there once it is merged and better.
+- `main` holds the opening with the second round merged (`wip/opening` at 9896cbb).
 
 ## Stage 1: the opening
 ### Done
