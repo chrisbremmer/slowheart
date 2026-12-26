@@ -9,6 +9,7 @@ import { buildWater } from './water.js';
 import { buildSpray } from './spray.js';
 import { Mist } from './mist.js';
 import { Near } from './near.js';
+import { Foam } from './foam.js';
 import { Cover } from './cover.js';
 
 export const rng = a => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -41,7 +42,7 @@ export class Fx {
     const flow = (s, th) => { let f = 0.17 + 0.11 * Math.sin(s * 83 + 1) * Math.sin(s * 37 + th); for (const e of E) { const a = (s - e.s) * L / (e.width * 0.55), b = wrap(th - e.theta) / 0.8, q = a * a + b * b; if (q < 9) f += (e.kind === 'spray' ? 0.35 : 1.0) * Math.exp(-q); } return Math.min(f, 1) * (1 - 0.45 * s); };
     const blow = (ctx.creature.emitters || []).find(e => e.kind === 'blowhole') || { s: 0.07, theta: 0 }, k = skin.at(blow.s, 0); this.shared.uBlow.value.z = blow.s; this.shared.uBlowAt.value.set(0, k[1], 0, 0); this.blowS = blow.s;
     const q = ctx.quality, cover = this.cover = new Cover(ctx); this.water = buildWater(skin, flow, tex, this.hist, !!ctx.creature.finEdges, cover, this.shared); progress(0.7); await rest(); this.spray = buildSpray(skin, flow, this.hist, rng(71), this.shared, q, !!ctx.creature.finEdges, cover); this.mist = new Mist(ctx, skin, flow, tex, this.hist, rng(19), this.shared, cover); this.near = new Near(ctx, skin, flow, tex, this.hist, rng(5), this.shared);
-    this.object.add(this.water, ...this.spray, this.mist.mesh, ...this.near.meshes); const sc = ctx.scene, was = sc.onBeforeRender;
+    this.foam = new Foam(ctx, this.hist, rng(43), this.shared, cover); this.object.add(this.water, ...this.spray, this.mist.mesh, this.foam.mesh, ...this.near.meshes); const sc = ctx.scene, was = sc.onBeforeRender;
     // A camera placed by hand after update() (critics' views, pictures of a frozen moment) looks at the clouds again just in time.
     sc.onBeforeRender = (r, s, camera, ...x) => { was.call(sc, r, s, camera, ...x); if (!this.ready || !this.seen.equals(camera.matrixWorld)) this.prepare(camera); this.ready = false; this.drawn = true; };
     if (ctx.creature.drips) ctx.creature.drips.visible = false; // the creature's own simple drips: this water takes their place
@@ -49,7 +50,7 @@ export class Fx {
   }
   prepare(camera) { this.shared.uPix.value.x = 2 * Math.tan(camera.fov * Math.PI / 360) / this.ctx.U.uRes.value.y; this.cover.draw(this.ctx.renderer, camera, this.water.visible); this.seen.copy(camera.matrixWorld); this.ready = true; }
   reset() { this.ready = this.drawn = false; this.lastCross = -100; this.hist.reset(); this.shared.uBlow.value.x = -100; this.shared.uBlow.value.w = 0; this.blown = false; this.camSeen = false; this.shared.uCamVel.value.set(0, 0, 0); this.cover?.reset(); this.near?.reset(); }
-  leaveOut() { const k = this.skip; if (k.includes('water')) this.water.visible = false; if (k.includes('spray')) for (const m of this.spray) m.visible = false; if (k.includes('mist')) this.mist.mesh.visible = false; if (k.includes('near')) for (const m of this.near.meshes) m.visible = false; } // for measuring
+  leaveOut() { const k = this.skip; if (k.includes('water')) this.water.visible = false; if (k.includes('spray')) for (const m of this.spray) m.visible = false; if (k.includes('mist')) this.mist.mesh.visible = false; if (k.includes('foam')) this.foam.mesh.visible = false; if (k.includes('near')) for (const m of this.near.meshes) m.visible = false; } // for measuring
   update(dt) {
     const { creature, camera, time } = this.ctx, d = creature.spine.data, b = BODY.uBody.value, N = SPINE_N; this.hist.update(dt);
     for (let i = 0; i < BODY_N; i++) { const f = (i + 0.5) / BODY_N * 0.98 * (N - 1), k = Math.floor(f), g = f - k, o = k * 4; b[i].set(d[o] + (d[o + 4] - d[o]) * g, d[o + 1] + (d[o + 5] - d[o + 1]) * g, d[o + 2] + (d[o + 6] - d[o + 2]) * g, this.radii[i] * d[o + 3]); }
@@ -59,7 +60,7 @@ export class Fx {
     const c = camera.position, cv = this.shared.uCamVel.value; if (this.camSeen && dt > 0) { cv.subVectors(c, this.cam).divideScalar(dt); if (cv.length() > 400) cv.set(0, 0, 0); } else cv.set(0, 0, 0); this.cam.copy(c); this.camSeen = true;
     // Nothing wet in sight: draw nothing. In the first moment everything is drawn once, so that all is compiled and uploaded.
     const all = time < 0.1, h = this.hist; let wet = false; for (let j = 0; j < N && !wet; j += 4) wet = h.dry[j] >= 0; this.last = wet ? time : this.last > time ? -100 : this.last ?? -100; const on = all || wet || time - this.last < 10; this.water.visible = this.mist.mesh.visible = on;
-    for (const x of h.cross) if (x.on > 0.05) this.lastCross = time; const [flank, burst, breath, fins] = this.spray; flank.visible = on; burst.visible = all || time - this.lastCross < 6; breath.visible = all || time - this.shared.uBlow.value.x < 8; fins.visible = on && !!creature.finEdges;
+    for (const x of h.cross) if (x.on > 0.05) this.lastCross = time; const [flank, burst, breath, fins] = this.spray; flank.visible = on; burst.visible = all || time - this.lastCross < 6; this.foam.mesh.visible = all || time - this.lastCross < 12; breath.visible = all || time - this.shared.uBlow.value.x < 8; fins.visible = on && !!creature.finEdges;
     this.near.update(dt, on); if (this.skip) this.leaveOut();
     if (this.drawn) { this.drawn = false; camera.updateMatrixWorld(); this.ctx.U.uCamPos.value.copy(c); this.prepare(camera); }
   }
