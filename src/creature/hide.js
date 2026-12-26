@@ -90,7 +90,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   // Where water gathers: one smooth map on the unrolled skin, pushed about a little so that it does not come round again in step.
   vec4 wv = textureGrad(tWater, (vec2(a, y1) + 14.0 * (d0.xy - 0.5)) / 34.0, vec2(qx.x, dFdx(y1)) / 34.0, vec2(qy.x, dFdy(y1)) / 34.0);
   // Running sheets: the same smooth map drawn out five times down the fall line and sliding along it, so that the water comes down in curtains metres wide and never in dashes.
-  float run = 0.0; float on = up0 * smoothstep(1.70, 0.50, px) * smoothstep(0.02, 0.4, slope); if (on > 0.02) { float hang = sign(g.y) * max(abs(g.y), 0.30), k0 = clamp(g.x / hang, -1.6, 1.6), t = uTime * 0.045; vec2 f1 = vec2(a - yy * k0 + soft4.x * 9.0 + (d0.x - 0.5) * 10.0, yy * -sign(g.y) * 0.20) / 31.0; float lw = log2(max(px, 0.002) * 1024.0 / 31.0) - 2.3; // drawn out five times, the map must be read five times finer or its texels show as bricks
+  float run = 0.0; float on = up0 * smoothstep(0.45, 0.18, px) * smoothstep(0.02, 0.4, slope); if (on > 0.02) { float hang = sign(g.y) * max(abs(g.y), 0.30), k0 = clamp(g.x / hang, -1.6, 1.6), t = uTime * 0.045; vec2 f1 = vec2(a - yy * k0 + soft4.x * 9.0 + (d0.x - 0.5) * 10.0, yy * -sign(g.y) * 0.20) / 31.0; float lw = log2(max(px, 0.002) * 1024.0 / 31.0) - 2.3; // drawn out five times, the map must be read five times finer or its texels show as bricks
     run = smoothstep(0.44, 0.66, textureLod(tWater, f1 + vec2(0.0, -t), lw).z) * on * (0.45 + 0.55 * fresh); /* a chosen mip costs far less than gradients */ }
   float film = up0 * clamp(0.42 + 0.90 * (wv.z - 0.5) + 0.20 * (d0.z - 0.5) + 0.12 * fresh + mix(0.55, 0.50, smoothstep(0.15, 0.6, px)) * (run - 0.25 * smoothstep(0.15, 0.6, px)), 0.0, 1.0) * (1.0 - 0.8 * lids) * (1.0 - 0.6 * max(wound, raw)), sheet = film;
   alb *= mix(1.0, 0.62, film * (1.0 - moss)); vec3 Nf = normalize(mix(N0, N, mix(0.40, 0.10, run))); // in a running sheet the fine ripples of the skin are drowned
@@ -112,7 +112,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   // The sun's own image in a sheet is small and clips to white; where the back bends it breaks over the drowned ripples into a cluster. Drops round it throw sparks, fewer the further
   // the skin leans away from throwing the sun at the eye: none on the shaded side, none sown evenly. Far off, where a pixel holds many, they add up to a sheen again.
   vec3 hs = normalize(V + uSunDir); float nh = max(dot(N0, hs), 0.0), by = smoothstep(0.74, 0.975, nh) * smoothstep(-0.05, 0.20, Lp.z);
-  col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), 1.0 - 0.7 * crease);
+  col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), (1.0 - 0.7 * crease) * mix(1.0, 0.10, smoothstep(0.10, 0.45, px)));
   if (film * sun > 0.01) { float nf = max(dot(Nf, hs), 0.05), t2 = (1.0 - nf * nf) / (nf * nf), m2 = 0.000006 + 0.25 * vS2 + 0.00008 * smoothstep(0.05, 0.4, px); col += film * (1.0 - 0.8 * crease) * S * min((0.005 + 0.245 * pow(1.0 - clamp(dot(V, hs), 0.0, 1.0), 5.0)) / m2 * exp(-t2 / m2), 10.0); }
   col += drops * (S * 9.0 * smoothstep(0.07, 0.26, drops) * by * sqrt(by) + (0.10 + 0.25 * by) * amb + 0.05 * by * S);
   // Against the light the film of water along the edge catches fire: a thin line of sun wherever the hide turns away from us and toward it.
