@@ -31,6 +31,7 @@ vec4 tri(sampler2D t, vec3 q, vec3 w, float inv, vec3 A, vec3 X, vec3 Y, inout v
   return r;
 }
 // The whole shading of the hide at this fragment. limb: 0 on the body, rising to 1 along a shoulder that grows out of it, where Nl is the way the surface faces.
+#define SHEEN_K 5.0
 vec3 hideShade(vec3 Nl, float limb) {
   float s = vS.x, th = vS.y, a = vQ.x; vec2 uv = uWin > 0.5 ? (vec2(a, th) - uRect.xy) / (uRect.zw - uRect.xy) : vec2(shWarpU(s), th / 6.28318531 + 0.5);
   vec3 T = normalize(vT), Y = normalize(vUp - T * dot(vUp, T)), X = cross(T, Y), A = -T, rad = Y * cos(th) + X * sin(th), aro = X * cos(th) - Y * sin(th), V = uCamPos - vW; float dist = length(V), onBody = 1.0; V /= dist; vec3 SA = A;
@@ -47,7 +48,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   nm.xy *= 0.86 + 0.28 * squeeze; vec3 N = normalize(-SA * nm.x + aro * nm.y + rad * sqrt(max(0.03, 1.0 - min(dot(nm.xy, nm.xy), 0.97)))), N0 = N; float ao = mix(mix(nm.w, soft4.w, 0.6), nm.w, keep) * gao;
   vec3 w = abs(vec3(dot(N, X), dot(N, Y), dot(N, T))); w *= w; w *= w * w; w *= w; w /= w.x + w.y + w.z; w = max(w - 0.10, 0.0); w /= w.x + w.y + w.z; // rarely more than two projections at once
   float fB = 1.0 - smoothstep(30.0, 130.0, dist), soft = (1.0 - 0.85 * moss) * (1.0 - 0.5 * enc), eyeD = length(vec2(a - EYE_AT.x, (abs(th) - EYE_AT.y) * vS.z)), lids = 1.0 - smoothstep(13.0, 44.0, eyeD); // the lids are the smoothest skin it has
-  vec3 G = vec3(0.0), Gm = vec3(0.0); float amp = 0.85 * (1.0 - 0.80 * lids) * fA * soft * (1.0 + 0.2 * squeeze) * mix(1.0, 0.55, smoothstep(0.55, 0.15, abs(dot(N, V)))) * (1.0 - 0.55 * scar) * (1.0 - 0.5 * m.z); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5);
+  vec3 G = vec3(0.0), Gm = vec3(0.0); float amp = 0.60 * (1.0 - 0.80 * lids) * fA * soft * (1.0 + 0.2 * squeeze) * mix(1.0, 0.55, smoothstep(0.55, 0.15, abs(dot(N, V)))) * (1.0 - 0.55 * scar) * (1.0 - 0.5 * m.z); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5);
   G += (A * (d0.x * 2.0 - 1.0) + aro * (d0.y * 2.0 - 1.0)) * mix(0.18, 0.26, smoothstep(0.10, 0.6, px)) * soft * (1.0 - 0.7 * lids);
 #if QUAL > 0
   if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 8.0, A, X, Y, G, fB * soft * (1.0 - 0.6 * lids) * (1.15 + 0.45 * m.z));
@@ -70,10 +71,10 @@ vec3 hideShade(vec3 Nl, float limb) {
   pg = min(pg, 0.42);
 #endif
   // The pale underside is a muted grey white, never paint: strongest under throat and belly, and up the flank its tongues fade into the dark skin.
-  float smoke = smoothstep(0.02, 0.46, pg), pale = smoothstep(0.40, 0.92, pg) * mix(1.0, 0.32, smoothstep(0.60, 1.10, 3.14159265 - at)); vec3 ink = mix(vec3(0.115, 0.130, 0.155), vec3(0.040, 0.045, 0.053), pale); // a mark is light on black skin and dark on white
+  float smoke = smoothstep(0.02, 0.46, pg), pale = smoothstep(0.40, 0.92, pg) * mix(1.0, 0.32, smoothstep(0.60, 1.10, 3.14159265 - at)); vec3 ink = mix(vec3(0.066, 0.076, 0.094), vec3(0.040, 0.045, 0.053), pale); // a mark is light on black skin and dark on white
   vec3 alb = skinAlbedo(var * var * 1.3 + 0.25 * (d0.z - 0.5)) * mix(0.42, 0.62, flank);
   alb = mix(alb, vec3(0.0145, 0.0195, 0.0290) * (0.45 + 1.0 * mk.w), 0.60 * smoke); alb = mix(alb, vec3(0.034, 0.039, 0.047) * (0.70 + 0.30 * d0.z + 0.30 * mk.w), pale);
-  alb *= mix(1.0, 0.35 + 1.1 * smoothstep(0.36, 0.66, blot), 0.85 * bald); alb *= mix(1.0, 0.80, crease); alb = mix(alb, alb * 0.5, smoothstep(0.75, 0.35, ao) * (1.0 - wound));
+  alb *= mix(1.0, 0.35 + 1.1 * smoothstep(0.36, 0.66, blot), 0.85 * bald); alb *= mix(1.0, 0.90, crease); alb = mix(alb, alb * 0.5, smoothstep(0.75, 0.35, ao) * (1.0 - wound));
   // crowded in some places, absent in others
   float rings = smoothstep(0.66, 0.78, 0.55 * tn.y + 0.45 * var + 0.20 * halo + 0.10 * smoothstep(300.0, 60.0, a)) * (1.0 - smoothstep(900.0, 1300.0, a)), many = smoothstep(0.40, 0.62, d0.z + 0.35 * (var - 0.5));
   alb = mix(alb, ink, clamp(0.62 * tn.z * (1.0 - moss) * (0.6 + 0.8 * d1.z) + 0.45 * mk.x * rings * (1.0 - lids) + mk.y * mix(0.12, 0.75, many) + smoothstep(0.42, 0.80, mk.z) * mix(0.10, 0.36, many), 0.0, 0.92));
@@ -112,6 +113,10 @@ vec3 hideShade(vec3 Nl, float limb) {
   // the skin leans away from throwing the sun at the eye: none on the shaded side, none sown evenly. Far off, where a pixel holds many, they add up to a sheen again.
   vec3 hs = normalize(V + uSunDir); float nh = max(dot(N0, hs), 0.0), by = smoothstep(0.74, 0.975, nh) * smoothstep(-0.05, 0.20, Lp.z);
   col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), (1.0 - 0.7 * crease) * mix(1.0, 0.10, smoothstep(0.10, 0.45, px)));
+  // The sheen of a wet back: the sky and the bright horizon lie on it as one broad band of slate light that climbs toward the edge, drawn out along the body in long streaks, and the
+  // ridges of the skin show only inside it, as dark hairlines in the valleys.
+  { vec3 rr = reflect(-V, Nf); float cg = 1.0 - clamp(dot(Nf, V), 0.0, 1.0); vec3 sk = shSky(normalize(vec3(rr.x, abs(rr.y) * 0.4 + 0.08, rr.z))); float shFar = smoothstep(0.10, 0.42, px), sl = dot(sk, vec3(0.2126, 0.7152, 0.0722)), streak = texture(tWater, vec2(a / 150.0, y1 / 11.0) + 0.10 * (d0.xy - 0.5)).z;
+    col += mix(sl * vec3(0.90, 0.95, 1.30), sk, 0.30) * SHEEN_K * (0.03 + 0.97 * cg * sqrt(sqrt(cg))) * mix((0.05 + 1.80 * smoothstep(0.36, 0.68, streak)) * (1.0 - 0.75 * crease) * (1.0 - 0.35 * d0.w * (1.0 - lids)), 0.80, shFar) * hz * dull * mix(0.55, 1.0, film) * mix(1.0, 0.07, shFar); } // far off the streaks and hairlines are finer than a pixel: drawn there they turn to scales, and the full sheen to ice
   if (film * sun > 0.01) { float nf = max(dot(Nf, hs), 0.05), t2 = (1.0 - nf * nf) / (nf * nf), m2 = 0.000006 + 0.25 * vS2 + 0.00008 * smoothstep(0.05, 0.4, px); col += film * (1.0 - 0.8 * crease) * (1.0 - smoothstep(0.12, 0.45, px)) * S * min((0.005 + 0.245 * pow(1.0 - clamp(dot(V, hs), 0.0, 1.0), 5.0)) / m2 * exp(-t2 / m2), 10.0); }
   col += drops * (S * 9.0 * smoothstep(0.07, 0.26, drops) * by * sqrt(by) + (0.10 + 0.25 * by) * amb + 0.05 * by * S);
   // Against the light the film of water along the edge catches fire: a thin line of sun wherever the hide turns away from us and toward it.

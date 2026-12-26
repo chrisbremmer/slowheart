@@ -73,7 +73,7 @@ vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
 // or the whole animal turns to grey cloth.
 vec3 skin(vec3 p, vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float hz, float px, float film, float keep, float glint) {
   vec3 M = normalize(mix(N, Nf, film)), r = reflect(-V, M), c = vec3(0.0); float far = smoothstep(0.20, 0.80, px), ro = mix(rough, fr, film);
-  float F = glaze(dot(M, V), mix(mix(0.220, 0.065, far), mix(0.620, 0.160, far), film), mix(mix(0.66, 0.48, far), mix(0.84, 0.70, far), film));
+  float cg = 1.0 - clamp(dot(M, V), 0.0, 1.0), f0 = mix(mix(0.170, 0.060, far), mix(0.420, 0.150, far), film), f1 = mix(mix(1.25, 0.48, far), mix(1.90, 0.70, far), film), F = f0 + (f1 - f0) * cg * mix(sqrt(cg), cg * cg, far); // a broad sheen that climbs all the way round the flank, opened up as a photographer would for a black animal: the grazing ray on the shaded side ends in the bright horizon
   if (dot(S, S) > 1e-5) { c = sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.30, 0.36, 0.44) * (1.0 - 0.5 * film); if (film * glint > 0.01) c += film * glint * wetSpec(Nf, V, uSunDir, fr) * mix(vec3(1.0), vec3(0.62, 0.64, 0.68), smoothstep(0.04, 0.45, px)); }
   return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), ro, far) * mix(vec3(0.80, 0.87, 1.03), vec3(0.84, 0.91, 1.06), film) * mix(vec3(0.40, 0.50, 0.74), vec3(1.0), smoothstep(-0.50, 0.25, r.y)) * F * hz); // what lies below is the lit deck, and thrown back at full strength it paints a head seen against the light the colour of sand
 }
