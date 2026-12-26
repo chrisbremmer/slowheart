@@ -15,7 +15,7 @@ vec4 exRow(float s, int row, int n) { float f = clamp(s, 0.0, 1.0) * float(n - 1
 float shDry(float s) { float f = clamp(s, 0.0, 1.0) * ${(SPINE_N - 1).toFixed(1)}; int i = int(f); return mix(texelFetch(uExtra, ivec2(i, 0), 0).w, texelFetch(uExtra, ivec2(min(i + 1, ${SPINE_N - 1}), 0), 0).w, fract(f)); }
 `;
 export const GLSL_LIT = GLSL_NOISE + GLSL_LIGHT + /* glsl */`
-#define AIR_K 4.0
+#define AIR_K 1.8
 uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM; uniform float uShadowOn;
 // Shadow the animal throws on itself (its bends, fins, trees). n pushes the lookup off the surface.
 float selfShadow(vec3 p, vec3 n) {
