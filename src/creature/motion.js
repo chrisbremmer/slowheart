@@ -32,14 +32,15 @@ const NF = FINS.length * 2, WIDE = FINS.filter((_, i) => i !== 1).map(F => ({ i:
 
 // The staging in the player's frame at the moment of the call: r right, f forward, y up. The leap crosses the view from left to
 // right some 800 m ahead, as near as the whole arch still fits the picture, while the player flies in under it. It may be laid mirrored.
-const LAUNCH = { r: -520, f: 660, y: -170 };
-const ARCH = [[-512, 935, 0], [-460, 1060, 150], [-330, 1220, 262], [-125, 1410, 308], [105, 1615, 278], [310, 1800, 165], [470, 1960, 0], [620, 2130, -160], [770, 2320, -290], [940, 2560, -358], [1120, 2850, -362]].map(([r, f, y]) => [r, f - 120, y]); // right, forward, up of a player who flies straight on. Much nearer, and the arch no longer fits the picture
+const LAUNCH = { r: -520, f: 640, y: -170 };
+const ARCH = [[-512, 935, 0], [-460, 1060, 150], [-330, 1220, 262], [-125, 1410, 308], [105, 1615, 278], [310, 1800, 165], [470, 1960, 0], [620, 2130, -160], [770, 2320, -290], [940, 2560, -358], [1120, 2850, -362]].map(([r, f, y]) => [r, f - 140, y]); // right, forward, up of a player who flies straight on. Much nearer, and the arch no longer fits the picture
 const LEAN = [[0, 0, 0], [0, 0, 60], [0, 0, 130], [80, 0, 0], [-80, 0, 0], [0, 100, 0], [0, -100, 0], [170, 0, 40], [-170, 0, 40], [0, 170, 40], [0, -170, 40], [130, 0, 130], [-130, 0, 130], [0, 130, 130], [0, -130, 130]]; // ways to drift off the player: right, forward, up
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
 const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wave: a kilometre long at the head, 760 m at the tail, running back a little faster than the body runs forward
 const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
 const RIBS = Array.from({ length: 41 }, (_, i) => RIB_H(i / 40)), STRAY = Array.from({ length: 41 }, (_, i) => 40 * (i / 40) ** 1.7); for (const F of WIDE) F.reach = Math.hypot(F.out, F.down, F.back) + 1e-6;
 const ROLL_Y = -45, ROLL_A = 0.15, ROLL_K = 0.0057, ROLL_V = 35, ROLL_T = 9, ROLL_BACK = 560, ROLL_END = 6.6; // between two leaps it rolls along in the top of the deck ahead of the player, who slowly comes up with it: depth of the spine, slope and wave number of its rolling, how fast it falls back to them and for how long, how far behind its place it comes up, and how many seconds before the next call all of it sinks, to come up for the leap where the player will see it
+const DUCK = 130, DUCK_AT = 310; // metres the rolling back sinks under a player who comes within so many metres of its spine as it would lie
 const NOW = 24; // path steps before the surface from which there is no turning back
 const FINE = 0.86, GOOD = 0.70, KEEP = 0.45, GIVE = 0.2; // what a leap must be worth to be laid early, to be laid when it is time, and to be kept. Every second after the call both give way by so much: a player who goes on turning sees a fair leap now better than a fine one later
 const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
@@ -197,7 +198,7 @@ export class Motion {
   // Gather, launch, hang, fall, coast: speed wanted when the nose is at k.
   pace(c, k) {
     const m = (k - c.E) * DS, top = (c.A - c.E) * DS, end = (c.D - c.E) * DS, K = this._K ||= Array.from({ length: 10 }, () => [0, 0]), set = (i, a, b) => { K[i][0] = a; K[i][1] = b; };
-    set(0, -380, 112); set(1, -60, 142); set(2, top * 0.5, 134); set(3, top + 60, 92); set(4, top + 330, 88); set(5, end + 60, 108); set(6, end + 560, 134); set(7, end + 1000, 134); set(8, end + 1550, 116); set(9, end + 2100, 66);
+    set(0, -380, 112); set(1, -60, 156); set(2, top * 0.5, 150); set(3, top + 60, 116); set(4, top + 280, 114); set(5, end + 60, 136); set(6, end + 560, 134); set(7, end + 1000, 134); set(8, end + 1550, 116); set(9, end + 2100, 66);
     let w = K[0][1]; for (let i = 1; i < 10; i++) if (m > K[i - 1][0]) w = mix(K[i - 1][1], K[i][1], smooth((m - K[i - 1][0]) / (K[i][0] - K[i - 1][0]))); return w;
   }
   // How fast the back is rolling at a path point, radians a step: what is left of its turn once the bend is taken out.
@@ -251,6 +252,8 @@ export class Motion {
   covered(x, y, z) { const env = this.ctx?.env, p = this.player(), yaw = p.heading ?? p.yaw ?? 0; return !env?.cloudHeight || y + 100 < env.cloudHeight(x, z) || -Math.sin(yaw) * (x - p.pos.x) - Math.cos(yaw) * (z - p.pos.z) < -40 || this.stage.sunk(x, y + 50, z, this.ctx.camera?.position || p.pos); }
   // The same for a body that relocate() would put there.
   coveredAt(x, z, yaw, y) { const fx = -Math.sin(yaw), fz = -Math.cos(yaw); for (let d = 0; d < L; d += 40) { const e = d / DS; if (!this.covered(x - fx * d, y - 0.35 * e * e / (e + 60), z - fz * d)) return false; } return true; }
+  // How far the player is from its spine: the back in the deck ducks under whoever flies in over it.
+  reach(p) { let m = 1e18; const X = this.X; for (let i = 0; i < N; i++) { const x = X[i * 3] - p.x, y = X[i * 3 + 1] - this.sink - p.y, z = X[i * 3 + 2] - p.z, d = x * x + y * y + z * z; if (d < m) m = d; } return Math.sqrt(m); }
   top() { let y = -1e9; for (let i = 0; i < N; i++) y = Math.max(y, this.X[i * 3 + 1] + 60); return y; }
 
   // Out of reach, or nothing to be seen from where it is: it has gone deep. Judge the places round the player, a few at every step, and
@@ -296,7 +299,7 @@ export class Motion {
       this.look = 0.3; if (!this.holds()) { const left = this.toBurst(), c = left > 2 && this.h < a.E - 60 ? this.bend(left - 2, KEEP - this.less()) : null; if (c) this.take(c); else { this.cancel(); this.pending = { t: 0 }; } }
     } else if (!this.arch && tb < 17 && tb > 11 && this.top() < -190) { const st = this.station(tb, this._s3 ||= {}); if (Math.hypot(st.x - this.X[0], st.z - this.X[2]) > 420) this.relocate(st.x, st.z, st.yaw); }
     if (this.windup && !this.arch) this.windup = false;
-    const sT = this.pending ? -420 : 0, wS = this.pending ? 0.9 : 1.5; const hidden = this.pending ? smooth((-95 - this.top()) / 80) : 0, most = mix(58, 340, hidden), slew = mix(110, 1500, hidden); // gently while its back still shows through the cloud, fast once it does not
+    const sT = this.pending ? -420 : this.rise && !this.arch ? -DUCK * smooth((DUCK_AT - this.reach(pl.pos)) / 120) : 0, wS = this.pending ? 0.9 : 1.5; const hidden = this.pending ? smooth((-95 - this.top()) / 80) : 0, most = mix(58, 340, hidden), slew = mix(110, 1500, hidden); // gently while its back still shows through the cloud, fast once it does not
     this.asink += clamp(clamp(wS * wS * (sT - this.sink) - 2 * wS * this.vsink, -most, most) - this.asink, -slew * dt, slew * dt); this.vsink += this.asink * dt; this.sink += this.vsink * dt;
     this.phase += K1 * (this.speed + SLIP) * dt; this.phase2 += K1 * 0.8 * (this.speed + SLIP) * dt; this.breath += dt * (0.55 + 0.004 * this.speed);
     this.shy(dt); this.Xp.set(this.X); this.pose(dt); this.trail(dt); this.write(dt);

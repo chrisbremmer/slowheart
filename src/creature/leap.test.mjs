@@ -34,7 +34,7 @@ function blocked(a, x, y, z, r) { // cloud between the lens and the skin: about 
 export function fly(hands, fps = 60, until = 75) {
   const ctx = { time: 0, autoplay: !hands, settings: { reducedShake: false }, camera: new THREE.PerspectiveCamera(58, 16 / 9, 1, 40000), events: new EventTarget(), env, input: { state: { x: 0, y: 0, boost: false, tether: false } } }, spine = new Spine(), f = Spine.makeFrame();
   ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const motion = new Motion(spine, ctx.director.pilot.view), D = spine.data, out = { call: NaN, burst: NaN, dist: NaN, far: 0, headFar: 0, inView: 0, clear: 0, near: 1e9, jump: 0, end: NaN, sees: 0 };
-  ctx.creature = { spine, motion, breach(a, b) { out.call = ctx.time; motion.breach(a, b); ctx.events.dispatchEvent(new Event('breach')); }, project(a) { const s = spine.nearest(a); spine.frame(s, f); const n = a.clone().sub(f.pos), l = n.length() || 1; n.divideScalar(l); return { distance: l - R(s), s, theta: 0, normal: n, velocity: f.vel.clone() }; } };
+  ctx.creature = { spine, motion, breach(a, b) { out.call = ctx.time; motion.breach(a, b); ctx.events.dispatchEvent(new Event('breach')); }, project(a) { const s = spine.nearest(a); spine.frame(s, f); const n = a.clone().sub(f.pos), l = n.length() || 1; n.divideScalar(l); return { distance: l - R(s), s, theta: Math.atan2(n.dot(f.right), n.dot(f.up)), normal: n, velocity: f.vel.clone() }; } };
   const F = ctx.flight = new Flight(ctx); ctx.autopilot.reset(); ctx.director.reset(); motion.reset(); F.reset();
   const n = Math.max(1, Math.ceil(120 / fps - 1e-6)), h = 1 / fps / n, cam = ctx.camera; let samples = 0, was = null, inS = 0, clS = 0, seesS = 0;
   for (let i = 0; ctx.time < until; i++) {
