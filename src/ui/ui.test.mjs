@@ -15,7 +15,7 @@ const pieces = page => page.evaluate(() => {
   };
   const all = (name, sel) => document.querySelectorAll(sel).forEach((e, i) => put(name + ' ' + (i + 1), e)), one = (name, sel) => put(name, document.querySelector(sel));
   one('line under the title', '#premise'); one('phone note', '#phone'); all('steer line', '#menu .steer dd'); all('title button', '#menu .acts button'); one('turn line', '#turn');
-  one('speed', '#hud .line'); one('boost bar', '.rule'); one('word', '.word.on'); one('numbers', '#numbers'); one('pause button', '#stop'); one('stick', '#stick'); all('thumb circle', '#thumbs p');
+  one('speed', '#hud .line'); one('boost bar', '.rule'); one('word', '.word.on'); one('numbers', '#numbers'); one('notice', '#note.on'); one('arrow', '#lead i'); one('arrow figure', '#lead span'); one('near figure', '#near span'); one('pause button', '#stop'); one('stick', '#stick'); all('thumb circle', '#thumbs p');
   const { flight: f, camera } = SH.ctx, P = [[-6.2, 1.2, 0], [6.2, 1.2, 0], [0, -1, -1], [0, 1.6, 0], [0, -0.4, 2.4]].map(a => new f.pos.constructor(...a).applyQuaternion(f.quat).add(f.pos).project(camera)), X = P.map(p => (p.x + 1) / 2 * innerWidth), Y = P.map(p => (1 - p.y) / 2 * innerHeight);
   out.glider = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)].map(Math.round); return out;
 });
@@ -39,7 +39,7 @@ async function contrast(page, sel) {
     return worst;
   }, [full, bare, sel]);
 }
-const TITLE = '#premise,.steer dt,.steer dd,#turn,#menu .quiet', FLIGHT = '.speed,.unit,.word.on,#thumbs p', LONGEST = 'Skim the cloud tops to fill it faster';
+const TITLE = '#premise,.steer dt,.steer dd,#turn,#menu .quiet', FLIGHT = '.speed,.unit,.word.on,#thumbs p', LONGEST = 'Empty. Skim the cloud tops to fill it';
 const word = (page, text) => page.evaluate(text => { const u = SH.ctx.ui; u.word.textContent = u.seen.word = text; u.word.classList.toggle('on', !!text); }, text);
 const live = (page, frames = 6) => page.evaluate(n => new Promise(done => { SH.run(true); const f = () => n-- > 0 ? requestAnimationFrame(f) : (SH.run(false), done()); requestAnimationFrame(f); }), frames);
 

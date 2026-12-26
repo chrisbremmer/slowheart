@@ -91,6 +91,8 @@ export class Kit {
   // Join a mesh made elsewhere: {p, n, i, info(k) -> [mat, rig, ao, seed]}
   add(m, list = this.i) { const o = this.count; for (let k = 0; k < m.p.length / 3; k++) { const f = m.info(k); this.vert(m.p[k * 3], m.p[k * 3 + 1], m.p[k * 3 + 2], m.n[k * 3], m.n[k * 3 + 1], m.n[k * 3 + 2], m.p[k * 3 + 2], m.p[k * 3], ...f); } for (const i of m.i) list.push(o + i); return this; }
   // chase: a second kit whose parts go into the same buffers as one more stretch of the index list.
+  // The chase mesh by itself, for as long as no camera has come close: the same triangles in the same order as the tail of geometry()'s list.
+  alone() { const g = new THREE.BufferGeometry(), a = (n, d, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(d), s)), f = this.far.length; a('position', this.p, 3); a('normal', this.n, 3); a('uv', this.t, 2); a('aInfo', this.f, 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.far.concat(this.i, this.j)), 1)); g.userData = { chase: [f, this.i.length + this.j.length], chaseCasters: [0, f + this.i.length] }; return g; }
   geometry(chase) {
     const own = this.far.length + this.i.length + this.j.length + this.near.length, extra = []; if (chase) { const o = this.count; for (const k of ['p', 'n', 't', 'f']) for (const x of chase[k]) this[k].push(x); for (const k of chase.far) extra.push(k + o); for (const k of chase.i) extra.push(k + o); for (const k of chase.j) extra.push(k + o); }
     const g = new THREE.BufferGeometry(), a = (n, d, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(d), s));
