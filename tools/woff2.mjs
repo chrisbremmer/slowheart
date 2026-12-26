@@ -3,6 +3,7 @@
 import fs from 'node:fs'; import zlib from 'node:zlib';
 const KNOWN = 'cmap head hhea hmtx maxp name OS/2 post cvt  fpgm glyf loca prep CFF  VORG EBDT EBLC gasp hdmx kern LTSH PCLT VDMX vhea vmtx BASE GDEF GPOS GSUB EBSC JSTF MATH CBDT CBLC COLR CPAL SVG  sbix acnt avar bdat bloc bsln cvar fdsc feat fmtx fvar gvar hsty just lcar mort morx opbd prop trak Zapf Silf Glat Gloc Feat Sill'.match(/.{4}(?: |$)/g).map(t => t.slice(0, 4));
 const base128 = n => { const o = [n & 127]; while (n >>>= 7) o.unshift((n & 127) | 128); return Buffer.from(o); };
+import { help } from './checks/help.mjs'; help(import.meta.url); if (process.argv.length < 4) { console.error('usage: node tools/woff2.mjs in.ttf out.woff2'); process.exit(2); }
 const [from, to] = process.argv.slice(2), f = fs.readFileSync(from), tables = [];
 for (let i = 0; i < f.readUInt16BE(4); i++) { const p = 12 + i * 16, tag = f.toString('latin1', p, p + 4), at = f.readUInt32BE(p + 8), data = Buffer.from(f.subarray(at, at + f.readUInt32BE(p + 12))); if (tag !== 'DSIG') tables.push({ tag, data }); }
 const head = tables.find(t => t.tag === 'head').data; head.writeUInt16BE(head.readUInt16BE(16) | 1 << 11, 16); // says: compressed without loss

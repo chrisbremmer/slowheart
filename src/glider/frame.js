@@ -1,8 +1,8 @@
 // Ash, brass and rigging: every hard part of the glider, and the list of wires.
-import { V, Kit, MAT, RIG, curve, line, mix, clamp, smooth } from './kit.js';
+import { V, Kit, MAT, RIG, curve, line, mix, clamp, smooth, rng } from './kit.js';
 import { EYES, meet } from './pilot.js';
 import { wing, span, wingNormal, tail, tailNormal, fin, gull, HINGE, WRIST, TIP } from './shape.js';
-const W = { rig: RIG.WING }, T = { rig: RIG.TAIL };
+const W = { rig: RIG.WING }, T = { rig: RIG.TAIL }, under = true;
 const oval = (a, b, n = 14, e = 1) => Array.from({ length: n }, (_, i) => { const t = i / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); return [a * Math.sign(c) * Math.abs(c) ** e, b * Math.sign(s) * Math.abs(s) ** e]; });
 export const MAST = V(0, 1.72, -0.62), KEEL = V(0, -0.62, -0.72);
 
@@ -16,23 +16,23 @@ export function buildFrame(lite = false) {
     // Leading spar to the wrist: heavy, squared, a little proud of the root.
     const lead = []; for (let i = 0; i <= 18; i++) { const p = wing(s, i / 18 * WRIST, 0); p.y -= 0.027; lead.push(p); }
     lead.unshift(lead[0].clone().add(V(-s * 0.07, -0.012, 0.012)));
-    k.tube(lead, { r: t => { const q = mix(0.026, 0.021, t); return [q, q]; }, sides: 10, e: 0.8, ...W, ao: 0.8 });
+    k.tube(lead, { r: t => { const q = mix(0.026, 0.021, t); return [q, q]; }, sides: 10, e: 0.8, ...W, ao: 0.8, under });
     // Ribs and fingers under the cloth. Fingers are round, tapered and run past the hem to a brass ferrule.
     for (let r = 0; r <= TIP; r++) {
       const finger = r > WRIST, path = [], n = finger ? 18 : 14, end = finger ? 1.03 : 1.012;
       for (let i = 0; i <= n; i++) { const v = i / n * end, p = wing(s, r, Math.min(v, 1)), nn = wingNormal(s, r, Math.min(v, 0.99)); if (v > 1) p.addScaledVector(wing(s, r, 1).sub(wing(s, r, 0.98)).normalize(), (v - 1) * 2.4); p.addScaledVector(nn, r === TIP ? -0.012 : finger ? -0.013 : -0.0165); path.push(p); }
       const a = r === TIP ? 0.0235 : 0.0165, b = r === TIP ? 0.0085 : 0.0062;
-      k.tube(path, { r: finger ? t => { const q = mix(a, b, t ** 0.8); return [q, q]; } : t => [0.0085, mix(0.0155, 0.0085, t) + 0.004 * Math.sin(Math.PI * t)], sides: finger ? 8 : 6, e: finger ? 1 : 0.55, ...W, ao: 0.75 });
+      k.tube(path, { r: finger ? t => { const q = mix(a, b, t ** 0.8); return [q, q]; } : t => [0.0085, mix(0.0155, 0.0085, t) + 0.004 * Math.sin(Math.PI * t)], sides: finger ? 8 : 6, e: finger ? 1 : 0.55, ...W, ao: 0.75, under });
       const e = path.at(-1), d = path.at(-1).clone().sub(path.at(-2)).normalize(), q = finger ? b : 0.0085;
       if (finger) k.turn(e.clone().addScaledVector(d, -0.05), d, [[q * 1.05, 0], [q * 1.5, 0.003], [q * 1.5, 0.008], [q * 1.25, 0.012], [q * 1.25, 0.05], [q * 1.7, 0.056], [q * 1.7, 0.064], [q * 1.1, 0.072], [q * 0.6, 0.095], [0.0004, 0.098]], { sides: 9, ...W });
       if (!finger && r > 0) { const c = wing(s, r, 0), pl = c.clone().add(V(0, -0.027, 0.052)); for (const side of [-1, 1]) k.plate(pl.clone().add(V(side * 0.0125, 0, 0)), V(0, 0, 1), V(0, 1, 0), oval(0.046, 0.021, 12, 0.7), 0.003, { bevel: 0.0009, rig: RIG.WING, rivets: side * s > 0 ? [[-0.028, 0], [0.028, 0]] : [], rr: 0.005 }); }
     }
     // Rear spar under the ribs, bent up into the hand.
     const rear = []; for (let i = 0; i <= 30; i++) { const u = i / 30 * 7.9, v = u < 5 ? 0.60 : mix(0.60, 0.52, (u - 5) / 3), p = span(s, u, v); p.y -= u < 5 ? 0.052 : 0.04; rear.push(p); }
-    k.tube(rear, { r: t => [mix(0.019, 0.010, t), mix(0.022, 0.011, t)], sides: 9, e: 0.7, ...W, ao: 0.7 });
+    k.tube(rear, { r: t => [mix(0.019, 0.010, t), mix(0.022, 0.011, t)], sides: 9, e: 0.7, ...W, ao: 0.7, under });
     for (let r = 1; r <= 7; r++) { const v = r < 5 ? 0.60 : mix(0.60, 0.52, (r - 5) / 3), p = wing(s, r, v); k.whip(p.clone().add(V(-0.02, -0.032, -0.012)), p.clone().add(V(0.02, -0.032, 0.012)), 0.026, { turns: 4, cord: 0.0048, ...W }); }
     // Thin battens between ribs, only felt through the cloth.
-    for (let b = 0; b < 5; b++) { const path = []; for (let i = 0; i <= 10; i++) path.push(wing(s, b + 0.5, mix(0.02, 0.985, i / 14), -0.0075)); k.tube(path, { r: [0.0045, 0.0055], sides: 6, ...W, ao: 0.75 }); }
+    for (let b = 0; b < 5; b++) { const path = []; for (let i = 0; i <= 10; i++) path.push(wing(s, b + 0.5, mix(0.02, 0.985, i / 14), -0.0075)); k.tube(path, { r: [0.0045, 0.0055], sides: 6, ...W, ao: 0.75, under }); }
 
     // The wrist: a cast brass knuckle where the spar meets the fingers.
     const wr = wing(s, WRIST, 0).add(V(0, -0.024, 0.0));
@@ -61,6 +61,11 @@ export function buildFrame(lite = false) {
   }
   rope(V(0, 0.34, -2.52), 0, MAST.clone(), 0, 0.003); rope(HINGE.clone().add(V(0, 0.07, -0.02)), 0, MAST.clone(), 0, 0.003); rope(HINGE.clone().add(V(0, -0.04, -0.02)), 0, KEEL.clone().add(V(0, 0.02, 0.5)), 0, 0.003); rope(V(0, -0.06, -2.3), 0, KEEL.clone(), 0, 0.003);
   wire(fin(3, 1), 0, tail(2, 0.9).add(V(0, 0.01, 0)), 2, 0.002); wire(fin(3, 1), 0, tail(-2, 0.9).add(V(0, 0.01, 0)), 2, 0.002);
+
+  // Loose threads at the old tears and here and there along the hem, sewn in a little way up so that they stay put when the cloth bulges, and three lacing ends come undone at the rib tips.
+  const rag = rng(5), loose = (s, u, v, len, r) => { const a = wing(s, u, v); wires.push({ a, b: a.clone().add(V((rag() - 0.5) * 0.10, -0.02 - rag() * 0.04, len)), ga: 1, gb: 1, r, sag: 0, thread: 0.1 + 0.9 * rag() }); };
+  for (const s of [-1, 1]) for (const u of s > 0 ? [2.44, 2.57, 4.10, 6.46, 6.55, 8.92] : [1.08, 4.46, 4.58, 7.45, 7.55]) loose(s, u, 0.975, 0.16 + rag() * 0.18, 0.0007 + rag() * 0.0006);
+  for (const [s, u] of [[1, 3], [-1, 2], [-1, 6]]) loose(s, u, 0.996, 0.26 + rag() * 0.16, 0.0030);
 
   // Prow: the two rails run together and curl up like the neck of a lute.
   k.tube(curve([V(0, 0.0, -2.28), V(0, 0.03, -2.45), V(0, 0.13, -2.57), V(0, 0.27, -2.59), V(0, 0.37, -2.52), V(0, 0.385, -2.43), V(0, 0.34, -2.385), V(0, 0.295, -2.41)], 34), { r: t => { const q = mix(0.030, 0.0085, t ** 0.8); return [q * 0.8, q]; }, sides: 10, e: 0.8, up: V(1, 0, 0) });
@@ -93,13 +98,13 @@ export function buildFrame(lite = false) {
   k.tube(curve([V(-0.150, 0.012, 1.33), V(-0.06, 0.036, 1.33), V(0.06, 0.036, 1.33), V(0.150, 0.012, 1.33)], 10), { r: [0.017, 0.011], sides: 8, e: 0.65 });
   for (const z of [1.70, 1.31]) k.whip(V(0, 0.088, z), V(0, 0.094, z + 0.10), z > 1.5 ? 0.052 : 0.056, { turns: 13, cord: 0.0042 });
   k.turn(HINGE.clone().add(V(-0.05, 0, 0)), V(1, 0, 0), [[0.0005, -0.012], [0.012, -0.01], [0.016, -0.004], [0.016, 0.004], [0.027, 0.008], [0.029, 0.012], [0.029, 0.034], [0.025, 0.038], [0.025, 0.062], [0.029, 0.066], [0.029, 0.088], [0.027, 0.092], [0.016, 0.096], [0.016, 0.104], [0.012, 0.11], [0.0005, 0.112]], { sides: 14, ...T });
-  for (let r = -3; r <= 3; r++) { const path = []; for (let i = 0; i <= 16; i++) { const v = i / 16, p = tail(r, Math.min(v, 1), -0.013); path.push(p); } const m = Math.abs(r) === 3; k.tube(path, { r: t => { const q = mix(m ? 0.0145 : 0.011, 0.005, t); return [q, q]; }, sides: 8, ...T, ao: 0.8 });
+  for (let r = -3; r <= 3; r++) { const path = []; for (let i = 0; i <= 16; i++) { const v = i / 16, p = tail(r, Math.min(v, 1), -0.013); path.push(p); } const m = Math.abs(r) === 3; k.tube(path, { r: t => { const q = mix(m ? 0.0145 : 0.011, 0.005, t); return [q, q]; }, sides: 8, ...T, ao: 0.8, under });
     const e = path.at(-1), d = e.clone().sub(path.at(-2)).normalize(); k.turn(e.addScaledVector(d, -0.03), d, [[0.0055, 0], [0.0075, 0.002], [0.0075, 0.028], [0.004, 0.034], [0.0003, 0.035]], { sides: 8, ...T }); }
   // The tail's own leading spar: one bent stave from tip to tip through the hinge.
-  for (const s of [-1, 1]) { const path = []; for (let i = 0; i <= 18; i++) path.push(tail(s * i / 6, 0, -0.0145)); k.tube(path, { r: t => { const q = mix(0.0165, 0.009, t); return [q, q]; }, sides: 9, ...T, ao: 0.8 }); }
-  { const path = []; for (let i = -3; i <= 3; i++) path.push(tail(i, 0.56, -0.026)); k.tube(curve(path, 24), { r: [0.0085, 0.0075], sides: 8, ...T, ao: 0.75 }); }
+  for (const s of [-1, 1]) { const path = []; for (let i = 0; i <= 18; i++) path.push(tail(s * i / 6, 0, -0.0145)); k.tube(path, { r: t => { const q = mix(0.0165, 0.009, t); return [q, q]; }, sides: 9, ...T, ao: 0.8, under }); }
+  { const path = []; for (let i = -3; i <= 3; i++) path.push(tail(i, 0.56, -0.026)); k.tube(curve(path, 24), { r: [0.0085, 0.0075], sides: 8, ...T, ao: 0.75, under }); }
   // Fin ribs.
-  for (let r = 0; r <= 3; r++) { const path = []; for (let i = 0; i <= 12; i++) path.push(fin(r, i / 12 * 1.015)); k.tube(path, { r: t => { const q = mix(r === 0 ? 0.013 : 0.0105, 0.0055, t); return [q, q]; }, sides: 8 }); k.turn(fin(r, 1.0), fin(r, 1).sub(fin(r, 0.95)), [[0.006, -0.02], [0.009, -0.016], [0.009, 0.012], [0.004, 0.022], [0.0003, 0.024]], { sides: 8 }); }
+  for (let r = 0; r <= 3; r++) { const path = []; for (let i = 0; i <= 12; i++) path.push(fin(r, i / 12 * 1.015)); k.tube(path, { r: t => { const q = mix(r === 0 ? 0.013 : 0.0105, 0.0055, t); return [q, q]; }, sides: 8, under }); k.turn(fin(r, 1.0), fin(r, 1).sub(fin(r, 0.95)), [[0.006, -0.02], [0.009, -0.016], [0.009, 0.012], [0.004, 0.022], [0.0003, 0.024]], { sides: 8 }); }
   // Goggles: two turned cups with bevelled rims and domed glass.
   for (const s of [-1, 1]) { const e = V(EYES.x * s, EYES.y, EYES.z), d = V(s * 0.16, -0.02, -1), P = { sides: 18, rig: RIG.PILOT }; k.turn(e, d, [[0.030, -0.022], [0.030, 0.004], [0.0325, 0.007], [0.0325, 0.013], [0.030, 0.016], [0.025, 0.016], [0.0235, 0.012]], P); k.turn(e, d, [[0.0245, 0.012], [0.018, 0.0155], [0.009, 0.0175], [0.0003, 0.018]], { ...P, sides: 14, mat: MAT.GLASS }); }
   k.turn(V(-0.008, EYES.y, EYES.z - 0.006), V(1, 0, 0), [[0.0005, -0.001], [0.006, 0], [0.006, 0.016], [0.0005, 0.017]], { sides: 7, rig: RIG.PILOT });
@@ -114,7 +119,7 @@ export function buildFrame(lite = false) {
     const belt = ring(0, 0, 0.10, -0.125, 30, 0.020, 0.3); buckle(belt[8], V(-0.1, 1, 0).normalize(), V(1, 0, 0), 0.020);
     for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 18; i++) { const t = i / 18, x = s * mix(0.140, -0.105, t), z = mix(-0.71, -0.145, t); pts.push(meet(0, r => [x, r, z], 0.42)); pts[i].y += s > 0 ? 0.004 : 0; } lay(pts, (p, u) => u.set(p.x * 0.8, 1, 0), 0.0175, false); }
     k.turn(meet(0, r => [0, r, -0.387], 0.42).add(V(0, 0.005, 0)), V(0, 1, 0), [[0.018, -0.002], [0.030, 0.000], [0.032, 0.004], [0.030, 0.008], [0.022, 0.010], [0.014, 0.0125], [0.0004, 0.0135]], { sides: 16, rig: RIG.PILOT });
-    for (const s of [-1, 1]) { const x = (s > 0 ? 0.125 : 0.110) * s; ring(3, x, 0.079, 0.486, 16, 0.012, 0.13, 0, MAT.JACKET); for (const z of [0.560, 0.642]) { const q = ring(3, x, 0.08, z, 16, 0.0085, 0.13, 0.12, MAT.JACKET)[4]; buckle(q, V(0, 1, 0), V(1, 0, 0), 0.0095); } }
+    for (const s of [-1, 1]) { const x = (s > 0 ? 0.125 : 0.110) * s; ring(3, x, 0.079, 0.486, 16, 0.012, 0.13, 0, MAT.DARK); for (const z of [0.560, 0.642]) { const q = ring(3, x, 0.08, z, 16, 0.0085, 0.13, 0.12, MAT.DARK)[4]; buckle(q, V(0, 1, 0), V(1, 0, 0), 0.0095); } }
     const band = []; for (let i = 0; i <= 20; i++) { const a = mix(-0.62, Math.PI + 0.62, i / 20); band.push(meet(1, r => { const z = Math.sin(a) * r; return [Math.cos(a) * r, 0.337 + 0.32 * Math.max(z, -0.02), -0.945 + z]; }, 0.2)); } lay(band, (p, u) => u.set(p.x, 0, p.z + 0.945), 0.0125, false); }
   // Instruments: a brass compass on the prow, a bedroll lashed behind the legs, a coil of line.
   k.turn(V(0, -0.02, -1.86), V(0, 1, 0.25), [[0.03, -0.03], [0.055, -0.02], [0.062, -0.01], [0.062, 0.022], [0.068, 0.026], [0.070, 0.032], [0.066, 0.038], [0.056, 0.040], [0.052, 0.036]], { sides: 20 }); k.turn(V(0, -0.02, -1.86), V(0, 1, 0.25), [[0.054, 0.036], [0.04, 0.043], [0.02, 0.047], [0.0005, 0.048]], { sides: 16, mat: MAT.GLASS });

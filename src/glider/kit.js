@@ -4,7 +4,7 @@ import * as THREE from 'three';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const clamp = (x, a, b) => Math.min(Math.max(x, a), b), mix = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
-export const MAT = { WOOD: 0, BRASS: 1, JACKET: 2, TAN: 3, FLEECE: 4, WOOL: 5, CORD: 6, SKIN: 7, GLASS: 8, IRON: 9, BLANKET: 10, SCARF: 11 };
+export const MAT = { WOOD: 0, BRASS: 1, JACKET: 2, TAN: 3, FLEECE: 4, WOOL: 5, CORD: 6, SKIN: 7, GLASS: 8, IRON: 9, BLANKET: 10, SCARF: 11, HELMET: 12, DARK: 13 };
 export const RIG = { FIXED: 0, WING: 1, TAIL: 2, PILOT: 3, BAR: 4 };
 export function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // Catmull-Rom through values at integer steps; ends extrapolate.
@@ -19,7 +19,7 @@ const FINE = 0.84; // one dial for how round the round things are
 const thin = p => { const o = []; for (let i = 0; i < p.length - 1; i += 3) o.push(p[i]); if (o.length < 2) o.splice(0, 9, p[0]); o.push(p.at(-1)); return o; };
 export class Kit {
   // lite: the craft as the chase camera sees it, a few pixels per bar. Few-sided bars, open ends, no small fittings.
-  constructor(lite = false) { this.lite = lite; this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.j = []; this.far = []; this.near = []; this.seed = 1; }
+  constructor(lite = false) { this.lite = lite; this.p = []; this.n = []; this.t = []; this.f = []; this.i = []; this.j = []; this.far = []; this.near = []; this.rods = []; this.seed = 1; }
   // Small parts are drawn but do not go into the shadow map: they move from list i to list j.
   small(from) { for (const k of this.i.splice(from)) this.j.push(k); return this; }
   get count() { return this.p.length / 3; }
@@ -28,8 +28,8 @@ export class Kit {
   next() { this.seed = (this.seed * 1.61803 + 0.317) % 1; return this.seed; }
 
   // A bar swept along a path. r(t) gives half sizes [across, along up]; e < 1 squares the section off with soft corners.
-  tube(path, { r, sides = 8, e = 1, mat = MAT.WOOD, rig = RIG.FIXED, up = V(0, 1, 0), ao = 1, round = 0.7, u0 = 0 }) {
-    this.next(); if (this.lite) { const n = path.length - 1; path = n > 3 ? thin(path) : [path[0], path[n]]; sides = Math.min(sides, 4); } else if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const N = path.length - 1, size = typeof r === 'function' ? r : () => Array.isArray(r) ? r : [r, r], rings = [];
+  tube(path, { r, sides = 8, e = 1, mat = MAT.WOOD, rig = RIG.FIXED, up = V(0, 1, 0), ao = 1, round = 0.7, u0 = 0, under = false }) { // under: lies against cloth, whose own shader draws its shadow
+    this.next(); const from = this.i.length; if (this.lite) { this.rod(path, r, mat, rig, ao); const n = path.length - 1; path = n > 3 ? thin(path) : [path[0], path[n]]; sides = Math.min(sides, 4); } else if (sides > 6) sides = Math.max(6, Math.round(sides * FINE)); const N = path.length - 1, size = typeof r === 'function' ? r : () => Array.isArray(r) ? r : [r, r], rings = [];
     let len = u0; const T = V(), S = V(), Uv = V(), Q = V();
     for (let i = 0; i <= N; i++) { if (i) len += path[i].distanceTo(path[i - 1]); T.copy(path[Math.min(i + 1, N)]).sub(path[Math.max(i - 1, 0)]).normalize(); rings.push({ p: path[i], t: T.clone(), r: size(i / N), l: len, k: 1, d: 0 }); }
     const a = rings[0], b = rings[N], ra = Math.min(...a.r) * round, rb = Math.min(...b.r) * round, cap = (q, s, h) => [0.01, 0.62, 0.9].map((k, j) => ({ ...q, k, d: s * h * (1 - [0, 0.22, 0.6][j]), nz: s * [1, 0.8, 0.4][j] }));
@@ -45,7 +45,13 @@ export class Kit {
         this.vert(Q.x, Q.y, Q.z, S.x * a + Uv.x * b + q.t.x * nz, S.y * a + Uv.y * b + q.t.y * nz, S.z * a + Uv.z * b + q.t.z * nz, q.l + q.d, j / sides * 4 * (q.r[0] + q.r[1]), mat, rig, ao);
       }
     }
-    this.grid(o, all.length - 1, sides, true); return this;
+    this.grid(o, all.length - 1, sides, true); if (this.lite) for (const k of this.i.splice(from)) if (!under) this.far.push(k); return this; // from the chase camera a bar only throws its shadow as a mesh
+  }
+  // The same bar as the chase camera draws it, one or two pixels wide: a line of points with a radius, turned into a soft-edged strip by the shader.
+  rod(path, r, mat, rig, ao) {
+    const n = path.length - 1, m = Math.min(n, 16), at = t => typeof r === 'function' ? r(t) : Array.isArray(r) ? r : [r, r], o = [];
+    for (let i = 0; i <= m; i++) { const k = Math.round(i / m * n), q = at(k / n); o.push({ p: path[k], t: path[Math.min(k + 1, n)].clone().sub(path[Math.max(k - 1, 0)]).normalize(), r: (q[0] + q[1]) / 2 }); }
+    this.rods.push({ o, rig, ao, seed: this.seed, mat });
   }
   // A turned part. profile = [[radius, height], ...]; corners sharper than 35 degrees stay crisp.
   turn(at, axis, profile, { sides = 12, mat = MAT.BRASS, rig = RIG.FIXED, ao = 1 } = {}) {
@@ -86,10 +92,10 @@ export class Kit {
   add(m, list = this.i) { const o = this.count; for (let k = 0; k < m.p.length / 3; k++) { const f = m.info(k); this.vert(m.p[k * 3], m.p[k * 3 + 1], m.p[k * 3 + 2], m.n[k * 3], m.n[k * 3 + 1], m.n[k * 3 + 2], m.p[k * 3 + 2], m.p[k * 3], ...f); } for (const i of m.i) list.push(o + i); return this; }
   // chase: a second kit whose parts go into the same buffers as one more stretch of the index list.
   geometry(chase) {
-    const own = this.far.length + this.i.length + this.j.length + this.near.length, extra = []; if (chase) { const o = this.count; for (const k of ['p', 'n', 't', 'f']) for (const x of chase[k]) this[k].push(x); for (const k of chase.i) extra.push(k + o); for (const k of chase.j) extra.push(k + o); }
+    const own = this.far.length + this.i.length + this.j.length + this.near.length, extra = []; if (chase) { const o = this.count; for (const k of ['p', 'n', 't', 'f']) for (const x of chase[k]) this[k].push(x); for (const k of chase.far) extra.push(k + o); for (const k of chase.i) extra.push(k + o); for (const k of chase.j) extra.push(k + o); }
     const g = new THREE.BufferGeometry(), a = (n, d, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(d), s));
     a('position', this.p, 3); a('normal', this.n, 3); a('uv', this.t, 2); a('aInfo', this.f, 4); g.setIndex(new THREE.BufferAttribute(new Uint32Array(this.far.concat(this.i, this.j, this.near, extra)), 1));
     // One index list, three uses, each an unbroken stretch: what throws a shadow, what is drawn from afar, what is drawn close up.
-    const f = this.far.length, c = f + this.i.length, s = c + this.j.length; g.userData = { casters: c, afar: [0, s], close: [f, s - f + this.near.length], chase: [own, extra.length], chaseCasters: [own, chase ? chase.i.length : 0] }; return g;
+    const f = this.far.length, c = f + this.i.length, s = c + this.j.length; g.userData = { casters: c, afar: [0, s], close: [f, s - f + this.near.length], chase: chase ? [own + chase.far.length, extra.length - chase.far.length] : [own, 0], chaseCasters: [own, chase ? chase.far.length + chase.i.length : 0] }; return g;
   }
 }

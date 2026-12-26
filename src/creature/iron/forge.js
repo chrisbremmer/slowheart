@@ -51,19 +51,21 @@ export class Forge {
 
 // ---- Links, in units of the bar thickness: 6 long, 3.6 wide. X along the chain, Y across the link, Z through its hole.
 export const LINK = { half: 1.2, rad: 1.3, pitch: 4 };
-const linkSdf = (x, y, z, stud = true) => { const qx = x - Math.min(Math.max(x, -LINK.half), LINK.half), d = Math.hypot(Math.hypot(qx, y) - LINK.rad, z) - 0.5; return stud ? Math.min(d, Math.max(Math.hypot(x, z) - 0.36 - 0.2 * sm(0.55, 1.0, Math.abs(y)), Math.abs(y) - 1.3)) : d; };
-// Open sky seen by a point on a link, blocked by the link itself and the two it is threaded through.
-function linkAo(p, n, rnd, ring) {
+const linkSdf = (x, y, z, stud = true, H = LINK.half, R = LINK.rad) => { const qx = x - Math.min(Math.max(x, -H), H), d = Math.hypot(Math.hypot(qx, y) - R, z) - 0.5; return stud ? Math.min(d, Math.max(Math.hypot(x, z) - 0.36 - 0.2 * sm(0.55, 1.0, Math.abs(y)), Math.abs(y) - 1.3)) : d; };
+// Open sky seen by a point on a link, blocked by the link itself and the two it is threaded through. ring: radius of a plain ring; alone: nothing is threaded through it.
+function linkAo(p, n, rnd, ring, alone) {
   let hit = 0; const N = 40, d = V();
   for (let k = 0; k < N; k++) { const u = (k + rnd()) / N, f = k * 2.39996, r = Math.sqrt(1 - u * u); d.set(Math.cos(f) * r, Math.sin(f) * r, u); if (d.dot(n) < 0) d.negate(); const w = d.dot(n); let t = 0.12, s = 1;
-    for (let q = 0; q < 9; q++) { const x = p.x + d.x * t, y = p.y + d.y * t, z = p.z + d.z * t; let e = linkSdf(x, y, z, !ring); if (!ring) e = Math.min(e, linkSdf(x - 4, z, y), linkSdf(x + 4, z, y)); s = Math.min(s, 4 * e / t); if (e < 0.03) { s = 0; break; } t += Math.max(e, 0.08); if (t > 4) break; }
+    for (let q = 0; q < 9; q++) { const x = p.x + d.x * t, y = p.y + d.y * t, z = p.z + d.z * t; let e = ring ? linkSdf(x, y, z, false, 0, ring) : linkSdf(x, y, z, !alone); if (!alone) e = Math.min(e, linkSdf(x - 4, z, y), linkSdf(x + 4, z, y)); s = Math.min(s, 4 * e / t); if (e < 0.03) { s = 0; break; } t += Math.max(e, 0.08); if (t > 4) break; }
     hit += Math.max(s, 0) * w; }
   return Math.min(1, hit / N * 2);
 }
 export function linkGeometry(na, nb, { ring = 0, broken = false, ao = true, seed = 1 } = {}) {
   const g = new Forge(), rnd = mulberry(seed), H = ring ? 0 : LINK.half, R = ring || LINK.rad, arc = Math.PI * R, total = 4 * H + 2 * arc;
+  // Few-sided links spend all their corners where the bar bends, the straight sides are one piece each. Fine ones are cut evenly, for the hammer marks.
+  const cut = na > 30 || broken || ring ? t => t : t => { const i = Math.round(t * na) % na, k = na / 2 - 1, half = i > k ? 1 : 0, j = i - half * (k + 1); return ((half * (2 * H + arc) + H + j / k * arc) % total) / total; };
   const path = t => { // t from the middle of the lower side, round the +X end
-    if (broken) t = 0.055 + t * 0.80; let l = (t * total + 0) % total, x, y, tx, ty;
+    if (broken) t = 0.055 + t * 0.80; let l = (cut(t) * total + 0) % total, x, y, tx, ty;
     if (l < H) { x = l; y = -R; tx = 1; ty = 0; } else if ((l -= H) < arc) { const a = l / R - Math.PI / 2; x = H + Math.cos(a) * R; y = Math.sin(a) * R; tx = -Math.sin(a); ty = Math.cos(a); }
     else if ((l -= arc) < 2 * H) { x = H - l; y = R; tx = -1; ty = 0; } else if ((l -= 2 * H) < arc) { const a = l / R + Math.PI / 2; x = -H + Math.cos(a) * R; y = Math.sin(a) * R; tx = -Math.sin(a); ty = Math.cos(a); } else { x = -H + l - arc; y = -R; tx = 1; ty = 0; }
     return { c: V(x, y, 0), T: V(tx, ty, 0) }; };
@@ -73,8 +75,8 @@ export function linkGeometry(na, nb, { ring = 0, broken = false, ao = true, seed
   (t, f, l, p) => { const c = Math.hypot(Math.abs(p.x) - (H + R - 0.5), p.y * 1.1, p.z * 0.9), stud = ring ? 9 : Math.hypot(p.x, Math.abs(p.y) - 0.85, p.z);
     const rub = sm(R + 0.18, R + 0.5, Math.hypot(p.x - Math.min(Math.max(p.x, -H), H), p.y)) * 0.34;
     return [Math.max(sm(0.95, 0.15, c), rub, broken ? sm(0.05, 0, Math.min(t, 1 - t)) : 0), sm(0.85, 0.3, stud), Math.max(sm(1.7, 0.6, stud), 0.6 * sm(1.6, 0.7, c)), 1]; }, { closed: !broken, uLen: TAU });
-  if (!ring && !broken) g.tube(Math.max(4, na >> 3), Math.max(6, nb * 0.6 | 0), t => ({ c: V(0, (t * 2 - 1) * 1.15, 0), T: V(0, 1, 0) }), (t, f) => 0.33 + 0.27 * Math.pow(Math.abs(t * 2 - 1), 4) + 0.02 * noise3(Math.cos(f), t * 5, Math.sin(f), seed + 5), t => [0, 0.35 + 0.65 * sm(0.5, 0.95, Math.abs(t * 2 - 1)), 0.7, 1], { uLen: TAU });
-  if (ao) { const p = V(), n = V(); for (let i = 0; i < g.count; i++) { p.fromArray(g.p, i * 3); n.fromArray(g.n, i * 3); g.m[i * 4 + 3] = linkAo(p, n, rnd, !!ring || broken); } }
+  if (!ring && !broken && na > 6) g.tube(na > 20 ? Math.max(4, na >> 3) : na > 10 ? 2 : 1, na > 20 ? Math.max(6, nb * 0.6 | 0) : nb, t => ({ c: V(0, (t * 2 - 1) * 1.15, 0), T: V(0, 1, 0) }), (t, f) => 0.33 + 0.27 * Math.pow(Math.abs(t * 2 - 1), 4) + 0.02 * noise3(Math.cos(f), t * 5, Math.sin(f), seed + 5), t => [0, 0.35 + 0.65 * sm(0.5, 0.95, Math.abs(t * 2 - 1)), 0.7, 1], { uLen: TAU });
+  if (ao) { const p = V(), n = V(); for (let i = 0; i < g.count; i++) { p.fromArray(g.p, i * 3); n.fromArray(g.n, i * 3); const off = broken ? Math.min(1, 5 * sm(-0.2, -2.6, p.x) * sm(0.4, -1.3, p.y)) : 0; /* where a link is wrenched open it no longer has the shape this is worked out for */ g.m[i * 4 + 3] = linkAo(p, n, rnd, ring, !!ring || broken) * (1 - off) + 0.9 * off; } }
   return g.geometry();
 }
 
@@ -87,7 +89,7 @@ export function harpoonGeometry(o, low = false) {
   const T = y => line(y + 0.05).sub(line(y - 0.05)).normalize(), S = (y, f) => { const t = T(y), s = V(0, 0, 1).addScaledVector(t, -t.z).normalize(), u = V().crossVectors(t, s); return s.multiplyScalar(Math.cos(f)).addScaledVector(u, Math.sin(f)); };
   const sock = o.socket, bands = [[sock + 0.6, 1.0, 0.13], [sock + 5.6, 0.62, 0.11], [top - 6.4, 0.7, 0.12], [top - 1.7, 0.85, 0.14]];
   // Slim square-ish shank below, a cone where it is welded into the socket, then the heavy eight-sided shaft.
-  const shank = y => r * (0.52 + 0.48 * sm(sock - 2.4, sock + 0.1, y)) * (1 - 0.13 * sm(sock + 6, top, y));
+  const shank = y => r * (0.74 + 0.26 * sm(sock - 2.0, sock + 0.1, y)) * (1 - 0.13 * sm(sock + 6, top, y));
   const flat = f => { const q = ((f / TAU * 8) % 1 + 1) % 1 - 0.5; return 0.12 + 0.88 * Math.cos(Math.PI / 8) / Math.cos(q * TAU / 8); };
   const forged = (y, f) => 1 + 0.016 * noise3(Math.cos(f) * 1.6, y * 0.8, Math.sin(f) * 1.6, k) - 0.05 * Math.max(0, noise3(Math.cos(f) * 2.2, y * 0.7, Math.sin(f) * 2.2, k + 9) - 0.45);
   const below = y => { let j = 0, run = 0.3 * sm(5, 0, y); for (const [c, w] of bands) { const d = Math.abs(y - c) - w * 0.5; j = Math.max(j, sm(0.28, 0.0, d)); if (y < c) run = Math.max(run, sm(6.5, 0.2, c - y)); } return [j, run]; };
@@ -98,6 +100,11 @@ export function harpoonGeometry(o, low = false) {
   for (const [c, w, h] of bands) { const R = Math.max(shank(c - w / 2), shank(c + w / 2)), e = 0.05, prof = [[-w / 2, R * 0.9], [-w / 2, R + h - e], [-w / 2 + e, R + h], [w / 2 - e, R + h], [w / 2, R + h - e], [w / 2, R * 0.9]];
     for (let q = 0; q < 5; q++) { const A = prof[q], B = prof[q + 1], m = q === 2 ? 3 : 1; g.grid(low ? 1 : m, NR, (a, b0, b) => { const t = a / (low ? 1 : m), y = c + A[0] + (B[0] - A[0]) * t, f = b0 / NR * TAU, rr = (A[1] + (B[1] - A[1]) * t) * (1 + 0.010 * noise3(Math.cos(f) * 2, c, Math.sin(f) * 2, k + 5)); return { p: line(y).addScaledVector(S(y, f), rr), u: y / uL + 0.31, m: [q === 1 || q === 3 ? 0.8 : 0.12, q === 0 || q === 4 ? 0.7 : 0, 0.45, q === 0 || q === 4 ? 0.6 : 1] }; }); }
     const n = 10; for (let q = 0; q < n; q++) { const f = (q + 0.5) / n * TAU, d = S(c, f); if (rnd() < 0.06 || low) continue; g.dome(line(c).addScaledVector(d, R + h - 0.01), d, r * 0.13, r * 0.085); } }
+  // The eye: the shaft splits and closes again round a hole.
+  const eyeR = o.eye, C = line(top).addScaledVector(T(top), eyeR + 0.10), ax = T(top), ex = S(top, Math.PI / 2), ez = V().crossVectors(ex, ax);
+  g.tube(low ? 18 : 44, low ? 7 : 16, t => { const f = t * TAU - Math.PI / 2; return { c: C.clone().addScaledVector(ex, Math.cos(f) * eyeR).addScaledVector(ax, Math.sin(f) * eyeR), T: ex.clone().multiplyScalar(-Math.sin(f)).addScaledVector(ax, Math.cos(f)), side: ez }; }, (t, f) => { const low = Math.abs(((t + 0.5) % 1) - 0.5) * 2; return r * (0.46 + 0.26 * sm(0.45, 0, low)) * (1 + 0.05 * noise3(Math.cos(t * TAU) * 2, Math.sin(t * TAU) * 2, f, k + 31)); },
+    (t, f, l, p) => { const q = p.clone().sub(C), up = q.dot(ax), rad = Math.hypot(up, q.dot(ex)); return [sm(eyeR, eyeR - r * 0.5, rad) * sm(-0.1, 0.9, up / eyeR), sm(-0.55, -1.0, up / eyeR) * 0.9, 0.5, 0.7 + 0.3 * sm(eyeR - 0.3, eyeR + 0.3, rad)]; }, { closed: true, uLen: TAU * r });
+  const core = g.i.length;
   // Two long straps riveted up from the socket.
   for (const f0 of [Math.PI / 2, -Math.PI / 2]) { const ya = sock + 0.9, yb = sock + 5.6, W = r * 0.36, H = 0.10;
     g.prism(low ? 5 : 18, t => { const y = ya + (yb - ya) * t, d = S(y, f0), s = S(y, f0 + Math.PI / 2), R = shank(y) * 0.985, c = line(y), w = W; const P = (a, b) => c.clone().addScaledVector(s, a).addScaledVector(d, b); return [P(-w, R * 0.80), P(w, R * 0.80), P(w, R + H - 0.03), P(w - 0.04, R + H), P(-w + 0.04, R + H), P(-w, R + H - 0.03)].reverse(); }, yb - ya, uL, (t, b, q) => [q === 0 || q === 2 ? 0.75 : 0.1, q === 1 ? 0.05 : 0.45, 0.5, q === 1 ? 1 : 0.75]);
@@ -111,10 +118,6 @@ export function harpoonGeometry(o, low = false) {
       return [P(wo, 0.02), P(wo * 0.45, th * 0.8), P(0, th), P(-wi * 0.62, th * 0.7), P(-wi, 0.02), P(-wi, -0.02), P(-wi * 0.62, -th * 0.7), P(0, -th), P(wo * 0.45, -th * 0.8), P(wo, -0.02)]; },
     L, uL, (t, b, q, p) => { const near = [1 - b, 0, 0, b, 1, 1 - b, 0, 0, b, 1][q]; return [Math.max(0.62 * sm(0.45, 1, near), 0.7 * sm(0.95, 1, t)), 0.35 * sm(0.5, 0.2, t), 0.15, 0.4 + 0.6 * sm(-0.5, 3, p.y)]; }, low ? 1 : 3);
   }
-  // The eye: the shaft splits and closes again round a hole.
-  const eyeR = o.eye, C = line(top).addScaledVector(T(top), eyeR + 0.10), ax = T(top), ex = S(top, Math.PI / 2), ez = V().crossVectors(ex, ax);
-  g.tube(low ? 18 : 44, low ? 7 : 16, t => { const f = t * TAU - Math.PI / 2; return { c: C.clone().addScaledVector(ex, Math.cos(f) * eyeR).addScaledVector(ax, Math.sin(f) * eyeR), T: ex.clone().multiplyScalar(-Math.sin(f)).addScaledVector(ax, Math.cos(f)), side: ez }; }, (t, f) => { const low = Math.abs(((t + 0.5) % 1) - 0.5) * 2; return r * (0.46 + 0.26 * sm(0.45, 0, low)) * (1 + 0.05 * noise3(Math.cos(t * TAU) * 2, Math.sin(t * TAU) * 2, f, k + 31)); },
-    (t, f, l, p) => { const q = p.clone().sub(C), up = q.dot(ax), rad = Math.hypot(up, q.dot(ex)); return [sm(eyeR, eyeR - r * 0.5, rad) * sm(-0.1, 0.9, up / eyeR), sm(-0.55, -1.0, up / eyeR) * 0.9, 0.5, 0.7 + 0.3 * sm(eyeR - 0.3, eyeR + 0.3, rad)]; }, { closed: true, uLen: TAU * r });
   // Rope: turns wound under a band, then torn ends that hang and stream (placed in the vertex shader from aHang).
   const rr = 0.155, turns = o.turns, ry = o.ropeAt, wob = f => ry + f / TAU * rr * 2.02 + 0.09 * noise3(f * 0.35, k, 0, 5);
   const rp = f => { const y = wob(f), s = S(y, f); return line(y).addScaledVector(s, shank(y) * 0.98 + rr * 0.72 + 0.03 * noise3(f, 1, k, 6)); };
@@ -123,27 +126,28 @@ export function harpoonGeometry(o, low = false) {
     const base = g.count, nb = low ? 3 : 6; for (let a = 0; a <= seg; a++) for (let b = 0; b <= nb; b++) { const l = l0 + (len - l0) * a / seg, f = b / nb * TAU, taper = a === seg ? 0.15 : 1; g.p.push(root.x, root.y, root.z); g.n.push(Math.cos(f), Math.sin(f), rad * taper); g.t.push(fibre, 1, 0); g.uv.push(l / (TAU * rr), b / nb); g.m.push(-1, 0, 0, 0.9); g.h.push(l, spread, seed, l0); }
     for (let a = 0; a < seg; a++) for (let b = 0; b < nb; b++) { const q = base + a * (nb + 1) + b, w = q + nb + 1; g.i.push(q, q + 1, w, w, q + 1, w + 1); } g.count += (seg + 1) * (nb + 1); };
   for (let q = 0; q < o.ends.length; q++) { const len = o.ends[q], root = rp(q ? turns * TAU - 0.3 - q : 0.2), sd = rnd(); strand(root, len, rr, 0, 0, low ? 12 : 26, sd, 0); for (let j = 0; j < (low ? 5 : 20); j++) strand(root, len + 0.3 + rnd() * rnd() * 2.2, rr * (0.10 + 0.16 * rnd()), len - 0.5, 0.03 + rnd() * rnd() * 0.42, 6, sd, j * 2.4 + rnd()); }
-  const geo = g.geometry(); geo.boundingSphere.radius += 14; geo.userData = { eye: C.addScaledVector(ax, 0), axis: ax.clone(), line }; return geo;
+  const geo = g.geometry(); geo.boundingSphere.radius += 14; geo.userData = { eye: C.addScaledVector(ax, 0), axis: ax.clone(), line, core }; return geo;
 }
 
 // ---- Puckered hide round an entry: a collar in resting (s, theta) space, so it bends with the body.
 // Attributes: aRest (s, theta, radius, height), normal (along, out, round), aMat (ridge, raw flesh, cover, ambient), uv in metres.
 export function woundGeometry(o, hide, bodyLen) {
-  const na = 144, nr = 24, seed = o.seed, P = [], r0 = o.r * 0.55, big = o.size; hide.at(o.s, o.theta); const R0 = hide.R;
+  const na = 144, nr = 24, seed = o.seed, P = [], r0 = o.r * 0.78, big = o.size; hide.at(o.s, o.theta); const R0 = hide.R;
   const H = (x, z) => { // height over the hide at x along the body, z round it
     const a = Math.atan2(z, x * 0.72), d = Math.hypot(x * 0.72, z), ca = Math.cos(a), sa = Math.sin(a), n = noise3(ca * 2.2, sa * 2.2, 1.5, seed);
     // Fine drawn-in wrinkles that merge outward, over one low swollen mound.
-    const wr = (f, w, kk) => { const q = 0.5 + 0.5 * Math.sin(a * f + w * noise3(ca * 1.6, sa * 1.6, d * 0.16, seed + kk)); return 1 - Math.pow(q, 2.2); }, f1 = wr(11, 5.2, 2), f2 = wr(27, 7.5, 3), far = sm(2.0, 5.5, d);
-    const lip = r0 + 0.55 + 0.5 * n, up = (0.85 + 0.6 * n) * o.lift, torn = 0.7 * Math.max(0, noise3(ca * 4, sa * 4, 4, seed + 4) - 0.1);
-    const rim = up + 0.75; let h = d < lip ? rim - (rim - 0.3) * Math.pow(1 - Math.max(0, d - r0 * 0.3) / (lip - r0 * 0.3), 1.5) : rim * (0.5 * Math.exp(-(d - lip) / 0.8) + 0.5 * Math.exp(-(d - lip) / 3.2)); h -= torn * sm(1.3, 0, Math.abs(d - lip));
-    const some = 0.22 + 0.78 * sm(-0.05, 0.45, noise3(ca * 1.4, sa * 1.4, 7, seed + 9)), reach = some * sm(lip * 0.8, lip + 0.35, d) * Math.exp(-Math.max(0, d - lip) / (big * (0.10 + 0.12 * some))), fold = f1 * 0.7 + f2 * 0.3; h += (f1 - 0.6) * (0.30 + 0.20 * n) * reach + (f2 - 0.6) * 0.16 * reach * (0.4 + 0.6 * far); h += 0.05 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach;
+    const wr = (f, w, kk) => { const q = 0.5 + 0.5 * Math.sin(a * f + w * noise3(ca * 1.6, sa * 1.6, d * 0.16, seed + kk)); return 1 - Math.pow(q, 2.2); }, f1 = wr(6, 8.5, 2), f2 = wr(17, 11, 3), far = sm(2.0, 5.5, d);
+    // A thick, rounded lip of flesh that has swollen round the iron: level at its crest, falling away slowly outside and steeply into the hole.
+    const lip = r0 + 0.95 + 0.35 * n, up = (0.85 + 0.6 * n) * o.lift, torn = 0.55 * sm(0.05, 0.6, noise3(ca * 1.9, sa * 1.9, 4, seed + 4)), rim = up + 0.75, out = Math.max(d - lip, 0);
+    let h = d < lip ? 0.25 + (rim - 0.25) * sm(r0 * 0.55, lip, d) : rim * (0.55 * Math.exp(-((out / 1.5) ** 2)) + 0.45 / (1 + (out / 2.8) ** 2)); h -= torn * rim * Math.exp(-(((d - lip) / 1.2) ** 2));
+    const some = 0.22 + 0.78 * sm(-0.05, 0.45, noise3(ca * 1.4, sa * 1.4, 7, seed + 9)), reach = some * sm(lip * 0.8, lip + 0.35, d) * Math.exp(-Math.max(0, d - lip) / (big * (0.10 + 0.12 * some))), fold = f1 * 0.7 + f2 * 0.3; h += (f1 - 0.6) * (0.20 + 0.14 * n) * reach + (f2 - 0.6) * 0.09 * reach * (0.4 + 0.6 * far); h += 0.17 * Math.sin(d * 2.1 + 3.4 * noise3(x * 0.42, z * 0.42, 5, seed + 11)) * sm(lip + 0.2, lip + 1.4, d) * Math.exp(-Math.max(0, d - lip) / 3.2); // swollen in rings h += 0.05 * noise3(x * 1.7, z * 1.7, 2, seed + 6) * reach;
     return { h, d, fold, lip, reach, torn }; };
   const g = new THREE.BufferGeometry(), rest = [], nrm = [], mat = [], uv = [], idx = [];
   for (let i = 0; i <= nr; i++) for (let j = 0; j <= na; j++) {
     const a = j / na * TAU, q = i / nr, d = r0 * 0.45 + (big - r0 * 0.45) * Math.pow(q, 1.75), wob = 1 + 0.16 * noise3(Math.cos(a) * 1.7, Math.sin(a) * 1.7, 9, seed) * q, x = Math.cos(a) * d * wob / 0.72, z = Math.sin(a) * d * wob, c = H(x, z), e = 0.06, hx = (H(x + e, z).h - H(x - e, z).h) / (2 * e), hz = (H(x, z + e).h - H(x, z - e).h) / (2 * e), l = Math.hypot(hx, hz, 1);
     const s = o.s - x / bodyLen, th = o.theta + z / R0; hide.at(s, th); rest.push(s, th, hide.R, c.h * sm(1, 0.8, q)); nrm.push(-hx / l, 1 / l, -hz / l); uv.push(x, z);
-    const inside = sm(c.lip + 0.35, c.lip - 0.5, c.d); mat.push(c.fold * c.reach, Math.max(inside, c.torn * 1.2 * sm(1.3, 0, Math.abs(c.d - c.lip))), sm(1, 0.42, q), (1 - 0.85 * inside) * (1 - 0.6 * c.reach * (1 - c.fold)));
+    const inside = sm(c.lip + 0.25, c.lip - 0.55, c.d); mat.push(c.fold * c.reach, Math.max(inside, c.torn * 1.3 * sm(1.5, 0, Math.abs(c.d - c.lip))), sm(1, 0.42, q), (1 - 0.85 * inside) * (1 - 0.6 * c.reach * (1 - c.fold)));
   }
-  for (let i = 0; i < nr; i++) for (let j = 0; j < na; j++) { const k = i * (na + 1) + j, l = k + na + 1; idx.push(k, k + 1, l, l, k + 1, l + 1); }
+  const weave = (di, dj) => { const n = idx.length; for (let i = 0; i < nr; i += di) for (let j = 0; j < na; j += dj) { const k = i * (na + 1) + j, l = k + di * (na + 1); idx.push(k, k + dj, l, l, k + dj, l + dj); } return idx.length - n; }; g.userData.cut = [weave(1, 1), weave(3, 4)]; // full, and a twelfth of it for far away
   g.setAttribute('position', new THREE.Float32BufferAttribute(rest.filter((_, i) => i % 4 < 3), 3)); g.setAttribute('aRest', new THREE.Float32BufferAttribute(rest, 4)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('aMat', new THREE.Float32BufferAttribute(mat, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
 }

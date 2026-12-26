@@ -4,6 +4,7 @@
 // Writes DIR/<moment>.jpg (one labelled sheet per moment), DIR/overview.jpg (moments down, worktrees across) and the single pictures in DIR/<label>/.
 // At most two browsers at once. --reuse keeps pictures that are already there and only builds the sheets again.
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync, spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { parseArgs } from 'node:util'; import { chromium } from 'playwright-core';
+import { help } from './checks/help.mjs'; help(import.meta.url);
 const { values: a } = parseArgs({ options: { roots: { type: 'string' }, labels: { type: 'string' }, moments: { type: 'string', default: 'glide,breach-rise,wide,hide' }, out: { type: 'string' }, ref: { type: 'string', default: '' }, cols: { type: 'string' }, width: { type: 'string', default: '960' }, size: { type: 'string', default: '1920x1080' }, cam: { type: 'string' }, query: { type: 'string', default: '' }, js: { type: 'string' }, reuse: { type: 'boolean', default: false } } });
 if (!a.roots || !a.out) { console.error('usage: node tools/compare.mjs --roots DIR,DIR --moments a,b --out DIR'); process.exit(2); }
 const roots = a.roots.split(',').map(r => path.resolve(r)), moments = a.moments.split(','), refs = a.ref ? a.ref.split(',') : []; let labels = a.labels ? a.labels.split(',') : roots.map(r => path.basename(r));
