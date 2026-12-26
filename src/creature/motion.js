@@ -40,7 +40,7 @@ const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wa
 const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
 const RIBS = Array.from({ length: 41 }, (_, i) => RIB_H(i / 40)), STRAY = Array.from({ length: 41 }, (_, i) => 40 * (i / 40) ** 1.7); for (const F of WIDE) F.reach = Math.hypot(F.out, F.down, F.back) + 1e-6;
 const ROLL_Y = -45, ROLL_A = 0.15, ROLL_K = 0.0057, ROLL_V = 35, ROLL_T = 9, ROLL_BACK = 560, ROLL_END = 6.6; // between two leaps it rolls along in the top of the deck ahead of the player, who slowly comes up with it: depth of the spine, slope and wave number of its rolling, how fast it falls back to them and for how long, how far behind its place it comes up, and how many seconds before the next call all of it sinks, to come up for the leap where the player will see it
-const DUCK = 130, DUCK_AT = 310; // metres the rolling back sinks under a player who comes within so many metres of its spine as it would lie
+const DUCK = 130, DUCK_AT = 212; // metres the rolling back sinks under a player who comes within so many metres of its spine as it would lie
 const NOW = 24; // path steps before the surface from which there is no turning back
 const FINE = 0.86, GOOD = 0.70, KEEP = 0.45, GIVE = 0.2; // what a leap must be worth to be laid early, to be laid when it is time, and to be kept. Every second after the call both give way by so much: a player who goes on turning sees a fair leap now better than a fine one later
 const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
@@ -299,7 +299,7 @@ export class Motion {
       this.look = 0.3; if (!this.holds()) { const left = this.toBurst(), c = left > 2 && this.h < a.E - 60 ? this.bend(left - 2, KEEP - this.less()) : null; if (c) this.take(c); else { this.cancel(); this.pending = { t: 0 }; } }
     } else if (!this.arch && tb < 17 && tb > 11 && this.top() < -190) { const st = this.station(tb, this._s3 ||= {}); if (Math.hypot(st.x - this.X[0], st.z - this.X[2]) > 420) this.relocate(st.x, st.z, st.yaw); }
     if (this.windup && !this.arch) this.windup = false;
-    const sT = this.pending ? -420 : this.rise && !this.arch ? -DUCK * smooth((DUCK_AT - this.reach(pl.pos)) / 120) : 0, wS = this.pending ? 0.9 : 1.5; const hidden = this.pending ? smooth((-95 - this.top()) / 80) : 0, most = mix(58, 340, hidden), slew = mix(110, 1500, hidden); // gently while its back still shows through the cloud, fast once it does not
+    const sT = this.pending ? -420 : this.rise && !this.arch ? -DUCK * smooth((DUCK_AT - this.reach(pl.pos)) / 60) : 0, wS = this.pending ? 0.9 : 1.5; const hidden = this.pending ? smooth((-95 - this.top()) / 80) : 0, most = mix(58, 340, hidden), slew = mix(110, 1500, hidden); // gently while its back still shows through the cloud, fast once it does not
     this.asink += clamp(clamp(wS * wS * (sT - this.sink) - 2 * wS * this.vsink, -most, most) - this.asink, -slew * dt, slew * dt); this.vsink += this.asink * dt; this.sink += this.vsink * dt;
     this.phase += K1 * (this.speed + SLIP) * dt; this.phase2 += K1 * 0.8 * (this.speed + SLIP) * dt; this.breath += dt * (0.55 + 0.004 * this.speed);
     this.shy(dt); this.Xp.set(this.X); this.pose(dt); this.trail(dt); this.write(dt);
