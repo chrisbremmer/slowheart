@@ -9,11 +9,13 @@ This page says where the work stands, so that anyone can pick it up. Read [docs/
 - **Not merged, each with a note in its branch's hand-over:** the camera that holds the leap in hard turns (`wip/r2-flight` 66b54ee, lets a player sit inside a cloud tower), the glider's third pass (`wip/r2-glider` ec98a6d), lighter relief maps (`wip/r2-skin-relief` c716531), and unfinished work on skin light, fins, falling water and trees.
 - **Blind judging:** no part passes for a photo yet. Best scores are about 60 of 100. Critic round 2 of at most 4 has not run.
 - The published page was not opened by the tests after this update: they cannot sign in. The same files were flown locally with no console errors.
+- **Later on 26 December:** critic round 2 found 12 major problems (realism 5, motion 2, fun 3, readability 2, speed 0). A fix round followed. `main` and the test page now hold `wip/opening` at 784ed0f: the camera that keeps the leap in the picture in hard turns, no sitting inside cloud towers, boost charge by closeness to the creature, true boost hints, an edge mark toward the creature, a lumpy swell before the breach, lighter tower shade, the glider's third pass. All 18 checks pass. Speed in the leap is the same as before, old and new timed by turns.
+- **Held back:** the foam at the breach (`wip/r2-fx` 55ce144: reads as a smooth white plate and costs 0.4 to 1.6 ms in the leap), the wet skin (`wip/r2-skin` e9560e4: beige far head, brick pattern on the belly), the nearer leap (`wip/creature-final` a166ec5: one test line just over its limit). The cloud still does not react where the body goes through.
 
 ## In short
 - **Stage 1 is the opening:** sky, clouds, the creature's leap beside the player, and the glider. It plays from start to end on the branch `wip/opening`.
 - **Stage 2 is the full hunt.** It has not been started. It starts only when the owner says so.
-- `main` holds the opening with the second round merged (`wip/opening` at 9896cbb).
+- `main` holds the opening with the second round merged (`wip/opening` at 784ed0f).
 
 ## Stage 1: the opening
 ### Done
