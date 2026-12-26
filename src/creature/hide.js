@@ -31,7 +31,7 @@ vec4 tri(sampler2D t, vec3 q, vec3 w, float inv, vec3 A, vec3 X, vec3 Y, inout v
   return r;
 }
 // The whole shading of the hide at this fragment. limb: 0 on the body, rising to 1 along a shoulder that grows out of it, where Nl is the way the surface faces.
-#define SHEEN_K 5.0
+#define SHEEN_K 6.5
 vec3 hideShade(vec3 Nl, float limb) {
   float s = vS.x, th = vS.y, a = vQ.x; vec2 uv = uWin > 0.5 ? (vec2(a, th) - uRect.xy) / (uRect.zw - uRect.xy) : vec2(shWarpU(s), th / 6.28318531 + 0.5);
   vec3 T = normalize(vT), Y = normalize(vUp - T * dot(vUp, T)), X = cross(T, Y), A = -T, rad = Y * cos(th) + X * sin(th), aro = X * cos(th) - Y * sin(th), V = uCamPos - vW; float dist = length(V), onBody = 1.0; V /= dist; vec3 SA = A;
@@ -116,7 +116,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   // The sheen of a wet back: the sky and the bright horizon lie on it as one broad band of slate light that climbs toward the edge, drawn out along the body in long streaks, and the
   // ridges of the skin show only inside it, as dark hairlines in the valleys.
   { vec3 rr = reflect(-V, Nf); float cg = 1.0 - clamp(dot(Nf, V), 0.0, 1.0); vec3 sk = shSky(normalize(vec3(rr.x, abs(rr.y) * 0.4 + 0.08, rr.z))); float shFar = smoothstep(0.10, 0.42, px), sl = dot(sk, vec3(0.2126, 0.7152, 0.0722)), streak = texture(tWater, vec2(a / 150.0, y1 / 11.0) + 0.10 * (d0.xy - 0.5)).z;
-    col += mix(sl * vec3(0.90, 0.95, 1.30), sk, 0.30) * SHEEN_K * (0.03 + 0.97 * cg * sqrt(sqrt(cg))) * mix((0.05 + 1.80 * smoothstep(0.36, 0.68, streak)) * (1.0 - 0.75 * crease) * (1.0 - 0.35 * d0.w * (1.0 - lids)), 0.80, shFar) * hz * dull * mix(0.55, 1.0, film) * mix(1.0, 0.07, shFar); } // far off the streaks and hairlines are finer than a pixel: drawn there they turn to scales, and the full sheen to ice
+    col += mix(sl * vec3(0.90, 0.95, 1.30), sk, 0.30) * SHEEN_K * (0.03 + 0.97 * cg * sqrt(sqrt(cg))) * mix((0.03 + 1.85 * smoothstep(0.38, 0.68, streak)) * (1.0 - 0.75 * crease) * (1.0 - 0.35 * d0.w * (1.0 - lids)), 0.80, shFar) * hz * dull * mix(0.55, 1.0, film) * mix(1.0, 0.07, shFar); } // far off the streaks and hairlines are finer than a pixel: drawn there they turn to scales, and the full sheen to ice
   if (film * sun > 0.01) { float nf = max(dot(Nf, hs), 0.05), t2 = (1.0 - nf * nf) / (nf * nf), m2 = 0.000006 + 0.25 * vS2 + 0.00008 * smoothstep(0.05, 0.4, px); col += film * (1.0 - 0.8 * crease) * (1.0 - smoothstep(0.12, 0.45, px)) * S * min((0.005 + 0.245 * pow(1.0 - clamp(dot(V, hs), 0.0, 1.0), 5.0)) / m2 * exp(-t2 / m2), 10.0); }
   col += drops * (S * 9.0 * smoothstep(0.07, 0.26, drops) * by * sqrt(by) + (0.10 + 0.25 * by) * amb + 0.05 * by * S);
   // Against the light the film of water along the edge catches fire: a thin line of sun wherever the hide turns away from us and toward it.
