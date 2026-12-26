@@ -5,7 +5,7 @@
 //   next visit    if that was not enough, the next visit starts one level lower, for a few days
 //   lost card     the next visit starts one level lower, once even against the player's own choice
 export const LEVELS = ['low', 'medium', 'high'];
-const NOTE = 'slowheart.pace', SLOW_SCREEN = 'slowheart.30hz', DAYS = 3;
+const NOTE = 'slowheart.pace2', SLOW_SCREEN = 'slowheart.30hz2', DAYS = 1;
 // The probe's time on the reference card (M1 Pro), where 1920 x 1080 takes 15, 13 and 11 ms a frame in the breach on high, medium and low.
 const REFERENCE = 3.6;
 // How many times slower than that card, counted at the player's own number of pixels, each level may be. Generous: Pace corrects a guess that was too kind.
