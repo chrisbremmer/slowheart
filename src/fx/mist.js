@@ -60,7 +60,7 @@ void main() { // the sheets lie many deep: what is empty, torn away or behind a 
     thick = textureLod(tTorn, (cell + clamp(q + vL.xy * vec2(0.10, 0.06) * (1.0 - vG.z), 0.03, 0.97)) * 0.5, 4.0).b * (1.0 + 0.5 * vG.z) * mix(0.6, 1.0, open);   // read coarsely: a single jet does not shade itself, or the white water at the foot of the splash goes dull
     // Single drops. The pattern lies on the water and flies with it.
     float bead = grain((q + vP.z) * vec2(1.0, vG.w) * vG.x, vG.y).b; hard = smoothstep(0.98 - w, 1.20 - w, bead) * mix(0.35, 1.0, smoothstep(0.36, 1.0, bead)); tau = tau * 0.75 + hard * 1.8 * min(vT.z * 1.5, 1.0); }   // no two drops alike: a few glint, most are dim
-  float solid, touch = contact(vC, abs(vL.z), solid); tau *= touch * seen; float al = (1.0 - exp(-tau)) * mix(1.0, vP.w < 0.5 ? 0.5 : 0.85, solid); if (al < 0.004) discard;
+  float solid, touch = contact(vC, abs(vL.z), solid); tau *= touch * seen * (vP.w < 0.5 ? 1.0 - solid : 1.0); float al = (1.0 - exp(-tau)) * mix(1.0, 0.85, solid); if (al < 0.004) discard;   // what pours off the flank does not veil the animal it came from
   float lit = exp(-2.1 * thick * min(vT.z, 1.3)) * 0.88 + 0.12; vec3 col = vSun * (lit * 1.45 + hard * (0.35 + 0.9 * lit)) + vAmb * (0.55 + 0.45 * lit + 0.25 * hard); o = vec4((col * vThru + vHaze) * al, al);
 }`;
 export class Mist {
