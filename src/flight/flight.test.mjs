@@ -151,4 +151,15 @@ part('Same flight at any frame rate', () => {
   for (const fps of [60, 120]) { const c = world({ cloud }), f = c.flight; f.pos.y = 420; f.body.boost = 1; f.cam.steady = true; let a, b, worst = 0; fly(c, 14, plan, fps, (f, cam) => { const p = onScreen(cam, f.pos); if (a && b) worst = Math.max(worst, Math.hypot((p.x - 2 * b.x + a.x) * 960, (p.y - 2 * b.y + a.y) * 540)); a = b; b = p; }); check(`${fps} Hz: worst jump in the glider's motion on screen`, worst, 0, 2.5, 'px'); }
   const c = opening(null); const t = process.hrtime.bigint(); fly(c, 30, null); check('cost of a frame, creature motion included', Number(process.hrtime.bigint() - t) / 1e6 / 1800, 0, 1.5, 'ms');
 });
+// Round 3: a pass close by the hide pays in one lump when the glider is clear again, far level flight pays nothing, and a bar too low to light fills anywhere.
+part('What pays', () => {
+  const beside = (gap, sec, v, boost) => { const c = world({ tube: { x: -58 - 3.2 - gap, y: 300, r: 58, speed: 62 } }), f = c.flight; f.pos.y = 300; f.body.boost = boost; const pin = () => { f.pos.x = 0; f.pos.y = 300; f.body.yaw = f.body.pathYaw = 0; f.body.push.set(0, 0, 0); if (v) f.body.speed = v; }; fly(c, sec, none, 60, pin); return { c, f, pin }; };
+  for (const [gap, v, lo, hi] of [[15, 140, 0.38, 0.47], [15, 62, 0.22, 0.30], [40, 140, 0.15, 0.30], [65, 140, 0, 0.03]]) {
+    const { c, f } = beside(gap, 1, v, 0.05), b0 = f.boost, n0 = f.body.lumps; c.tube.x = -3000; let kind = 0; fly(c, 1.2, none, 60, () => { if (f.gainKind === 'pass') kind = 1; }); const dip = 0.32;
+    check(`a pass at ${gap} m and ${v} m/s, a second long: paid when clear of it`, f.boost - b0, lo, hi); if (gap === 15 && v === 140) { check('  more than a second with the wing in the cloud tops gives, times', (f.boost - b0) / dip, 1.2, 2); check('  one lump, and the interface is told (1)', +(f.body.lumps === n0 + 1 && kind === 1), 1, 1); }
+  }
+  { const { c, f } = beside(15, 1, 140, 0.05); f.body.sinceTouch = 0; const b0 = f.boost; c.tube.x = -3000; fly(c, 1.2, none); check('a pass that touched the hide: no lump', f.boost - b0, 0, 0.06); }
+  { const { c, f, pin } = beside(300, 1.6, 0, 0.63), b0 = f.boost; fly(c, 3, none, 60, pin); check('level flight 300 m from the creature, charge in 3 s', f.boost - b0, 0, 0.001); }
+  { const c = world({ cloud: () => -400 }), f = c.flight; f.pos.y = 150; f.body.boost = 0; let lit = 99; fly(c, 12, none, 60, (f, cam, i) => { if (f.boost > 0.2 && lit > 90) lit = i / 60; }); check('over a hole in the deck, from empty: enough to light after', lit, 2, 7, 's'); fly(c, 20, none); check('  and there it rests clear of the mark, not just under it', f.boost, 0.23, 0.32); }
+});
 console.log(bad ? `\n${bad} out of range` : '\nall in range'); process.exit(bad ? 1 : 0);
