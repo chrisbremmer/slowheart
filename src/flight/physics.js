@@ -14,7 +14,7 @@ export const T = {
   bankSlow: 60 * DEG, bankFast: 74 * DEG, rollW: 6.4, rollZ: 0.80, rudder: 0.32, pullInTurn: 0.25, turnBleed: 5, turnBleedFast: 0.16,
   climb: 38 * DEG, dive: 55 * DEG, pitchW: 3.5, pitchWFast: 2.7, pitchZ: 0.9, gripSlow: 5.2, gripFast: 3.4, hands: 26,
   shove: 15, thrust: 36, thrustTop: 205, drain: 0.28, start: 0.6, light: 0.2, cost: 0.06, rest: 0.7, minBurn: 0.35, fullAt: 0.55,
-  skimFar: 45, skimNear: 4, skimRate: 0.43, cloudFar: 26, cloudRate: 0.32, skimPower: 1, cloudPower: 3, wakeFar: 320, wakeRate: 0.15, wakePower: 1.3, draftFar: 115, draftNear: 25,
+  skimFar: 45, skimNear: 4, skimRate: 0.43, cloudFar: 26, cloudRate: 0.32, skimPower: 1, cloudPower: 3, wakeFar: 265, wakeRate: 0.15, wakePower: 0.95, passFar: 70, passNear: 12, passPay: 0.45, passOut: 30, passRate: 1.5, passWait: 2, seekPull: 0.22, seekFrom: 320, seekFull: 650, seekDeep: -1200, draftFar: 115, draftNear: 25,
   skin: 3.2, wallRate: 1.6, deckGap: 15, deckDip: 13.5, dipTime: 1.9, deckLook: 0.9, deckLow: -70, ceiling: 620, ceilingTop: 860,
   airRate: 0.052, airSlow: 0.018, airTop: 0.6, airWait: 1.2, spill: 0.45, bump: 42, upTime: 2.6, upSpeed: 30,
   dodge: 1.8, dodgeHeld: 0.85, dodgeLate: 1.8, under: -30, shoulder: 120, shoulderTop: 220, whiteOut: 3, // dodgeLate: seconds to spare over a quarter turn, which takes 2 s at cruise and 4 s flat out
@@ -29,17 +29,17 @@ export class Body {
     const V = () => new THREE.Vector3(), S = () => new Spring();
     this.ctx = ctx; this.pos = V(); this.vel = V(); this.quat = new THREE.Quaternion(); this.accel = V(); this.path = V(); this.up = V();
     this.push = V(); this.main = V(); this.old = V(); this.safe = V(); this.e = new THREE.Euler(0, 0, 0, 'YXZ');
-    this.sx = S(); this.sy = S(); this.rollS = S(); this.nose = S(); this.deck = S(); this.sight = { worth: 0, bearing: 0, distance: 1e4 }; this.seek = { known: false, up: false, bearing: 0, distance: 1e4, x: 0, z: 0 };
+    this.sx = S(); this.sy = S(); this.rollS = S(); this.nose = S(); this.deck = S(); this.sight = { worth: 0, bearing: 0, distance: 1e4 }; this.seek = { known: false, up: false, bearing: 0, distance: 1e4, x: 0, y: 0, z: 0 };
     this.fins = new Fins(); this.comb = { distance: Infinity, kind: 'fin', s: 0, theta: 0, normal: V(), velocity: V() }; this.fr = Spine.makeFrame();
   }
   reset(world = true) {
     this.t = 0; this.pos.set(0, 95, 0); this.push.set(0, 0, 0); this.vel.set(0, 0, -T.cruise); this.old.copy(this.vel); this.accel.set(0, 0, 0); this.path.set(0, 0, -1);
     for (const s of [this.sx, this.sy, this.rollS, this.nose]) s.set(0);
     this.yaw = this.pitch = this.roll = this.pathYaw = this.pathPitch = this.turn = this.pitchRate = 0;
-    this.speed = T.cruise; this.pull = 0; this.load = 1; this.buffet = 0; this.idle = 0;
+    this.speed = T.cruise; this.pull = 0; this.load = 1; this.buffet = 0; this.idle = 0; this.idleX = 0; this.passMin = Infinity; this.passV = 0; this.passT = 0; this.passRest = 9; this.owed = 0; this.lump = 0; this.lumps = 0;
     this.boost = T.start; this.boosting = false; this.burn = 0; this.rest = 9; this.air = 0; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false; this.full = 1;
     this.skim = Infinity; this.skimKind = null; this.hide = FAR; this.gap = Infinity; this.draft = 0; this.contact = 0; this.sinceTouch = 9; this.touches = 0; this.kickOut = 0;
-    this.spills = 0; this.dip = 0; this.gapDeck = 99; this.brunt = 0; this.sting = 0; this.stingB = 0; this.updraft = 0; this.fins.reset(); this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.round = 0; this.force = 0; this.white = 0; this.charging = 0; this.gain = 0; this.gainKind = null; this.tick = 0; const k = this.seek; k.known = k.up = false; k.bearing = 0; k.distance = 1e4; k.x = k.z = 0; this.attitude();
+    this.spills = 0; this.dip = 0; this.gapDeck = 99; this.brunt = 0; this.sting = 0; this.stingB = 0; this.updraft = 0; this.fins.reset(); this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.round = 0; this.force = 0; this.white = 0; this.charging = 0; this.gain = 0; this.gainKind = null; this.tick = 0; const k = this.seek; k.known = k.up = false; k.bearing = 0; k.distance = 1e4; k.x = k.y = k.z = 0; this.attitude();
   }
   // Cloud top under a point. Holes in the deck still have a floor for flying, so nobody falls through to the sea.
   top(x, z) { return Math.max(this.ctx.env.cloudHeight(x, z) || 0, T.deckLow); }
@@ -59,7 +59,7 @@ export class Body {
       const x = d[i * 4] - p.x, z = d[i * 4 + 2] - p.z, y = d[i * 4 + 1], q = x * x + z * z; if (!(q < 1e12)) continue; const over = y > -60 && y + 15 > this.top(d[i * 4], d[i * 4 + 2]);
       if (over === up ? q < best : over) { best = q; at = i; up = over; }
     }
-    k.known = at >= 0; if (at < 0) return; k.up = up; k.x = d[at * 4]; k.z = d[at * 4 + 2]; k.distance = Math.sqrt(best); k.bearing = wrap(Math.atan2(p.x - k.x, p.z - k.z) - this.yaw);
+    k.known = at >= 0; if (at < 0) return; k.up = up; k.x = d[at * 4]; k.y = d[at * 4 + 1]; k.z = d[at * 4 + 2]; k.distance = Math.sqrt(best); k.bearing = wrap(Math.atan2(p.x - k.x, p.z - k.z) - this.yaw);
   }
 
   step(h) {
@@ -68,7 +68,7 @@ export class Body {
 
     // Hands: a short soft edge on keys, a finer middle on analogue sticks.
     const hx = this.sx.to(sx, T.hands, 1, h), hy = this.sy.to(sy, T.hands, 1, h), ax = hx * (0.55 + 0.45 * Math.abs(hx)), ay = hy * (0.6 + 0.4 * Math.abs(hy));
-    this.idle = Math.abs(sx) < 0.08 && Math.abs(sy) < 0.08 ? this.idle + h : 0;
+    this.idle = Math.abs(sx) < 0.08 && Math.abs(sy) < 0.08 ? this.idle + h : 0; this.idleX = Math.abs(sx) < 0.08 ? this.idleX + h : 0;
     const skin = this.nearest(); this.fins.step(ctx.creature.motion, h); const fin = skin === FAR ? null : this.fins.nearest(pos), comb = skin === FAR ? null : ribbon(skin, ctx.creature.spine, this.fr, this.comb);
     let hit = skin; if (fin && fin.distance < hit.distance) hit = fin; if (comb && comb.distance < hit.distance) hit = comb; this.hide = hit; const n = hit.normal; this.gap = hit.distance - T.skin;
 
@@ -146,12 +146,18 @@ export class Body {
     this.charging = this.boosting ? 0 : Math.pow(clamp(((useHide ? T.skimFar : T.cloudFar) - this.skim) / ((useHide ? T.skimFar : T.cloudFar) - T.skimNear), 0, 1), useHide ? T.skimPower : T.cloudPower) * (useHide ? T.skimRate * smooth(0.4, 2.2, hide) * smooth(0.5, 1.6, this.sinceTouch) : T.cloudRate * smooth(9, 3, this.depth));
     // Clear air gives a little back by itself: soon enough for the button to work again, then slowly, and never more than part of a charge, so
     // nobody has to search for it. Near misses pay eight to twenty times as much. Inside cloud and over holes the air gives nothing.
-    this.air = this.boosting ? 0 : this.air + h; const free = lerp(T.airRate, T.airSlow, smooth(T.light, T.light + 0.15, this.boost)) * smooth(T.airWait, T.airWait + 1.5, this.air) * smooth(T.airTop + 0.02, T.airTop - 0.12, this.boost) * smooth(9, 3, this.depth) * smooth(T.deckLow - 20, T.deckLow + 25, cloudTop);
+    this.air = this.boosting ? 0 : this.air + h; const free = lerp(T.airRate, T.airSlow, smooth(T.light, T.light + 0.15, this.boost)) * smooth(T.airWait, T.airWait + 1.5, this.air) * smooth(T.airTop + 0.02, T.airTop - 0.12, this.boost) * smooth(9, 3, this.depth) * Math.max(smooth(T.deckLow - 20, T.deckLow + 25, cloudTop), smooth(T.light + 0.1, T.light + 0.04, this.boost));   // but a bar too low to light fills anywhere outside the cloud, to a little over the mark: the button is never dead for long, and the bar never rests just under it
     // The air round the creature is its own: from wakeFar in, long before the near miss, it fills the bar, the faster the closer, and without the limit of
     // clear air. So the place to earn a boost is beside it, or over its back when it runs under the cloud, and a boost spent there is soon back.
     const wake = hide < T.wakeFar ? T.wakeRate * Math.pow(smooth(T.wakeFar, T.skimFar, hide), T.wakePower) * smooth(T.rest, T.rest + 0.8, this.air) * smooth(9, 3, this.depth) : 0;
-    const gain = Math.max(this.charging, free, wake); this.gain = this.boost < 1 ? gain : 0; this.gainKind = this.gain <= 1e-4 ? null : gain === this.charging ? this.skimKind || 'cloud' : gain === wake ? 'wake' : 'air';
-    this.boost = Math.min(1, this.boost + gain * h);
+    // A pass close by the hide pays in one lump, the moment the glider is clear of it again: the closer and the faster it was, the more, and nothing if it
+    // touched. So the dangerous line is worth more than a dip in the cloud, also for a boosted pass that lasts a second and earns nothing meanwhile.
+    this.passRest += h; this.lump = 0;
+    if (hide < T.passFar && this.passRest > T.passWait) { if (hide < this.passMin) this.passMin = hide; this.passV = Math.max(this.passV, this.speed); this.passT += h; }
+    if (this.passMin < T.passFar && hide > Math.min(this.passMin + T.passOut, T.passFar + 5)) { if (this.sinceTouch > this.passT + 0.5) { this.lump = T.passPay * smooth(T.passFar, T.passNear, this.passMin) * lerp(0.6, 1, smooth(70, 130, this.passV)); this.owed += this.lump; this.lumps++; } this.passMin = Infinity; this.passV = 0; this.passT = 0; this.passRest = 0; }
+    const pay = this.boosting ? 0 : Math.min(this.owed, T.passRate * h); this.owed -= pay;
+    const gain = Math.max(this.charging, free, wake); this.gain = this.boost < 1 ? gain + pay / h : 0; this.gainKind = this.gain <= 1e-4 ? null : pay > 0 ? 'pass' : gain === this.charging ? this.skimKind || 'cloud' : gain === wake ? 'wake' : 'air';
+    this.boost = Math.min(1, this.boost + gain * h + pay);
   }
   cloudGap(top) { const y = this.pos.y - top; return y < -30 ? T.skimFar : Math.abs(y - 1); }
 
@@ -160,7 +166,14 @@ export class Body {
   favour(lean) { const e = this.sight; return e.worth * smooth(60, 200, e.distance) * clamp(lean * 2, -1, 1) * Math.sin(e.bearing - this.yaw); }
   // Hands off for a while: lean back toward the creature once it slips away to the side, and lean off its flank when that comes
   // close. Any touch of the stick ends both.
-  guide() {
+  // And when the creature is out of sight after its leap, a gentle lean toward where it runs under the cloud, for as long as nobody steers: boost and
+  // nose are the player's, the course bends back to the animal. Not before a leap, which is laid beside the line they hold.
+  guide() { return this.near() + this.lead(); }
+  lead() {
+    const k = this.seek, calm = smooth(0.8, 2.5, this.idleX); if (calm <= 0 || !k.known || k.y < T.seekDeep || this.ctx.director?.phase !== 'free') return 0;
+    const x = this.pos.x - k.x, z = this.pos.z - k.z; return T.seekPull * calm * (1 - this.sight.worth) * clamp(wrap(Math.atan2(x, z) - this.yaw) * 1.2, -1, 1) * smooth(T.seekFrom, T.seekFull, Math.hypot(x, z));
+  }
+  near() {
     const calm = smooth(1.2, 3, this.idle); if (calm <= 0) return 0; const e = this.sight, off = wrap(e.bearing - this.yaw), n = this.hide.normal, v = this.vel, w = this.hide.velocity, closing = (w.x - v.x) * n.x + (w.y - v.y) * n.y + (w.z - v.z) * n.z;
     return calm * (0.3 * e.worth * clamp(off * 1.2, -1, 1) * smooth(240, 480, Math.min(e.distance, this.gap + 60)) * smooth(0.55, 1.1, Math.abs(off)) - 0.3 * clamp(4 * this.sideOf(n), -1, 1) * smooth(150, 60, this.gap) * smooth(-12, 4, closing));
   }

@@ -14,8 +14,10 @@ const TILT = 0.33, LOW = 0.36;                      // the rig looks down on the
 const EYES = 28, HEAD = 0.035;                      // points along the body the operator watches, and which of it is the head
 const WALK = 40 * DEG, WALK_LATE = 100 * DEG, WALK_SLIM = 150 * DEG, WING = 15 * DEG;             // furthest walk round the glider, before and during the dive and there in a narrow picture; least angle at which the wing may be seen from above
 const PUNCH = 72, PUNCH_TIME = 0.13;                // boost opens the lens: degrees a second given to its spring, over this long
-const PEEK = 14;                                   // metres a second the rig may climb over the wing when it stands to the side
-const WIDER = 17, ROOM = [27, 44], HOLD = 4.5;      // pull-back: most degrees of lens, for a creature that spreads over this many degrees; seconds the eye stays on the hole it left
+const PEEK = [3.5, 14];                                  // metres a second the rig may climb over the wing when it stands to the side, in a wide picture and in a narrow one. Faster than this the picture nods: the eye goes down after the rig
+const GONE = 3, BACK = 4;                           // how fast the dive's own way of walking, and the eye, are given up once the tail is under
+const WIDER = 17, ROOM = [27, 44], HOLD = 0.3;      // pull-back: most degrees of lens, for a creature that spreads over this many degrees; seconds the eye stays on the hole it left: long enough to see the cloud close, no longer, for the player is flying blind meanwhile
+const SKY = 0.66;                                   // the horizon never climbs higher in the picture than this share of the way from its middle to its top, unless the glider itself dives
 const REST = 45 * DEG, REST_SLIM = 26 * DEG, REST_FROM = 100 * DEG, AWAY = 5;  // round the glider: how far beside it the creature may stand in the picture, from where on that closes to nothing as it comes to stand right behind, and seconds the eye stays on what a player flies straight away from
 const soft = (x, m) => m * Math.tanh(x / m), full = see => smooth(0, 0.55, see);   // full: who looks round at all goes all the way, or the creature hangs on the edge of the picture
 // The creature is this far round from the nose: how far off the line from lens to glider it should then stand. To the front the old walk, then no further
@@ -26,7 +28,7 @@ export class ChaseCamera {
   constructor(ctx, body) {
     this.ctx = ctx; this.b = body; this.steady = false; // steady: no shake at all, for tests
     const V = () => new THREE.Vector3(), S = () => new Spring(); this.pos = V(); this.quat = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.d = V(); this.m = V(); this.m2 = V(); this.peekAt = V(); this.want = V(); this.upWas = V(); this.hole = V();
-    for (const k of ['boomYaw', 'boomPitch', 'fov', 'dist', 'tilt', 'roll', 'lead', 'watch', 'poiYaw', 'poiPitch', 'lookYaw', 'lookPitch', 'orbit', 'floor', 'lift', 'headUp', 'wide', 'close']) this[k] = S();
+    for (const k of ['boomYaw', 'boomPitch', 'fov', 'dist', 'tilt', 'roll', 'lead', 'watch', 'poiYaw', 'poiPitch', 'lookYaw', 'lookPitch', 'orbit', 'floor', 'lift', 'headUp', 'wide', 'close', 'sky']) this[k] = S();
     this.mass = [S(), S(), S()]; this.push = [S(), S(), S()]; this.peek = [S(), S(), S()]; this.all = Object.values(this).filter(s => s instanceof Spring).concat(this.mass, this.push, this.peek);
   }
   reset() {
@@ -84,13 +86,16 @@ export class ChaseCamera {
     d.copy(G).sub(P); const gy = Math.atan2(-d.x, -d.z), gp = Math.atan2(d.y, Math.hypot(d.x, d.z)), side = Math.atan(lerp(lerp(0.54, 0.62, this.dive), 0.5, slim) * tanH), low = Math.atan((LOW + 0.2 * smooth(-0.15, -0.7, path.y)) * tanV), most = Math.atan(0.60 * tanV);
     const rest = wrap(by + off - gy), tp = this.poiPitch.x - gp, up = low + softPlus(tp - Math.atan(0.44 * tanV) - low, 0.05) + 0.4 * Math.min(0, tp + 0.1) + 0.5 * Math.min(0, tp + 0.3); // from high above it the eye goes down to it, and the glider up in the picture
     const all = this.round(Math.abs(off), slim), lead = this.lead.to(b.turn * 0.17 * (1 - all * see), 3, 1, dt), E = this.eyeWas; E[0] = lerp(0.85, 0.95, this.dive); E[1] = side; E[2] = lerp(see, full(see), all); this.restWas = rest;   // a rig that stands still against the world does not look into the turn
-    const ly = this.lookYaw.to(soft(E[0] * rest, side) * E[2], 1.8, 1, dt), lp = this.lookPitch.to(lerp(low, clamp(up, lerp(0.09, -0.2, smooth(-0.25, -0.6, tp)), most), see), 1.8, 1, dt), roll = this.roll.to(b.roll * front * lerp(0.3, 0.2, see) * (1 - 0.7 * Math.max(this.dive, this.keep * see) * smooth(0.1, 0.4, Math.abs(ly))), 3.4, 0.9, dt);   // a tilted picture would push a glider that sits to the side out of it
+    const ly = this.lookYaw.to(soft(E[0] * rest, side) * E[2], 1.8, 1, dt), lp = this.lookPitch.to(lerp(low, clamp(up, lerp(0.09, -0.2, smooth(-0.25, -0.6, tp)), most), see), 1.8, 1, dt), roll = this.roll.to(b.roll * front * lerp(lerp(0.2, 0.12, see), lerp(0.3, 0.2, see), slim) * (1 - 0.7 * Math.max(this.dive, this.keep * see) * smooth(0.1, 0.4, Math.abs(ly))), 3.4, 0.9, dt);   // a tilted picture would push a glider that sits to the side out of it
 
     // Hands: slow breathing always, a tremble with speed and closeness, and the shake others ask for. Players may ask for less.
     this.trauma = Math.max(0, this.trauma * Math.exp(-dt * 0.9) - 0.42 * dt); this.felt += (this.trauma - this.felt) * ease(28, dt);
     this.rumble += (Math.max(0.55 * b.buffet, 0.35 * smooth(95, 170, v), 0.4 * b.surge, 0.4 * see * smooth(170, 30, b.gap)) - this.rumble) * ease(5, dt);
     const T = this.t, k = this.steady || calm ? 0 : this.felt ** 1.6 + 0.11 * this.rumble, h = calm ? 0.0012 : 0.0032;
-    this.e.set(gp + lp + h * noise(T * 0.31, 11) + 0.021 * k * noise(T * 8.3, 12) + 0.012 * k * noise(T * 3.1, 15), gy + ly + lead + h * noise(T * 0.27, 13) + 0.018 * k * noise(T * 7.4, 14), roll + 0.8 * h * noise(T * 0.23, 16) + 0.026 * k * noise(T * 6.1, 17));
+    // The horizon stays in the picture. A rig that stands beside the glider climbs over its wing when that banks, and the eye went down after it by 24 degrees
+    // in a second, until the picture was all cloud floor. Now the glider sinks in the picture instead, and only its own dive takes the horizon out.
+    const px = gp + lp, sky = Math.min(0, bp) - Math.atan(SKY * tanV);
+    this.e.set(px + this.sky.to(softPlus(sky - px, 0.035), 5, 1, dt) + h * noise(T * 0.31, 11) + 0.021 * k * noise(T * 8.3, 12) + 0.012 * k * noise(T * 3.1, 15), gy + ly + lead + h * noise(T * 0.27, 13) + 0.018 * k * noise(T * 7.4, 14), roll + 0.8 * h * noise(T * 0.23, 16) + 0.026 * k * noise(T * 6.1, 17));
     this.quat.setFromEuler(this.e); this.lens = fov;
   }
 
@@ -117,10 +122,10 @@ export class ChaseCamera {
     const head = this.headUp.to(smooth(-110 - 200 * this.excite, 10, over + clamp(vy, -60, 90) * 0.7) * lerp(smooth(-0.95, -0.2, (-Math.sin(by) * hx - Math.cos(by) * hz) / l), 1, keep) * smooth(1700, 1000, l), 3, 1, dt);
 
     // Head up, then under: from there on it is the tail's scene, and the place where it goes in is remembered. The top of a tower on its way does not count.
-    if (over > 60) this.armed = true; if (this.armed && D[k + 1] < Math.min(cloud, 140) && vy < 0) this.under = true; if (this.under) { if (this.out > 0.03) this.holeFor = HOLD; else this.under = this.armed = false; }
-    this.holeFor = Math.max(0, this.holeFor - dt); this.dive += ((this.holeFor > 0 ? 1 : 0) - this.dive) * ease(this.holeFor > 0 ? 0.9 : 0.7, dt);
+    if (over > 60) this.armed = true; if (this.armed && D[k + 1] < Math.min(cloud, 140) && vy < 0) this.under = true; if (this.under) { if (this.out > 0.05) this.holeFor = HOLD; else this.under = this.armed = false; }
+    this.holeFor = Math.max(0, this.holeFor - dt); this.dive += ((this.holeFor > 0 ? 1 : 0) - this.dive) * ease(this.holeFor > 0 ? 0.9 : GONE * lerp(1, 0.35, smooth(1.4, 2.6, Math.abs(this.orbit.x))), dt);   // from far round the glider the way back is long: more slowly, or it is a whip pan
     if (this.holeFor > 0 && edge >= 0) { const g = O.y ? ease(2.5, dt) : 1; O.x += (D[edge] - O.x) * g; O.z += (D[edge + 2] - O.z) * g; O.y = 20 + b.top(O.x, O.z) || 1; } else if (this.dive < 0.02) O.y = 0;
-    if (O.y) { const x = O.x - G.x, y = O.y - G.y, z = O.z - G.z, q = Math.hypot(x, y, z) || 1, w = (lerp(0.7, 0.25, rear) + 0.5 * smooth(0.12, 0, this.out)) * smooth(0, 1.5, this.holeFor) * late * lerp(smooth(-0.9, -0.1, (-Math.sin(by) * x - Math.cos(by) * z) / q), 1, keep) * Math.exp(-q / 1800); sum += w; qx += x / q * w; qy += y / q * w; qz += z / q * w; }
+    if (O.y) { const x = O.x - G.x, y = O.y - G.y, z = O.z - G.z, q = Math.hypot(x, y, z) || 1, w = (lerp(0.7, 0.25, rear) + 0.5 * smooth(0.12, 0, this.out)) * smooth(0, 0.3, this.holeFor) * late * lerp(smooth(-0.9, -0.1, (-Math.sin(by) * x - Math.cos(by) * z) / q), 1, keep) * Math.exp(-q / 1800); sum += w; qx += x / q * w; qy += y / q * w; qz += z / q * w; }
 
     e.worth = 1 - Math.exp(-all * 1.2); if (all > 1e-3) { e.bearing = Math.atan2(-ax, -az); e.distance = al / all; }
     const c = lerp(1, 0.8, smooth(0.02, 0.15, this.out)) * head * (1 - 0.12 * this.wide.x) * (1 - late), m = sum > 1e-3 ? (1 - c) / Math.hypot(qx, qy, qz) : 0; qx = qx * m + hx / l * c; qy = qy * m + hy / l * c; qz = qz * m + hz / l * c;
@@ -131,7 +136,7 @@ export class ChaseCamera {
     // How far round the eye the body reaches, in degrees.
     let far = 0, fs = 0; for (let i = 0; i < EYES; i++) { const w = Q[i * 3]; if (w <= 0) continue; const y = wrap(Q[i * 3 + 1] - by - this.poiYaw.x) * 0.7, p = Q[i * 3 + 2] - this.poiPitch.x; far += w * (y * y + p * p); fs += w; }
     this.spread = Math.sqrt(fs > 1e-3 ? far / fs : 0) / DEG * 2; this.wideTo = smooth(ROOM[0], ROOM[1], this.spread) * smooth(0.05, 0.2, this.out); this.wide.to(this.wideTo, 0.9, 1, dt);
-    this.seen = worth; this.watch.to(worth, worth > this.watch.x ? lerp(1.8, 2.4, this.excite) : 0.95, 1, dt);
+    this.seen = worth; this.watch.to(worth, worth > this.watch.x ? lerp(1.8, 2.4, this.excite) : lerp(0.95, BACK * lerp(1, 0.35, smooth(1.4, 2.6, Math.abs(this.orbit.x))), smooth(0.03, 0, this.out) * smooth(0.3, 0.1, this.excite)), 1, dt);   // with nothing left over the cloud the eye goes back to the course at once
     // At their back while they fly straight on: after some seconds they mean to leave, and need to see where they are going. Turning brings it round again by itself.
     const back = smooth(1.9, 2.3, Math.abs(this.poiYaw.x)) * smooth(0.05, 0.3, worth); this.away = clamp(this.away + dt * (back * (1 - smooth(0.1, 0.3, Math.abs(b.turn))) - 2 * (1 - back)), 0, AWAY + 2);
     // A tower the wing is leaning round comes first: the lens goes back to where the glider is going until it is past.
@@ -142,7 +147,7 @@ export class ChaseCamera {
   // a wing seen on edge for a moment, so there the rig may climb only so fast. A slow bank it still follows all the way.
   seeWing(dist, dt) {
     const P = this.pos, G = this.b.pos, w = this.upWas, u = this.m.copy(this.b.up).sub(w).multiplyScalar(0.07 / dt); w.copy(this.b.up); const l = u.length(); if (l > 0.5) u.multiplyScalar(0.5 / l); u.add(w); // where the wing will be when the rig gets there
-    const rise = ((P.x - G.x) * u.x + (P.y - G.y) * u.y + (P.z - G.z) * u.z), more = softPlus(dist * Math.sin(WING) - rise, 0.6), K = this.peek, A = this.peekAt; u.multiplyScalar(more).sub(A); const go = u.length(), most = lerp(400, PEEK, smooth(0.05, 0.4, Math.abs(this.orbit.x))) * dt; A.addScaledVector(u, go > most ? most / go : 1);
+    const rise = ((P.x - G.x) * u.x + (P.y - G.y) * u.y + (P.z - G.z) * u.z), more = softPlus(dist * Math.sin(WING) - rise, 0.6), K = this.peek, A = this.peekAt; u.multiplyScalar(more).sub(A); const go = u.length(), most = lerp(400, lerp(PEEK[0], PEEK[1], this.slim()), smooth(0.05, 0.4, Math.abs(this.orbit.x))) * dt; A.addScaledVector(u, go > most ? most / go : 1);
     P.x += K[0].to(A.x, 12, 1, dt); P.y += K[1].to(A.y, 12, 1, dt); P.z += K[2].to(A.z, 12, 1, dt);
   }
   // Never inside the hide, and never with the hide between lens and glider.
