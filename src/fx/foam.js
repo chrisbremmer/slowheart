@@ -46,7 +46,7 @@ void main() {
   vL = vec3(dot(uSunDir, sx), dot(uSunDir, sy), dot(uSunDir, z)); vM = vec3(dot(mass, sx), dot(mass, sy), dot(mass, z));
   Lit l = lightWater(c, 1.0); float open = shCloudShadow(c) * bodyShade(c + mass * w * 0.5); vHaze = l.haze; vThru = l.thru;
   vec3 sc = shSunColor(); vSun = haze ? l.sun * 1.5 : mix(sc, vec3(dot(sc, vec3(0.333))), 0.35) * 0.95 * open;   // light that has passed many drops has lost some of its colour: white water is whiter than the cloud beside it
-  vAmb = haze ? l.amb : l.amb * (0.60 + 0.35 * open) + dot(sc, vec3(0.333)) * 0.17 * vec3(0.75, 0.95, 1.30);   // in shade a mass of white water is lit from within itself, as the shaded cloud beside it: about a quarter of its sunlit side, and blue
+  vAmb = haze ? l.amb : l.amb * (0.60 + 0.35 * open) + dot(sc, vec3(0.333)) * 0.17 * vec3(0.62, 0.85, 1.35) * (0.15 + 0.85 * open);   // in shade a mass of white water is lit from within itself, as the shaded cloud beside it: about a quarter of its sunlit side, and blue; under a tower's shadow it is as dark as the deck round it
   gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
 }`;
 const FRAG = GLSL_NOISE + GLSL_COVER + /* glsl */`
