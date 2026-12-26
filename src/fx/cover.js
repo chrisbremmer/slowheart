@@ -17,6 +17,8 @@ float cover(vec4 c) { if (uNF.w < 0.5 || c.w < 1.0) return 1.0; vec3 m = texture
 // Water thins out where it nears a solid behind it, or its flat sheets would cut into the skin. What stands well before it needs no help: the depth test hides the water there.
 float contact(vec4 c, float far, out float solid) { solid = 0.0; if (uNF.z < 0.5 || c.w < 1.0) return 1.0; vec2 u = c.xy / c.w * 0.5 + 0.5; float z = textureLod(tDepth, u, 0.0).r; if (z >= 1.0) return 1.0;
   float gap = uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)) - c.w; solid = smoothstep(0.0, 8.0, gap); return max(smoothstep(0.0, far, gap), smoothstep(-14.0, -40.0, gap)); }
+// Metres from a place to the solid behind it in the picture; 0 where there is none or it is not known.
+float behind(vec4 c) { if (uNF.z < 0.5 || c.w < 1.0) return 0.0; float z = textureLod(tDepth, c.xy / c.w * 0.5 + 0.5, 0.0).r; return z >= 1.0 ? 0.0 : max(uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)) - c.w, 0.0); }
 `;
 export class Cover {
   constructor(ctx) {
