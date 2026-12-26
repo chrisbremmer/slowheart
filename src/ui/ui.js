@@ -213,7 +213,7 @@ export class Ui {
     this.leadText = el('span'); this.lead = el('div', { id: 'lead', hidden: true, ariaHidden: 'true' }, el('i'), this.leadText);
     this.nearText = el('span'); this.near = el('div', { id: 'near', hidden: true, ariaHidden: 'true' }, el('i'), this.nearText);
     document.body.append(this.lead, this.near);
-    this.P = new Vector3(); this.G = new Vector3(); this.view = new Matrix4(); this.boxes = new Float32Array(36); this.boxN = 0; this.boxAge = 0;
+    this.P = new Vector3(); this.G = new Vector3(); this.T = new Vector3(); this.view = new Matrix4(); this.boxes = new Float32Array(36); this.boxN = 0; this.boxAge = 0;
     this.led = { x: NaN, y: NaN, a: NaN, text: '', spot: null, way: '' }; this.neared = { x: NaN, y: NaN, a: NaN, text: '', tone: '', dim: -1 };
   }
   // What the arrow must keep off: read twice a second, never in between.
@@ -251,9 +251,11 @@ export class Ui {
       if (seen || f.hide < CLOSE) { if (!this.lead.hidden) { this.lead.hidden = true; L.x = NaN; } return this.beside(c, f, e, W, H); }
       tx = sp._row(at, 0, 0); tz = sp._row(at, 0, 2); hid = open === 1e9; ty = hid ? Math.min(x.env.cloudHeight(tx, tz) || 0, 140) : best;
     }
-    P.set(tx, ty, tz); const far = P.distanceTo(f.pos); if (!hid && x.env.blocked?.(cam.position, P) > 0.7) hid = true; P.applyMatrix4(this.view);
+    // The place may change from one stretch of the body to another, or to where the leap is laid: the mark glides there, it does not jump.
+    const T = this.T; if (this.lead.hidden) T.set(tx, ty, tz); else { const g = 1 - Math.exp(-dt * 5); T.x += (tx - T.x) * g; T.y += (ty - T.y) * g; T.z += (tz - T.z) * g; }
+    P.copy(T); const far = P.distanceTo(f.pos); if (!hid && x.env.blocked?.(cam.position, P) > 0.7) hid = true; P.applyMatrix4(this.view);
     let nx, ny, out = true; if (P.z < -1) { nx = P.x * e[0] / -P.z; ny = P.y * e[5] / -P.z; out = Math.abs(nx) > 0.9 || Math.abs(ny) > 0.84; } else { const l = Math.hypot(P.x, P.y); nx = l > 1 ? P.x / l * 9 : 0; ny = l > 1 ? P.y / l * 9 : -9; }
-    const show = out || hid; if (show === this.lead.hidden) { this.lead.hidden = !show; L.x = NaN; }
+    const show = out || hid; if (!show && !this.lead.hidden) { this.lead.hidden = true; L.x = NaN; }
     if (show) {
       const dx = nx * W / 2, dy = -ny * H / 2, mx = Math.min(Math.max(0.05 * W, 40), 96), my = Math.min(Math.max(0.08 * H, 40), 96);
       const k = out ? Math.min((W / 2 - mx) / Math.max(Math.abs(dx), 1e-3), (H / 2 - my) / Math.max(Math.abs(dy), 1e-3)) : 1, side = (W / 2 - mx) / Math.max(Math.abs(dx), 1e-3) < (H / 2 - my) / Math.max(Math.abs(dy), 1e-3);
@@ -263,9 +265,10 @@ export class Ui {
       { const B = this.boxes, n = this.boxN * 4, G = this.G.copy(f.pos).applyMatrix4(this.view), z = Math.min(G.z, -1), gx = W / 2 + G.x * e[0] / -z * W / 2, gy = H / 2 - G.y * e[5] / -z * H / 2; B[n] = gx - 0.08 * W; B[n + 1] = gy - 0.035 * W; B[n + 2] = gx + 0.08 * W; B[n + 3] = gy + 0.035 * W; }   // the glider itself, after the eight of the page
       const x0 = px, y0 = py; let spot = !out;
       if (spot) { const shut = this.free(px, py, 96, 26, 58, true, false, mx, my, W, H); if (shut || Math.abs(this.fy - y0) > 70) spot = false; else py = this.fy; }
-      if (!spot && this.free(x0, y0, side ? 104 : 44, side ? 28 : 60, side ? 28 : 60, side, true, mx, my, W, H)) { this.lead.hidden = true; L.x = NaN; return this.beside(c, f, e, W, H); }   // no room on a small screen full of other things: none, rather than one lying on them
+      if (!spot && this.free(x0, y0, side ? 104 : 44, side ? 28 : 60, side ? 28 : 60, side, true, mx, my, W, H)) { if (!this.lead.hidden) { this.lead.hidden = true; L.x = NaN; } return this.beside(c, f, e, W, H); }   // no room on a small screen full of other things: none, rather than one lying on them
       if (!spot) { px = this.fx; py = this.fy; }
       const a = out ? Math.atan2(dy, dx) : spot ? 0 : Math.atan2(y0 - py, x0 - px), text = Math.round(far / 10) * 10 + ' m', way = spot ? (called ? 'rising here' : 'under the cloud') : '';
+      if (this.lead.hidden) this.lead.hidden = false;
       if (L.x !== L.x || Math.abs(px - L.x) + Math.abs(py - L.y) > 20) { L.x = px; L.y = py; } else { const g = 1 - Math.exp(-dt * 14); L.x += (px - L.x) * g; L.y += (py - L.y) * g; }
       this.lead.style.transform = 'translate(' + L.x.toFixed(1) + 'px,' + L.y.toFixed(1) + 'px)';
       if (spot !== L.spot) { L.spot = spot; this.lead.classList.toggle('spot', spot); L.a = NaN; }
