@@ -25,12 +25,14 @@ void main() {
   float life = smoothstep(0.0, 0.10, age) * smoothstep(P, P * 0.55, age) * smoothstep(top - 20.0, top + 15.0, p.y) * smoothstep(2.0, 7.0, d); if (kind > 2.5 && kind < 3.5) life = smoothstep(6.0, 2.0, age);
   // Far off, single drops would be specks as large as the animal's eye: only a few of the heaviest stay, faint; the mist stands for the rest.
   float far = smoothstep(140.0, 520.0, d); if (kind < 2.5 || kind > 3.5) amount *= mix(1.0, 0.45, far);
+  // Before the animal itself only a few of the drops that run off it are left: its skin carries its own, and head and flank must stay readable. The burst keeps all of its drops.
+  vec4 was = before(p); if (kind < 0.5 || kind > 3.5) { float solid; contact(was, 1.0, solid); amount *= 1.0 - 0.75 * solid; }
   amount *= life; if (amount < 0.01 || r.y * 0.999 > amount * 1.6 + 0.25) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // A bunch of drops torn from the same rope stays wider than one drop; smaller than a pixel it only gets fainter.
   vec3 rel = v - uCamVel, view = (uCamPos - p) / d; float px = d * uPix.x, w = size * (1.0 + min(d, 900.0) / 420.0), wide = max(w, px * 0.50), len = max(length(rel - view * dot(rel, view)) * mix(0.009, 0.003, far), wide);
   vec3 ax = rel - view * dot(rel, view); ax = length(ax) > 0.05 ? normalize(ax) : vec3(0.0, 1.0, 0.0); vec3 side = cross(ax, view); vec2 c = position.xy;
   vQ = c; vec3 w0 = p + side * c.x * wide * 1.5 + ax * c.y * (len + wide * 1.5) ; Lit l = lightWater(p, 1.25);
-  float al = clamp(amount * 2.2, 0.0, 1.0) * min(1.0, (w / wide) * mix(w / wide, 1.0, 0.45)) * mix(1.0, wide / len, 0.55) * cover(before(p));
+  float al = clamp(amount * 2.2, 0.0, 1.0) * min(1.0, (w / wide) * mix(w / wide, 1.0, 0.45)) * mix(1.0, wide / len, 0.55) * cover(was);
   vCol = vec4(((l.sun * (1.15 + mix(2.2, 0.5, far) * step(0.90, r.x) + 1.1 * bow(-view)) + l.amb * 0.9) * l.thru + l.haze) * al, al); gl_Position = projectionMatrix * viewMatrix * vec4(w0, 1.0);
 }`;
 const FRAG = /* glsl */`varying vec2 vQ; varying vec4 vCol; void main() { vec2 q = abs(vQ); float a = exp(-2.6 * q.x * q.x - 2.2 * q.y * q.y * q.y * q.y) - 0.09; if (a < 0.01) discard; gl_FragColor = vCol * a; }`;
