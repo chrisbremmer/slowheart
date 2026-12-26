@@ -37,7 +37,7 @@ float widen(float rough, float var) { return sqrt(sqrt(rough * rough * rough * r
 float fres(float nv, float f0, float rough) { return f0 + (max(1.0 - rough, f0) - f0) * pow(1.0 - clamp(nv, 0.0, 1.0), 5.0); }
 // The animal is a mile long, and the air has to say so: seen from near its head the tail is paler and bluer. Every part of it passes through the same air, thickened along the ground
 // with the distance, so hide, fins, eyes and growths fade together.
-vec3 crAir(vec3 col, vec3 wp) { vec3 v = wp - uCamPos; float k = 1.0 + AIR_K * smoothstep(200.0, 1600.0, length(v)); return shAtmosphere(col, uCamPos + vec3(v.x * k, v.y, v.z * k)); }
+vec3 crAir(vec3 col, vec3 wp) { vec3 v = wp - uCamPos; float d = length(v), c = max(dot(v, uSunDir) / max(d, 1.0), 0.0), k = 1.0 + AIR_K * smoothstep(200.0, 1600.0, d) * (1.0 - c * c); /* not toward the sun: the air there is gold, and more of it turns a far head to sand */ return shAtmosphere(col, uCamPos + vec3(v.x * k, v.y, v.z * k)); }
 #define shAtmosphere crAir
 `;
 
@@ -50,7 +50,7 @@ vec3 skinAlbedo(float v) { return mix(vec3(0.0080, 0.0115, 0.0190), vec3(0.031, 
 // rough: 0 a clean sheet of water, which keeps every outline; rough skin gathers all of it into one slate tone. far: 0 near by, 1 where a pixel holds most of a metre of skin: there the
 // outlines are dropped as well, or a round tail draws the lit clouds out into long beige streaks like driftwood.
 vec3 mirror(vec3 p, vec3 r, float rough, float far) {
-  float k = 0.05 + 0.34 * rough, up = smoothstep(-k, k, r.y), soft = max(far, smoothstep(0.10, 0.45, rough)), e = mix(0.17, 0.30, soft), ca = dot(r.xz, uSunDir.xz) / (length(uSunDir.xz) * max(length(r.xz), 1e-3)); vec3 c = vec3(0.0), shade = uSH[0] * vec3(0.36, 0.47, 0.68);
+  float k = 0.06 + 0.60 * rough, up = smoothstep(-k, k, r.y), soft = max(far, smoothstep(0.10, 0.45, rough)), e = mix(0.17, 0.30, soft), ca = dot(r.xz, uSunDir.xz) / (length(uSunDir.xz) * max(length(r.xz), 1e-3)); vec3 c = vec3(0.0), shade = uSH[0] * vec3(0.36, 0.47, 0.68);
   if (up > 0.0) { float y = max(r.y, 0.0); vec3 s = shSky(vec3(r.x, y + 0.30 * k, r.z)); vec2 q = r.xz / (y + 0.32);
     float b = textureLod(tHide, vec2(q.x * 0.115 + q.y * 0.06, q.y * 0.19 - q.x * 0.08) + 0.27, 3.0 + 4.0 * soft).z, low = smoothstep(0.42, 0.10, y), in0 = smoothstep(0.47 - e, 0.47 + e, b + 0.10 * low);
     s = mix(s, mix(shade * 1.7, uSunCol * mix(vec3(0.34, 0.41, 0.60), vec3(0.42, 0.48, 0.66), low) * mix(1.0, 0.55, far), smoothstep(0.52 - e, 0.52 + 2.0 * e, b + 0.10 * low) * mix(0.80, 0.30 + 0.70 * (0.5 - 0.5 * ca), low)), in0 * mix(0.85, 1.0, low)); c += up * s; }
@@ -73,9 +73,9 @@ vec3 skinDull(vec3 p, vec3 N, vec3 V, vec3 S, float rough, float hz) {
 // or the whole animal turns to grey cloth.
 vec3 skin(vec3 p, vec3 N, vec3 Nf, vec3 V, vec3 S, float rough, float fr, float hz, float px, float film, float keep, float glint) {
   vec3 M = normalize(mix(N, Nf, film)), r = reflect(-V, M), c = vec3(0.0); float far = smoothstep(0.20, 0.80, px), ro = mix(rough, fr, film);
-  float F = glaze(dot(M, V), mix(mix(0.150, 0.065, far), mix(0.400, 0.160, far), film), mix(mix(0.66, 0.70, far), mix(0.84, 0.85, far), film));
+  float F = glaze(dot(M, V), mix(mix(0.220, 0.065, far), mix(0.620, 0.160, far), film), mix(mix(0.66, 0.48, far), mix(0.84, 0.70, far), film));
   if (dot(S, S) > 1e-5) { c = sunSpec(N, V, uSunDir, rough, 0.020) * vec3(0.30, 0.36, 0.44) * (1.0 - 0.5 * film); if (film * glint > 0.01) c += film * glint * wetSpec(Nf, V, uSunDir, fr) * mix(vec3(1.0), vec3(0.62, 0.64, 0.68), smoothstep(0.04, 0.45, px)); }
-  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), ro, far) * mix(vec3(0.80, 0.87, 1.03), vec3(0.84, 0.91, 1.06), film) * F * hz);
+  return keep * (S * c + mirror(p, normalize(r + M * 0.35 * (1.0 - film)), ro, far) * mix(vec3(0.80, 0.87, 1.03), vec3(0.84, 0.91, 1.06), film) * mix(vec3(0.40, 0.50, 0.74), vec3(1.0), smoothstep(-0.50, 0.25, r.y)) * F * hz); // what lies below is the lit deck, and thrown back at full strength it paints a head seen against the light the colour of sand
 }
 `;
 
