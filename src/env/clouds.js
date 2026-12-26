@@ -115,7 +115,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float open = v0.g;
   float fold = mix(mix(0.56, 0.74, face), 1.0, smoothstep(0.10, 0.85, crease));
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 1.02, 1.24) * (0.18 + 0.78 * open * open) * fold * mix(0.74, 1.18, smoothstep(-0.5, 0.9, facing));
-  amb *= mix(vec3(1.0), mix(vec3(0.98, 1.0, 0.94) * mix(0.58, 1.02, smoothstep(0.05, 0.75, slant + 0.35 * facing)), vec3(4.00, 3.30, 2.10), high), back * (1.0 - smoothstep(-0.05, 0.62, lvl)));   // shaded cloud is modelled by the glow of the sky on the sun's side
+  amb *= mix(vec3(1.0), mix(vec3(0.98, 1.0, 0.94) * mix(0.58, 1.02, smoothstep(0.05, 0.75, slant + 0.35 * facing)), vec3(3.00, 2.50, 1.80), high), back * (1.0 - smoothstep(-0.05, 0.62, lvl)));   // shaded cloud is modelled by the glow of the sky on the sun's side
   // The shaded deck lies open to the whole sky: soft violet-blue crowns, and no dark veins between them. Not toward the sun, where it stands against the glare.
   float airy = smoothstep(480.0, 90.0, p.y) * smoothstep(0.20, 0.45, phases2.x) * smoothstep(1.6, 5.0, tau) * smoothstep(-330.0, -120.0, p.y);
   if (airy > 0.0) amb = mix(amb, max(amb, (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 0.74, 0.82) * mix(0.56, 1.0, smoothstep(0.25, 0.80, crease)) * mix(0.84, 1.10, smoothstep(-0.5, 0.9, facing)) * (0.40 + 0.60 * open)), 0.9 * airy);
