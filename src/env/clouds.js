@@ -42,7 +42,7 @@ ${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}${GLSL_CAST}
 #define ADD { float a = exp(-SV * mix(1.0, 0.50, rag) * (rag < 1.01 ? 1.0 + 1.4 * smoothstep(1000.0, 80.0, t) : 1.0) * dn * dt), k = T * (1.0 - a); S += L * k; tt += t * k; tw += k; T *= a; }   // one more stretch of cloud along the ray
 const float TMAX = 46000.0, SV = 0.21;   // extinction seen by the eye; the baked light volumes use the softer SIGMA
 // Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
-vec4 wk; vec3 jig = vec3(0.0); float taut = 0.0, stand = 0.0, style = 0.0, land = 1.0, lee = 0.0; ${away ? '' : 'const '}float back = 0.0;   // back: 1 when looking away from the sun, 0 toward it and to the side
+vec4 wk; vec3 jig = vec3(0.0); float taut = 0.0, stand = 0.0, style = 0.0, land = 1.0; ${away ? '' : 'const '}float back = 0.0;   // back: 1 when looking away from the sun, 0 toward it and to the side
 float surface(vec3 p, float t, int detail, out float crease, out float w, out float rag) {
   if (detail == 0) wk = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
   vec4 k = wk;   // the light samples just ahead reuse the push found at the point itself
@@ -73,11 +73,10 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
     crease *= mix(1.0, 0.80 + 0.33 * f.r, nearFade);
   }
   if (t > 900.0 && p.y > 20.0 && d < 18.0 && (detail == 0 || (back > 0.0 && detail == 1))) {   // distant towers need the next size down, or their lobes look like clay; most of all with the sun behind us, where no rims draw them
-    vec4 f = textureLod(tLobe, (r.yzx + 40.0 * n.g) / 236.0, max(0.0, log2(t * uPix / 1.85) - 0.6) + float(detail) * 0.5); float g = max(max(back, 0.6), 0.95 * lee) * smoothstep(900.0, 2400.0, t) * smoothstep(20.0, 160.0, p.y);
+    vec4 f = textureLod(tLobe, (r.yzx + 40.0 * n.g) / 236.0, max(0.0, log2(t * uPix / 1.85) - 0.6) + float(detail) * 0.5); float g = max(back, 0.6) * smoothstep(900.0, 2400.0, t) * smoothstep(20.0, 160.0, p.y);
     g *= smoothstep(0.34, 0.66, n.r); d -= g * mix(20.0, 28.0, back) * mix(f.r - 0.60, (f.g - 0.5) * 1.3, 0.25 + 0.5 * soft); crease *= mix(1.0, clamp(0.80 + 0.32 * f.r, 0.0, 1.1), g);   // crisp on the crowns, smooth passages between them
   }
   w = mix(4.0, 26.0, soft * soft) * (1.0 - 0.35 * back) + t * uPix * 0.8;
-  w *= 1.0 + lee * (1.0 - back) * smoothstep(900.0, 2400.0, t) * smoothstep(20.0, 90.0, p.y) * (0.5 + 1.5 * smoothstep(300.0, 60.0, p.y));   // towers seen from the side or the lee: the outline frays, most at the foot. lee is 0 in the view into the sun, which stays as it was
   if (style > 0.9 && D < 46.0) { float x = smoothstep(0.9, 1.0, style); d += 7.0 * x; w += 14.0 * x; soft += 0.35 * x; }
   float close = 1.0 - smoothstep(80.0, 1000.0, t); w *= 1.0 - 0.5 * close * step(soft, 1.0);
   if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + 0.35 * churn); d = max(d, c); }   // the hole the body leaves
@@ -116,8 +115,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float open = v0.g;
   float fold = mix(mix(0.56, 0.74, face), 1.0, smoothstep(0.10, 0.85, crease));
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 1.02, 1.24) * (0.18 + 0.78 * open * open) * fold * mix(0.74, 1.18, smoothstep(-0.5, 0.9, facing));
-  amb *= mix(vec3(1.0), mix(vec3(0.98, 1.0, 0.94) * mix(0.58, 1.02, smoothstep(0.05, 0.75, slant + 0.35 * facing)), vec3(3.00, 2.50, 1.80), high), back * (1.0 - smoothstep(-0.05, 0.62, lvl)));
-  amb *= mix(vec3(1.0), vec3(4.00, 3.00, 1.80), lee * (1.0 - back) * smoothstep(30.0, 240.0, p.y) * (1.0 - smoothstep(-0.05, 0.62, lvl)));   // the same from the side: the photo's shade is #4e5f6f, a quarter of the lit side, not navy   // shaded cloud is modelled by the glow of the sky on the sun's side
+  amb *= mix(vec3(1.0), mix(vec3(0.98, 1.0, 0.94) * mix(0.58, 1.02, smoothstep(0.05, 0.75, slant + 0.35 * facing)), vec3(3.00, 2.50, 1.80), high), back * (1.0 - smoothstep(-0.05, 0.62, lvl)));   // shaded cloud is modelled by the glow of the sky on the sun's side
   // The shaded deck lies open to the whole sky: soft violet-blue crowns, and no dark veins between them. Not toward the sun, where it stands against the glare.
   float airy = smoothstep(480.0, 90.0, p.y) * smoothstep(0.20, 0.45, phases2.x) * smoothstep(1.6, 5.0, tau) * smoothstep(-330.0, -120.0, p.y);
   if (airy > 0.0) amb = mix(amb, max(amb, (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 0.74, 0.82) * mix(0.56, 1.0, smoothstep(0.25, 0.80, crease)) * mix(0.84, 1.10, smoothstep(-0.5, 0.9, facing)) * (0.40 + 0.60 * open)), 0.9 * airy);
@@ -187,7 +185,7 @@ void main() {
   bool hid = false; if (z < 1.0) { vec2 b = 16.0 / vec2(textureSize(tDepth, 0)); hid = max(max(textureLod(tDepth, uv + b, 0.0).r, textureLod(tDepth, uv - b, 0.0).r), max(textureLod(tDepth, uv + vec2(b.x, -b.y), 0.0).r, textureLod(tDepth, uv + vec2(-b.x, b.y), 0.0).r)) < 1.0; }
   float mu = dot(rd, uSunDir);
   phases = 3.14159265 * vec3(min(0.66 * hg(mu, 0.82), 1.5) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
-  phases2 = vec3(smoothstep(0.8, -0.7, mu)); ${away ? 'back = smoothstep(0.10, -0.55, mu);' : ''} lee = smoothstep(0.55, 0.05, mu);
+  phases2 = vec3(smoothstep(0.8, -0.7, mu)); ${away ? 'back = smoothstep(0.10, -0.55, mu);' : ''}
   float t = 0.0, tEnd = TMAX;
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${TOP} - ro.y) / rd.y));
   if (ro.y > ${TOP} && rd.y < 0.0) t = (${TOP} - ro.y) / rd.y;
