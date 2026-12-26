@@ -71,18 +71,9 @@ const LONG = 250; // ms. Past this the page was away or the computer stalled: go
 // Safari shows a page inside another page at 20 to 30 pictures a second until it is clicked. That says nothing about the graphics card.
 const HELD = self !== top && 'GestureEvent' in window;
 const times = []; let running = false, lost = false, last = 0, due = 0;
-// A screen faster than 60 Hz (120 on many laptops and phones). A picture takes 12 to 15 ms to draw, more than one tick of such a
-// screen, so pictures drawn on every tick land on uneven ticks and the flight stutters. Draw on every n-th tick instead, n chosen
-// so that the pace is near 60, and step the game by exactly n ticks so that timer noise does not reach the motion.
-const ticks = []; let tick = 1000 / 60, seenTick = 0;
-function beat(now) {
-  if (seenTick && now > seenTick) { ticks.push(now - seenTick); if (ticks.length > 90) ticks.shift(); if (ticks.length >= 20) tick = Math.max(4, Math.min(1000 / 50, [...ticks].sort((a, b) => a - b)[ticks.length >> 2])); }
-  seenTick = now; return Math.max(1, Math.round(1000 / 60 / tick));
-}
 function loop(now) {
   if (!running) return; due = requestAnimationFrame(loop); if (last && now <= last) return; // switched off and on within one frame
-  const every = TEST ? 1 : beat(now); if (last && every > 1 && now - last < (every - 0.5) * tick) return; // not this tick
-  let raw = last ? now - last : 16.7; if (!TEST && last) { const whole = Math.round(raw / tick); if (whole >= 1 && whole <= 4 && Math.abs(raw - whole * tick) < 0.35 * tick) raw = whole * tick; } const gap = !last || raw > LONG; last = now; if (gap) { raw = 16.7; if (times.length) pace.restart(); }
+  let raw = last ? now - last : 16.7; const gap = !last || raw > LONG; last = now; if (gap) { raw = 16.7; if (times.length) pace.restart(); }
   times.push(raw); if (times.length > 240) times.shift();
   if (devicePixelRatio !== seenRatio && !sizeDue) sizeDue = now;
   const calm = ctx.director.phase !== 'breach' && ctx.director.next - ctx.time > 4; if (!(HELD && !ctx.game.started) && pace.frame(raw, calm)) paced();
@@ -91,7 +82,7 @@ function loop(now) {
 }
 const run = on => { on = on && !lost; if (on === running) return; running = on; last = 0; cancelAnimationFrame(due); if (on) { pace.restart(); due = requestAnimationFrame(loop); } };
 function paced() { resize(); const next = pace.advice(quality); if (next || pace.done) remember(next); if (pace.done && pace.is30) remember30(); const e = new Event('quality'); e.scale = pace.scale; ctx.events.dispatchEvent(e); }
-document.addEventListener('visibilitychange', () => { last = 0; seenTick = 0; });
+document.addEventListener('visibilitychange', () => { last = 0; });
 // The player's own choice of quality ends the automatic one. The level itself starts with the next page load, the full number of pixels at once.
 ctx.events.addEventListener('settings', e => { if (e.key !== 'quality') return; const was = pace.scale; remember(null); pace.on = auto(); pace.reset(); if (pace.scale === was) return; if (running) sizeDue = 1; else { resize(); draw(); } });
 // A lost graphics card takes every baked texture with it: stop, let the interface say so and offer a reload.

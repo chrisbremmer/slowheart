@@ -257,7 +257,7 @@ export class Ui {
         if (clear && !(x.env.blocked?.(cam.position, P) > 0.7)) { P.applyMatrix4(this.view); seen = P.z < -1 && Math.abs(P.x * e[0]) < 0.9 * -P.z && Math.abs(P.y * e[5]) < 0.84 * -P.z; sAt = s; sz = -P.z; }
       }
       // In view, but small (the head leaving the cloud on a phone is 45 px of dark on dark): a ring round it for its first seconds in the open.
-      this.sight = seen ? this.sight + dt : 0; ring = seen && f.hide >= CLOSE && this.sight < FRESH ? Math.max(GIRTH, tall) * e[5] * H / 2 / sz : 0; if (ring >= SMALL) ring = 0;
+      this.sight = seen ? this.sight + dt : 0; ring = seen && f.hide >= CLOSE && this.sight < FRESH ? Math.max(GIRTH, tall) * e[5] * H / 2 / sz : 0; if (ring >= SMALL) ring = 0; this.ringZ = sz;
       if (!ring && (seen || f.hide < CLOSE)) { this.hush(L); return this.beside(c, f, e, W, H); }
       if (ring) { tx = sp._row(sAt, 0, 0); ty = sp._row(sAt, 0, 1); tz = sp._row(sAt, 0, 2); hid = false; }
       else { tx = sp._row(at, 0, 0); tz = sp._row(at, 0, 2); hid = open === 1e9; ty = hid ? Math.min(x.env.cloudHeight(tx, tz) || 0, 140) : best; }
@@ -281,7 +281,7 @@ export class Ui {
       if (spot) { const shut = this.free(px, py, 96, 26, 58, true, false, mx, my, W, H); if (shut || Math.abs(this.fy - y0) > 70) spot = false; else py = this.fy; }
       if (!spot && this.free(x0, y0, side ? wide : 44, side ? 28 : 60, side ? 28 : 60, side, true, mx, my, W, H)) { this.hush(L); return this.beside(c, f, e, W, H); }   // no room on a small screen full of other things: none, rather than one lying on them
       if (!spot) { px = this.fx; py = this.fy; }
-      const a = out ? Math.atan2(dy, dx) : spot ? 0 : Math.atan2(y0 - py, x0 - px), text = Math.round(far / 10) * 10 + ' m', turn = Math.abs(dx) * H < Math.abs(dy) * W * 0.6 ? '' : dx > 0 ? 'right' : 'left', way = spot ? (ring ? 'in the open' : called ? 'rising here' : 'under the cloud') : '', lone = spot && ring ? Math.round(Math.max(Math.min(ring, GIRTH * e[5] * H / 2 / sz) * 1.3, 44)) : 0;
+      const a = out ? Math.atan2(dy, dx) : spot ? 0 : Math.atan2(y0 - py, x0 - px), text = Math.round(far / 10) * 10 + ' m', turn = Math.abs(dx) * H < Math.abs(dy) * W * 0.6 ? '' : dx > 0 ? 'right' : 'left', way = spot ? (ring ? 'in the open' : called ? 'rising here' : 'under the cloud') : '', lone = spot && ring ? Math.round(Math.max(Math.min(ring, GIRTH * e[5] * H / 2 / (this.ringZ || 1)) * 1.3, 44)) : 0;
       if (lone !== L.size && !(lone && L.size && Math.abs(lone - L.size) < 3)) { L.size = lone; this.lead.classList.toggle('open', !!lone); if (lone) this.lead.style.setProperty('--s', lone + 'px'); else this.lead.style.removeProperty('--s'); }
       const loud = urgent && !spot, edge = loud ? turn : ''; if (loud !== L.urgent) { L.urgent = loud; this.lead.classList.toggle('urgent', loud); }
       if (edge !== L.edge) { L.edge = edge; this.edge.hidden = !edge; if (edge) this.edge.className = edge; }
