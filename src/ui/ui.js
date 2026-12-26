@@ -3,14 +3,20 @@
 import { loadSettings, saveSettings } from './settings.js';
 import { Dissolve } from './dissolve.js';
 import { PadMenu } from './pad.js';
+import { Matrix4, Vector3 } from 'three';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const JUMPS = ['glide', 'shape', 'breach-start', 'breach-apex', 'breach-fall', 'after'];
 // What the hands are on decides the hint. ctx.input.device names the last one used.
 const HOLD = { mouse: 'Hold the left button to boost', keys: 'Hold Shift to boost', touch: 'Hold the right side to boost', pad: 'Hold A to boost' };
-const CHARGE = 'It fills slowly by itself, and much faster close over the cloud tops or close by the creature. Hitting the creature spills some.';
-const REFILL = 'Skim the cloud tops to fill it faster', LOW = 0.2; // shown while there is less boost than this, until the player has filled it once, and for a while after a press that did nothing
+// Nothing fills by itself (charge() in the flight): only within 26 m of the cloud tops or 45 m of the hide, and far more the nearer.
+const CHARGE = 'It fills only while you skim: within about 25 m of the cloud tops or close by the creature, and faster the nearer you fly. A hard hit on the creature spills some.';
+const REFILL = 'Empty. Skim the cloud tops to fill it', LOW = 0.2; // said for STAND seconds once there is less boost than this, until the player has filled it once, and again after a press that did nothing
+const LOWER = 'Lower: it fills close over the tops', DAB = 'Dip lower still to fill it faster', ON_TITLE = 'Skim the cloud tops to fill it.'; // for a player who is on the way down, or rides the cushion of air over the deck, where it hardly fills
+const STAND = 7, PAYS = 26, TRYING = 60;   // seconds; metres over the cloud tops: where filling begins, and from where a player low on boost is taken to be looking for it
+const HINTED = 'Something vast moves under the cloud. The brass mark shows where.', HIT = 'Close by the creature the boost fills fast. A hard hit spills it.';
+const CLOSE = 120, PAID = 45, HOT = 14;   // metres to the hide or a fin: the arc beside the glider appears, turns brass where the boost fills, and red where a touch is a breath away
 const SKIMMED = 0.4;  // of FAST: less is not worth a word
 const WORTH = 0.05;   // boost a second from skimming itself. What the air gives alone is neither called filling nor does it teach how to fill
 const CONTROLS = {
@@ -30,7 +36,7 @@ export class Ui {
   constructor(ctx) {
     this.ctx = ctx; ctx.settings ||= loadSettings();
     this.builtQuality = ctx.settings.quality;   // ctx.quality is settled in main.js, before any part is made
-    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = this.knowsFill = false; this.gained = 0; this.spills = 0; this.spilled = 0; this.cue = 0; this.cued = -1; this.silent = 0; this.denied = 0; this.noteLeft = 0;
+    this.seen = { speed: -1, boost: -1, rate: -1, word: '' }; this.rate = 0; this.lastBoost = 0; this.slow = 0; this.flow = 0; this.usedBoost = this.knowsFill = false; this.gained = 0; this.spills = 0; this.spilled = 0; this.cue = 0; this.cued = -1; this.silent = 0; this.denied = 0; this.noteLeft = 0; this.emptied = 0; this.told = this.warned = false;
     this.frames = new Float32Array(90); this.frameAt = 0; this.lastNow = 0;
     this.touch = matchMedia('(pointer: coarse)').matches; this.phone = this.touch && Math.min(screen.width, screen.height) < 600; this.hasPad = false; this.calm = matchMedia('(prefers-reduced-motion: reduce)');
   }
@@ -58,7 +64,7 @@ export class Ui {
 
   build() {
     const { game, events, renderer } = this.ctx;
-    this.cut = new Dissolve(this.ctx); this.pad = new PadMenu(this); this.buildTitle(); this.buildReadout(); this.buildPause(); this.buildNumbers();
+    this.cut = new Dissolve(this.ctx); this.pad = new PadMenu(this); this.buildTitle(); this.buildReadout(); this.buildLead(); this.buildPause(); this.buildNumbers();
     this.applySound();
     events.addEventListener('start', () => this.onStart());
     events.addEventListener('restart', () => { this.cued = -1; this.lastBoost = this.ctx.flight.boost; this.rate = 0; });
@@ -76,7 +82,7 @@ export class Ui {
     const again = () => { if (!game.paused) return; const idle = !settle; settle = 40; if (idle) requestAnimationFrame(redraw); };
     addEventListener('resize', again); events.addEventListener('settings', e => { if (e.key === 'quality') again(); });
     renderer.domElement.addEventListener('webglcontextlost', () => {
-      this.hidePanel(); window.SH?.run(false); this.hud.hidden = this.dusk.hidden = this.aim.hidden = true; this.stop.hidden = true; this.numbers.hidden = true; this.say(''); this.menu.hidden = true;
+      this.hidePanel(); window.SH?.run(false); this.hud.hidden = this.dusk.hidden = this.aim.hidden = this.lead.hidden = this.near.hidden = true; this.stop.hidden = true; this.numbers.hidden = true; this.say(''); this.menu.hidden = true;
       window.shBoot.fail('The graphics card let go of the game.', 'This can happen when the computer sleeps or another program needs the card. Reloading brings the sky back.', true);
     });
   }
@@ -116,7 +122,7 @@ export class Ui {
   writeControls() {
     const h = this.hands(), k = h === 'keys' ? 'mouse' : h; if (this.shown === k) return; this.shown = k; this.go.textContent = START[k];
     // The title says how to fill it in a few words, the panel in full.
-    for (const [list, fill] of [[this.steer, REFILL + '.'], [this.help, CHARGE]]) list?.replaceChildren(...CONTROLS[k].map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: a === 'Boost' ? b + '. ' + fill : b }))));
+    for (const [list, fill] of [[this.steer, ON_TITLE], [this.help, CHARGE]]) list?.replaceChildren(...CONTROLS[k].map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: a === 'Boost' ? b + '. ' + fill : b }))));
   }
 
   // ---- gamepad in the menus ----
@@ -158,7 +164,7 @@ export class Ui {
     if (Math.abs(m.px - a.x) + Math.abs(m.py - a.y) > 0.2 || a.x !== a.x) { a.x = m.px; a.y = m.py; this.ring.style.transform = 'translate(' + a.x.toFixed(1) + 'px,' + a.y.toFixed(1) + 'px)'; }
     if (Math.abs(m.ax - a.ax) + Math.abs(m.ay - a.ay) > 0.2 || a.ax !== a.ax) { a.ax = m.ax; a.ay = m.ay; this.dot.style.transform = 'translate(' + a.ax.toFixed(1) + 'px,' + a.ay.toFixed(1) + 'px)'; }
   }
-  say(text, seconds = 2.5) { this.asking = false; this.note.textContent = text; this.noteLeft = seconds; this.note.classList.toggle('on', !!text); }
+  say(text, seconds = 2.5) { this.asking = false; this.boxAge = 0; this.note.textContent = text; this.noteLeft = seconds; this.note.classList.toggle('on', !!text); }
 
   // Once a visit, some seconds long, and gone as soon as there is sound.
   askForSound(dt) {
@@ -189,13 +195,96 @@ export class Ui {
     if (this.rate > 0.03 && !this.calm.matches) { this.flow = (this.flow + dt * (20 + 130 * this.rate)) % 40; this.stream.style.transform = 'translateX(' + (this.flow - 40).toFixed(1) + 'px)'; }
     if (this.burning !== f.boosting) { this.burning = f.boosting; this.rule.classList.toggle('burning', f.boosting); }
     const t = this.ctx.input.touch, held = !!t?.active;   // the stick that appears under a thumb
-    if (held === this.stick.hidden) this.stick.hidden = !held;
+    if (held === this.stick.hidden) { this.stick.hidden = !held; this.boxAge = 0; }
     if (held) { this.stick.style.transform = 'translate(' + t.ox.toFixed(1) + 'px,' + t.oy.toFixed(1) + 'px)'; this.thumb.style.transform = 'translate(' + (t.tx - t.ox).toFixed(1) + 'px,' + (t.ty - t.oy).toFixed(1) + 'px)'; }
     const auto = this.ctx.autoplay; this.teach(dt, t, held, auto);
-    const low = f.boost < LOW && !f.boosting; if (low !== this.low) { this.low = low; this.rule.classList.toggle('low', low); }
+    const low = f.boost < LOW && !f.boosting; if (low !== this.low) { this.low = low; this.rule.classList.toggle('low', low); if (low) this.emptied = STAND; } else if (this.emptied > 0 && !auto) this.emptied -= dt;
+    const over = f.skimKind === 'cloud' ? f.skim : Infinity;   // metres over the tops, when they are what is nearest
     if (low && !auto && this.ctx.input.state.boost) this.denied = 2.5; else if (this.denied > 0) this.denied -= dt; // held on an empty bar: say why nothing happens, long enough to be read
-    const word = f.boosting ? '' : this.spilled > 0 && !auto ? 'Too hard, boost spilled' : f.boost > 0.985 ? 'Boost full' : skim && this.rate > SKIMMED ? 'Filling' : auto ? '' : this.denied > 0 || (this.usedBoost && !this.knowsFill && low) ? REFILL : this.usedBoost || !this.where.hidden ? '' : this.hint(); // how to boost stays until it has been done once
+    const word = f.boosting ? '' : this.spilled > 0 && !auto ? 'Too hard, boost spilled' : f.boost > 0.985 ? 'Boost full' : skim && this.rate > SKIMMED ? 'Filling' : auto ? '' : this.denied > 0 || (this.usedBoost && !this.knowsFill && low && (this.emptied > 0 || over < TRYING)) ? (over < PAYS ? DAB : over < TRYING ? LOWER : REFILL) : this.usedBoost || !this.where.hidden ? '' : this.hint(); // how to boost stays until it has been done once
     if (word !== s.word) { s.word = word; if (word) this.word.textContent = word; this.word.classList.toggle('on', !!word); }
+    this.point(dt, auto);
+  }
+
+  // ---- where the creature is ----
+  // An arrow at the edge of the picture while the creature is out of it, a ring over the place while cloud hides it, nothing while it is in plain view.
+  // And beside the glider an arc on the side of the nearest hide or fin, from CLOSE metres in. Both are worked out from the spine and the camera.
+  buildLead() {
+    this.leadText = el('span'); this.lead = el('div', { id: 'lead', hidden: true, ariaHidden: 'true' }, el('i'), this.leadText);
+    this.nearText = el('span'); this.near = el('div', { id: 'near', hidden: true, ariaHidden: 'true' }, el('i'), this.nearText);
+    document.body.append(this.lead, this.near);
+    this.P = new Vector3(); this.G = new Vector3(); this.view = new Matrix4(); this.boxes = new Float32Array(36); this.boxN = 0; this.boxAge = 0;
+    this.led = { x: NaN, y: NaN, a: NaN, text: '', spot: null, way: '' }; this.neared = { x: NaN, y: NaN, a: NaN, text: '', tone: '', dim: -1 };
+  }
+  // What the arrow must keep off: read twice a second, never in between.
+  fences() {
+    const B = this.boxes; let n = 0; const put = e => { if (!e || n >= 8) return; const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return; B[n * 4] = r.left; B[n * 4 + 1] = r.top; B[n * 4 + 2] = r.right; B[n * 4 + 3] = r.bottom; n++; };
+    put(this.hud); { const w = this.word, r = w.getBoundingClientRect(); if (n < 8 && r.width > 2) { B[n * 4] = r.left; B[n * 4 + 1] = r.top; B[n * 4 + 2] = r.left + Math.max(w.scrollWidth, r.width); B[n * 4 + 3] = r.top + Math.max(w.scrollHeight, r.height); n++; } }   // the words under the bar may be longer than the bar, shown or not
+    if (this.note.classList.contains('on')) put(this.note); put(this.stop); put(this.numbers); put(this.where.children[0]); put(this.where.children[1]); if (!this.stick.hidden) put(this.stick); this.boxN = n;
+  }
+  // The free place nearest to (px, py) for something that takes hw to each side, hu up and hd down: first along one way, then along the other.
+  // Left in fx, fy; true if none was found.
+  free(px, py, hw, hu, hd, upDown, both, mx, my, W, H) {
+    const B = this.boxes, x0 = px, y0 = py; let hit = false;
+    for (let pass = 0; pass < (both ? 6 : 3); pass++) { const along = upDown === pass < 3; hit = false; if (pass === 3) { px = x0; py = y0; }
+      for (let j = 0; j <= this.boxN; j++) { const l = B[j * 4] - hw, t = B[j * 4 + 1] - hd, r = B[j * 4 + 2] + hw, b = B[j * 4 + 3] + hu; if (px <= l || px >= r || py <= t || py >= b) continue; hit = true;
+        if (along) { const up = t >= my, down = b <= H - my; py = up && (!down || py - t < b - py) ? t : down ? b : py; } else { const left = l >= mx, right = r <= W - mx; px = left && (!right || px - l < r - px) ? l : right ? r : px; } }
+      if (!hit) break; }
+    this.fx = px; this.fy = py; return hit;
+  }
+  point(dt, auto) {
+    const x = this.ctx, f = x.flight, c = x.creature, sp = c.spine, d = x.director, cam = x.camera, P = this.P, G = this.G, W = innerWidth, H = innerHeight, L = this.led, N = this.neared;
+    if (auto || !sp) { if (!this.lead.hidden) this.lead.hidden = true; if (!this.near.hidden) this.near.hidden = true; return; }
+    if ((this.boxAge -= dt) <= 0) { this.boxAge = 0.5; this.fences(); }
+    cam.updateMatrixWorld(); this.view.copy(cam.matrixWorld).invert(); const e = cam.projectionMatrix.elements;
+    // Where: the place the called leap will break the cloud, once the animal has settled on one; else the highest of nine places along the body.
+    const m = c.motion, called = d.since >= 0 && !m?.pending && m?.arch && d.rising() === d.rising(); let tx, ty, tz, hid = true;
+    if (called) { const k = Math.round(m.arch.E) & (m.px.length - 1); tx = m.px[k]; tz = m.pz[k]; ty = Math.min(x.env.cloudHeight(tx, tz) || 0, 140); }
+    else {
+      // Nine places along the body. One of them in the picture, clear of the deck and of towers: the animal is in plain view and needs no mark.
+      // Else the mark goes to the nearest place that is in the open, and if all are under, to the highest.
+      let best = -1e9, at = 0.02, open = 1e9, seen = false; for (let i = 0; i < 9 && !seen; i++) {
+        const s = 0.02 + i * 0.11, y = sp._row(s, 0, 1); P.set(sp._row(s, 0, 0), y, sp._row(s, 0, 2)); const clear = y > Math.min(x.env.cloudHeight(P.x, P.z) || 0, 140) + 25, r = P.distanceTo(f.pos);   // the deck, not a tower beside the body, as the director reads it
+        if (clear ? r < open : open === 1e9 && y > best) { at = s; best = y; if (clear) open = r; }
+        if (clear && !(x.env.blocked?.(cam.position, P) > 0.7)) { P.applyMatrix4(this.view); seen = P.z < -1 && Math.abs(P.x * e[0]) < 0.9 * -P.z && Math.abs(P.y * e[5]) < 0.84 * -P.z; }
+      }
+      if (seen || f.hide < CLOSE) { if (!this.lead.hidden) { this.lead.hidden = true; L.x = NaN; } return this.beside(c, f, e, W, H); }
+      tx = sp._row(at, 0, 0); tz = sp._row(at, 0, 2); hid = open === 1e9; ty = hid ? Math.min(x.env.cloudHeight(tx, tz) || 0, 140) : best;
+    }
+    P.set(tx, ty, tz); const far = P.distanceTo(f.pos); if (!hid && x.env.blocked?.(cam.position, P) > 0.7) hid = true; P.applyMatrix4(this.view);
+    let nx, ny, out = true; if (P.z < -1) { nx = P.x * e[0] / -P.z; ny = P.y * e[5] / -P.z; out = Math.abs(nx) > 0.9 || Math.abs(ny) > 0.84; } else { const l = Math.hypot(P.x, P.y); nx = l > 1 ? P.x / l * 9 : 0; ny = l > 1 ? P.y / l * 9 : -9; }
+    const show = out || hid; if (show === this.lead.hidden) { this.lead.hidden = !show; L.x = NaN; }
+    if (show) {
+      const dx = nx * W / 2, dy = -ny * H / 2, mx = Math.min(Math.max(0.05 * W, 40), 96), my = Math.min(Math.max(0.08 * H, 40), 96);
+      const k = out ? Math.min((W / 2 - mx) / Math.max(Math.abs(dx), 1e-3), (H / 2 - my) / Math.max(Math.abs(dy), 1e-3)) : 1, side = (W / 2 - mx) / Math.max(Math.abs(dx), 1e-3) < (H / 2 - my) / Math.max(Math.abs(dy), 1e-3);
+      let px = W / 2 + dx * k, py = H / 2 + dy * k; if (!out) { px = Math.min(Math.max(px, 74), W - 74); py = Math.min(Math.max(py, 40), H - 64); }
+      // Off the readout, the notice, the buttons. A ring moves up or down a little; one that cannot stand near its place becomes an arrow
+      // beside whatever covers the place, pointing at it.
+      { const B = this.boxes, n = this.boxN * 4, G = this.G.copy(f.pos).applyMatrix4(this.view), z = Math.min(G.z, -1), gx = W / 2 + G.x * e[0] / -z * W / 2, gy = H / 2 - G.y * e[5] / -z * H / 2; B[n] = gx - 0.08 * W; B[n + 1] = gy - 0.035 * W; B[n + 2] = gx + 0.08 * W; B[n + 3] = gy + 0.035 * W; }   // the glider itself, after the eight of the page
+      const x0 = px, y0 = py; let spot = !out;
+      if (spot) { const shut = this.free(px, py, 96, 26, 58, true, false, mx, my, W, H); if (shut || Math.abs(this.fy - y0) > 70) spot = false; else py = this.fy; }
+      if (!spot && this.free(x0, y0, side ? 104 : 44, side ? 28 : 60, side ? 28 : 60, side, true, mx, my, W, H)) { this.lead.hidden = true; L.x = NaN; return this.beside(c, f, e, W, H); }   // no room on a small screen full of other things: none, rather than one lying on them
+      if (!spot) { px = this.fx; py = this.fy; }
+      const a = out ? Math.atan2(dy, dx) : spot ? 0 : Math.atan2(y0 - py, x0 - px), text = Math.round(far / 10) * 10 + ' m', way = spot ? (called ? 'rising here' : 'under the cloud') : '';
+      if (L.x !== L.x || Math.abs(px - L.x) + Math.abs(py - L.y) > 20) { L.x = px; L.y = py; } else { const g = 1 - Math.exp(-dt * 14); L.x += (px - L.x) * g; L.y += (py - L.y) * g; }
+      this.lead.style.transform = 'translate(' + L.x.toFixed(1) + 'px,' + L.y.toFixed(1) + 'px)';
+      if (spot !== L.spot) { L.spot = spot; this.lead.classList.toggle('spot', spot); L.a = NaN; }
+      if (!spot && !(Math.abs(a - L.a) < 0.01)) { L.a = a; const s = this.lead.style; s.setProperty('--a', a.toFixed(3) + 'rad'); s.setProperty('--lx', (-Math.cos(a)).toFixed(3)); s.setProperty('--ly', (-Math.sin(a)).toFixed(3)); }
+      if (text !== L.text || way !== L.way) { L.text = text; L.way = way; this.leadText.textContent = way ? text + ', ' + way : text; }
+    }
+    if (!this.told && !this.lead.hidden && x.time > 3 && d.since < 0 && this.noteLeft <= 0) { this.told = true; this.say(HINTED, 7); }
+    this.beside(c, f, e, W, H);
+  }
+  // Danger: the hide and the fins are solid. The flight knows the nearest place on them; without its word the creature is asked.
+  beside(c, f, e, W, H) {
+    const P = this.P, G = this.G, N = this.neared, gap = f.hide, on = gap < CLOSE; if (on === this.near.hidden) { this.near.hidden = !on; N.x = NaN; } if (!on) return;
+    if (!this.warned) { this.warned = true; this.say(HIT, 7); }
+    const n = f.body?.hide?.normal || c.project(f.pos).normal; G.copy(f.pos).applyMatrix4(this.view); P.copy(f.pos).addScaledVector(n, -Math.max(gap, 1)).applyMatrix4(this.view);
+    const a = Math.atan2(-(P.y - G.y), P.x - G.x), gz = Math.min(G.z, -1), gx = W / 2 + G.x * e[0] / -gz * W / 2, gy = H / 2 - G.y * e[5] / -gz * H / 2;
+    const tone = gap < HOT ? 'hot' : gap < PAID ? 'paid' : '', dim = Math.round(Math.min(1, (CLOSE - gap) / (CLOSE - PAID)) * 20), text = Math.max(0, Math.round(gap)) + ' m';
+    if (!(Math.abs(gx - N.x) + Math.abs(gy - N.y) < 0.3)) { N.x = gx; N.y = gy; this.near.style.transform = 'translate(' + gx.toFixed(1) + 'px,' + gy.toFixed(1) + 'px)'; }
+    if (!(Math.abs(a - N.a) < 0.01)) { N.a = a; const s = this.near.style; s.setProperty('--a', a.toFixed(3) + 'rad'); s.setProperty('--lx', Math.cos(a).toFixed(3)); s.setProperty('--ly', Math.sin(a).toFixed(3)); }
+    if (tone !== N.tone) { N.tone = tone; this.near.className = tone; } if (dim !== N.dim) { N.dim = dim; this.near.style.opacity = (0.35 + 0.65 * dim / 20).toFixed(2); } if (text !== N.text) { N.text = text; this.nearText.textContent = text; }
   }
 
   // A touch is not yet steering: the first circle goes for good once the stick has been held over for half a second in all. While a thumb is
@@ -223,7 +312,7 @@ export class Ui {
     this.numbers = el('aside', { id: 'numbers', hidden: true, ariaLabel: 'Numbers' }, dl, el('p', { className: 'keys', textContent: 'Keys 1 to 6 jump ahead, O autopilot, F closes this.' }));
     document.body.append(this.numbers);
   }
-  showNumbers(on) { this.numbers.hidden = !on; this.slow = 0; if (on) this.writeNumbers(); }
+  showNumbers(on) { this.boxAge = 0; this.numbers.hidden = !on; document.body.classList.toggle('figs', on); this.slow = 0; if (on) this.writeNumbers(); }
   writeNumbers() {
     const c = this.cells, x = this.ctx, f = x.flight, p = f.pos, r = Math.round; let sum = 0, n = 0, worst = 0;
     for (const m of this.frames) if (m) { sum += m; n++; if (m > worst) worst = m; }
@@ -265,12 +354,14 @@ export class Ui {
     // Keys pressed in the panel belong to the panel: the flight controls would swallow the arrows and the space bar.
     this.pause.addEventListener('keydown', e => { e.stopPropagation(); if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; if (e.code === 'KeyP') this.leave(); else if (e.code === 'KeyR') this.restart(); });
     document.body.append(this.pause);
+    // A short screen cuts the sheet: a fade and an arrow at its foot for as long as more is below.
+    const sheet = this.pause.firstChild, more = () => sheet.classList.toggle('more', sheet.scrollTop + sheet.clientHeight < sheet.scrollHeight - 12); sheet.addEventListener('scroll', more, { passive: true }); addEventListener('resize', more); this.more = more; addEventListener('resize', () => { this.boxAge = 0; });
   }
   // The same panel serves the title, where the flight behind it goes on, and the pause, where nothing else runs.
   showPanel() {
     if (this.pause.open) return; const on = this.ctx.game.paused; if (document.pointerLockElement) document.exitPointerLock();
     this.head.textContent = on ? 'Paused' : 'Settings'; this.resume.textContent = on ? 'Resume' : 'Close'; this.again.hidden = !on; this.figures.checked = !this.numbers.hidden;
-    this.shown = ''; this.writeControls(); this.pad.clear(); document.body.classList.add('panel'); this.pause.showModal(); this.resume.focus();
+    this.shown = ''; this.writeControls(); this.pad.clear(); document.body.classList.add('panel'); this.pause.showModal(); this.resume.focus(); this.more();
     const watch = () => { if (this.pause.open) { this.pad.poll(false); requestAnimationFrame(watch); } }; requestAnimationFrame(watch);
   }
   hidePanel() { if (!this.pause.open) return; this.pause.close(); document.body.classList.remove('panel'); this.pad.clear(); document.activeElement?.blur?.(); }
