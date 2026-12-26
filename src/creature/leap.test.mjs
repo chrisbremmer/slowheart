@@ -34,7 +34,7 @@ function blocked(a, x, y, z, r) { // cloud between the lens and the skin: about 
 export function fly(hands, fps = 60, until = 75) {
   const ctx = { time: 0, autoplay: !hands, settings: { reducedShake: false }, camera: new THREE.PerspectiveCamera(58, 16 / 9, 1, 40000), events: new EventTarget(), env, input: { state: { x: 0, y: 0, boost: false, tether: false } } }, spine = new Spine(), f = Spine.makeFrame();
   ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const motion = new Motion(spine, ctx.director.pilot.view), D = spine.data, out = { call: NaN, burst: NaN, dist: NaN, far: 0, headFar: 0, inView: 0, clear: 0, near: 1e9, jump: 0, end: NaN, sees: 0 };
-  ctx.creature = { spine, motion, breach(a, b) { out.call = ctx.time; motion.breach(a, b); ctx.events.dispatchEvent(new Event('breach')); }, project(a) { const s = spine.nearest(a); spine.frame(s, f); const n = a.clone().sub(f.pos), l = n.length() || 1; n.divideScalar(l); return { distance: l - R(s), s, theta: 0, normal: n, velocity: f.vel.clone() }; } };
+  ctx.creature = { spine, motion, breach(a, b) { out.call = ctx.time; motion.breach(a, b); ctx.events.dispatchEvent(new Event('breach')); }, project(a) { const s = spine.nearest(a); spine.frame(s, f); const n = a.clone().sub(f.pos), l = n.length() || 1; n.divideScalar(l); return { distance: l - R(s), s, theta: Math.atan2(n.dot(f.right), n.dot(f.up)), normal: n, velocity: f.vel.clone() }; } };
   const F = ctx.flight = new Flight(ctx); ctx.autopilot.reset(); ctx.director.reset(); motion.reset(); F.reset();
   const n = Math.max(1, Math.ceil(120 / fps - 1e-6)), h = 1 / fps / n, cam = ctx.camera; let samples = 0, was = null, inS = 0, clS = 0, seesS = 0;
   for (let i = 0; ctx.time < until; i++) {
@@ -43,7 +43,7 @@ export function fly(hands, fps = 60, until = 75) {
     // A body that is suddenly elsewhere may only be so where nobody can see it.
     if (was) { const j = Math.hypot(D[0] - was[0], D[1] - was[1], D[2] - was[2]); if (j > 40 && [was, D].some(B => EYES.some(m => { const x = B[m * 4], y = B[m * 4 + 1], z = B[m * 4 + 2], r = R(m / 127); q.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); return q.z < 0 && Math.abs(q.x) < -q.z * 1.15 && y + r > -330 && !blocked(cam.position, x, y + r * 0.7, z, r * 0.3); }))) out.jump = Math.max(out.jump, j); } was = D.slice(0, 512);
     if (Math.round(t * fps) % Math.max(1, Math.round(fps / 6))) continue;
-    const g = F.pos, over = m => D[m * 4 + 1] - Math.max(env.cloudHeight(D[m * 4], D[m * 4 + 2]), -40), head = Math.hypot(D[8] - g.x, D[9] - g.y, D[10] - g.z); out.near = Math.min(out.near, F.body.gap + 3.2);
+    const g = F.pos, over = m => D[m * 4 + 1] - Math.max(env.cloudHeight(D[m * 4], D[m * 4 + 2]), -40), head = Math.hypot(D[8] - g.x, D[9] - g.y, D[10] - g.z); if (F.body.gap + 3.2 < out.near) { out.near = F.body.gap + 3.2; out.nearT = t; out.nearS = spine.nearest(g); out.nearY = g.y; }
     if (!(out.burst > 0)) { if (over(2) < 0 || D[9] < -20) continue; out.burst = t; out.dist = head; }
     if (out.end > 0) continue; let up = 0, seen = 0, free = 0, near = 1e9; cam.updateMatrixWorld();
     for (const m of EYES) { if (over(m) < -20) continue; const x = D[m * 4], y = D[m * 4 + 1], z = D[m * 4 + 2]; up++; near = Math.min(near, Math.hypot(x - g.x, y - g.y, z - g.z)); q.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); if (q.z > 0) continue; q.applyMatrix4(cam.projectionMatrix); if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1) continue; seen++; if (!blocked(cam.position, x, y, z, R(m / 127))) free++; }
@@ -98,4 +98,4 @@ if (process.env.SHARD) { // a helper: every OFth pilot, sent back to the one tha
     check('share who come nearer than 60 m to it', part(r => r.near < 60), 0, 0.05); check('share in front of whom it was moved in plain sight', part(r => r.jump > 0), 0, 0.01); process.exitCode = bad ? 1 : 0;
   }
 }
-function line(n, r) { return n.padEnd(48) + `call ${r.call.toFixed(1)}  burst ${r.burst.toFixed(1)}  head ${r.dist.toFixed(0)}  nearest<=${r.far.toFixed(0)}  in ${(r.inView * 100).toFixed(0)}%  free ${(r.clear * 100).toFixed(0)}%  sees ${(r.sees * 100).toFixed(0)}%  clear ${r.near.toFixed(0)}  end ${r.end.toFixed(0)}${r.jump ? '  JUMP ' + r.jump.toFixed(0) : ''}`; }
+function line(n, r) { return n.padEnd(48) + `call ${r.call.toFixed(1)}  burst ${r.burst.toFixed(1)}  head ${r.dist.toFixed(0)}  nearest<=${r.far.toFixed(0)}  in ${(r.inView * 100).toFixed(0)}%  free ${(r.clear * 100).toFixed(0)}%  sees ${(r.sees * 100).toFixed(0)}%  clear ${r.near.toFixed(0)} at ${(r.nearT ?? NaN).toFixed(0)} s, ${(r.nearS ?? NaN).toFixed(2)} along, player at ${(r.nearY ?? NaN).toFixed(0)} m  end ${r.end.toFixed(0)}${r.jump ? '  JUMP ' + r.jump.toFixed(0) : ''}`; }

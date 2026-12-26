@@ -32,13 +32,15 @@ const NF = FINS.length * 2, WIDE = FINS.filter((_, i) => i !== 1).map(F => ({ i:
 
 // The staging in the player's frame at the moment of the call: r right, f forward, y up. The leap crosses the view from left to
 // right some 800 m ahead, as near as the whole arch still fits the picture, while the player flies in under it. It may be laid mirrored.
-const LAUNCH = { r: -520, f: 780, y: -170 };
-const ARCH = [[-512, 935, 0], [-460, 1060, 150], [-330, 1220, 262], [-125, 1410, 308], [105, 1615, 278], [310, 1800, 165], [470, 1960, 0], [620, 2130, -160], [770, 2320, -290], [940, 2560, -358], [1120, 2850, -362]]; // right, forward, up of a player who flies straight on. Much nearer, and the arch no longer fits the picture
+const LAUNCH = { r: -520, f: 640, y: -170 };
+const ARCH = [[-512, 935, 0], [-460, 1060, 150], [-330, 1220, 262], [-125, 1410, 308], [105, 1615, 278], [310, 1800, 165], [470, 1960, 0], [620, 2130, -160], [770, 2320, -290], [940, 2560, -358], [1120, 2850, -362]].map(([r, f, y]) => [r, f - 140, y]); // right, forward, up of a player who flies straight on. Much nearer, and the arch no longer fits the picture
 const LEAN = [[0, 0, 0], [0, 0, 60], [0, 0, 130], [80, 0, 0], [-80, 0, 0], [0, 100, 0], [0, -100, 0], [170, 0, 40], [-170, 0, 40], [0, 170, 40], [0, -170, 40], [130, 0, 130], [-130, 0, 130], [0, 130, 130], [0, -130, 130]]; // ways to drift off the player: right, forward, up
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
 const K0 = Math.PI * 2 / 1050, K1 = Math.PI * 2 / 760, SLIP = 28; // swimming wave: a kilometre long at the head, 760 m at the tail, running back a little faster than the body runs forward
 const GIRTH = Array.from({ length: 41 }, (_, i) => Math.max(...profile(i / 40 * L).slice(0, 3))), RIB_H = b => 38 * smooth((b - 0.42) / 0.12) * (1 - smooth((b - 0.9) / 0.08)), SAFE = 64; // for the clearance check, metres
 const RIBS = Array.from({ length: 41 }, (_, i) => RIB_H(i / 40)), STRAY = Array.from({ length: 41 }, (_, i) => 40 * (i / 40) ** 1.7); for (const F of WIDE) F.reach = Math.hypot(F.out, F.down, F.back) + 1e-6;
+const ROLL_Y = -45, ROLL_A = 0.15, ROLL_K = 0.0057, ROLL_V = 35, ROLL_T = 9, ROLL_BACK = 560, ROLL_END = 6.6; // between two leaps it rolls along in the top of the deck ahead of the player, who slowly comes up with it: depth of the spine, slope and wave number of its rolling, how fast it falls back to them and for how long, how far behind its place it comes up, and how many seconds before the next call all of it sinks, to come up for the leap where the player will see it
+const DUCK = 130, DUCK_AT = 212; // metres the rolling back sinks under a player who comes within so many metres of its spine as it would lie
 const NOW = 24; // path steps before the surface from which there is no turning back
 const FINE = 0.86, GOOD = 0.70, KEEP = 0.45, GIVE = 0.2; // what a leap must be worth to be laid early, to be laid when it is time, and to be kept. Every second after the call both give way by so much: a player who goes on turning sees a fair leap now better than a fine one later
 const along = s => L * (K0 * s + (K1 - K0) * s * s * s / 3);
@@ -57,7 +59,7 @@ export class Motion {
   }
 
   reset() {
-    this.t = 0; this.phase = 4.3; this.phase2 = 1.2; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.asink = 0; this.breath = 0; this.turn = 0; this.yaw0 = undefined; this.look = 0; this.mean = undefined; this.lean = this.off = 0; this.late = 0; this.called = false; this.give = [0, 0, 0]; this.vgive = [0, 0, 0]; this.agive = [0, 0, 0]; this.want = [0, 0, 0]; this.ask = 0; this.rest = 0;
+    this.t = 0; this.phase = 4.3; this.phase2 = 1.2; this.speed = 84; this.acc = 0; this.arch = null; this.windup = false; this.pending = null; this.sink = 0; this.vsink = 0; this.asink = 0; this.breath = 0; this.turn = 0; this.yaw0 = undefined; this.look = 0; this.mean = undefined; this.lean = this.off = 0; this.late = 0; this.called = false; this.give = [0, 0, 0]; this.vgive = [0, 0, 0]; this.agive = [0, 0, 0]; this.want = [0, 0, 0]; this.ask = 0; this.rest = 0; this.roll = this.rise = false; this.peek = 0;
     this.yawS = undefined; // taken from the player on the first step: the flight may reset after us
     // Start deep under the player's left, moving with them.
     this.stretch(LAUNCH.r + 160, -372, -(LAUNCH.f - 308), 0); this.settle();
@@ -72,13 +74,13 @@ export class Motion {
   course() { const y = this.player().yaw || 0; return this.yawS === undefined ? y : this.yawS + 0.35 * wrap(y - this.yawS); }
   station(tb, out) {
     const p = this.player(), yaw = this.course(), sn = Math.sin(yaw), cs = Math.cos(yaw), x = clamp((4 - tb) / 4, 0, 1);
-    const run = 4 * ((1 - x * x * x) - (1 - x * x * x * x) / 2), t = Math.min(tb, 30), f = LAUNCH.f - 55 - 22 * t - 28 * run, r = LAUNCH.r + 205 * smooth((t - 4.5) / 13);
-    out.x = p.pos.x - sn * f + cs * r; out.z = p.pos.z - cs * f - sn * r; out.yaw = yaw; out.y = mix(-120, -350, smooth((tb - 8) / 9)); return out;
+    const run = 4 * ((1 - x * x * x) - (1 - x * x * x * x) / 2), t = Math.min(tb, 30), far = this.rise ? clamp(t - 10, 0, ROLL_T) : 0, f = LAUNCH.f - 55 - 22 * (t - far) + ROLL_V * far - 28 * run, r = LAUNCH.r + 205 * (this.rise ? smooth((t - 11.5) / 9) : smooth((t - 4.5) / 13));
+    out.x = p.pos.x - sn * f + cs * r; out.z = p.pos.z - cs * f - sn * r; out.yaw = yaw; out.rise = this.rise ? smooth((tb - 9) / 4) : 0; out.y = mix(mix(-120, -350, smooth((tb - 8) / 9)), ROLL_Y, out.rise); return out;
   }
   cruise(tb) {
     const c = this.cur, st = this.station(tb, this._st ||= {}), dx = st.x - c.x, dz = st.z - c.z, lat = dx * Math.cos(st.yaw) - dz * Math.sin(st.yaw);
-    const yawT = st.yaw - clamp(lat * 0.0022, -0.6, 0.6) + 0.07 * Math.sin(this.kEnd * DS * 0.0041), pitT = clamp((st.y - c.y) * 0.0062, -0.38, 0.38);
-    const flee = this.pending ? 1 : 0, kyT = clamp(wrap(yawT - c.yaw) / 230, -1 / 480, 1 / 480), kpT = clamp((pitT - (flee && c.y > -260 ? 0.4 : 0) - c.pitch) / 170, flee ? -1 / 190 : -1 / 460, 1 / 460), rate = DS / (flee ? 26000 : 90000);
+    const yawT = st.yaw - clamp(lat * 0.0022, -0.6, 0.6) + 0.07 * Math.sin(this.kEnd * DS * 0.0041), pitT = clamp((st.y - c.y) * 0.0062, -0.38, 0.38) + ROLL_A * st.rise * Math.sin(this.kEnd * DS * ROLL_K);
+    const flee = this.pending ? 1 : 0, kyT = clamp(wrap(yawT - c.yaw) / 230, -1 / 480, 1 / 480), kpT = clamp((pitT - (flee && c.y > -260 ? 0.4 : 0) - c.pitch) / 170, flee ? -1 / 190 : -1 / 460, 1 / 460), rate = DS / (flee ? 26000 : st.rise ? 30000 : 90000);
     c.ky += clamp(kyT - c.ky, -rate, rate); c.kp += clamp(kpT - c.kp, -rate, rate); c.yaw += c.ky * DS; c.pitch += c.kp * DS;
     const cp = Math.cos(c.pitch), tx = -Math.sin(c.yaw) * cp, ty = Math.sin(c.pitch), tz = -Math.cos(c.yaw) * cp; c.x += tx * DS; c.y += ty * DS; c.z += tz * DS;
     // upright, leaning a little into its turns
@@ -138,11 +140,11 @@ export class Motion {
     const c = this.curve(pts.map(([r, f, y]) => [q.x - sn * f + cs * r * q.side, y, q.z - cs * f - sn * r * q.side])); c.E = c.k0 + c.marks[2]; c.A = c.k0 + c.marks[2 + I_TOP]; c.D = c.k0 + c.marks[2 + I_IN]; c.side = q.side; c.dx = cs * 0.62 * q.side - sn * 0.78; c.dz = -sn * 0.62 * q.side - cs * 0.78;
     c.place = q; c.clear = this.clearance(c); return c;
   }
-  take(c) { this.lay(this.soften(c)); this.arch = { E: c.E, A: c.A, D: c.D, dx: c.dx, dz: c.dz, clear: c.clear, place: c.place }; this.why = [Math.round(c.clear), c.place.side, Math.round(c.place.df), Math.round(c.place.dr)]; }
+  take(c) { this.roll = true; this.rise = false; this.lay(this.soften(c)); this.arch = { E: c.E, A: c.A, D: c.D, dx: c.dx, dz: c.dz, clear: c.clear, place: c.place }; this.why = [Math.round(c.clear), c.place.side, Math.round(c.place.df), Math.round(c.place.dr)]; }
   // Seconds until the nose of the leap already laid is out.
   toBurst() { return Math.max(0, (this.arch.E - this.h) * DS / Math.max(this.speed, 90)); }
   // How much less it asks for by now.
-  less() { return GIVE * Math.max(0, this.late - 0.3); }
+  less() { const l = GIVE * Math.max(0, this.late - 0.3); return this.late < 7 ? Math.min(l, 0.4) : l - 1; } // not below a place that is seen: for 7 s it holds out for one, then gives way again
   // Will the player still see the leap already laid, and does it still keep clear of them?
   holds() { if (this.late > 9) return true; this.foresee(); return (this.stage.worth(this.arch.place, this.toBurst()) > KEEP - this.less()) && this.passes(); } // by the likeliest future alone: the others are 15 s of guessing, and giving up costs the player 5 s of waiting
   // Would the leap already laid keep clear for the next 12 seconds, or 7 when it is all but out, leaning off the player if it must? What comes later it can still lean away from.
@@ -188,7 +190,7 @@ export class Motion {
       const b = this._g ||= [0, 0, 0]; this.ask++; if (!n && v >= 99.5) { this.ask = 0; this.rest = 0.2; w[0] = w[1] = w[2] = 0; } // clear without leaning: look again in a moment
       if (v > this._top) { this._top = v; b[0] = x; b[1] = y; b[2] = z; } if (n === LEAN.length - 1) for (let i = 0; i < 3; i++) w[i] = b[i];
     }
-    for (let i = 0; i < 3; i++) { this.agive[i] += clamp(clamp(1.1 * (w[i] - this.give[i]) - 2.1 * this.vgive[i], -24, 24) - this.agive[i], -75 * dt, 75 * dt); this.vgive[i] += this.agive[i] * dt; this.give[i] += this.vgive[i] * dt; }
+    for (let i = 0; i < 3; i++) { const most = w[i] * this.give[i] >= 0 && Math.abs(w[i]) < Math.abs(this.give[i]) ? 18 : 24; this.agive[i] += clamp(clamp(1.1 * (w[i] - this.give[i]) - 2.1 * this.vgive[i], -most, most) - this.agive[i], -75 * dt, 75 * dt); this.vgive[i] += this.agive[i] * dt; this.give[i] += this.vgive[i] * dt; } // it leans off as hard as before and comes back more gently: the release, all along the body at once, was the largest jump of the whole leap
   }
   // How far a place on its way takes part in that, and how soon after the nose: over several hundred metres, or its neck would bend like a tap.
   loose(c, k, age) { return smooth((k - c.E + 90) / 130) * (1 - smooth((k - c.D - 40) / 260)) * smooth(age / 11); }
@@ -196,7 +198,7 @@ export class Motion {
   // Gather, launch, hang, fall, coast: speed wanted when the nose is at k.
   pace(c, k) {
     const m = (k - c.E) * DS, top = (c.A - c.E) * DS, end = (c.D - c.E) * DS, K = this._K ||= Array.from({ length: 10 }, () => [0, 0]), set = (i, a, b) => { K[i][0] = a; K[i][1] = b; };
-    set(0, -380, 112); set(1, -60, 142); set(2, top * 0.5, 134); set(3, top + 60, 92); set(4, top + 330, 88); set(5, end + 60, 116); set(6, end + 420, 134); set(7, end + 1000, 134); set(8, end + 1550, 116); set(9, end + 2100, 66);
+    set(0, -380, 112); set(1, -60, 156); set(2, top * 0.5, 150); set(3, top + 60, 116); set(4, top + 280, 114); set(5, end + 60, 136); set(6, end + 560, 134); set(7, end + 1000, 134); set(8, end + 1550, 116); set(9, end + 2100, 66);
     let w = K[0][1]; for (let i = 1; i < 10; i++) if (m > K[i - 1][0]) w = mix(K[i - 1][1], K[i][1], smooth((m - K[i - 1][0]) / (K[i][0] - K[i - 1][0]))); return w;
   }
   // How fast the back is rolling at a path point, radians a step: what is left of its turn once the bend is taken out.
@@ -250,6 +252,8 @@ export class Motion {
   covered(x, y, z) { const env = this.ctx?.env, p = this.player(), yaw = p.heading ?? p.yaw ?? 0; return !env?.cloudHeight || y + 100 < env.cloudHeight(x, z) || -Math.sin(yaw) * (x - p.pos.x) - Math.cos(yaw) * (z - p.pos.z) < -40 || this.stage.sunk(x, y + 50, z, this.ctx.camera?.position || p.pos); }
   // The same for a body that relocate() would put there.
   coveredAt(x, z, yaw, y) { const fx = -Math.sin(yaw), fz = -Math.cos(yaw); for (let d = 0; d < L; d += 40) { const e = d / DS; if (!this.covered(x - fx * d, y - 0.35 * e * e / (e + 60), z - fz * d)) return false; } return true; }
+  // How far the player is from its spine: the back in the deck ducks under whoever flies in over it.
+  reach(p) { let m = 1e18; const X = this.X; for (let i = 0; i < N; i++) { const x = X[i * 3] - p.x, y = X[i * 3 + 1] - this.sink - p.y, z = X[i * 3 + 2] - p.z, d = x * x + y * y + z * z; if (d < m) m = d; } return Math.sqrt(m); }
   top() { let y = -1e9; for (let i = 0; i < N; i++) y = Math.max(y, this.X[i * 3 + 1] + 60); return y; }
 
   // Out of reach, or nothing to be seen from where it is: it has gone deep. Judge the places round the player, a few at every step, and
@@ -282,12 +286,20 @@ export class Motion {
     for (let j = Math.floor(h0) + 1; j <= Math.floor(this.h); j++) this.pt[j & PM] = this.t - (this.h - j) * DS / this.speed;
     // Out of reach: let the whole animal sink, move it while nobody can see it, bring it back up on its mark.
     if (tb < 20 && tb > 1) { this.called = false; this.late = 0; } else if (this.called) this.late += dt;
+    // After a leap, once the tail is under: wait until nobody can see it, come back deep beside the player's course and rise there, so its back rolls through the deck ahead of them long before the next leap. Never seen for 7 s? Then it rises where it is.
+    if (this.rise && tb < ROLL_END && tb > 1 && !this.arch && !this.pending && this.top() > -190) this.pending = { t: 0 }; // from the deck it cannot bend into a leap in time: under, and up again on its mark
+    if (this.roll && !this.rise && !this.pending && tb > ROLL_END && (!this.arch || this.h > this.arch.D + (L + 240) / DS)) {
+      if (tb < 20.5) this.rise = true;
+      else if (tb < 30 && (this.peek -= dt) < 0) {
+        this.peek = 0.3; if (this.unseen()) { this.rise = true; const st = this.station(tb, this._s3 ||= {}), x = st.x + Math.sin(st.yaw) * ROLL_BACK, z = st.z + Math.cos(st.yaw) * ROLL_BACK; if (this.coveredAt(x, z, st.yaw, -250)) { this.relocate(x, z, st.yaw, -250, 1.2); this.cur.pitch = Math.atan(1.2 / DS); this.arch = null; this.speed = 112; this.acc = 0; } else this.rise = false; }
+      }
+    }
     if (this.pending) this.search(dt, tb);
     else if (a && this.arch === a && this.h < a.E - NOW && (this.look -= dt) < 0) { // still inside the cloud: the player may have turned away from it, or under it
       this.look = 0.3; if (!this.holds()) { const left = this.toBurst(), c = left > 2 && this.h < a.E - 60 ? this.bend(left - 2, KEEP - this.less()) : null; if (c) this.take(c); else { this.cancel(); this.pending = { t: 0 }; } }
     } else if (!this.arch && tb < 17 && tb > 11 && this.top() < -190) { const st = this.station(tb, this._s3 ||= {}); if (Math.hypot(st.x - this.X[0], st.z - this.X[2]) > 420) this.relocate(st.x, st.z, st.yaw); }
     if (this.windup && !this.arch) this.windup = false;
-    const sT = this.pending ? -420 : 0, wS = this.pending ? 0.9 : 1.5; const hidden = this.pending ? smooth((-95 - this.top()) / 80) : 0, most = mix(58, 340, hidden), slew = mix(110, 1500, hidden); // gently while its back still shows through the cloud, fast once it does not
+    const sT = this.pending ? -420 : this.rise && !this.arch ? -DUCK * smooth((DUCK_AT - this.reach(pl.pos)) / 60) : 0, wS = this.pending ? 0.9 : 1.5; const hidden = this.pending ? smooth((-95 - this.top()) / 80) : 0, most = mix(58, 340, hidden), slew = mix(110, 1500, hidden); // gently while its back still shows through the cloud, fast once it does not
     this.asink += clamp(clamp(wS * wS * (sT - this.sink) - 2 * wS * this.vsink, -most, most) - this.asink, -slew * dt, slew * dt); this.vsink += this.asink * dt; this.sink += this.vsink * dt;
     this.phase += K1 * (this.speed + SLIP) * dt; this.phase2 += K1 * 0.8 * (this.speed + SLIP) * dt; this.breath += dt * (0.55 + 0.004 * this.speed);
     this.shy(dt); this.Xp.set(this.X); this.pose(dt); this.trail(dt); this.write(dt);
