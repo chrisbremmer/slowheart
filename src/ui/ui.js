@@ -14,6 +14,9 @@ const HOLD = { mouse: 'Hold the left button to boost', keys: 'Hold Shift to boos
 const CHARGE = 'It fills only while you skim: within about 25 m of the cloud tops or close by the creature, and faster the nearer you fly. A hard hit on the creature spills some.';
 const REFILL = 'Empty. Skim the cloud tops to fill it', LOW = 0.2; // said for STAND seconds once there is less boost than this, until the player has filled it once, and again after a press that did nothing
 const LOWER = 'Lower: it fills close over the tops', DAB = 'Dip lower still to fill it faster', ON_TITLE = 'Skim the cloud tops to fill it.'; // for a player who is on the way down, or rides the cushion of air over the deck, where it hardly fills
+// Beside the creature its own air fills the bar (wake in the flight's charge(), from WAKE_FAR metres in): there the cloud tops are the wrong advice.
+const BY_IT = 'Filling. Stay close to the creature', GO_TO_IT = 'Empty. Stay by the creature', IN_CLOUD = 'Empty. Climb out of the cloud', WAKE_FAR = 320, TOLD = 8;
+const SMALL = 84, GIRTH = 120, FRESH = 3.5;   // px, metres, seconds: an animal that comes into view smaller than this (its head, or what stands out of the cloud if that is more) gets a ring round the head for its first seconds, so a small screen does not miss it
 const STAND = 7, PAYS = 26, TRYING = 60;   // seconds; metres over the cloud tops: where filling begins, and from where a player low on boost is taken to be looking for it
 const HINTED = 'Something vast moves under the cloud. The brass mark shows where.', HIT = 'Close by the creature the boost fills fast. A hard hit spills it.';
 const CLOSE = 120, PAID = 45, HOT = 14;   // metres to the hide or a fin: the arc beside the glider appears, turns brass where the boost fills, and red where a touch is a breath away
@@ -201,7 +204,11 @@ export class Ui {
     const low = f.boost < LOW && !f.boosting; if (low !== this.low) { this.low = low; this.rule.classList.toggle('low', low); if (low) this.emptied = STAND; } else if (this.emptied > 0 && !auto) this.emptied -= dt;
     const over = f.skimKind === 'cloud' ? f.skim : Infinity;   // metres over the tops, when they are what is nearest
     if (low && !auto && this.ctx.input.state.boost) this.denied = 2.5; else if (this.denied > 0) this.denied -= dt; // held on an empty bar: say why nothing happens, long enough to be read
-    const word = f.boosting ? '' : this.spilled > 0 && !auto ? 'Too hard, boost spilled' : f.boost > 0.985 ? 'Boost full' : skim && this.rate > SKIMMED ? 'Filling' : auto ? '' : this.denied > 0 || (this.usedBoost && !this.knowsFill && low && (this.emptied > 0 || over < TRYING)) ? (over < PAYS ? DAB : over < TRYING ? LOWER : REFILL) : this.usedBoost || !this.where.hidden ? '' : this.hint(); // how to boost stays until it has been done once
+    // What fills it now, in the flight's own word: 'wake' or the hide itself is the creature's doing, and the line must not send the player away from it.
+    const kind = f.gainKind, byIt = !!kind && kind !== 'cloud' && kind !== 'air' && f.gain > 0.02, near = f.hide < WAKE_FAR, sunk = f.body?.depth > 6;
+    if (byIt && !f.boosting && !auto && this.wakeTold < TOLD) this.wakeTold += dt;
+    const ask = this.denied > 0 || (this.usedBoost && !this.knowsFill && low && (this.emptied > 0 || over < TRYING));
+    const word = f.boosting ? '' : this.spilled > 0 && !auto ? 'Too hard, boost spilled' : f.boost > 0.985 ? 'Boost full' : byIt && !auto && (low || this.wakeTold < TOLD) ? BY_IT : (skim || byIt) && this.rate > SKIMMED ? 'Filling' : auto ? '' : ask ? (sunk ? IN_CLOUD : near ? (byIt ? BY_IT : GO_TO_IT) : over < PAYS ? DAB : over < TRYING ? LOWER : REFILL) : this.usedBoost || !this.where.hidden ? '' : this.hint(); // how to boost stays until it has been done once
     if (word !== s.word) { s.word = word; if (word) this.word.textContent = word; this.word.classList.toggle('on', !!word); }
     this.point(dt, auto);
   }
@@ -214,7 +221,8 @@ export class Ui {
     this.nearText = el('span'); this.near = el('div', { id: 'near', hidden: true, ariaHidden: 'true' }, el('i'), this.nearText);
     document.body.append(this.lead, this.near);
     this.P = new Vector3(); this.G = new Vector3(); this.T = new Vector3(); this.view = new Matrix4(); this.boxes = new Float32Array(36); this.boxN = 0; this.boxAge = 0;
-    this.led = { x: NaN, y: NaN, a: NaN, text: '', spot: null, way: '' }; this.neared = { x: NaN, y: NaN, a: NaN, text: '', tone: '', dim: -1 };
+    this.led = { x: NaN, y: NaN, a: NaN, text: '', spot: null, way: '', size: 0, urgent: false, edge: '' }; this.sight = 0; this.urge = 0; this.turned = -1; this.wakeTold = 0;
+    this.edge = el('div', { id: 'edge', hidden: true, ariaHidden: 'true' }); document.body.append(this.edge); this.neared = { x: NaN, y: NaN, a: NaN, text: '', tone: '', dim: -1 };
   }
   // What the arrow must keep off: read twice a second, never in between.
   fences() {
@@ -234,50 +242,62 @@ export class Ui {
   }
   point(dt, auto) {
     const x = this.ctx, f = x.flight, c = x.creature, sp = c.spine, d = x.director, cam = x.camera, P = this.P, G = this.G, W = innerWidth, H = innerHeight, L = this.led, N = this.neared;
-    if (auto || !sp) { if (!this.lead.hidden) this.lead.hidden = true; if (!this.near.hidden) this.near.hidden = true; return; }
+    if (auto || !sp) { if (!this.lead.hidden) this.lead.hidden = true; if (!this.edge.hidden) this.edge.hidden = true; if (!this.near.hidden) this.near.hidden = true; return; }
     if ((this.boxAge -= dt) <= 0) { this.boxAge = 0.5; this.fences(); }
     cam.updateMatrixWorld(); this.view.copy(cam.matrixWorld).invert(); const e = cam.projectionMatrix.elements;
     // Where: the place the called leap will break the cloud, once the animal has settled on one; else the highest of nine places along the body.
-    const m = c.motion, called = d.since >= 0 && !m?.pending && m?.arch && d.rising() === d.rising(); let tx, ty, tz, hid = true;
+    const m = c.motion, called = d.since >= 0 && !m?.pending && m?.arch && d.rising() === d.rising(); let tx, ty, tz, hid = true, ring = 0;
     if (called) { const k = Math.round(m.arch.E) & (m.px.length - 1); tx = m.px[k]; tz = m.pz[k]; ty = Math.min(x.env.cloudHeight(tx, tz) || 0, 140); }
     else {
       // Nine places along the body. One of them in the picture, clear of the deck and of towers: the animal is in plain view and needs no mark.
       // Else the mark goes to the nearest place that is in the open, and if all are under, to the highest.
-      let best = -1e9, at = 0.02, open = 1e9, seen = false; for (let i = 0; i < 9 && !seen; i++) {
-        const s = 0.02 + i * 0.11, y = sp._row(s, 0, 1); P.set(sp._row(s, 0, 0), y, sp._row(s, 0, 2)); const clear = y > Math.min(x.env.cloudHeight(P.x, P.z) || 0, 140) + 25, r = P.distanceTo(f.pos);   // the deck, not a tower beside the body, as the director reads it
+      let best = -1e9, at = 0.02, open = 1e9, seen = false, sAt = 0, sz = 1, tall = 0; for (let i = 0; i < 9; i++) {
+        const s = 0.02 + i * 0.11, y = sp._row(s, 0, 1); P.set(sp._row(s, 0, 0), y, sp._row(s, 0, 2)); const deck = Math.min(x.env.cloudHeight(P.x, P.z) || 0, 140), clear = y > deck + 25; if (clear && y - deck > tall) tall = y - deck; if (seen) continue; const r = P.distanceTo(f.pos);   // the deck, not a tower beside the body, as the director reads it
         if (clear ? r < open : open === 1e9 && y > best) { at = s; best = y; if (clear) open = r; }
-        if (clear && !(x.env.blocked?.(cam.position, P) > 0.7)) { P.applyMatrix4(this.view); seen = P.z < -1 && Math.abs(P.x * e[0]) < 0.9 * -P.z && Math.abs(P.y * e[5]) < 0.84 * -P.z; }
+        if (clear && !(x.env.blocked?.(cam.position, P) > 0.7)) { P.applyMatrix4(this.view); seen = P.z < -1 && Math.abs(P.x * e[0]) < 0.9 * -P.z && Math.abs(P.y * e[5]) < 0.84 * -P.z; sAt = s; sz = -P.z; }
       }
-      if (seen || f.hide < CLOSE) { if (!this.lead.hidden) { this.lead.hidden = true; L.x = NaN; } return this.beside(c, f, e, W, H); }
-      tx = sp._row(at, 0, 0); tz = sp._row(at, 0, 2); hid = open === 1e9; ty = hid ? Math.min(x.env.cloudHeight(tx, tz) || 0, 140) : best;
+      // In view, but small (the head leaving the cloud on a phone is 45 px of dark on dark): a ring round it for its first seconds in the open.
+      this.sight = seen ? this.sight + dt : 0; ring = seen && f.hide >= CLOSE && this.sight < FRESH ? Math.max(GIRTH, tall) * e[5] * H / 2 / sz : 0; if (ring >= SMALL) ring = 0;
+      if (!ring && (seen || f.hide < CLOSE)) { this.hush(L); return this.beside(c, f, e, W, H); }
+      if (ring) { tx = sp._row(sAt, 0, 0); ty = sp._row(sAt, 0, 1); tz = sp._row(sAt, 0, 2); hid = false; }
+      else { tx = sp._row(at, 0, 0); tz = sp._row(at, 0, 2); hid = open === 1e9; ty = hid ? Math.min(x.env.cloudHeight(tx, tz) || 0, 140) : best; }
     }
     // The place may change from one stretch of the body to another, or to where the leap is laid: the mark glides there, it does not jump.
     const T = this.T; if (this.lead.hidden) T.set(tx, ty, tz); else { const g = 1 - Math.exp(-dt * 5); T.x += (tx - T.x) * g; T.y += (ty - T.y) * g; T.z += (tz - T.z) * g; }
-    P.copy(T); const far = P.distanceTo(f.pos); if (!hid && x.env.blocked?.(cam.position, P) > 0.7) hid = true; P.applyMatrix4(this.view);
+    P.copy(T); const far = P.distanceTo(f.pos); if (!hid && !ring && x.env.blocked?.(cam.position, P) > 0.7) hid = true; P.applyMatrix4(this.view);
     let nx, ny, out = true; if (P.z < -1) { nx = P.x * e[0] / -P.z; ny = P.y * e[5] / -P.z; out = Math.abs(nx) > 0.9 || Math.abs(ny) > 0.84; } else { const l = Math.hypot(P.x, P.y); nx = l > 1 ? P.x / l * 9 : 0; ny = l > 1 ? P.y / l * 9 : -9; }
-    const show = out || hid; if (!show && !this.lead.hidden) { this.lead.hidden = true; L.x = NaN; }
+    // Out of the picture while it is in the open or its leap is called: the mark must turn the player, not only tell. Larger, with the way to turn in words,
+    // and a glow down that edge. It holds a second after cloud passes between, so it does not flicker.
+    if (out && d.since >= 0 && (called || !hid)) this.urge = 1; else if (this.urge > 0) this.urge -= dt; const urgent = out && this.urge > 0;
+    const show = out || hid || ring > 0; if (!show) this.hush(L);
     if (show) {
       const dx = nx * W / 2, dy = -ny * H / 2, mx = Math.min(Math.max(0.05 * W, 40), 96), my = Math.min(Math.max(0.08 * H, 40), 96);
       const k = out ? Math.min((W / 2 - mx) / Math.max(Math.abs(dx), 1e-3), (H / 2 - my) / Math.max(Math.abs(dy), 1e-3)) : 1, side = (W / 2 - mx) / Math.max(Math.abs(dx), 1e-3) < (H / 2 - my) / Math.max(Math.abs(dy), 1e-3);
-      let px = W / 2 + dx * k, py = H / 2 + dy * k; if (!out) { px = Math.min(Math.max(px, 74), W - 74); py = Math.min(Math.max(py, 40), H - 64); }
+      let px = W / 2 + dx * k, py = H / 2 + dy * k; if (!out) { px = Math.min(Math.max(px, 88), W - 88); py = Math.min(Math.max(py, 40), H - 64); }
       // Off the readout, the notice, the buttons. A ring moves up or down a little; one that cannot stand near its place becomes an arrow
       // beside whatever covers the place, pointing at it.
       { const B = this.boxes, n = this.boxN * 4, G = this.G.copy(f.pos).applyMatrix4(this.view), z = Math.min(G.z, -1), gx = W / 2 + G.x * e[0] / -z * W / 2, gy = H / 2 - G.y * e[5] / -z * H / 2; B[n] = gx - 0.08 * W; B[n + 1] = gy - 0.035 * W; B[n + 2] = gx + 0.08 * W; B[n + 3] = gy + 0.035 * W; }   // the glider itself, after the eight of the page
-      const x0 = px, y0 = py; let spot = !out;
+      const x0 = px, y0 = py, wide = urgent ? 150 : 104; let spot = !out;
       if (spot) { const shut = this.free(px, py, 96, 26, 58, true, false, mx, my, W, H); if (shut || Math.abs(this.fy - y0) > 70) spot = false; else py = this.fy; }
-      if (!spot && this.free(x0, y0, side ? 104 : 44, side ? 28 : 60, side ? 28 : 60, side, true, mx, my, W, H)) { if (!this.lead.hidden) { this.lead.hidden = true; L.x = NaN; } return this.beside(c, f, e, W, H); }   // no room on a small screen full of other things: none, rather than one lying on them
+      if (!spot && this.free(x0, y0, side ? wide : 44, side ? 28 : 60, side ? 28 : 60, side, true, mx, my, W, H)) { this.hush(L); return this.beside(c, f, e, W, H); }   // no room on a small screen full of other things: none, rather than one lying on them
       if (!spot) { px = this.fx; py = this.fy; }
-      const a = out ? Math.atan2(dy, dx) : spot ? 0 : Math.atan2(y0 - py, x0 - px), text = Math.round(far / 10) * 10 + ' m', way = spot ? (called ? 'rising here' : 'under the cloud') : '';
+      const a = out ? Math.atan2(dy, dx) : spot ? 0 : Math.atan2(y0 - py, x0 - px), text = Math.round(far / 10) * 10 + ' m', turn = Math.abs(dx) * H < Math.abs(dy) * W * 0.6 ? '' : dx > 0 ? 'right' : 'left', way = spot ? (ring ? 'in the open' : called ? 'rising here' : 'under the cloud') : '', lone = spot && ring ? Math.round(Math.max(Math.min(ring, GIRTH * e[5] * H / 2 / sz) * 1.3, 44)) : 0;
+      if (lone !== L.size && !(lone && L.size && Math.abs(lone - L.size) < 3)) { L.size = lone; this.lead.classList.toggle('open', !!lone); if (lone) this.lead.style.setProperty('--s', lone + 'px'); else this.lead.style.removeProperty('--s'); }
+      const loud = urgent && !spot, edge = loud ? turn : ''; if (loud !== L.urgent) { L.urgent = loud; this.lead.classList.toggle('urgent', loud); }
+      if (edge !== L.edge) { L.edge = edge; this.edge.hidden = !edge; if (edge) this.edge.className = edge; }
+      if (loud && turn && this.turned !== d.since && this.noteLeft <= 0) { this.turned = d.since; this.say('It is out in the open on your ' + turn + '. Turn to see it.', 6); }
       if (this.lead.hidden) this.lead.hidden = false;
       if (L.x !== L.x || Math.abs(px - L.x) + Math.abs(py - L.y) > 20) { L.x = px; L.y = py; } else { const g = 1 - Math.exp(-dt * 14); L.x += (px - L.x) * g; L.y += (py - L.y) * g; }
       this.lead.style.transform = 'translate(' + L.x.toFixed(1) + 'px,' + L.y.toFixed(1) + 'px)';
       if (spot !== L.spot) { L.spot = spot; this.lead.classList.toggle('spot', spot); L.a = NaN; }
       if (!spot && !(Math.abs(a - L.a) < 0.01)) { L.a = a; const s = this.lead.style; s.setProperty('--a', a.toFixed(3) + 'rad'); s.setProperty('--lx', (-Math.cos(a)).toFixed(3)); s.setProperty('--ly', (-Math.sin(a)).toFixed(3)); }
-      if (text !== L.text || way !== L.way) { L.text = text; L.way = way; this.leadText.textContent = way ? text + ', ' + way : text; }
+      const said = (L.urgent ? turn : '') + way; if (text !== L.text || said !== L.way) { L.text = text; L.way = said; this.leadText.textContent = way ? text + ', ' + way : L.urgent && turn ? 'Turn ' + turn + ', ' + text : text; }
     }
     if (!this.told && !this.lead.hidden && x.time > 3 && d.since < 0 && this.noteLeft <= 0) { this.told = true; this.say(HINTED, 7); }
     this.beside(c, f, e, W, H);
   }
+  // The mark away, and with it the glow at the edge.
+  hush(L) { if (!this.lead.hidden) { this.lead.hidden = true; L.x = NaN; } if (L.edge) { L.edge = ''; this.edge.hidden = true; } }
   // Danger: the hide and the fins are solid. The flight knows the nearest place on them; without its word the creature is asked.
   beside(c, f, e, W, H) {
     const P = this.P, G = this.G, N = this.neared, gap = f.hide, on = gap < CLOSE; if (on === this.near.hidden) { this.near.hidden = !on; N.x = NaN; } if (!on) return;
