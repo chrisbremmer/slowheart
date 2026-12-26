@@ -27,7 +27,7 @@ vec4 wakeAt(vec3 p) {
     r = mix(textureLod(tWake, (a + l) / s, 0.0), textureLod(tWake, (b + l) / s, 0.0), z - k); float f = smoothstep(0.0, 14.0, e); r.xyz *= f; r.w = mix(400.0, r.w, f);
   }
   vec2 g = (p.xz - uTrail.xy) / ${(FN * FM).toFixed(1)};
-  if (all(greaterThan(g, vec2(0.0))) && all(lessThan(g, vec2(1.0)))) { vec2 t = textureLod(tTrail, g, 0.0).rg; float h = p.y - t.g; r.y -= t.r * 13.0 * smoothstep(60.0, 10.0, abs(h)); }
+  if (uTrail.z > 0.0 && all(greaterThan(g, vec2(0.0))) && all(lessThan(g, vec2(1.0)))) { vec2 t = textureLod(tTrail, g, 0.0).rg; float h = p.y - t.g; r.y -= t.r * 13.0 * smoothstep(60.0, 10.0, abs(h)); }
   return r;
 }
 // Wherever the body lies or travels under the deck there is cloud over it: where the deck is torn open a bank wells up round it.
@@ -87,14 +87,15 @@ void main() {
     vec4 na = textureLod(tLobe, vec3(p.x, p.z, uT * 7.0 + float(i) * 170.0 + 0.7 * p.y) / 620.0, 1.0), nb = textureLod(tLobe, vec3(p.z, uT * 6.0 + 1.3 * p.y, p.x) / 360.0, 1.0);
     float late = B.z > 0.0 ? 1.0 : smoothstep(2.5, 8.0, B.y), face = late * smoothstep(0.1, 0.95, dot(away, normalize(uEye - A.xy + 0.01)));
     float e2 = q * (1.0 - 0.22 * face) * (1.0 + 0.8 * (na.g - 0.5) + 0.4 * (nb.g - 0.5)), low = smoothstep(A.z - 330.0, A.z - 60.0, p.y), high = smoothstep(A.z + 260.0, A.z + 90.0, p.y);
-    float bowl = smoothstep(S * mix(0.85, 1.20, late), S * 0.25, e2), rim = exp(-pow((e2 - S * mix(1.0, 1.28, late)) / (S * 0.42), 2.0)), ring = exp(-pow((q - S - B.y * 30.0) / 75.0, 2.0)) * exp(-B.y / 7.0);
+    float ur = (e2 - S * mix(1.0, 1.28, late)) / (S * 0.42), ug = (q - S - B.y * 30.0) / 75.0;   // squares written out: pow() of a negative number is not defined, and this pass feeds on itself
+    float bowl = smoothstep(S * mix(0.85, 1.20, late), S * 0.25, e2), rim = exp(-ur * ur), ring = exp(-ug * ug) * exp(-B.y / 7.0);
     vec3 y = vec3(0.0, -135.0 * bowl * mix(0.25, 1.0, late) + (74.0 + 40.0 * exp(-B.y / 3.0) + 34.0 * smoothstep(2.0, 4.5, B.y) * B.w) * (1.0 - 0.42 * face) * rim * clamp(0.35 + 2.0 * (nb.r - 0.40), 0.1, 1.35) + 26.0 * ring, 0.0); y.xz -= away * 34.0 * rim * smoothstep(-0.2, 0.4, na.b - 0.35);
     float k = B.x * low * high * smoothstep(S * 2.9, S * 2.2, q) * max(max(bowl, min(rim * 1.6, 1.0)), min(ring * 1.5, 1.0)) * smoothstep(-2.0, 22.0, best);
     if (k > K) { K = k; Y = y; }
     if (B.z < 0.0) fill = max(fill, (1.0 - B.w) * low * smoothstep(S * 5.0, S * 3.0, q));   // once the tail is under, cloud pours back in and shuts the hole
     hw = min(hw, mix(400.0, e2 - S * 0.42 + 60.0 * smoothstep(A.z - 40.0, A.z - 300.0, p.y), step(0.35, B.x * low * B.w * (B.z > 0.0 ? 1.0 : step(2.5, B.y)))));
   }
-  h.xyz = mix(mix(h.xyz, n, a * (1.0 - 0.9 * K)), Y, K * (1.0 - exp(-uDt * 6.0)));
+  h.xyz = mix(mix(h.xyz, n, a * (1.0 - 0.9 * K)), Y, K * (1.0 - exp(-uDt * 4.5)));   // 4.5, not 6: at 6 a finger of the collar could rise through the line of sight to the body within two frames, a pale bar that popped up on the fin
   o = vec4(h.xyz, min(hw + fill * uDt * 38.0, 400.0));
 }`;
 export class Wake {
@@ -171,8 +172,9 @@ export class Wake {
     const u = this.m.uniforms, t = this.mt.uniforms, old = this.i; this.i ^= 1; u.tOld.value = this.rt[old].texture; u.uDt.value = dt; u.uFresh.value = this.fresh ? 1 : 0; draw(r, this.m, this.rt[this.i]);
     WAKE_UNIFORMS.uWakeBox.value.set(ox, oz, 0, 0);
     if (this.fresh) this.last.copy(f.pos); const tx = Math.round((f.pos.x - FN * FM / 2) / FM) * FM, tz = Math.round((f.pos.z - FN * FM / 2) / FM) * FM, T = WAKE_UNIFORMS.uTrail.value;
-    t.uShift.value.set((tx - T.x) / FM, (tz - T.y) / FM); t.uOrg.value.set(tx, tz); T.set(tx, tz, 0, 0); const over = f.pos.y - this.ctx.env.cloudHeight(f.pos.x, f.pos.z);
-    t.uA.value.set(this.last.x, this.last.y, this.last.z, 0); t.uB.value.set(f.pos.x, f.pos.y, f.pos.z, Math.min(1, Math.max(0, 1 - (over - 14) / 30))); this.last.copy(f.pos);
+    t.uShift.value.set((tx - T.x) / FM, (tz - T.y) / FM); t.uOrg.value.set(tx, tz); const over = f.pos.y - this.ctx.env.cloudHeight(f.pos.x, f.pos.z), press = Math.min(1, Math.max(0, 1 - (over - 14) / 30));
+    this.pressed = this.fresh ? press : Math.max(press, this.pressed * Math.exp(-dt / 3.2)); T.set(tx, tz, this.pressed > 0.01 ? 1 : 0, 0);   // no trail anywhere: nobody need look for one
+    t.uA.value.set(this.last.x, this.last.y, this.last.z, 0); t.uB.value.set(f.pos.x, f.pos.y, f.pos.z, press); this.last.copy(f.pos);
     t.tOld.value = this.trail[old].texture; t.uDt.value = dt; t.uFresh.value = this.fresh ? 1 : 0; draw(r, this.mt, this.trail[this.i]);
     const B = WAKE_UNIFORMS, C = { x: mx, y: my, z: mz }; B.uBody.value.set(B.uSunX.value.dot(C), B.uSunY.value.dot(C), U.uSunDir.value.dot(C), 0);
     r.setRenderTarget(this.body); r.clear(); r.render(this.bs, this.cam); r.setRenderTarget(null);

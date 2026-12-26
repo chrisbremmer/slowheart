@@ -68,9 +68,9 @@ checks.gaps = async () => {
   // Depth at which the ray is DEEP under the skin, or Infinity if it never is before zMax.
   const flesh = (x, y, zMax, z = 1) => { eye.ray(x, y, dir); const len = dir.length(); for (let i = 0; i < 60 && z < zMax; i++) { const q = C.project(p.copy(dir).multiplyScalar(z).add(e)); let d = q.distance; if (d < -DEEP) { const out = p.distanceTo(C.spine.frame(q.s, fr).pos); if (out < 90) return z; d = out - 80; } z += Math.max((d + DEEP) * 0.7, 0.25) / len; } return Infinity; };
   const spots = hits => { const o = []; for (const i of hits) { const x = i % w, y = Math.floor(i / w); if (!o.some(q => Math.hypot(q[0] - x, q[1] - y) < 30)) o.push([x, y]); } return o; }; // near pixels count as one place
-  let shots = 0, bad = 0, badShots = 0, specks = 0, nan = 0, tested = 0, covered = 0; const list = [];
+  let shots = 0, bad = 0, badShots = 0, specks = 0, nan = 0, tested = 0, covered = 0; const list = []; begin(); // one flight through all the times: only the camera moves, and the flight does not look at it
   for (const [t, seats] of [[20, [[0.03, 1.2, 60], [0.08, -1.4, 90], [0.15, 0.2, 50], [0.24, 1.8, 120], [0.35, -0.7, 70]]], [24, [[0.02, -0.6, 45], [0.075, 1.5, 35], [0.13, 2.6, 80], [0.2, 1.0, 26], [0.33, -1.9, 60], [0.5, 0.6, 90]]], [28, [[0.05, 3.0, 70], [0.1, 0.9, 25], [0.17, -1.8, 110], [0.27, 1.1, 170], [0.4, 0.3, 40], [0.55, -1.2, 60], [0.7, 1.5, 70]]], [34, [[0.12, -2.4, 60], [0.3, 0.1, 30], [0.48, 1.7, 50], [0.62, -0.5, 80], [0.8, 0.9, 50], [0.93, -1.3, 40]]], [41, [[0.4, -1.6, 90], [0.6, 2.2, 60], [0.75, 0.4, 35], [0.88, -2.8, 50], [0.96, 1.0, 45]]]]) {
-    begin(); simTo(t);
+    simTo(t);
     for (const [s, th, dist] of seats) {
       const cam = around(s, th, dist, dist * 0.3, 55, 0.012); if (!cam) continue; shots++; eye.shoot(null, false, true); const F = eye.spots(), cand = [], grid = [], hits = []; eye.eye(e);
       for (let i = 0, k = 0; i < n; i++, k += 4) { if (F[k] < FAR) covered++; if (F[k + 1] > 0) cand.push(i); if (F[k + 2] > 0) specks++; if (F[k + 3] > 0) nan++; }
@@ -79,14 +79,14 @@ checks.gaps = async () => {
       // A pinhole in the hide is ringed by hide. Gaps between leaves, links and rays of a fin are ringed by something else and are meant to be there.
       for (const i of cand) { const c = F[i * 4 + 1]; if (Math.abs(C.project(eye.ray(i % w, Math.floor(i / w), p).multiplyScalar(c).add(e)).distance) < 2.5) open(i, c, 8); }
       const holes = hits.length; for (const i of grid) open(i, 1, 25); const weight = holes + (hits.length - holes) * 576;
-      if (hits.length) { badShots++; bad += weight; list.push({ cam, hits, weight, holes }); }
+      if (hits.length) { badShots++; bad += weight; ctx.env.clouds?.reset(); draw(12); list.push({ cam, hits, weight, holes, px: pixels() }); list.sort((x, y) => y.weight - x.weight); for (const x of list.slice(2)) x.px = null; }
     }
   }
-  list.sort((x, y) => y.weight - x.weight); const LIMIT = 3;
+  const LIMIT = 3;
   r.ok(shots >= 15 && bad <= LIMIT, `about ${bad} see-through pixels in ${badShots} of ${shots} pictures (${tested} rays tested, ${f1(covered / 1e6)} million body pixels), limit ${LIMIT}`);
   for (const { cam, hits, holes } of list.slice(0, 5)) { const i = hits[0]; r.note(`t=${f1(cam.t)} camera s=${cam.s} theta=${cam.theta} ${cam.dist} m: ${holes} pinhole pixels and ${hits.length - holes} open grid points in ${spots(hits).length} places, first at x=${i % w} y=${h - 1 - Math.floor(i / w)}`); }
   r.ok(nan === 0, `not-a-number or infinite pixels: ${nan}`); r.note(`lone bright pixels before antialiasing: ${specks}, ${f1(specks / covered * 1e6)} per million`);
-  for (const [k, { cam, hits }] of list.slice(0, 2).entries()) { begin(); simTo(cam.t); around(cam.s, cam.theta, cam.dist, cam.dist * 0.3, 55, 0.012); ctx.env.reset(); draw(12); r.pictures.push(picture(`gaps-${k}`, pixels(), w, h, g => { g.strokeStyle = '#f0f'; g.lineWidth = 2; for (const [x, y] of spots(hits)) { g.beginPath(); g.arc(x, h - 1 - y, 24, 0, 7); g.stroke(); } })); }
+  for (const [k, { hits, px }] of list.slice(0, 2).entries()) { r.pictures.push(picture(`gaps-${k}`, px, w, h, g => { g.strokeStyle = '#f0f'; g.lineWidth = 2; for (const [x, y] of spots(hits)) { g.beginPath(); g.arc(x, h - 1 - y, 24, 0, 7); g.stroke(); } })); }
   eye.dispose(); return r;
 };
 

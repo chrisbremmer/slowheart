@@ -7,16 +7,37 @@ const EX = path.join(DIR, 'exclusive'), me = path.join(DIR, 'shared-' + process.
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const alive = pid => { try { process.kill(+pid, 0); return true; } catch { return false; } };
 const holder = () => { try { const p = fs.readFileSync(EX, 'utf8'); if (alive(p)) return p; fs.rmSync(EX, { force: true }); } catch {} return null; };
-export async function lock(exclusive) {
-  if (!exclusive) { for (;;) { while (holder()) await nap(300); fs.writeFileSync(me, ''); if (!holder()) return; fs.rmSync(me, { force: true }); } }
-  for (;;) { try { fs.writeFileSync(EX, String(process.pid), { flag: 'wx' }); break; } catch { holder(); await nap(500); } }
+// At most SLOTS browsers draw pictures at once, whoever starts them, so that many agents can share one computer; the rest wait for their turn.
+// After PATIENCE a waiting one goes ahead anyway, so that nothing can lock up for good.
+const SLOTS = 4, PATIENCE = 5 * 60e3; let slot = null, held = null, kind = false, uses = 0;
+const take = () => {
+  for (let i = 0; i < SLOTS; i++) { const f = path.join(DIR, 'slot-' + i); try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); return f; } catch { try { const p = fs.readFileSync(f, 'utf8'); if (p ? !alive(p) : Date.now() - fs.statSync(f).mtimeMs > 5000) fs.rmSync(f, { force: true }); } catch {} } }
+  return null;
+};
+const drop = () => { fs.rmSync(me, { force: true }); try { if (slot && fs.readFileSync(slot, 'utf8') === String(process.pid)) fs.rmSync(slot, { force: true }); } catch {} slot = null; };
+// Timing runs stop everyone else, so while others want the card they start only in the first two minutes of every six; then they follow each other without a pause.
+const wait = path.join(DIR, 'wait-' + process.pid), others = () => fs.readdirSync(DIR).some(f => /^(shared|wait)-/.test(f) && f.split('-')[1] !== String(process.pid) && alive(f.split('-')[1])), timing = () => new Date().getMinutes() % 6 < 2;
+const patient = what => { const t = setTimeout(() => console.error(`(waiting for ${what}; this is normal while many agents work)`), 15000); t.unref(); return () => clearTimeout(t); };
+async function get(exclusive) {
+  const here = patient(exclusive ? 'the next timing window, 2 minutes of every 6' : 'a turn on the graphics card');
+  try { await queue(exclusive); } finally { here(); fs.rmSync(wait, { force: true }); }
+}
+async function queue(exclusive) {
+  if (!exclusive) {
+    fs.writeFileSync(wait, '');
+    try { os.setPriority(10); } catch {} // the person at this computer comes first; the browser inherits this
+    for (const t0 = Date.now(); ; await nap(300)) { if (holder() || !((slot ||= take()) || Date.now() - t0 > PATIENCE)) continue; fs.writeFileSync(me, ''); if (!holder()) return; drop(); }
+  }
+  for (;;) { if (timing() || !others()) try { fs.writeFileSync(EX, String(process.pid), { flag: 'wx' }); break; } catch { holder(); } await nap(500); }
   for (;;) { const o = fs.readdirSync(DIR).filter(f => f.startsWith('shared-')); const live = o.filter(f => alive(f.slice(7)) || (fs.rmSync(path.join(DIR, f), { force: true }), false)); if (!live.length) return; await nap(500); }
 }
-export function unlock() { fs.rmSync(me, { force: true }); if (holder() === String(process.pid)) fs.rmSync(EX, { force: true }); }
-process.on('exit', unlock); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
+// Two pages in one process share its place, which is given back with the last one.
+export function lock(exclusive = false) { exclusive = !!exclusive; if (held && kind !== exclusive) throw new Error('this process already holds the graphics card the other way (shared or exclusive)'); uses++; kind = exclusive; return held ||= get(exclusive); }
+export function unlock() { if (--uses > 0) return; uses = 0; held = null; drop(); if (holder() === String(process.pid)) fs.rmSync(EX, { force: true }); }
+process.on('exit', () => { uses = 0; unlock(); fs.rmSync(wait, { force: true }); }); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
 // live: the page a player gets, with its loop, sound and automatic quality running, instead of the test page.
-export async function open({ root = '.', size = '1920x1080', query = '', exclusive = false, uncapped = false, url = null, timeout = 120000, mobile = false, live = false } = {}) {
-  await lock(exclusive);
+export async function open({ root = '.', size = '1920x1080', query = '', exclusive = false, uncapped = false, url = null, timeout = 120000, mobile = false, live = false, onTurn = null } = {}) {
+  await lock(exclusive); onTurn?.();
   const [width, height] = size.split('x').map(Number);
   const srv = url ? null : await serve(root);
   const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio'];
