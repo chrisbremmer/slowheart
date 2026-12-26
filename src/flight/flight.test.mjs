@@ -22,8 +22,9 @@ function world({ cloud = () => 0, tube = { x: 0, y: -3000, r: 50, speed: 0 } } =
   ctx.flight = new Flight(ctx); ctx.flight.reset(); return ctx;
 }
 // The real opening, body as round as its girth, over gently rolling cloud.
-function opening(hands) {
-  const ctx = base((x, z) => 26 * Math.sin(x / 210) * Math.sin(z / 260)); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const spine = new Spine(), motion = new Motion(spine, ctx.director.pilot.view), f = Spine.makeFrame();
+const rolling = (x, z) => 26 * Math.sin(x / 210) * Math.sin(z / 260);
+function opening(hands, cloud = rolling) {
+  const ctx = base(cloud); ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const spine = new Spine(), motion = new Motion(spine, ctx.director.pilot.view), f = Spine.makeFrame();
   const R = s => 58 * Math.min(1, Math.sqrt(s / 0.05)) * Math.min(1, 1.15 - s);
   ctx.creature = { spine, step: h => motion.step(h), breach(p, y) { motion.breach(p, y); ctx.events.dispatchEvent(new Event('breach')); }, surface(s, th) { spine.frame(s, f); const n = f.up.clone().multiplyScalar(Math.cos(th)).addScaledVector(f.right, Math.sin(th)); return { point: f.pos.clone().addScaledVector(n, R(s)), normal: n, tangent: f.tan.clone(), velocity: f.vel.clone() }; },
     project(p) { const s = spine.nearest(p); spine.frame(s, f); const n = p.clone().sub(f.pos), l = n.length() || 1; n.divideScalar(l); return { distance: l - R(s), s, theta: Math.atan2(n.dot(f.right), n.dot(f.up)), normal: n, velocity: f.vel.clone() }; } };
@@ -57,6 +58,11 @@ part('Boost', () => {
   let before = -1; for (const gap of [46, 30, 15, 4]) { c = world({ tube: { x: -58 - 3.2 - gap, y: 300, r: 58, speed: 62 } }); f = c.flight; f.pos.y = 300; f.body.boost = 0; f.step(1 / 120); const r = f.boost * 120; check(`charge a second, ${gap} m from the hide`, r, ...{ 46: [0, 0], 30: [0.03, 0.16], 15: [0.15, 0.35], 4: [0.36, 0.43] }[gap]); if (gap < 46 && gap > 4 && r <= before) check('closer charges faster', 0, 1, 1); before = r; }
   // Nobody has to search for boost, but danger pays far better.
   c = world(); f = c.flight; f.pos.y = 120; f.body.boost = 0; fly(c, 10, none); check('clear air alone, after 10 s', f.boost, 0.15, 0.35); fly(c, 30, none); check('clear air alone, after 40 s: part of a charge, never all', f.boost, 0.5, 0.65); f.body.boost = 0.1; fly(c, 1, none); check('a near miss at 4 m pays more than clear air, times', before / (f.boost - 0.1), 8, 20);
+  // The air round the creature fills the bar long before the near miss: plainly at 100 m, a little at 200 m, and by the hide more than a held skim of the cloud tops gives.
+  for (const [gap, lo, hi] of [[200, 0.03, 0.06], [100, 0.11, 0.15], [50, 0.14, 0.16]]) { c = world({ tube: { x: -58 - 3.2 - gap, y: 300, r: 58, speed: 62 } }); f = c.flight; f.pos.y = 300; f.body.boost = 0.63; const pin = () => { f.pos.x = 0; f.pos.y = 300; f.body.yaw = f.body.pathYaw = 0; f.body.push.set(0, 0, 0); }; fly(c, 1.6, none, 60, pin); const b0 = f.boost; fly(c, 1, none, 60, pin); check(`beside the creature at ${gap} m, charge a second`, f.boost - b0, lo, hi); if (gap === 100) check('  and the interface is told what fills it (1: the creature\'s air)', +(f.gainKind === 'wake' && Math.abs(f.gain - (f.boost - b0)) < 0.01), 1, 1); }
+  c = world(); f = c.flight; f.pos.y = 15; f.body.boost = 0.7; fly(c, 3, none); { const b0 = f.boost; fly(c, 1, none); check('held 15 m over the cloud tops, charge a second: less than 100 m from the creature gives', f.boost - b0, 0, 0.08); }
+  // The first press of a new player, and the shortest burn there is: both must be felt.
+  c = world(); f = c.flight; f.pos.y = 300; on = 0; fly(c, 6, hold(0, 0, true), 60, () => { if (f.boosting) on++; }); check('the first press of a flight burns for', on / 60, 1.5, 2.5, 's'); none(c.input.state); fly(c, 1, none); let lit = -1; on = 0; for (let i = 0; i < 1800 && lit < 0; i++) { fly(c, 1 / 60, hold(0, 0, i % 12 > 5)); if (f.boosting) lit = i; } fly(c, 2, hold(0, 0, true), 60, () => { if (f.boosting) on++; }); check('emptied and pressed again and again: the next burn lasts', on / 60, 0.45, 2, 's');
   c = world(); f = c.flight; f.pos.y = 300; f.body.boost = 1; fly(c, 2, none); let fov = c.camera.fov, step = 0, wide = 0; fly(c, 1, hold(0, 0, true), 60, (f, cam) => { step = Math.max(step, cam.fov - fov); fov = cam.fov; wide = Math.max(wide, fov); }); check('lens punch: opens to', wide, 66, 84, 'deg'); check('lens punch: most in one frame', step, 0.3, 1.8, 'deg');
 });
 part('Cloud floor', () => {
@@ -67,6 +73,9 @@ part('Cloud floor', () => {
   const tower = (x, z) => 700 * Math.exp(-1 * (Math.hypot(x - 20, z + 1500) / 260) ** 4);
   for (const [name, hands] of [['hands off', none], ['boosting', hold(0, 0, true)], ['steered into it', (s, t, f) => { none(s); s.x = Math.max(-1, Math.min(1, 2 * (f.yaw - Math.atan2(-(20 - f.pos.x), 1500 + f.pos.z)))); if (f.pos.z < -1500) s.x = 0; }]]) { c = world({ cloud: tower }); f = c.flight; f.body.boost = 1; n = under = 0; fly(c, 30, hands, 60, () => { n++; if (f.pos.y < tower(f.pos.x, f.pos.z) - 3) under++; }); check(`a 700 m tower dead ahead, ${name}: seconds in white`, under / 60, 0, name === 'steered into it' ? 1.5 : 0.1); }
   c = world(); f = c.flight; f.pos.y = -120; fly(c, 8, none); check('height 8 s after starting 120 m deep', f.pos.y, 0, 60, 'm');
+  for (const [name, hands] of [['hands off', none], ['turning', hold(1, 0)]]) { c = world(); f = c.flight; f.pos.y = -250; f.body.deck.set(0); let out = 20, spun = 0, was = f.yaw; fly(c, 20, hands, 60, (f, cam, i) => { if (f.pos.y > 0) out = Math.min(out, i / 60); else if (out === 20) spun += Math.abs(f.yaw - was); was = f.yaw; }); check(`250 m deep under the plain deck, ${name}: out after`, out, 0, 8, 's'); if (name === 'hands off') check('and turned on the way by', spun * DEG, 0, 60, 'deg'); }
+  // The dodge helps the hand and may overrule it only in the last seconds: a turn held toward a tower goes on until then.
+  { const side = (x, z) => 700 * Math.exp(-1 * (Math.hypot(x + 700, z + 900) / 260) ** 4); c = world({ cloud: side }); f = c.flight; let taken = 0; n = under = 0; fly(c, 20, (s, t, f) => { none(s); s.x = t < 1.2 ? -1 : t < 9 ? -0.6 : 0; }, 60, () => { n++; if (Math.abs(c.input.state.x) > 0.5 && f.body.wallAt / f.speed > 5 && f.body.turn * -c.input.state.x < 0) taken++; if (f.pos.y < side(f.pos.x, f.pos.z) - 3) under++; }); check('a turn held toward a tower: seconds the stick was overruled with the wall over 5 s away', taken / 60, 0, 0); check('and seconds in white', under / 60, 0, 1.5); }
 });
 part('Hide', () => {
   for (const [name, yaw, v0, gap, boost] of [['glancing', 0.35, 62, 60], ['head-on', 1.57, 62, 140], ['head-on at 150 m/s', 1.57, 150, 200, true]]) {
@@ -103,6 +112,27 @@ part('Staging with the real creature', () => {
     check(`${name}: head in the picture while it is out`, headIn / head, name === 'weaving' ? 0.94 : 0.97, 1); check(`${name}: a good part of the body in it while it is up`, seen / up, name === 'weaving' ? 0.9 : 0.94, 1); check(`${name}: at the pull-back, share of the arch in it`, arch, name === 'autopilot' ? 0.8 : 0.7, 1); check(`${name}: pull-back lasts`, wideOpen / 60, 5, 20, 's'); if (name !== 'weaving') check(`${name}: both flukes in the picture for the last 3 s before they go under`, flukes, 0.6, 1);   // who steers away from it may lose the tail
     fly(c, Math.max(0, under + 7 - c.time), hands); check(`${name}: watching again only the sky, 7 s after the tail`, c.flight.cam.watch.x, 0, 0.1); check(`${name}: glider width, least`, w.lo, 11.5, 17, '%'); check(`${name}: above its wing by at least`, wing.lo, 7, 30, 'deg'); check(`${name}: nearest hide`, near.lo, 12, 200, 'm'); check(`${name}: fastest turn of the camera`, spin, 0, 60, 'deg/s');
   }
+});
+// A hard turn of two seconds toward the tail just before it goes under, on a wide screen and on a phone held upright, and the phone with
+// hands off. (A turn the other way at that moment puts it straight behind the player: that is steering away.)
+part('Turning during the dive', () => {
+  for (const [screen, aspect, way, x] of [['wide', 16 / 9, 'right', 1], ['phone', 390 / 844, 'right', 1], ['phone', 390 / 844, 'hands off', 0]]) {
+    const hands = (s, t) => { none(s); if (c.time > 40 && c.time < 42) s.x = x; }, c = opening(hands), D = c.creature.spine.data, tf = Spine.makeFrame(), q = V(0, 0, 0), last = new THREE.Quaternion(), tail = []; c.camera.aspect = aspect; let tips = 0, n = 0, spin = 0, up = false, end = -1;
+    fly(c, 36, hands); last.copy(c.camera.quaternion);
+    fly(c, 16, hands, 60, (f, cam) => {
+      spin = Math.max(spin, last.angleTo(cam.quaternion) * DEG * 60); last.copy(cam.quaternion); const seen = p => { onScreen(cam, p, q); return Math.abs(q.x) <= 1 && Math.abs(q.y) <= 1; }, over = D[493] - c.env.cloudHeight(D[492], D[494]); if (over > 60) up = true; if (up && over < 0 && end < 0) end = tail.length;
+      n++; if ([-5.25, 0, 5.25].every(k => seen(P.set(k, 0, 0).applyQuaternion(f.quat).add(f.pos)))) tips++;
+      c.creature.spine.frame(0.975, tf); tail.push([-75, 75].some(k => seen(P.copy(tf.pos).addScaledVector(tf.right, k))) ? 1 : 0);
+    });
+    const l = tail.slice(Math.max(0, end - 180), Math.max(1, end)); check(`${screen}, ${way}: a fluke in the picture for the last 3 s before they go under`, end < 0 ? 0 : l.reduce((a, b) => a + b, 0) / l.length, x ? 0.9 : 0.6, 1);   // hands off: the mark the wide screen has above
+    check(`${screen}, ${way}: glider in the picture, wing tips and all`, tips / n, 0.99, 1); check(`${screen}, ${way}: fastest turn of the camera`, spin, 0, 100, 'deg/s');
+  }
+});
+// The leap goes over a cloud tower on its way: that is not the moment it is back in the clouds.
+part('A tower under the leap', () => {
+  const head = c => c.creature.spine.data.subarray(8, 11), top = [0, -1e9, 0]; let c = opening(none), most = -1e9, past = false; fly(c, 40, none, 60, () => { const h = head(c); most = Math.max(most, h[1]); if (!past && most > 200 && h[1] < most - 50) { past = true; top.splice(0, 3, ...h); } }); // where the nose is already falling
+  const tower = (x, z) => rolling(x, z) + (top[1] + 60) * Math.exp(-1 * (Math.hypot(x - top[0], z - top[2]) / 170) ** 4), at = []; c = opening(none, tower); let dive = 0; c.events.addEventListener('splash', e => at.push(e.detail.part, head(c)[1])); fly(c, 44, none, 60, f => { if (!dive && f.cam.dive > 0.05) dive = head(c)[1]; });
+  check('the leap goes this high', most, 200, 500, 'm'); check('one splash for the head, first', at[0] === 'head' && at.indexOf('head', 1) < 0 ? 1 : 0, 1, 1); check('height of the nose when it splashes', at[1], -150, 140, 'm'); check('and when the camera turns to the tail', dive, -250, 140, 'm');
 });
 part('Rough handling', () => {
   const c = world(), f = c.flight, s = c.input.state, sane = () => [...f.pos.toArray(), ...f.vel.toArray(), ...f.quat.toArray(), f.speed, f.boost, ...c.camera.position.toArray(), ...c.camera.quaternion.toArray(), c.camera.fov].every(Number.isFinite) ? 1 : 0;
