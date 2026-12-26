@@ -26,7 +26,7 @@ void main() {
   // Far off, single drops would be specks as large as the animal's eye: only a few of the heaviest stay, faint; the mist stands for the rest.
   float far = smoothstep(140.0, 520.0, d); if (kind < 2.5 || kind > 3.5) amount *= mix(1.0, 0.45, far);
   // Before the animal itself only a few of the drops that run off it are left: its skin carries its own, and head and flank must stay readable. The burst keeps all of its drops.
-  vec4 was = before(p); if (kind < 0.5 || kind > 3.5) { float solid; contact(was, 1.0, solid); amount *= 1.0 - 0.75 * solid; }
+  vec4 was = before(p); if (kind < 0.5 || kind > 3.5) { float solid; contact(was, 1.0, solid); amount *= 1.0 - 0.97 * solid; }
   amount *= life; if (amount < 0.01 || r.y * 0.999 > amount * 1.6 + 0.25) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // A bunch of drops torn from the same rope stays wider than one drop; smaller than a pixel it only gets fainter.
   vec3 rel = v - uCamVel, view = (uCamPos - p) / d; float px = d * uPix.x, w = size * (1.0 + min(d, 900.0) / 420.0), wide = max(w, px * 0.50), len = max(length(rel - view * dot(rel, view)) * mix(0.009, 0.003, far), wide);
