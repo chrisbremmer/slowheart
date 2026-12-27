@@ -11,7 +11,7 @@ import { GLSL_COVER } from './cover.js';
 import { GLSL_GUSH } from './mist.js';
 
 const VERT = '#define BALLS 2\n' + GLSL_LIGHT + GLSL_NOISE + GLSL_WATER + GLSL_HISTORY + GLSL_GUSH + GLSL_COVER + /* glsl */`
-in vec4 iA; uniform vec2 uPix;                                     // angle round the body, seed, -, life
+in vec4 iA; uniform vec2 uPix;
 out vec2 vQ; out vec4 vC; flat out vec4 vU; flat out vec2 vG; flat out vec3 vSun, vAmb, vHaze, vThru, vL;
 void main() {
   float P = iA.w, n = floor(uNow / P + iA.y), age = (uNow / P + iA.y - n) * P, tb = uNow - age; vec3 r = shHash3(vec3(n * 1.3 + 7.0, iA.y * 733.0, iA.x * 77.0)), r2 = shHash3(r * 63.0 + 2.0) - 0.5;
@@ -26,25 +26,26 @@ void main() {
   if (al < 0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec3 z = (uCamPos - c) / d, side = normalize(cross(vec3(0.0, 1.0, 0.0), z)), upv = cross(z, side), o = side * position.x + upv * position.y, vr = v - z * dot(v, z); float sp = length(vr); vr /= max(sp, 1e-3);
   vec3 at = c + (o + vr * dot(o, vr) * min(sp * 0.035, 1.4)) * size;   // while it flies it is a tongue, drawn out along its way; at rest a ball
-  vQ = position.xy; vC = before(at); vU = vec4(r.xy * 7.0, 0.24 + 0.16 * r.z, al * 4.0); vL = vec3(dot(uSunDir, side), dot(uSunDir, upv), dot(uSunDir, z)); vG = vec2(size / 120.0, smoothstep(1.1, 0.45, d * uPix.x));   // drops keep their size in the world; too far to tell apart, they melt into the mass
+  vQ = position.xy; vC = before(at); vU = vec4(r.xy * 7.0, 0.24 + 0.16 * r.z, al * 5.0); vL = vec3(dot(uSunDir, side), dot(uSunDir, upv), dot(uSunDir, z)); vG = vec2(size / 120.0, smoothstep(1.1, 0.45, d * uPix.x));   // drops keep their size in the world; too far to tell apart, they melt into the mass
   // Lit as a cloud is: sunlight mixed white on its way through many drops, the shade of the animal and of the towers, and the blue of the sky from above.
   vec3 s = shSunColor(), q = c + vec3(0.0, size * 0.6, 0.0) + uSunDir * size; s = mix(s, vec3(dot(s, vec3(0.333))), 0.9) * bodyShade(c) * mix(0.35, 1.0, shCloudShadow(q)) * mix(0.6, 1.0, smoothstep(x.z - 30.0, x.z + 50.0, c.y)) * (0.72 + 0.42 * r2.z + 0.21);
   vSun = s; vAmb = shAmbient(vec3(0.0, 1.0, 0.0)); vHaze = shAtmosphere(vec3(0.0), c); vThru = shAtmosphere(vec3(1.0), c) - vHaze; gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
 }`;
 const FRAG = GLSL_COVER + /* glsl */`
 uniform sampler2D tFall, tGrain; uniform vec3 uFoam;
-float seen(vec4 c) { if (uNF.w < 0.5 || c.w < 1.0) return 1.0; vec3 m = textureLod(tCover, c.xy / c.w * 0.5 + 0.5, 0.0).rgb; return mix(1.0, m.y, smoothstep(-35.0, 32.0, c.w - 1.0 / max(m.x, 1e-5))) * m.z; } in vec2 vQ; in vec4 vC; flat in vec4 vU; flat in vec2 vG; flat in vec3 vSun, vAmb, vHaze, vThru, vL; layout(location = 0) out vec4 o;
+float seen(vec4 c) { if (uNF.w < 0.5 || c.w < 1.0) return 1.0; vec3 m = textureLod(tCover, c.xy / c.w * 0.5 + 0.5, 0.0).rgb; return mix(1.0, m.y, smoothstep(-35.0, 32.0, c.w - 1.0 / max(m.x, 1e-5))) * m.z; }
+ in vec2 vQ; in vec4 vC; flat in vec4 vU; flat in vec2 vG; flat in vec3 vSun, vAmb, vHaze, vThru, vL; layout(location = 0) out vec4 o;
 void main() {
   float f = 1.0 - dot(vQ, vQ); if (f <= 0.0) discard; vec2 uv = vQ * vU.z + vU.xy; float nz = smoothstep(0.28, 0.72, texture(tFall, uv).a), e = f * (0.22 + 1.18 * nz); if (e < 0.02) discard;
   // A soft full core; towards the rim it tears, first into lumps, then into single drops of every size.
   float core = smoothstep(0.26, 0.74, e), bead = texture(tGrain, vQ * vG.x + vU.yx).b, drop = smoothstep(0.0, 0.10, bead - 1.0 + 1.9 * min(e, 0.5)) * vG.y, a = max(core, drop * 0.9); if (a < 0.01) discard;
   float solid, al = min(vU.w * 0.45, 1.0) * a * contact(vC, 12.0, solid) * seen(vC); if (al < 0.004) discard;
   // Light: each ball is round, and its lumps catch the sun on the side that faces it.
-  float bump = nz - smoothstep(0.28, 0.72, texture(tFall, uv + vL.xy * 0.018).a); vec3 nrm = normalize(vec3(vQ, sqrt(f)) + vec3(0.0, 0.0, 0.3)); float lit = clamp(0.5 + 0.5 * dot(nrm, vL) + 1.1 * bump, 0.0, 1.3); lit = lit * lit * (0.6 + 0.6 * nz) + 0.5 * drop * (1.0 - core);
+  float bump = -dot(vec2(dFdx(nz), dFdy(nz)), vL.xy) * 0.018 / max(length(dFdx(uv)), 1e-5); vec3 nrm = normalize(vec3(vQ, sqrt(f)) + vec3(0.0, 0.0, 0.3)); float lit = clamp(0.5 + 0.5 * dot(nrm, vL) + 1.1 * bump, 0.0, 1.3); lit = lit * lit * (0.6 + 0.6 * nz) + 0.5 * drop * (1.0 - core);
   vec3 col = vSun * (uFoam.x + uFoam.y * lit) + vAmb * uFoam.z * (0.75 + 0.25 * nrm.y); o = vec4((col * vThru + vHaze) * al, al);
 }`;
 export function buildFoam(tex, hist, rnd, shared, quality, cover) {
-  const n = quality === 'low' ? 500 : 900, A = new Float32Array(n * 4), g = new THREE.InstancedBufferGeometry(); for (let i = 0; i < n; i++) A.set([(rnd() * 2 - 1) * Math.PI, rnd(), 0, 4.5 + 4.5 * rnd() * rnd()], i * 4);
+  const n = quality === 'low' ? 240 : 380, A = new Float32Array(n * 4), g = new THREE.InstancedBufferGeometry(); for (let i = 0; i < n; i++) A.set([(rnd() * 2 - 1) * Math.PI, rnd(), 0, 4.5 + 4.5 * rnd() * rnd()], i * 4);
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.instanceCount = n;
   const u = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('foam'), K = u ? u.split(',').map(Number) : [0.25, 2.0, 0.85];
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, ...PREMUL, uniforms: { ...LIGHT_UNIFORMS, ...BODY, ...hist.uniforms, ...shared, ...cover.u, tFall: { value: tex.fall }, tGrain: { value: tex.grain }, uFoam: { value: new THREE.Vector3(...K) } }, vertexShader: VERT, fragmentShader: FRAG }));
