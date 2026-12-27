@@ -12,7 +12,8 @@ export const T = {
   dragLin: 0.085, dragQuad: 0.0008, recover: 0.55,              // extra speed lingers; lost speed comes back quickly
   dragOpen: 0.22, openNear: 40, openFar: 110,                   // but only where flying is close or earned: high, level and far from everything it is gone in a few seconds
   bankSlow: 60 * DEG, bankFast: 74 * DEG, rollW: 12.5, rollZ: 0.92, rudder: 0.5, pullInTurn: 0.25, turnBleed: 5, turnBleedFast: 0.16,
-  climb: 38 * DEG, dive: 55 * DEG, pitchW: 6.2, pitchWFast: 4.8, pitchZ: 0.9, gripSlow: 10.5, gripFast: 6, hands: 60,
+  climb: 38 * DEG, dive: 55 * DEG, diveFirst: 28 * DEG, diveHeld: [0.7, 2.0], pitchW: 6.2,   // diveFirst: what a push down asks for at first; the full dive comes as the stick is held, between so many seconds
+  pitchWFast: 4.8, pitchZ: 0.9, gripSlow: 10.5, gripFast: 6, hands: 60,
   shove: 15, thrust: 36, thrustTop: 205, drain: 0.28, start: 0.6, light: 0.2, cost: 0.06, rest: 0.7, minBurn: 0.35, fullAt: 0.55,
   skimFar: 45, skimNear: 4, skimRate: 0.43, cloudFar: 26, cloudRate: 0.32, skimPower: 1, cloudPower: 3, wakeFar: 265, wakeRate: 0.15, wakePower: 0.95, passFar: 70, passNear: 12, passPay: 0.45, passOut: 30, passRate: 1.5, passWait: 2, seekPull: 0, seekFrom: 320, seekFull: 650, seekDeep: -1200, draftFar: 115, draftNear: 25,
   skin: 3.2, wallRate: 1.6, deckGap: 15, deckDip: 13.5, dipTime: 1.9, deckLook: 0.9, deckLow: -70, ceiling: 620, ceilingTop: 860,
@@ -36,7 +37,7 @@ export class Body {
     this.t = 0; this.pos.set(0, 95, 0); this.push.set(0, 0, 0); this.vel.set(0, 0, -T.cruise); this.old.copy(this.vel); this.accel.set(0, 0, 0); this.path.set(0, 0, -1);
     for (const s of [this.sx, this.sy, this.rollS, this.nose]) s.set(0);
     this.yaw = this.pitch = this.roll = this.pathYaw = this.pathPitch = this.turn = this.pitchRate = 0;
-    this.speed = T.cruise; this.pull = 0; this.load = 1; this.buffet = 0; this.idle = 0; this.idleX = 0; this.passMin = Infinity; this.passV = 0; this.passT = 0; this.passRest = 9; this.owed = 0; this.lump = 0; this.lumps = 0;
+    this.speed = T.cruise; this.pull = 0; this.load = 1; this.buffet = 0; this.idle = 0; this.idleX = 0; this.diveFor = 0; this.passMin = Infinity; this.passV = 0; this.passT = 0; this.passRest = 9; this.owed = 0; this.lump = 0; this.lumps = 0;
     this.boost = T.start; this.boosting = false; this.burn = 0; this.rest = 9; this.air = 0; this.spent = false; this.surge = 0; this.shoveA = this.shoveB = 0; this.lit = false; this.full = 1;
     this.skim = Infinity; this.skimKind = null; this.hide = FAR; this.gap = Infinity; this.draft = 0; this.contact = 0; this.sinceTouch = 9; this.touches = 0; this.kickOut = 0;
     this.spills = 0; this.dip = 0; this.gapDeck = 99; this.brunt = 0; this.sting = 0; this.stingB = 0; this.updraft = 0; this.fins.reset(); this.sight.worth = 0; this.sight.bearing = 0; this.sight.distance = 1e4; this.deck.set(world ? this.top(0, 0) : 0); this.tower = 0; this.round = 0; this.force = 0; this.white = 0; this.charging = 0; this.gain = 0; this.gainKind = null; this.tick = 0; const k = this.seek; k.known = k.up = false; k.bearing = 0; k.distance = 1e4; k.x = k.y = k.z = 0; this.attitude();
@@ -79,7 +80,9 @@ export class Body {
     const turn0 = this.turn; this.turn += (turn * ((1 - T.rudder) * lean + T.rudder * ask) - this.turn) * ease(24, h); this.yaw += (turn0 + this.turn) * 0.5 * h;
 
     // Nose up and down. Slow wings lose the right to climb; the cloud deck and the ceiling lean on the target, not on the hands.
-    let want = ay > 0 ? ay * T.climb * smooth(34, 54, this.speed) * (1 - 0.25 * Math.abs(lean)) : ay * T.dive;
+    // A push down is a shallow dive first, about as deep as the climb is steep; held, it steepens into the full one. A tap never throws the nose down.
+    this.diveFor = clamp(this.diveFor + h * (ay < -0.05 ? smooth(0.05, 0.5, -ay) : -2.5), 0, T.diveHeld[1] + 0.5);
+    let want = ay > 0 ? ay * T.climb * smooth(34, 54, this.speed) * (1 - 0.25 * Math.abs(lean)) : ay * lerp(T.diveFirst, T.dive, smooth(T.diveHeld[0], T.diveHeld[1], this.diveFor));
     this.dip += ((this.gapDeck < 50 ? hy : 0) - this.dip) * ease(1 / T.dipTime, h); // a fresh push goes down to the very tops; held, the cushion of air over them carries the wing again
     const here = this.top(pos.x, pos.z), look = lerp(1, 1.75, fast) * T.deckLook, then = this.topAhead(look);
     this.deck.to(here, 9, 1, h); this.depth = this.deck.x - pos.y; const alt = this.gapDeck = -this.depth;
