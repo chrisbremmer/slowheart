@@ -48,13 +48,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   if (detail == 0) wk = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
   vec4 k = wk;   // the light samples just ahead reuse the push found at the point itself
   vec3 q = p - k.xyz; float D = cover(macro(q), p.y, k); crease = 0.6; w = 20.0; rag = 0.0;
-  // Cloud clings to the skin where the body goes down through the deck: shreds for some 60 m above the line. Not where it rises: a sheet of cloud up the trunk hid the body from the glider.
-  float wisp = 1e3;
-  if (k.w < 46.0 && k.y < 4.0 && uShape < 0.5 && D > 2.0 && D < 110.0) {
-    float reach = 62.0, up = smoothstep(reach, reach * 0.12, D) * smoothstep(4.0, -8.0, k.y);
-    if (up > 0.0) { vec4 e = textureLod(tLobe, (p * vec3(1.0, 0.22, 1.0) + vec3(0.0, uTime * 3.0, 0.0)) / 150.0, 0.0); wisp = k.w + 5.0 - 26.0 * up * smoothstep(0.44, 0.80, e.r) * (0.5 + e.g); }
-  }
-  if (D > 46.0) { float far = k.w < 399.0 ? min(D, max(k.w - 90.0, 62.0)) : D; if (wisp < 40.0) { w = 40.0; rag = 1.0; crease = 0.7; return min(far, wisp); } return far; }   // beside the body the push changes quickly: short steps
+  if (D > 46.0) return k.w < 399.0 ? min(D, max(k.w - 90.0, 62.0)) : D;   // beside the body the push changes quickly: short steps
   taut = 0.35 * uShape * smoothstep(300.0, 120.0, k.w); float churn = clamp(length(k.xyz) * 0.022, 0.0, 1.0) * (1.0 - 0.85 * taut);   // over a body still under the deck the cloud is stretched, not torn up
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
   vec3 r = LR * (p - k.xyz * (1.0 - 0.9 * churn) + vec3(0.0, -1.1, 0.4) * uTime);   // where cloud is pushed hard its detail is made anew, not stretched
@@ -83,11 +77,11 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
     vec4 f = textureLod(tLobe, (r.yzx + 40.0 * n.g) / 236.0, max(0.0, log2(t * uPix / 1.85) - 0.6) + float(detail) * 0.5); float g = max(back, 0.6 + 0.4 * side) * smoothstep(900.0, 2400.0, t) * smoothstep(20.0, 160.0, p.y);
     g *= smoothstep(0.34, 0.66, n.r); d -= g * mix(20.0, 28.0, back) * mix(f.r - 0.60, (f.g - 0.5) * 1.3, 0.25 + 0.5 * soft); crease *= mix(1.0, clamp(0.80 + 0.32 * f.r, 0.0, 1.1), g);   // crisp on the crowns, smooth passages between them
   }
-  w = mix(4.0, 26.0, soft * soft) * (1.0 - 0.35 * back) + t * uPix * 0.8 + 44.0 * side * smoothstep(60.0, 130.0, p.y) * smoothstep(380.0, 190.0, p.y) * smoothstep(0.30, 0.62, n.b);   // the foot of a tower is smeared into the deck, in patches
+  w = mix(4.0, 26.0, soft * soft) * (1.0 - 0.35 * back) + t * uPix * 0.8;
 
   if (style > 0.9 && D < 46.0) { float x = smoothstep(0.9, 1.0, style); d += 7.0 * x; w += 14.0 * x; soft += 0.35 * x; }
   float close = 1.0 - smoothstep(80.0, 1000.0, t); w *= 1.0 - 0.5 * close * step(soft, 1.0);
-  if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); if (wisp < d) { w = mix(w, 40.0, smoothstep(0.0, 6.0, d - wisp)); d = wisp; } }   // the hole the body leaves
+  if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); }   // the hole the body leaves
   rag = soft; return d;
 }
 float dens(float d, float w) { float x = clamp(-d / w, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
