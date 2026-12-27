@@ -2,7 +2,7 @@
 import { Action, TICK, ease } from './shape.js';
 const STEER = { KeyD: [0, 1], ArrowRight: [0, 1], KeyA: [0, -1], ArrowLeft: [0, -1], KeyW: [1, 1], ArrowUp: [1, 1], KeyS: [1, -1], ArrowDown: [1, -1] };
 const BOOST = new Set(['ShiftLeft', 'ShiftRight', 'Space']), TETHER = new Set(['KeyE']);
-const PRESS = ease(0.1), REVERSE = ease(0.07), LET_GO = ease(0.075);
+const PRESS = ease(0.04), REVERSE = ease(0.035), LET_GO = ease(0.045);
 const TEXT = /^(text|search|email|url|tel|password|number|date|time|month|week|datetime-local)$/;
 
 export class Keyboard {
