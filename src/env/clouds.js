@@ -48,7 +48,13 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
   if (detail == 0) wk = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
   vec4 k = wk;   // the light samples just ahead reuse the push found at the point itself
   vec3 q = p - k.xyz; float D = cover(macro(q), p.y, k); crease = 0.6; w = 20.0; rag = 0.0;
-  if (D > 46.0) return k.w < 399.0 ? min(D, max(k.w - 90.0, 62.0)) : D;   // beside the body the push changes quickly: short steps
+  // Cloud clings to the skin where the body goes down through the deck: shreds for some 60 m above the line. Not where it rises: a sheet of cloud up the trunk hid the body from the glider.
+  float wisp = 1e3;
+  if (k.w < 46.0 && k.y < 4.0 && uShape < 0.5 && D > 2.0 && D < 110.0) {
+    float reach = 62.0, up = smoothstep(reach, reach * 0.12, D) * smoothstep(4.0, -8.0, k.y);
+    if (up > 0.0) { vec4 e = textureLod(tLobe, (p * vec3(1.0, 0.22, 1.0) + vec3(0.0, uTime * 3.0, 0.0)) / 150.0, 0.0); wisp = k.w + 5.0 - 26.0 * up * smoothstep(0.44, 0.80, e.r) * (0.5 + e.g); }
+  }
+  if (D > 46.0) { float far = k.w < 399.0 ? min(D, max(k.w - 90.0, 62.0)) : D; if (wisp < 40.0) { w = 40.0; rag = 1.0; crease = 0.7; return min(far, wisp); } return far; }   // beside the body the push changes quickly: short steps
   taut = 0.35 * uShape * smoothstep(300.0, 120.0, k.w); float churn = clamp(length(k.xyz) * 0.022, 0.0, 1.0) * (1.0 - 0.85 * taut);   // over a body still under the deck the cloud is stretched, not torn up
   float lod = max(0.0, log2(t * uPix / 3.0) - 0.4);
   vec3 r = LR * (p - k.xyz * (1.0 - 0.9 * churn) + vec3(0.0, -1.1, 0.4) * uTime);   // where cloud is pushed hard its detail is made anew, not stretched
@@ -81,7 +87,7 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
 
   if (style > 0.9 && D < 46.0) { float x = smoothstep(0.9, 1.0, style); d += 7.0 * x; w += 14.0 * x; soft += 0.35 * x; }
   float close = 1.0 - smoothstep(80.0, 1000.0, t); w *= 1.0 - 0.5 * close * step(soft, 1.0);
-  if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); }   // the hole the body leaves
+  if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); if (wisp < d) { w = mix(w, 40.0, smoothstep(0.0, 6.0, d - wisp)); d = wisp; } }   // the hole the body leaves
   rag = soft; return d;
 }
 float dens(float d, float w) { float x = clamp(-d / w, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
@@ -97,9 +103,10 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   tau += 4.6 * smoothstep(0.50, 0.80, textureLod(tLobe, (p - uSunDir * p.y / uSunDir.y * 0.12) / 2900.0 + 0.17, 1.0).b) * mix(0.8, 1.0, smoothstep(120.0, 420.0, p.y)) * (1.0 - back);
   // Seen with the light, the shadows of whole banks are what models a cloud at all. Behind the start they are already in the sunlight volume.
   if (back > 0.0 && p.z < 60.0) tau += 14.0 * back * smoothstep(60.0, -330.0, p.z) * castShade(tLobe, p, jig);
-  vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
+  vec3 far = uSunDir * 132.0; float lowly = smoothstep(300.0, 120.0, p.y) * smoothstep(1800.0, 900.0, t); vec4 v = textureLod(tSunVol, shVolUv(p + far + vec3(-uSunDir.z, 0.0, uSunDir.x) * (jig.x * 210.0 + jig.z * 90.0) * lowly), 0.0);   // a tower's shadow on the deck has no ruler-straight edge: the lumps it falls on break it
   if (back > 0.0) v.r = mix(v.r, textureLod(tSunVol, shVolUv(p + far + jig * vec3(110.0, 60.0, 110.0)), 0.0).r, back);
   tau += p.y + far.y > ${TOP} ? 0.0 : mix(-10.0 * (1.0 - 0.25 * tw) * log(max(v.r, 0.004)), 15.0 * pow(max(1.0 - v.r, 0.0), 1.4), back);   // the coarse volume shows its cells if the edge is cut hard
+  float pit = smoothstep(25.0, 115.0, -wk.y) * (1.0 - uShape); tau += 5.5 * pit;   // cloud dragged down after the body lies in a hollow that no sun reaches
   if (tau < 16.0) tau += -log(max(bodyShadow(p), 0.02));
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
   vec3 s = phases.y * exp(-tau * vec3(0.355, 0.387, 0.44)) + phases.z * exp(-tau * vec3(0.165, 0.18, 0.205)) * smoothstep(17.0, 7.0, tau);   // light that has wandered further comes out redder
@@ -125,7 +132,7 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   vec3 bounce = uSunCol * vec3(0.012, 0.011, 0.012) * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.006) * (1.15 * smoothstep(-52.0, -70.0, max(stand, 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
-  amb += glow * (1.0 - smoothstep(2500.0, 5000.0, t));   // it is meant for the hole round the body; far rays that overshoot into a tower must not light up
+  amb *= 1.0 - 0.45 * pit; amb += glow * (1.0 - 0.8 * pit) * (1.0 - smoothstep(2500.0, 5000.0, t));   // it is meant for the hole round the body; far rays that overshoot into a tower must not light up
   // Light that skims the haze for many kilometres loses green and blue: far towers turn from gold to rose, their feet first.
   float way = max(t - 1700.0, 0.0) * (1.0 + 0.7 * smoothstep(1100.0, 0.0, p.y)); vec3 red = exp(-min(way, mix(26000.0, 9000.0, back)) * mix(vec3(0.4e-5, 5.8e-5, 6.6e-5), vec3(0.4e-5, 5.4e-5, 8.4e-5), back));
   if (uShape > 0.0 && wk.w < 230.0) { float hide = 1.0 - 0.55 * uShape * smoothstep(230.0, 40.0, wk.w); s *= hide * mix(vec3(0.84, 1.0, 1.24), vec3(1.0), hide); amb *= mix(hide, 1.0, 0.35); bounce *= hide; }   // dark skin close under the cloud swallows the light that wanders down to it
@@ -188,7 +195,7 @@ void main() {
   bool hid = false; if (z < 1.0) { vec2 b = 16.0 / vec2(textureSize(tDepth, 0)); hid = max(max(textureLod(tDepth, uv + b, 0.0).r, textureLod(tDepth, uv - b, 0.0).r), max(textureLod(tDepth, uv + vec2(b.x, -b.y), 0.0).r, textureLod(tDepth, uv + vec2(-b.x, b.y), 0.0).r)) < 1.0; }
   float mu = dot(rd, uSunDir);
   phases = 3.14159265 * vec3(min(0.66 * hg(mu, 0.82), 1.5) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
-  phases2 = vec3(smoothstep(0.8, -0.7, mu)); side = smoothstep(0.92, 0.54, mu); ${away ? 'back = smoothstep(0.10, -0.55, mu);' : ''}
+  phases2 = vec3(smoothstep(0.8, -0.7, mu)); side = smoothstep(0.90, 0.54, mu); ${away ? 'back = smoothstep(0.10, -0.55, mu);' : ''}
   float t = 0.0, tEnd = TMAX;
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${TOP} - ro.y) / rd.y));
   if (ro.y > ${TOP} && rd.y < 0.0) t = (${TOP} - ro.y) / rd.y;
