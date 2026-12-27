@@ -15,7 +15,7 @@ export class Mouse {
     this.input = input; this.view = view; this.boost = new Action(); this.tether = new Action();
     this.locked = false; this.pending = false; this.refused = 0; this.retryAt = 0; this.askedAt = 0; this.lostAt = -1e9; this.later = 0; this.again = false; this.releasing = false; this.touching = false;
     this.px = this.py = NaN; this.ax = this.ay = 0; this.x = this.y = 0; this.fresh = false; this.away = 0; this.outside = false; this.keyed = 0; this.travel = 0;
-    this.stick = [0, 0]; this.notch = [0, 0]; this.raw = [0, 0];
+    this.stick = [0, 0]; this.notch = [0, 0]; this.raw = [0, 0]; this.held = [false, false]; // held: nothing latches any more; kept false for whoever still reads it
     this.shown = { on: false, locked: false, cx: 0, cy: 0, px: 0, py: 0, reach: 1, dead: 0, held: false };
     const on = (t, n, f, o) => t.addEventListener(n, f, o);
     on(window, 'pointermove', e => this.onMove(e), true); on(window, 'pointerdown', e => this.onButton(e), true); on(window, 'pointerup', e => this.onButton(e), true); on(window, 'pointercancel', e => this.onButton(e), true);
