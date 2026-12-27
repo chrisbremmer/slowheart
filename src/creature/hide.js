@@ -31,7 +31,12 @@ vec4 tri(sampler2D t, vec3 q, vec3 w, float inv, vec3 A, vec3 X, vec3 Y, inout v
   return r;
 }
 // The whole shading of the hide at this fragment. limb: 0 on the body, rising to 1 along a shoulder that grows out of it, where Nl is the way the surface faces.
-#define SHEEN_K 6.5
+#define SKIN_AMP 0.30
+#define SHEEN_K 2.5
+#define SHEEN_DRY 0.04
+#define SHEEN_FAR 0.70
+#define GLINT_K 2.5
+#define RIM_K 0.30
 vec3 hideShade(vec3 Nl, float limb) {
   float s = vS.x, th = vS.y, a = vQ.x; vec2 uv = uWin > 0.5 ? (vec2(a, th) - uRect.xy) / (uRect.zw - uRect.xy) : vec2(shWarpU(s), th / 6.28318531 + 0.5);
   vec3 T = normalize(vT), Y = normalize(vUp - T * dot(vUp, T)), X = cross(T, Y), A = -T, rad = Y * cos(th) + X * sin(th), aro = X * cos(th) - Y * sin(th), V = uCamPos - vW; float dist = length(V), onBody = 1.0; V /= dist; vec3 SA = A;
@@ -51,7 +56,7 @@ vec3 hideShade(vec3 Nl, float limb) {
   vec3 G = vec3(0.0), Gm = vec3(0.0); float amp = 0.60 * (1.0 - 0.80 * lids) * fA * soft * (1.0 + 0.2 * squeeze) * mix(1.0, 0.55, smoothstep(0.55, 0.15, abs(dot(N, V)))) * (1.0 - 0.55 * scar) * (1.0 - 0.5 * m.z); vec4 d1 = tri(tHide, vQ, w, 1.0 / 36.0, A, X, Y, G, amp), d2 = vec4(0.5);
   G += (A * (d0.x * 2.0 - 1.0) + aro * (d0.y * 2.0 - 1.0)) * mix(0.18, 0.26, smoothstep(0.10, 0.6, px)) * soft * (1.0 - 0.7 * lids);
 #if QUAL > 0
-  if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 8.0, A, X, Y, G, fB * soft * (1.0 - 0.6 * lids) * (1.15 + 0.45 * m.z));
+  if (fB > 0.01) d2 = tri(tSkin, vQ, w, 1.0 / 8.0, A, X, Y, G, SKIN_AMP * fB * soft * (1.0 - 0.6 * lids) * (1.15 + 0.45 * m.z));
 #endif
   float bald = 1.0 - onBody, blot = 0.5; if (bald > 0.01) { vec4 b1 = tri(tHide, vQ + 31.0, w, 1.0 / 92.0, A, X, Y, G, 0.75 * bald * fA), b2 = tri(tHide, vQ + 7.0, w, 1.0 / 17.0, A, X, Y, G, 0.40 * bald * fA); blot = 0.62 * b1.z + 0.38 * b2.z; ao *= 1.0 - 0.45 * bald * b1.w; }
   float vD = 0.060 * soft * soft * smoothstep(0.03, 0.40, px) + 0.012 * (1.0 - fB);
@@ -92,11 +97,11 @@ vec3 hideShade(vec3 Nl, float limb) {
   // Running sheets: the same smooth map drawn out five times down the fall line and sliding along it, so that the water comes down in curtains metres wide and never in dashes.
   float belly = 1.0 - smoothstep(1.8, 2.3, abs(th)); /* the pleated underside has its own lines: bands of thicker water across them draw bricks */ float run = 0.0; float on = up0 * belly * smoothstep(0.45, 0.18, px) * smoothstep(0.02, 0.4, slope); if (on > 0.02) { float hang = sign(g.y) * max(abs(g.y), 0.30), k0 = clamp(g.x / hang, -1.6, 1.6), t = uTime * 0.045; vec2 f1 = vec2(a - yy * k0 + soft4.x * 9.0 + (d0.x - 0.5) * 10.0, yy * -sign(g.y) * 0.20) / 31.0; float lw = log2(max(px, 0.002) * 1024.0 / 31.0) - 2.3; // drawn out five times, the map must be read five times finer or its texels show as bricks
     run = smoothstep(0.44, 0.66, textureLod(tWater, f1 + vec2(0.0, -t), lw).z) * on * (0.45 + 0.55 * fresh); /* a chosen mip costs far less than gradients */ }
-  float film = up0 * clamp(0.42 + belly * (0.90 * (wv.z - 0.5) + 0.20 * (d0.z - 0.5)) + 0.12 * fresh + mix(0.55, 0.50, smoothstep(0.15, 0.6, px)) * (run - 0.25 * smoothstep(0.15, 0.6, px)), 0.0, 1.0) * (1.0 - 0.8 * lids) * (1.0 - 0.6 * max(wound, raw)), sheet = film;
+  float film = up0 * clamp(0.42 + belly * (0.90 * (wv.z - 0.5) + 0.20 * (d0.z - 0.5)) + 0.12 * fresh + mix(0.30, 0.22, smoothstep(0.15, 0.6, px)) * (run - 0.25 * smoothstep(0.15, 0.6, px)), 0.0, 1.0) * (1.0 - 0.8 * lids) * (1.0 - 0.6 * max(wound, raw)), sheet = film;
   alb *= mix(1.0, 0.62, film * (1.0 - moss)); vec3 Nf = normalize(mix(N0, N, mix(0.78, 0.40, run))); // in a running sheet the fine ripples of the skin are drowned
   // Drops stand on the damp skin, of every size, so that each distance has its own, two or three pixels across. They stay where they are: specks that slide flicker.
   float drops = 0.0, near = 1.0 - smoothstep(0.16, 0.50, px); if (up0 * near > 0.03) { float lv = log2(max(sqrt(length(cross(qx, qy))), 0.01) * 26.0), l0 = floor(lv), f = lv - l0; vec2 dq = vec2(a, y1) / 30.0;
-    drops = mix(textureLod(tWater, dq * exp2(-l0) + 0.37 * l0, 0.7 + f).w, textureLod(tWater, dq * exp2(-l0 - 1.0) + 0.37 * (l0 + 1.0), max(f - 0.3, 0.0)).w, f); drops = clamp((drops - 0.05) * 1.6, 0.0, 1.2) * up0 * near * (1.0 - 0.35 * lids) * (0.35 + 0.65 * max(fresh, 0.6 * sheet)); }
+    drops = mix(textureLod(tWater, dq * exp2(-l0) + 0.37 * l0, 0.7 + f).w, textureLod(tWater, dq * exp2(-l0 - 1.0) + 0.37 * (l0 + 1.0), max(f - 0.3, 0.0)).w, f); drops = clamp((drops - 0.05) * 1.6, 0.0, 1.2) * up0 * near * (1.0 - 0.35 * lids) * (0.35 + 0.65 * max(fresh, 0.6 * sheet)) * smoothstep(0.44, 0.70, 0.55 * wv.z + 0.45 * d0.z); } // in patches: sown evenly they are goose bumps
   // ---- light ----
   vec3 Lp = vec3(dot(uSunDir, A), dot(uSunDir, aro), dot(uSunDir, rad)); float relief = 1.0;
   float sun = shCloudShadow(vW) * smoothstep(-0.32, -0.10, Lp.z); if (sun > 0.01) sun *= selfShadow(vW, N0);
@@ -113,10 +118,18 @@ vec3 hideShade(vec3 Nl, float limb) {
   // the skin leans away from throwing the sun at the eye: none on the shaded side, none sown evenly. Far off, where a pixel holds many, they add up to a sheen again.
   vec3 hs = normalize(V + uSunDir); float nh = max(dot(N0, hs), 0.0), by = smoothstep(0.74, 0.975, nh) * smoothstep(-0.05, 0.20, Lp.z);
   col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), (1.0 - 0.7 * crease) * mix(1.0, 0.10, smoothstep(0.10, 0.45, px)));
-  // The sheen of a wet back: the sky and the bright horizon lie on it as one broad band of slate light that climbs toward the edge, drawn out along the body in long streaks, and the
-  // ridges of the skin show only inside it, as dark hairlines in the valleys.
-  { vec3 rr = reflect(-V, Nf); float cg = 1.0 - clamp(dot(Nf, V), 0.0, 1.0); vec3 sk = shSky(normalize(vec3(rr.x, abs(rr.y) * 0.4 + 0.08, rr.z))); float shFar = smoothstep(0.10, 0.42, px), sl = dot(sk, vec3(0.2126, 0.7152, 0.0722)), streak = texture(tWater, vec2(a / 150.0, y1 / 11.0) + 0.10 * (d0.xy - 0.5)).z;
-    col += mix(sl * vec3(0.90, 0.95, 1.30), sk, 0.30) * SHEEN_K * (0.03 + 0.97 * cg * sqrt(sqrt(cg))) * mix((0.03 + 1.85 * smoothstep(0.38, 0.68, streak)) * (1.0 - 0.75 * crease) * (1.0 - 0.35 * d0.w * (1.0 - lids)), 0.80, shFar) * hz * dull * mix(0.55, 1.0, film) * mix(1.0, 0.07, shFar); } // far off the streaks and hairlines are finer than a pixel: drawn there they turn to scales, and the full sheen to ice
+  // The sheen of a wet back: the sky lies on it as one smooth slate light that climbs toward the edge and never passes a ceiling, as a film of water sends back a share of the sky and no
+  // more. Thick and thin water are soft islands in it; between them the skin stays near black. Nothing in it is drawn out into streaks: far off those are brushed paint.
+  { vec3 rr = reflect(-V, Nf); float cg = 1.0 - clamp(dot(Nf, V), 0.0, 1.0); vec3 sk = shSky(normalize(vec3(rr.x, abs(rr.y) * 0.4 + 0.08, rr.z))); float shFar = smoothstep(0.10, 0.42, px), sl = dot(sk, vec3(0.2126, 0.7152, 0.0722));
+    float isle = smoothstep(0.32, 0.86, 0.60 * var + 0.40 * tn.y + 0.45 * (wv.z - 0.5) + 0.20 * (d0.z - 0.5) + 0.10 * fresh), g = mix(0.02 + 0.98 * cg * cg, 0.11 + 0.89 * cg * sqrt(cg), shFar) * mix(mix(SHEEN_DRY, 0.50, smoothstep(0.04, 0.22, px)), 1.0, isle) * (1.0 - 0.55 * crease * (1.0 - shFar)) * hz * dull * mix(1.0, SHEEN_FAR, shFar) * mix(1.0, 0.09, smoothstep(0.24, 0.55, px)); // from flying distance the animal is a dark body against the light: the full sheen there is ice
+    col += mix(sl * vec3(0.76, 0.86, 1.20), sk, 0.15) * SHEEN_K * (1.0 - exp(-2.2 * g)); }
+  // Glints: where sun strikes the wet ridges some facet always throws it at the eye. Small, clipped, drawn out along the ridges, in clusters: many near the sun's own image, a few
+  // far from it, none in shade. Each distance has its own size of them, some five to twenty pixels long, and they stay where they are.
+  if (sun * up0 > 0.01 && px < 0.70) { float lv = log2(max(sqrt(length(cross(qx, qy))), 0.004) * 26.0) + 1.3, l0 = floor(lv), f = lv - l0; vec2 dq = vec2(a / 3.4, y1) / 30.0;
+    float gl = mix(textureLod(tWater, dq * exp2(-l0) + 0.61 * l0 + 0.03 * soft4.xy, 0.5 + f).w, textureLod(tWater, dq * exp2(-l0 - 1.0) + 0.61 * (l0 + 1.0) + 0.03 * soft4.xy, max(f - 0.5, 0.0)).w, f);
+    float lb = smoothstep(0.30, 0.96, nh) * smoothstep(-0.05, 0.22, Lp.z) * sun, th0 = mix(0.86, 0.30, lb * lb); gl *= 0.35 + 0.65 * smoothstep(0.40, 0.66, 0.55 * wv.z + 0.45 * d0.z); col += S * GLINT_K * (0.25 + 0.75 * lb) * smoothstep(th0, th0 + 0.12, gl * (0.75 + 0.5 * d0.z)) * up0 * mix(0.5, 1.0, film) * (1.0 - 0.8 * crease) * (1.0 - 0.7 * smoothstep(0.30, 0.70, px)); }
+  // A low sun ahead draws a thin bright line along the edge of the belly that faces it: the film there is seen edge on.
+  { float e1 = clamp(1.0 - dot(Nf, V), 0.0, 1.0), e2 = e1 * e1; col += S * vec3(0.95, 0.84, 0.70) * RIM_K * e2 * e2 * e1 * smoothstep(0.04, 0.40, dot(rad, uSunDir)) * smoothstep(0.30, -0.30, rad.y) * up0 * mix(0.5, 1.0, film); }
   if (film * sun > 0.01) { float nf = max(dot(Nf, hs), 0.05), t2 = (1.0 - nf * nf) / (nf * nf), m2 = 0.000006 + 0.25 * vS2 + 0.00008 * smoothstep(0.05, 0.4, px); col += film * (1.0 - 0.8 * crease) * (1.0 - smoothstep(0.12, 0.45, px)) * S * min((0.005 + 0.245 * pow(1.0 - clamp(dot(V, hs), 0.0, 1.0), 5.0)) / m2 * exp(-t2 / m2), 10.0); }
   col += drops * (S * 9.0 * smoothstep(0.07, 0.26, drops) * by * sqrt(by) + (0.10 + 0.25 * by) * amb + 0.05 * by * S);
   // Against the light the film of water along the edge catches fire: a thin line of sun wherever the hide turns away from us and toward it.
