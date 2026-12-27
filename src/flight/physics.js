@@ -11,10 +11,10 @@ export const T = {
   cruise: 62, minSpeed: 38, diveG: 28, climbG: 13,              // a real dive pays more than climbing costs
   dragLin: 0.085, dragQuad: 0.0008, recover: 0.55,              // extra speed lingers; lost speed comes back quickly
   dragOpen: 0.22, openNear: 40, openFar: 110,                   // but only where flying is close or earned: high, level and far from everything it is gone in a few seconds
-  bankSlow: 60 * DEG, bankFast: 74 * DEG, rollW: 6.4, rollZ: 0.80, rudder: 0.32, pullInTurn: 0.25, turnBleed: 5, turnBleedFast: 0.16,
-  climb: 38 * DEG, dive: 55 * DEG, pitchW: 3.5, pitchWFast: 2.7, pitchZ: 0.9, gripSlow: 5.2, gripFast: 3.4, hands: 26,
+  bankSlow: 60 * DEG, bankFast: 74 * DEG, rollW: 12.5, rollZ: 0.92, rudder: 0.5, pullInTurn: 0.25, turnBleed: 5, turnBleedFast: 0.16,
+  climb: 38 * DEG, dive: 55 * DEG, pitchW: 6.2, pitchWFast: 4.8, pitchZ: 0.9, gripSlow: 10.5, gripFast: 6, hands: 60,
   shove: 15, thrust: 36, thrustTop: 205, drain: 0.28, start: 0.6, light: 0.2, cost: 0.06, rest: 0.7, minBurn: 0.35, fullAt: 0.55,
-  skimFar: 45, skimNear: 4, skimRate: 0.43, cloudFar: 26, cloudRate: 0.32, skimPower: 1, cloudPower: 3, wakeFar: 265, wakeRate: 0.15, wakePower: 0.95, passFar: 70, passNear: 12, passPay: 0.45, passOut: 30, passRate: 1.5, passWait: 2, seekPull: 0.22, seekFrom: 320, seekFull: 650, seekDeep: -1200, draftFar: 115, draftNear: 25,
+  skimFar: 45, skimNear: 4, skimRate: 0.43, cloudFar: 26, cloudRate: 0.32, skimPower: 1, cloudPower: 3, wakeFar: 265, wakeRate: 0.15, wakePower: 0.95, passFar: 70, passNear: 12, passPay: 0.45, passOut: 30, passRate: 1.5, passWait: 2, seekPull: 0, seekFrom: 320, seekFull: 650, seekDeep: -1200, draftFar: 115, draftNear: 25,
   skin: 3.2, wallRate: 1.6, deckGap: 15, deckDip: 13.5, dipTime: 1.9, deckLook: 0.9, deckLow: -70, ceiling: 620, ceilingTop: 860,
   airRate: 0.052, airSlow: 0.018, airTop: 0.6, airWait: 1.2, spill: 0.45, bump: 42, upTime: 2.6, upSpeed: 30,
   dodge: 1.8, dodgeHeld: 0.85, dodgeLate: 1.8, under: -30, shoulder: 120, shoulderTop: 220, whiteOut: 3, // dodgeLate: seconds to spare over a quarter turn, which takes 2 s at cruise and 4 s flat out
@@ -175,7 +175,7 @@ export class Body {
   }
   near() {
     const calm = smooth(1.2, 3, this.idle); if (calm <= 0) return 0; const e = this.sight, off = wrap(e.bearing - this.yaw), n = this.hide.normal, v = this.vel, w = this.hide.velocity, closing = (w.x - v.x) * n.x + (w.y - v.y) * n.y + (w.z - v.z) * n.z;
-    return calm * (0.3 * e.worth * clamp(off * 1.2, -1, 1) * smooth(240, 480, Math.min(e.distance, this.gap + 60)) * smooth(0.55, 1.1, Math.abs(off)) - 0.3 * clamp(4 * this.sideOf(n), -1, 1) * smooth(150, 60, this.gap) * smooth(-12, 4, closing));
+    return calm * (0.12 * e.worth * clamp(off * 1.2, -1, 1) * smooth(240, 480, Math.min(e.distance, this.gap + 60)) * smooth(0.55, 1.1, Math.abs(off)) - 0.3 * clamp(4 * this.sideOf(n), -1, 1) * smooth(150, 60, this.gap) * smooth(-12, 4, closing));
   }
   // Hands off with a tower ahead: lean early and go round it.
   sideStep() {
