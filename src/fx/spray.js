@@ -26,7 +26,7 @@ void main() {
   // Far off, single drops would be specks as large as the animal's eye: only a few of the heaviest stay, faint; the mist stands for the rest.
   float far = smoothstep(140.0, 520.0, d); if (kind < 2.5 || kind > 3.5) amount *= mix(1.0, 0.45, far);
   // Before the animal itself only a few of the drops that run off it are left: its skin carries its own, and head and flank must stay readable. The burst keeps all of its drops.
-  vec4 was = before(p); if (kind < 0.5 || kind > 3.5) { float solid; contact(was, 1.0, solid); amount *= 1.0 - 0.75 * solid; }
+  vec4 was = before(p); if (kind < 0.5 || kind > 3.5) { float solid; contact(was, 1.0, solid); amount *= 1.0 - solid; }
   amount *= life; if (amount < 0.01 || r.y * 0.999 > amount * 1.6 + 0.25) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // A bunch of drops torn from the same rope stays wider than one drop; smaller than a pixel it only gets fainter.
   vec3 rel = v - uCamVel, view = (uCamPos - p) / d; float px = d * uPix.x, w = size * (1.0 + min(d, 900.0) / 420.0), wide = max(w, px * 0.50), len = max(length(rel - view * dot(rel, view)) * mix(0.009, 0.003, far), wide);
@@ -39,7 +39,7 @@ const FRAG = /* glsl */`varying vec2 vQ; varying vec4 vCol; void main() { vec2 q
 export function buildSpray(skin, flow, hist, rnd, shared, quality, fins, cover) {
   const K = quality === 'low' ? 0.4 : 1, kinds = [[], [], [], []], corner = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), one = (q, s, th, kind, x, amount, life) => kinds[q].push([s, th, kind, rnd(), x[0], x[1], x[2], amount, x[3], x[4], life]);
   for (let i = 0, n = 0; n < 9000 * K && i < 400000; i++) { const s = 0.004 + 0.95 * rnd() ** 1.25, th = (rnd() < 0.5 ? -1 : 1) * (1.25 + 1.85 * Math.sqrt(rnd())), f = flow(s, th); if (rnd() > f) continue; n++; one(0, s, th, 0, skin.at(s, th), 1, 3.0 + 3.5 * rnd()); }
-  for (let i = 0; i < 7500 * K; i++) { const th = (rnd() * 2 - 1) * Math.PI; one(1, 0, th, i % 2 + 1, [46 + 16 * rnd(), 0, 0, 0, 0], 1, 3.4 + 3.2 * rnd()); }
+  for (let i = 0; i < 5000 * K; i++) { const th = (rnd() * 2 - 1) * Math.PI; one(1, 0, th, i % 2 + 1, [46 + 16 * rnd(), 0, 0, 0, 0], 1, 3.4 + 3.2 * rnd()); }
   for (let i = 0; i < 1800 * K; i++) one(2, rnd() * 0.01, 0, 3, [0, 0, 0, 0, 1], 1, 6);
   if (fins) for (let i = 0; i < 5200 * K; i++) one(3, Math.floor(rnd() * 6), Math.sqrt(rnd()), 4, [0, 0, 0, 0, 0], 1, 3.0 + 3 * rnd());
   // One mesh for each kind, so that kinds which are not happening cost nothing: flanks, bursts, blow, fins.
