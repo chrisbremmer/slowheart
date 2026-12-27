@@ -31,7 +31,7 @@ const p = new THREE.Vector3(), q = new THREE.Vector3();
 function blocked(a, x, y, z, r) { // cloud between the lens and the skin: about 25 m of solid cloud hides it
   const dx = x - a.x, dy = y - a.y, dz = z - a.z, l = Math.hypot(dx, dy, dz), end = l - r - 20; let sum = 0; for (let d = 40; d < end; d += 16) { p.set(a.x + dx * d / l, a.y + dy * d / l, a.z + dz * d / l); sum += env.cloudDensity(p); if (sum > 1.6) return true; } return false;
 }
-export function fly(hands, fps = 60, until = 75, each) {
+export function fly(hands, fps = 60, until = 75) {
   const ctx = { time: 0, autoplay: !hands, settings: { reducedShake: false }, camera: new THREE.PerspectiveCamera(58, 16 / 9, 1, 40000), events: new EventTarget(), env, input: { state: { x: 0, y: 0, boost: false, tether: false } } }, spine = new Spine(), f = Spine.makeFrame();
   ctx.director = new Director(ctx); ctx.autopilot = new Autopilot(ctx); const motion = new Motion(spine, ctx.director.pilot.view), D = spine.data, out = { call: NaN, burst: NaN, dist: NaN, far: 0, headFar: 0, inView: 0, clear: 0, near: 1e9, jump: 0, end: NaN, sees: 0 };
   ctx.creature = { spine, motion, breach(a, b) { out.call = ctx.time; motion.breach(a, b); ctx.events.dispatchEvent(new Event('breach')); }, project(a) { const s = spine.nearest(a); spine.frame(s, f); const n = a.clone().sub(f.pos), l = n.length() || 1; n.divideScalar(l); return { distance: l - R(s), s, theta: 0, normal: n, velocity: f.vel.clone() }; } };
@@ -39,7 +39,7 @@ export function fly(hands, fps = 60, until = 75, each) {
   const n = Math.max(1, Math.ceil(120 / fps - 1e-6)), h = 1 / fps / n, cam = ctx.camera; let samples = 0, was = null, inS = 0, clS = 0, seesS = 0;
   for (let i = 0; ctx.time < until; i++) {
     for (let k = 0; k < n; k++) { ctx.time += h; if (hands) hands(ctx.input.state, ctx.time, F, ctx); else ctx.autopilot.step(h); ctx.director.step(h); motion.step(h); F.step(h); }
-    F.updateCamera(cam, 1 / fps); const t = ctx.time; each?.(ctx, spine, F, cam, env);
+    F.updateCamera(cam, 1 / fps); const t = ctx.time;
     // A body that is suddenly elsewhere may only be so where nobody can see it.
     if (was) { const j = Math.hypot(D[0] - was[0], D[1] - was[1], D[2] - was[2]); if (j > 40 && [was, D].some(B => EYES.some(m => { const x = B[m * 4], y = B[m * 4 + 1], z = B[m * 4 + 2], r = R(m / 127); q.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); return q.z < 0 && Math.abs(q.x) < -q.z * 1.15 && y + r > -330 && !blocked(cam.position, x, y + r * 0.7, z, r * 0.3); }))) out.jump = Math.max(out.jump, j); } was = D.slice(0, 512);
     if (Math.round(t * fps) % Math.max(1, Math.round(fps / 6))) continue;
