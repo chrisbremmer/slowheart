@@ -21,8 +21,9 @@ const WIDER = 11, ROOM = [27, 44], HOLD = 0.3;      // pull-back: most degrees o
 const SKY = 0.66, SKY_DIVE = 0.88;                                   // the horizon never climbs higher in the picture than this share of the way from its middle to its top, and in a dive no higher than the second: it stays in the picture
 const REST = 45 * DEG, REST_SLIM = 26 * DEG, REST_FROM = 100 * DEG, AWAY = 5;  // round the glider: how far beside it the creature may stand in the picture, from where on that closes to nothing as it comes to stand right behind, and seconds the eye stays on what a player flies straight away from
 const OFF = [62 * DEG, 30 * DEG], OFF_SLIM = [80 * DEG, 40 * DEG], SHARE = [0.65, 0.9];  // furthest the picture looks away from the flown course, for hands at rest and for hands that steer, and the same in a narrow picture, which sees so little to the sides that it has to turn further to show anything; share of it the operator walks, the rest the eye turns
-const CLOSE = 30 * DEG, OPEN = 10 * DEG, GIVE = 12;  // a second: how fast that limit closes when a hand comes to the stick, and opens again; and how fast what is over it is given up
+const CLOSE = 30 * DEG, OPEN = 10 * DEG, SWING = 150 * DEG, SHOW = 1, BEYOND = [0.5, 0.9], GIVE = 12;  // a second: how fast that limit closes when a hand comes to the stick, and opens again, and opens for the two moments nobody may miss (the head bursting out, the tail going under); SHOW 0 never opens it for them; they open it only when what is to be seen stands so many radians further from the course than the limit, so that it cannot be in the picture otherwise; and how fast what is over it is given up
 const LAG = [0.2, 0.17], DEEP = [0.55, 0.72];       // the eye is this many seconds behind a rig that pitches, by so many radians at most; lowest place of the glider in the picture (share of the way from the middle to the bottom edge) that the horizon is kept for, and lowest of all
+const BURST = [2.6, 2.5], LAST = [16, 11];                    // seconds the head's burst is such a moment once it is out, and seconds before it is out. The tail's dive is one from so many seconds before it is under
 const DIVE = 0.38;                                  // the rig goes down with the glider by no more than this, so that a dive keeps its horizon
 const fit = (x, m) => x - softPlus(x - m, 0.05) + softPlus(-x - m, 0.05), within = (x, lo, hi) => x - softPlus(x - hi, 0.05) + softPlus(lo - x, 0.05);
 const soft = (x, m) => m * Math.tanh(x / m), full = see => smooth(0, 0.55, see);   // full: who looks round at all goes all the way, or the creature hangs on the edge of the picture
@@ -39,7 +40,7 @@ export class ChaseCamera {
   }
   reset() {
     for (const s of this.all) s.set(0);
-    this.t = 0; this.trauma = 0; this.felt = 0; this.rumble = 0; this.seen = 0; this.punch = 0; this.armed = this.under = false; this.dive = 0; this.keep = 1; this.away = 0; this.restWas = 0; this.eyeWas = [0.85, 0.5, 0]; this.hid = 0; this.peekAt.set(0, 0, 0); this.hole.set(0, 0, 0); this.holeFor = 0; this.spread = 0; this.out = 0; this.excite = 0; this.hands = 0; this.gpWas = NaN; this.gpV = 0; this.off = lerp(OFF[0], OFF_SLIM[0], this.slim()); this.upWas.copy(this.b.up);
+    this.t = 0; this.trauma = 0; this.felt = 0; this.rumble = 0; this.seen = 0; this.punch = 0; this.armed = this.under = false; this.dive = 0; this.keep = 1; this.away = 0; this.restWas = 0; this.eyeWas = [0.85, 0.5, 0]; this.hid = 0; this.peekAt.set(0, 0, 0); this.hole.set(0, 0, 0); this.holeFor = 0; this.spread = 0; this.out = 0; this.excite = 0; this.hands = 0; this.moment = 0; this.shown = 0; this.burstFor = 0; this.gpWas = NaN; this.gpV = 0; this.off = lerp(OFF[0], OFF_SLIM[0], this.slim()); this.upWas.copy(this.b.up);
     this.boomYaw.set(this.b.yaw); this.fov.set(LENS[0]); this.tilt.set(TILT); this.dist.set(this.reach(LENS[0], SIZE[0]));
     this.lookPitch.set(Math.atan(LOW * Math.tan(LENS[0] * DEG / 2))); this.floor.set(this.b.deck.x); this.step(1e-6);
   }
@@ -62,7 +63,7 @@ export class ChaseCamera {
     // table, and the creature stays where it was in the picture. Only what a player flies straight away from for seconds is let go (keep).
     // Hands on the stick: remembered for a while, so that the picture does not swing out and back between two presses of a key.
     const slim = this.slim(), act = Math.max(smooth(0.15, 0.95, Math.max(Math.abs(b.sx.x), Math.abs(b.sy.x))), 0.5 * b.surge); this.hands += (act - this.hands) * ease(act > this.hands ? 6 : 0.5, dt);
-    const busy = this.hands, offTo = lerp(lerp(OFF[0], OFF_SLIM[0], slim), lerp(OFF[1], OFF_SLIM[1], slim), smooth(0.1, 0.6, busy)); this.off += clamp(offTo - this.off, -CLOSE * dt, OPEN * dt); const most = this.off, reach = this.reachO = most * lerp(SHARE[0], SHARE[1], slim);
+    const busy = this.hands, offTo = lerp(lerp(OFF[0], OFF_SLIM[0], slim), lerp(OFF[1], OFF_SLIM[1], slim), smooth(0.1, 0.6, busy)); const show = this.shown = SHOW * this.moment * smooth(offTo + BEYOND[0], offTo + BEYOND[1], Math.abs(this.poiYaw.x)), need = lerp(offTo, Math.PI, show); this.off += clamp(need - this.off, -CLOSE * dt, lerp(OPEN, SWING, show) * dt); const most = this.off, reach = this.reachO = most * lerp(lerp(SHARE[0], SHARE[1], slim), 1, show);
     const late = lerp(WALK_LATE, WALK_SLIM, slim), turned = by - by0, off0 = this.poiYaw.x; this.poiYaw.x -= turned * Math.max(this.dive, this.keep); if (Math.abs(this.orbit.x) > Math.PI) this.orbit.x = wrap(this.orbit.x);
     { const x = Math.abs(off0), r = this.round(x, slim), old = this.dive * (1 - r), o = this.orbit.x, lim = Math.max(Math.min(late, reach), Math.abs(o)), w = this.watch.x, moved = wrap(this.walk(this.poiYaw.x, busy, slim, late, w, r) - this.walk(off0, busy, slim, late, w, r)) * (1 - old) * this.keep; // the walk the turn has just asked for is taken at once, not chased. Going over from one way of walking to the other is not: that is eased
       this.orbit.x = clamp(o - turned * old * w * smooth(2.0, 1.5, x), -lim, lim) + moved;
@@ -120,7 +121,7 @@ export class ChaseCamera {
   round(far, slim) { return this.keep * smooth(lerp(lerp(0.9, 0.45, slim), 1.75, this.dive), lerp(lerp(1.6, 1.0, slim), 2.1, this.dive), far); }   // a narrow picture cannot hold the glider and a creature abeam: there the operator sets out sooner
   walk(off, busy, slim, late, see, r) {
     const far = Math.abs(off), dive = this.dive; r ??= this.round(far, slim);
-    return fit(lerp(soft(off * lerp(0.66, lerp(0.85, 0.95, slim), dive), lerp(WALK, late, dive)) * (1 - 0.4 * (1 - dive) * smooth(0.1, 0.5, busy)) * lerp(1, smooth(3.05, 2.1, far), dive) * see, Math.sign(off) * (far - aside(far, slim)) * full(see), r), this.reachO) * lerp(smooth(175 * DEG, 145 * DEG, far), 1, slim);   // not further than the limit; and what is right behind cannot be shown within it, so the rig does not jump from one side to the other as it passes
+    return fit(lerp(soft(off * lerp(0.66, lerp(0.85, 0.95, slim), dive), lerp(WALK, late, dive)) * (1 - 0.4 * (1 - dive) * smooth(0.1, 0.5, busy)) * lerp(1, smooth(3.05, 2.1, far), dive) * see, Math.sign(off) * (far - aside(far, slim)) * full(see), r), this.reachO) * lerp(smooth(175 * DEG, 145 * DEG, far), 1, Math.max(slim, this.shown));   // not further than the limit; and what is right behind cannot be shown within it, so the rig does not jump from one side to the other as it passes
   }
   // What a spring holds over its limit goes quickly, not at once. Returns what it took.
   give(s, lo, hi, dt) { const over = s.x > hi ? s.x - hi : s.x < lo ? s.x - lo : 0, g = over * ease(GIVE, dt); s.x -= g; return g; }
@@ -139,6 +140,10 @@ export class ChaseCamera {
     this.out = out / EYES; const e = b.sight, k = Math.round(HEAD * (n - 1)) * 4, vy = D[V + k + 1], hx = D[k] - G.x, hy = D[k + 1] - G.y, hz = D[k + 2] - G.z, cloud = b.top(D[k], D[k + 2]), over = D[k + 1] - cloud, l = Math.hypot(hx, hy, hz) || 1;
     const head = this.headUp.to(smooth(-110 - 200 * this.excite, 10, over + clamp(vy, -60, 90) * 0.7) * lerp(smooth(-0.95, -0.2, (-Math.sin(by) * hx - Math.cos(by) * hz) / l), 1, keep) * smooth(1700, 1000, l), 3, 1, dt);
 
+    // The two moments that are shown wherever they happen and whatever the hands do: the head from a little before it is out until it has been out for some seconds,
+    // and the tail's last seconds over the cloud. For these the limit on looking away from the course opens.
+    { const kt = Math.round(0.975 * (n - 1)) * 4, up = D[kt + 1] - b.top(D[kt], D[kt + 2]), sink = -D[V + kt + 1]; if (this.excite > 0.5 && vy > 5 && over < 0 && over + BURST[1] * vy > 0) this.burstFor = BURST[0]; else if (over > 0 || this.burstFor < BURST[0]) this.burstFor = Math.max(0, this.burstFor - dt);
+      const to = Math.max(this.burstFor > 0 ? 1 : 0, this.dive > 0.5 && up > 0 && sink > 0 ? smooth(LAST[0], LAST[1], up / sink) : 0); this.moment += (to - this.moment) * ease(3, dt); }
     // Head up, then under: from there on it is the tail's scene, and the place where it goes in is remembered. The top of a tower on its way does not count.
     if (over > 60) this.armed = true; if (this.armed && D[k + 1] < Math.min(cloud, 140) && vy < 0) this.under = true; if (this.under) { if (this.out > 0.05) this.holeFor = HOLD; else this.under = this.armed = false; }
     this.holeFor = Math.max(0, this.holeFor - dt); this.dive += ((this.holeFor > 0 ? 1 : 0) - this.dive) * ease(this.holeFor > 0 ? 0.9 : GONE * lerp(1, 0.35, smooth(1.4, 2.6, Math.abs(this.orbit.x))), dt);   // from far round the glider the way back is long: more slowly, or it is a whip pan
