@@ -72,16 +72,18 @@ const LONG = 250; // ms. Past this the page was away or the computer stalled: go
 const HELD = self !== top && 'GestureEvent' in window;
 const times = []; let running = false, lost = false, last = 0, due = 0;
 const EVEN = !TEST && params.get('hz') !== 'free', ticks = []; let tick = 16.7, tickAt = 0, more = 0, late = 0; // ?hz=free draws on every tick of the screen, for comparison
+// The screen's tick, from the time stamps of its frames: a low one of the last 90, moved to the nearest usual rate, so that one odd stamp changes nothing.
+const RATES = [60, 72, 75, 90, 100, 120, 144, 165, 240], rate = ms => 1000 / RATES.reduce((a, b) => Math.abs(1000 / b - ms) < Math.abs(1000 / a - ms) ? b : a);
 function loop(now) {
   if (!running) return; due = requestAnimationFrame(loop); if (last && now <= last) return; // switched off and on within one frame
   // A screen faster than the game can draw (120 Hz and up) gets every second or third of its ticks, always the same ones:
   // drawn as fast as possible, frames came 8 and 17 ms apart by turns, which the eye sees as stutter. The frame's time stamp is the screen's own tick.
-  if (tickAt && now - tickAt > 3 && now - tickAt < 60) { ticks.push(now - tickAt); if (ticks.length > 90) ticks.shift(); tick = Math.min(...ticks); }
+  if (tickAt && now - tickAt > 3 && now - tickAt < 60) { ticks.push(now - tickAt); if (ticks.length > 90) ticks.shift(); tick = rate([...ticks].sort((a, b) => a - b)[ticks.length >> 3]); }
   tickAt = now; const every = EVEN ? Math.max(1, Math.floor(16.67 / tick + 0.25)) + more : 1;
   if (every > 1 && last && now - last < (every - 0.5) * tick) return;
   let raw = last ? now - last : 16.7; const gap = !last || raw > LONG; last = now; if (gap) { raw = 16.7; if (times.length) pace.restart(); }
   // A screen of 90 or 144 Hz asks for a frame in 11 or 14 ms. Where the game misses that often, it takes one tick more for good: even and slower beats fast and uneven.
-  if (EVEN && every * tick < 15.5 && !gap) { late += ((raw > (every + 0.5) * tick ? 1 : 0) - late) * 0.02; if (late > 0.15) { more++; late = 0; } } // never on a screen of 60 or 120 Hz: there the picture quality gives way instead
+  if (EVEN && every * tick < 15.5 && !gap) { late += ((raw > (every + 0.5) * tick ? 1 : 0) - late) * 0.005; if (late > 0.25) { more++; late = 0; } } // never on a screen of 60 or 120 Hz: there the picture quality gives way instead
   times.push(raw); if (times.length > 240) times.shift();
   if (devicePixelRatio !== seenRatio && !sizeDue) sizeDue = now;
   const calm = ctx.director.phase !== 'breach' && ctx.director.next - ctx.time > 4; if (!(HELD && !ctx.game.started) && pace.frame(raw - Math.max(0, every * tick - 16.7), calm)) paced();
