@@ -33,7 +33,7 @@ const NF = FINS.length * 2, WIDE = FINS.filter((_, i) => i !== 1).map(F => ({ i:
 // The staging in the player's frame at the moment of the call: r right, f forward, y up. The leap crosses the view from left to
 // right some 600 m ahead, near enough for the head to be large when it bursts out, while the player flies in under it. It may be laid mirrored.
 const LAUNCH = { r: -460, f: 600, y: -170 };
-const ARCH = [[-452, 755, 0], [-405, 905, 155], [-290, 1105, 275], [-110, 1340, 325], [105, 1590, 292], [310, 1790, 172], [470, 1960, 0], [620, 2130, -160], [770, 2320, -290], [940, 2560, -318], [1120, 2850, -262]]; // right, forward, up of a player who flies straight on. The nose comes out near and the arch reaches far: the player passes under its thin end
+const ARCH = [[-452, 755, 0], [-405, 905, 150], [-290, 1105, 264], [-110, 1340, 310], [105, 1590, 279], [310, 1790, 165], [470, 1960, 0], [620, 2130, -160], [770, 2320, -290], [940, 2560, -318], [1120, 2850, -262]]; // right, forward, up of a player who flies straight on. The nose comes out near and the arch reaches far: the player passes under its thin end
 const LEAN = [[0, 0, 0], [0, 0, 60], [0, 0, 130], [80, 0, 0], [-80, 0, 0], [0, 100, 0], [0, -100, 0], [170, 0, 40], [-170, 0, 40], [0, 170, 40], [0, -170, 40], [130, 0, 130], [-130, 0, 130], [0, 130, 130], [0, -130, 130]]; // ways to drift off the player: right, forward, up
 const ROLL = { f: 560, r: 250, under: 30, wait: 120, wave: 1050, slope: 0.15 }; // between leaps: metres ahead of the player and aside, the middle line under the deck, length of a roll and its steepness
 const I_TOP = 3, I_IN = 6, WINDUP_T = 4.6, SAG = 88, SLIDE = 40;
