@@ -35,7 +35,6 @@ vec4 tri(sampler2D t, vec3 q, vec3 w, float inv, vec3 A, vec3 X, vec3 Y, inout v
 #define SHEEN_K 2.5
 #define SHEEN_DRY 0.04
 #define SHEEN_FAR 0.70
-#define SPARK_K 3.0
 #define GLINT_K 2.5
 #define RIM_K 0.30
 vec3 hideShade(vec3 Nl, float limb) {
@@ -121,14 +120,14 @@ vec3 hideShade(vec3 Nl, float limb) {
   col += skin(vW, N, Nf, V, S, rough, fr, hz * mix(1.0, open, film), px, film, mix(dull, 1.0, film), (1.0 - 0.7 * crease) * mix(1.0, 0.10, smoothstep(0.10, 0.45, px)));
   // The sheen of a wet back: the sky lies on it as one smooth slate light that climbs toward the edge and never passes a ceiling, as a film of water sends back a share of the sky and no
   // more. Thick and thin water are soft islands in it; between them the skin stays near black. Nothing in it is drawn out into streaks: far off those are brushed paint.
-  vec3 sk; { vec3 rr = reflect(-V, Nf); float cg = 1.0 - clamp(dot(Nf, V), 0.0, 1.0); sk = shSky(normalize(vec3(rr.x, abs(rr.y) * 0.4 + 0.08, rr.z))); float shFar = smoothstep(0.10, 0.42, px), sl = dot(sk, vec3(0.2126, 0.7152, 0.0722));
+  { vec3 rr = reflect(-V, Nf); float cg = 1.0 - clamp(dot(Nf, V), 0.0, 1.0); vec3 sk = shSky(normalize(vec3(rr.x, abs(rr.y) * 0.4 + 0.08, rr.z))); float shFar = smoothstep(0.10, 0.42, px), sl = dot(sk, vec3(0.2126, 0.7152, 0.0722));
     float isle = smoothstep(0.32, 0.86, 0.60 * var + 0.40 * tn.y + 0.45 * (wv.z - 0.5) + 0.20 * (d0.z - 0.5) + 0.10 * fresh), g = mix(0.02 + 0.98 * cg * cg, 0.11 + 0.89 * cg * sqrt(cg), shFar) * mix(mix(SHEEN_DRY, 0.50, smoothstep(0.04, 0.22, px)), 1.0, isle) * (1.0 - 0.55 * crease * (1.0 - shFar)) * hz * dull * mix(1.0, SHEEN_FAR, shFar);
-    col += mix(sl * vec3(0.66, 0.82, 1.26), sk, 0.15) * SHEEN_K * (1.0 - exp(-2.2 * g)); }
+    col += mix(sl * vec3(0.76, 0.86, 1.20), sk, 0.15) * SHEEN_K * (1.0 - exp(-2.2 * g)); }
   // Glints: where sun strikes the wet ridges some facet always throws it at the eye. Small, clipped, drawn out along the ridges, in clusters: many near the sun's own image, a few
   // far from it, none in shade. Each distance has its own size of them, some five to twenty pixels long, and they stay where they are.
-  if (up0 > 0.02 && px < 0.70) { float lv = log2(max(sqrt(length(cross(qx, qy))), 0.004) * 26.0) + 1.3, l0 = floor(lv), f = lv - l0; vec2 dq = vec2(a / 3.4, y1) / 30.0;
+  if (sun * up0 > 0.01 && px < 0.70) { float lv = log2(max(sqrt(length(cross(qx, qy))), 0.004) * 26.0) + 1.3, l0 = floor(lv), f = lv - l0; vec2 dq = vec2(a / 3.4, y1) / 30.0;
     float gl = mix(textureLod(tWater, dq * exp2(-l0) + 0.61 * l0 + 0.03 * soft4.xy, 0.5 + f).w, textureLod(tWater, dq * exp2(-l0 - 1.0) + 0.61 * (l0 + 1.0) + 0.03 * soft4.xy, max(f - 0.5, 0.0)).w, f);
-    float lb = smoothstep(0.30, 0.96, nh) * smoothstep(-0.05, 0.22, Lp.z) * sun, th0 = mix(0.86, 0.30, lb * lb); gl *= 0.35 + 0.65 * smoothstep(0.40, 0.66, 0.55 * wv.z + 0.45 * d0.z); col += (S * GLINT_K * (0.25 + 0.75 * lb) + sk * SPARK_K * hz) * smoothstep(th0, th0 + 0.12, gl * (0.75 + 0.5 * d0.z)) * up0 * mix(0.5, 1.0, film) * (1.0 - 0.8 * crease) * (1.0 - 0.7 * smoothstep(0.30, 0.70, px)); }
+    float lb = smoothstep(0.30, 0.96, nh) * smoothstep(-0.05, 0.22, Lp.z) * sun, th0 = mix(0.86, 0.30, lb * lb); gl *= 0.35 + 0.65 * smoothstep(0.40, 0.66, 0.55 * wv.z + 0.45 * d0.z); col += S * GLINT_K * (0.25 + 0.75 * lb) * smoothstep(th0, th0 + 0.12, gl * (0.75 + 0.5 * d0.z)) * up0 * mix(0.5, 1.0, film) * (1.0 - 0.8 * crease) * (1.0 - 0.7 * smoothstep(0.30, 0.70, px)); }
   // A low sun ahead draws a thin bright line along the edge of the belly that faces it: the film there is seen edge on.
   { float e1 = clamp(1.0 - dot(Nf, V), 0.0, 1.0), e2 = e1 * e1; col += S * vec3(0.95, 0.84, 0.70) * RIM_K * e2 * e2 * e1 * smoothstep(0.04, 0.40, dot(rad, uSunDir)) * smoothstep(0.30, -0.30, rad.y) * up0 * mix(0.5, 1.0, film); }
   if (film * sun > 0.01) { float nf = max(dot(Nf, hs), 0.05), t2 = (1.0 - nf * nf) / (nf * nf), m2 = 0.000006 + 0.25 * vS2 + 0.00008 * smoothstep(0.05, 0.4, px); col += film * (1.0 - 0.8 * crease) * (1.0 - smoothstep(0.12, 0.45, px)) * S * min((0.005 + 0.245 * pow(1.0 - clamp(dot(V, hs), 0.0, 1.0), 5.0)) / m2 * exp(-t2 / m2), 10.0); }
