@@ -22,7 +22,7 @@ struct Lit { vec3 sun, amb, haze, thru; };
 // All light terms for a point; cheap enough for vertices. Radiance of thin water = sun * weight + amb.
 Lit lightWater(vec3 p, float gain) {
   Lit l; vec3 rd = normalize(p - uCamPos); float m = dot(rd, uSunDir);
-  vec3 s = shSunColor(); s = mix(s, vec3(dot(s, vec3(0.333))), 0.22) * bodyShade(p); float open = shCloudShadow(p); s *= open;   // light mixes on its way through many drops
+  vec3 s = shSunColor(); s = mix(s, vec3(dot(s, vec3(0.333))), 0.62) * bodyShade(p); float open = shCloudShadow(p); s *= open;   // light mixes on its way through many drops
   float ph = 0.25 * (0.50 * min(hg(m, 0.80), 16.0) + 0.50 * hg(m, 0.35));
   l.sun = s * (0.24 + ph * gain); l.amb = shAmbient(vec3(0.0, 1.0, 0.0)) * 0.70 + shAmbient(vec3(0.0, -1.0, 0.0)) * 0.40 * open;   // a deck in shadow throws no warm light back up
   l.amb = mix(dot(l.amb, vec3(0.25, 0.6, 0.15)) * vec3(0.60, 0.88, 1.66), l.amb, open);   // in the shade of a tower only blue sky is left
