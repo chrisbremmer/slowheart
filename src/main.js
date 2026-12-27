@@ -71,8 +71,14 @@ const LONG = 250; // ms. Past this the page was away or the computer stalled: go
 // Safari shows a page inside another page at 20 to 30 pictures a second until it is clicked. That says nothing about the graphics card.
 const HELD = self !== top && 'GestureEvent' in window;
 const times = []; let running = false, lost = false, last = 0, due = 0;
+const EVEN = !TEST && params.get('hz') !== 'free', ticks = []; let tick = 16.7, tickAt = 0; // ?hz=free draws on every tick of the screen, for comparison
 function loop(now) {
   if (!running) return; due = requestAnimationFrame(loop); if (last && now <= last) return; // switched off and on within one frame
+  // A screen faster than the game can draw (120 Hz and up) gets every second or third of its ticks, always the same ones:
+  // drawn as fast as possible, frames came 8 and 17 ms apart by turns, which the eye sees as stutter. The frame's time stamp is the screen's own tick.
+  if (tickAt && now - tickAt > 3 && now - tickAt < 60) { ticks.push(now - tickAt); if (ticks.length > 90) ticks.shift(); tick = Math.min(...ticks); }
+  tickAt = now; const every = EVEN ? Math.max(1, Math.floor(16.67 / tick + 0.25)) : 1;
+  if (every > 1 && last && now - last < (every - 0.5) * tick) return;
   let raw = last ? now - last : 16.7; const gap = !last || raw > LONG; last = now; if (gap) { raw = 16.7; if (times.length) pace.restart(); }
   times.push(raw); if (times.length > 240) times.shift();
   if (devicePixelRatio !== seenRatio && !sizeDue) sizeDue = now;
