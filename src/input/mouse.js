@@ -1,13 +1,11 @@
-// Two ways to steer with one feel. Locked: movement pushes a virtual stick. A light push eases back to the centre by itself;
-// a push to the end commits, and the turn then holds until the hand moves back.
+// Two ways to steer with one feel. Locked: movement pushes a virtual stick, and the stick stays where the hand put it. One rule: as far
+// back as out, nothing levels by itself and nothing latches. Only the centre has a small notch, so that a hand coming back finds level.
 // Not locked (refused, lost, sandboxed page): the pointer's place on the screen is the stick, with a dead zone.
 import { Action, TICK, clamp1, curve, ease } from './shape.js';
 const THROW = 250;             // pixels of movement from centre to full stick at sensitivity 1
-const UNDO = 1.7, NOTCH = 0.12; // moving back against the stick counts for more, and the centre catches it: letting off levels the wings
-const SLACK = 0.02;            // that starts after this much way back, so a trembling hand does not eat a held turn
+const NOTCH = 0.03;            // the centre catches a stick that is brought back to it, for this much further way: under 8 pixels
 const SOFT = 0.85;             // slope of the response at the centre; the flight model adds its own fine middle
-const COMMIT = 0.85, LEAVE = 0.28, HOLD = 12; // a push this deep holds, until it is brought back below LEAVE or the hand rests for HOLD seconds
-const RECENTRE = ease(0.8), YIELD = ease(0.16); // the second is used on an axis that a key is steering
+const YIELD = ease(0.16);      // an axis that a key is steering gives up what the mouse left on it
 const REACH = 0.38, DEAD = 0.07; // unlocked: full stick at this share of the smaller screen side; dead zone as a share of that
 const MAX_EVENT = 400;         // some browsers report one huge jump as the lock begins
 const ESCAPED = 1300, WAIT = 700, LONGEST = 30000; // ms: Chrome refuses the lock for 1.25 s after Escape; pauses between two requests after a refusal
@@ -17,7 +15,7 @@ export class Mouse {
     this.input = input; this.view = view; this.boost = new Action(); this.tether = new Action();
     this.locked = false; this.pending = false; this.refused = 0; this.retryAt = 0; this.askedAt = 0; this.lostAt = -1e9; this.later = 0; this.again = false; this.releasing = false; this.touching = false;
     this.px = this.py = NaN; this.ax = this.ay = 0; this.x = this.y = 0; this.fresh = false; this.away = 0; this.outside = false; this.keyed = 0; this.travel = 0;
-    this.stick = [0, 0]; this.notch = [0, 0]; this.back = [0, 0]; this.still = [0, 0]; this.depth = [0, 0]; this.held = [false, false]; this.raw = [0, 0];
+    this.stick = [0, 0]; this.notch = [0, 0]; this.raw = [0, 0];
     this.shown = { on: false, locked: false, cx: 0, cy: 0, px: 0, py: 0, reach: 1, dead: 0, held: false };
     const on = (t, n, f, o) => t.addEventListener(n, f, o);
     on(window, 'pointermove', e => this.onMove(e), true); on(window, 'pointerdown', e => this.onButton(e), true); on(window, 'pointerup', e => this.onButton(e), true); on(window, 'pointercancel', e => this.onButton(e), true);
@@ -49,7 +47,7 @@ export class Mouse {
     const was = this.locked; this.locked = document.pointerLockElement === this.view; this.pending = false;
     if (this.locked) {
       this.refused = this.retryAt = 0; this.fresh = true; this.centre(); if (!this.input.live) { this.free(); return; }
-      for (let i = 0; i < 2; i++) { this.stick[i] = this.depth[i] = this.raw[i]; this.held[i] = Math.abs(this.raw[i]) > LEAVE; } // a turn already begun with the pointer goes on
+      for (let i = 0; i < 2; i++) this.stick[i] = this.raw[i]; // a turn already begun with the pointer goes on
     } else if (was) {
       this.anchor(); if (this.releasing) { this.releasing = false; return; }
       // Lost without our asking means Escape or another window. Chrome keeps that Escape to itself, so this is the pause key.
@@ -93,17 +91,11 @@ export class Mouse {
   }
   // Moves the virtual stick on one axis. Works out the same however the movement is cut into events.
   push(i, d) {
-    if (!d) return; const st = this.stick, n = this.notch, s = Math.sign(d); let a = Math.abs(st[i]), left = Math.abs(d);
-    this.still[i] = Math.max(0, this.still[i] - left * 20); // a resting hand trembles by a pixel; that must not hold a light push
-    if (st[i] * d < 0) {
-      const plain = Math.min(left, a, Math.max(0, SLACK - this.back[i])); this.back[i] += left; a -= plain; left -= plain;
-      const quick = Math.min(a, left * UNDO); a -= quick; left -= quick / UNDO; st[i] = -s * a; if (a > 0) { this.measure(i); return; }
-      st[i] = 0; this.back[i] = 0; this.held[i] = false; n[i] = s * NOTCH;
-    } else this.back[i] = Math.max(0, this.back[i] - left);
+    if (!d) return; const st = this.stick, n = this.notch, s = Math.sign(d); let left = Math.abs(d);
+    if (st[i] * d < 0) { const a = Math.abs(st[i]), back = Math.min(a, left); left -= back; st[i] = -s * (a - back); if (a > back) return; st[i] = 0; n[i] = s * NOTCH; }
     if (n[i] * d < 0) n[i] = 0; else if (n[i]) { const caught = Math.min(left, Math.abs(n[i])); left -= caught; n[i] -= s * caught; }
-    st[i] = clamp1(st[i] + s * left); this.measure(i);
+    st[i] = clamp1(st[i] + s * left);
   }
-  measure(i) { const a = this.depth[i] = Math.abs(this.stick[i]); if (a >= COMMIT) this.held[i] = true; else if (a < LEAVE) this.held[i] = false; } // how deep the last push went
   // Whatever place the pointer is in now counts as the centre, so taking over from a click, a key or a lost lock never throws
   // the glider to one side. Moving the pointer then walks that centre back to the middle of the screen.
   anchor() { this.ax = this.px === this.px ? this.px : innerWidth / 2; this.ay = this.py === this.py ? this.py : innerHeight / 2; this.keyed = 0; }
@@ -111,11 +103,7 @@ export class Mouse {
   tick() {
     this.boost.tick(); this.tether.tick(); if (this.travel > 0) this.travel -= 20 * TICK; const key = this.input.keyboard.dir;
     const st = this.stick;
-    for (let i = 0; i < 2; i++) { // each axis by itself, so a long turn does not also keep a stray bit of climb
-      const hold = this.held[i] ? HOLD : 0.22 + 0.6 * this.depth[i]; this.still[i] = Math.min(this.still[i] + TICK, hold + 0.5);
-      const late = this.still[i] - hold; if (late > 0) this.notch[i] = 0;
-      st[i] = settle(st[i], key[i] ? YIELD : late > 0 ? RECENTRE * Math.min(1, late / 0.5) : 0); if (key[i]) this.held[i] = false;
-    }
+    for (let i = 0; i < 2; i++) if (key[i]) { st[i] = settle(st[i], YIELD); this.notch[i] = 0; } // only a key takes the stick away from the hand
     const lx = curve(st[0], SOFT), ly = curve(st[1], SOFT);
     if (this.locked) { this.x = lx; this.y = ly; return; }
     // A key held while the pointer rests hands over to the keys. A pointer that left the window lets go after a moment.
@@ -131,12 +119,12 @@ export class Mouse {
   // What the interface may draw: a ring at (cx, cy) and a dot at (px, py), in CSS pixels, y down. One object, refreshed when read.
   get guide() {
     const g = this.shown, st = this.stick; g.locked = this.locked; g.on = this.input.live && this.input.device === 'mouse' && (this.locked || (this.px === this.px && !this.outside));
-    g.reach = REACH * Math.min(innerWidth, innerHeight) / (this.locked ? 1 : this.input.sensitivity); g.dead = this.locked ? 0 : g.reach * DEAD; g.held = this.locked && (this.held[0] || this.held[1]);
+    g.reach = REACH * Math.min(innerWidth, innerHeight) / (this.locked ? 1 : this.input.sensitivity); g.dead = this.locked ? 0 : g.reach * DEAD; g.held = false;   // nothing latches any more; kept for the interface that reads it
     if (this.locked) { g.cx = innerWidth / 2; g.cy = innerHeight / 2; g.px = g.cx + st[0] * g.reach; g.py = g.cy - st[1] * g.reach; }
     else { g.cx = this.ax; g.cy = this.ay; g.px = this.px === this.px ? this.px : this.ax; g.py = this.py === this.py ? this.py : this.ay; }
     return g;
   }
-  centre() { for (const a of [this.stick, this.notch, this.back, this.still, this.depth]) a[0] = a[1] = 0; this.held[0] = this.held[1] = false; }
+  centre() { for (const a of [this.stick, this.notch]) a[0] = a[1] = 0; }
   reset() { this.centre(); this.x = this.y = this.raw[0] = this.raw[1] = 0; this.anchor(); }
   mask() { this.boost.mask(); this.tether.mask(); this.reset(); }
   release() { this.boost.release(); this.tether.release(); this.centre(); this.anchor(); }
