@@ -118,3 +118,11 @@ Keep it under 400 KB, and check that the description of the picture in README.md
 - Held back, not better than published: foam 98fbafc, sky 93c530c, leap b48d019 (it clashes with the new camera: five flight test lines fail when both are in).
 - Checks 18 of 18. A player reported lag and odd movement while builders loaded the computer; a quiet full-minute timing of this version is still owed.
 - Critic round 3: 17 majors. One round of four is left for the opening.
+
+## 27 December: seventh version on the page (wip/opening e32df55)
+- A person played it: stutter on a 120 Hz screen. Cause: frames 8 and 17 ms apart by turns. The game now draws every second tick there (even 60; `?hz=free` for the old behavior). Measured in a visible Chrome window, 55 s: 99.5% of frames 16.7 ms apart.
+- The same person: "controls and movement feel a bit weird" (keyboard). Steering now reaches 90% of its bank in 0.43 s (was 0.77), the flown path in 0.55 s (was 1.02), pitch in 0.68 s (was 1.25). The game no longer steers toward the creature while the left and right keys rest. The camera stays nearer the course and opens its lens less.
+- Critic round 4, the last: 25 majors (realism 5, motion 7, fun 7, controls 4, readability 1, performance 1).
+- Open: 17 of 18 checks (motion: a velocity jump of 1.502 m/s against the limit 1.5); a full-stick dive still loses the horizon; the camera still turns to the burst and the tail's dive while the player steers; mouse steering has two hidden modes; white water, towers, cloud round the body, size of the animal, the dull stretch after the leap.
+- Even pacing on 90 and 144 Hz screens is untested.
+- Stage 1's four critic rounds are used up. Next: the Stage 1 report, then wait for the go-ahead.
