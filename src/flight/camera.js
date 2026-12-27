@@ -22,8 +22,9 @@ const SKY = 0.66, SKY_DIVE = 0.88;                                   // the hori
 const REST = 45 * DEG, REST_SLIM = 26 * DEG, REST_FROM = 100 * DEG, AWAY = 5;  // round the glider: how far beside it the creature may stand in the picture, from where on that closes to nothing as it comes to stand right behind, and seconds the eye stays on what a player flies straight away from
 const OFF = [62 * DEG, 30 * DEG], OFF_SLIM = [80 * DEG, 40 * DEG], SHARE = [0.65, 0.9];  // furthest the picture looks away from the flown course, for hands at rest and for hands that steer, and the same in a narrow picture, which sees so little to the sides that it has to turn further to show anything; share of it the operator walks, the rest the eye turns
 const CLOSE = 30 * DEG, OPEN = 10 * DEG, SWING = 150 * DEG, SHOW = 1, BEYOND = [0.5, 0.9], GIVE = 12;  // a second: how fast that limit closes when a hand comes to the stick, and opens again, and opens for the two moments nobody may miss (the head bursting out, the tail going under); SHOW 0 never opens it for them; they open it only when what is to be seen stands so many radians further from the course than the limit, so that it cannot be in the picture otherwise; and how fast what is over it is given up
-const LAG = [0.2, 0.17], DEEP = [0.55, 0.72];       // the eye is this many seconds behind a rig that pitches, by so many radians at most; lowest place of the glider in the picture (share of the way from the middle to the bottom edge) that the horizon is kept for, and lowest of all
+const LAG = [0.12, 0.1], DEEP = [0.55, 0.57];       // the eye is this many seconds behind a rig that pitches, by so many radians at most; lowest place of the glider in the picture (share of the way from the middle to the bottom edge) that the horizon is kept for, and lowest of all
 const BURST = [2.6, 2.5], LAST = [16, 11];                    // seconds the head's burst is such a moment once it is out, and seconds before it is out. The tail's dive is one from so many seconds before it is under
+const SIDE = 1;                                     // share of the rig's climb over the wing that the eye does not follow when the rig stands beside the glider
 const DIVE = 0.38;                                  // the rig goes down with the glider by no more than this, so that a dive keeps its horizon
 const fit = (x, m) => x - softPlus(x - m, 0.05) + softPlus(-x - m, 0.05), within = (x, lo, hi) => x - softPlus(x - hi, 0.05) + softPlus(lo - x, 0.05);
 const soft = (x, m) => m * Math.tanh(x / m), full = see => smooth(0, 0.55, see);   // full: who looks round at all goes all the way, or the creature hangs on the edge of the picture
@@ -95,7 +96,7 @@ export class ChaseCamera {
     // Eye: from where the rig ended up, turn until the glider sits where the picture wants it, then share the frame with the creature.
     d.copy(G).sub(P); const gy = Math.atan2(-d.x, -d.z), gp = Math.atan2(d.y, Math.hypot(d.x, d.z)), side = Math.atan(lerp(lerp(0.54, 0.62, this.dive), 0.5, slim) * tanH), low = Math.atan((LOW + 0.1 * smooth(-0.15, -0.7, path.y)) * tanV), top = Math.atan(0.60 * tanV);
     const rest = wrap(by + off - gy), tp = this.poiPitch.x - gp, up = low + softPlus(tp - Math.atan(0.44 * tanV) - low, 0.05) + 0.4 * Math.min(0, tp + 0.1) + 0.5 * Math.min(0, tp + 0.3); // from high above it the eye goes down to it, and the glider up in the picture
-    const all = this.round(Math.abs(off), slim), lead = this.lead.to(b.turn * 0.1 * (1 - all * see), 8, 1, dt), E = this.eyeWas; E[0] = lerp(0.85, 0.95, this.dive); E[1] = side; E[2] = lerp(see, full(see), all); this.restWas = rest;   // a rig that stands still against the world does not look into the turn
+    const all = this.round(Math.abs(off), slim), lead = this.lead.to(b.turn * lerp(0.18, 0.12, smooth(62, 100, v)) * (1 - all * see), 10, 1, dt), E = this.eyeWas; E[0] = lerp(0.85, 0.95, this.dive); E[1] = side; E[2] = lerp(see, full(see), all); this.restWas = rest;   // a rig that stands still against the world does not look into the turn
     // However the rig stands, the picture stays within the limit of the flown course.
     const g0 = wrap(gy + lead - heading), lo = -most - g0, hi = most - g0, calmer = 1 - 0.3 * (1 - this.dive) * smooth(0.1, 0.5, busy);
     const ly = this.lookYaw.to(within(soft(E[0] * rest, side) * E[2] * calmer, lo, hi), 1.8, 1, dt) - this.give(this.lookYaw, lo, hi, dt), lp = this.lookPitch.to(lerp(low, clamp(up, lerp(0.09, -0.2, smooth(-0.25, -0.6, tp)), top), see), 1.8, 1, dt), roll = this.roll.to(b.roll * front * lerp(lerp(0.2, 0.12, see), lerp(0.3, 0.2, see), slim) * (1 - 0.7 * Math.max(this.dive, this.keep * see) * smooth(0.1, 0.4, Math.abs(ly))), 3.4, 0.9, dt);   // a tilted picture would push a glider that sits to the side out of it
@@ -110,8 +111,11 @@ export class ChaseCamera {
     // The floor lifts the eye only until the glider is as low in the picture as it may sit: in a steep dive, where the rig has to stand high over the wing, the horizon goes after all.
     // And the nod: a rig that pitches fast leaves the eye behind for a moment, so that the glider moves in the picture, down to the second mark at most, and the picture pitches less fast.
     const rate = this.gpWas === this.gpWas ? (gp - this.gpWas) / dt : 0; this.gpWas = gp; this.gpV += (clamp(rate, -4, 4) - this.gpV) * ease(20, dt);
-    const r = lp + this.sky.to(softPlus(Math.min(sky, gp + Math.atan(DEEP[0] * tanV)) - px, 0.035) + fit(-LAG[0] * this.gpV, LAG[1]), 6, 1, dt), deepest = Math.atan(DEEP[1] * tanV);
-    this.eyeP = gp + r - softPlus(r - deepest, 0.05);
+    // A rig that stands beside a banked glider climbs over its wing, and the eye went down after it: the nod after the tail, when the rig comes back round
+    // a glider that is turning. What the climb alone adds to the pitch is not followed: the glider sinks in the picture for it, down to its lowest place.
+    const K = this.peek, over = SIDE * smooth(0.05, 0.4, Math.abs(orbit)) * Math.max(0, Math.atan2(d.y + K[1].x, Math.hypot(d.x + K[0].x, d.z + K[2].x)) - gp);
+    const r = lp + over + this.sky.to(softPlus(Math.min(sky, gp + Math.atan(DEEP[0] * tanV)) - px, 0.035) + fit(-LAG[0] * this.gpV, LAG[1]), 6, 1, dt), deepest = Math.atan(DEEP[1] * tanV);
+    this.eyeP = gp + r - softPlus(r - deepest, 0.03);
     this.e.set(this.eyeP + h * noise(T * 0.31, 11) + 0.021 * k * noise(T * 8.3, 12) + 0.012 * k * noise(T * 3.1, 15), gy + ly + lead + h * noise(T * 0.27, 13) + 0.018 * k * noise(T * 7.4, 14), roll + 0.8 * h * noise(T * 0.23, 16) + 0.026 * k * noise(T * 6.1, 17));
     this.quat.setFromEuler(this.e); this.lens = fov;
   }
@@ -170,7 +174,7 @@ export class ChaseCamera {
   // a wing seen on edge for a moment, so there the rig may climb only so fast. A slow bank it still follows all the way.
   seeWing(dist, dt) {
     const P = this.pos, G = this.b.pos, w = this.upWas, u = this.m.copy(this.b.up).sub(w).multiplyScalar(0.07 / dt); w.copy(this.b.up); const l = u.length(); if (l > 0.5) u.multiplyScalar(0.5 / l); u.add(w); // where the wing will be when the rig gets there
-    const rise = ((P.x - G.x) * u.x + (P.y - G.y) * u.y + (P.z - G.z) * u.z), side = smooth(0.05, 0.4, Math.abs(this.orbit.x)), more = softPlus(dist * Math.sin(lerp(WING, WING_DIVE, smooth(-0.25, -0.8, this.b.pitch))) - rise, 0.6), K = this.peek, A = this.peekAt, was = A.length(); u.multiplyScalar(more); const less = u.length() < was; u.sub(A); const go = u.length(), climb = lerp(400, lerp(PEEK[0], PEEK[1], this.slim()), side), most = (less ? Math.min(lerp(SINK[0], SINK[1], this.slim()), climb) : climb) * dt; A.addScaledVector(u, go > most ? most / go : 1);
+    const rise = ((P.x - G.x) * u.x + (P.y - G.y) * u.y + (P.z - G.z) * u.z), side = smooth(0.05, 0.4, Math.abs(this.orbit.x)), more = softPlus(dist * Math.sin(lerp(WING, WING_DIVE, Math.max(side * (1 - this.watch.x), smooth(-0.1, -0.45, this.b.pitch)))) - rise, 0.6), K = this.peek, A = this.peekAt, was = A.length(); u.multiplyScalar(more); const less = u.length() < was; u.sub(A); const go = u.length(), climb = lerp(400, lerp(PEEK[0], PEEK[1], this.slim()), side), most = (less ? Math.min(lerp(SINK[0], SINK[1], this.slim()), climb) : climb) * dt; A.addScaledVector(u, go > most ? most / go : 1);
     P.x += K[0].to(A.x, 12, 1, dt); P.y += K[1].to(A.y, 12, 1, dt); P.z += K[2].to(A.z, 12, 1, dt);
     { const up = this.b.up, short = softPlus(dist * Math.sin(WING_LEAST) - ((P.x - G.x) * up.x + (P.y - G.y) * up.y + (P.z - G.z) * up.z), 0.15) * (1 - side); P.addScaledVector(up, short); }
   }
