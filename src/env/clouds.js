@@ -40,9 +40,10 @@ layout(location=0) out vec4 oFar; layout(location=1) out vec4 oMeta; layout(loca
 uniform sampler2D tDepth, tCone; uniform vec4 uRain[RAINS]; uniform mat4 uInvVP; uniform vec2 uJit, uLow; uniform float uPix; uniform float uWakeOn;
 ${GLSL_LIGHT}${GLSL_FIELD}${GLSL_WAKE}${GLSL_CAST}
 #define ADD { float a = exp(-SV * mix(1.0, 0.50, rag) * (rag < 1.01 ? 1.0 + 1.4 * smoothstep(1000.0, 80.0, t) : 1.0) * dn * dt), k = T * (1.0 - a); S += L * k; tt += t * k; tw += k; T *= a; }   // one more stretch of cloud along the ray
-const float TMAX = 46000.0, SV = 0.21;   // extinction seen by the eye; the baked light volumes use the softer SIGMA
+const float TMAX = 46000.0, SV = 0.21, TSH = 1.62;   // extinction seen by the eye; the baked light volumes use the softer SIGMA
 // Signed distance to the visible cloud surface (approximate, metres). crease: 0 in folds, 1 on crowns. w: edge softness.
-vec4 wk; vec3 jig = vec3(0.0); float taut = 0.0, stand = 0.0, style = 0.0, land = 1.0; ${away ? '' : 'const '}float back = 0.0;   // back: 1 when looking away from the sun, 0 toward it and to the side
+vec4 wk; vec3 jig = vec3(0.0); float taut = 0.0, stand = 0.0, style = 0.0, land = 1.0, side = 0.0;   // side: 1 on rays well off the sun's bearing, 0 within some 55 degrees of it, where the glare view stays as it is
+ ${away ? '' : 'const '}float back = 0.0;   // back: 1 when looking away from the sun, 0 toward it and to the side
 float surface(vec3 p, float t, int detail, out float crease, out float w, out float rag) {
   if (detail == 0) wk = uWakeOn > 0.5 ? wakeAt(p) : vec4(0.0, 0.0, 0.0, 400.0);
   vec4 k = wk;   // the light samples just ahead reuse the push found at the point itself
@@ -73,10 +74,11 @@ float surface(vec3 p, float t, int detail, out float crease, out float w, out fl
     crease *= mix(1.0, 0.80 + 0.33 * f.r, nearFade);
   }
   if (t > 900.0 && p.y > 20.0 && d < 18.0 && (detail == 0 || (back > 0.0 && detail == 1))) {   // distant towers need the next size down, or their lobes look like clay; most of all with the sun behind us, where no rims draw them
-    vec4 f = textureLod(tLobe, (r.yzx + 40.0 * n.g) / 236.0, max(0.0, log2(t * uPix / 1.85) - 0.6) + float(detail) * 0.5); float g = max(back, 0.6) * smoothstep(900.0, 2400.0, t) * smoothstep(20.0, 160.0, p.y);
+    vec4 f = textureLod(tLobe, (r.yzx + 40.0 * n.g) / 236.0, max(0.0, log2(t * uPix / 1.85) - 0.6) + float(detail) * 0.5); float g = max(back, 0.6 + 0.4 * side) * smoothstep(900.0, 2400.0, t) * smoothstep(20.0, 160.0, p.y);
     g *= smoothstep(0.34, 0.66, n.r); d -= g * mix(20.0, 28.0, back) * mix(f.r - 0.60, (f.g - 0.5) * 1.3, 0.25 + 0.5 * soft); crease *= mix(1.0, clamp(0.80 + 0.32 * f.r, 0.0, 1.1), g);   // crisp on the crowns, smooth passages between them
   }
   w = mix(4.0, 26.0, soft * soft) * (1.0 - 0.35 * back) + t * uPix * 0.8;
+
   if (style > 0.9 && D < 46.0) { float x = smoothstep(0.9, 1.0, style); d += 7.0 * x; w += 14.0 * x; soft += 0.35 * x; }
   float close = 1.0 - smoothstep(80.0, 1000.0, t); w *= 1.0 - 0.5 * close * step(soft, 1.0);
   if (k.w < 160.0) { float c = -k.w + (n.g - 0.5) * 26.0 * (0.35 + churn); d = max(d, c); }   // the hole the body leaves
@@ -88,16 +90,17 @@ vec3 phases; vec3 phases2;
 vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   float c1, w1, r1, tau = dn * SV * 2.5;
   float a = surface(p + uSunDir * 11.0, t, 1, c1, w1, r1); tau += dens(a, w1) * SV * 11.0; float face = phases2.x * mix(0.25, 1.0, smoothstep(60.0, 260.0, p.y));
-  float b = surface(p + uSunDir * 42.0, t, 2, c1, w1, r1); tau += dens(b + 5.0, w1 + 18.0) * SIGMA * 44.0; tau *= 1.0 - (0.62 - 0.40 * back) * face;   // seen with the light, small hollows are filled by their neighbours
+  float b = surface(p + uSunDir * 42.0, t, 2, c1, w1, r1); tau += dens(b + 5.0, w1 + 18.0) * SIGMA * 44.0; float tw = side * (1.0 - back) * smoothstep(120.0, 380.0, p.y), face2 = max(face, tw); tau *= 1.0 - max((0.62 - 0.40 * back) * face, 0.86 * tw);   // seen with the light, small hollows are filled by their neighbours
   tau *= 1.0 - 0.72 * taut; crease = mix(crease, 0.75, taut);   // a stretched skin of cloud glows through: its small bumps cast no hard shade, the long slope alone models it
-  float m1 = macro(p + uSunDir * 86.0 - wk.xyz), broad = smoothstep(-0.25, 0.85, (m1 - d0) / 86.0); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0;
+  float m1 = macro(p + uSunDir * 86.0 - wk.xyz), broad = smoothstep(-0.25, 0.85, (m1 - d0) / 86.0); tau += smoothstep(8.0, -22.0, m1) * SIGMA * 60.0 * (1.0 - 0.42 * tw);   // light wraps round the shoulder of a tower: the lit face is one mass, not a rim
   // Thin cloud far off toward the sun lays wide soft shadows over towers and deck.
   tau += 4.6 * smoothstep(0.50, 0.80, textureLod(tLobe, (p - uSunDir * p.y / uSunDir.y * 0.12) / 2900.0 + 0.17, 1.0).b) * mix(0.8, 1.0, smoothstep(120.0, 420.0, p.y)) * (1.0 - back);
   // Seen with the light, the shadows of whole banks are what models a cloud at all. Behind the start they are already in the sunlight volume.
   if (back > 0.0 && p.z < 60.0) tau += 14.0 * back * smoothstep(60.0, -330.0, p.z) * castShade(tLobe, p, jig);
-  vec3 far = uSunDir * 132.0; vec4 v = textureLod(tSunVol, shVolUv(p + far), 0.0);
+  vec3 far = uSunDir * 132.0; float lowly = smoothstep(300.0, 120.0, p.y) * smoothstep(1800.0, 900.0, t); vec4 v = textureLod(tSunVol, shVolUv(p + far + vec3(-uSunDir.z, 0.0, uSunDir.x) * (jig.x * 210.0 + jig.z * 90.0) * lowly), 0.0);   // a tower's shadow on the deck has no ruler-straight edge: the lumps it falls on break it
   if (back > 0.0) v.r = mix(v.r, textureLod(tSunVol, shVolUv(p + far + jig * vec3(110.0, 60.0, 110.0)), 0.0).r, back);
-  tau += p.y + far.y > ${TOP} ? 0.0 : mix(-10.0 * log(max(v.r, 0.004)), 15.0 * pow(max(1.0 - v.r, 0.0), 1.4), back);   // the coarse volume shows its cells if the edge is cut hard
+  tau += p.y + far.y > ${TOP} ? 0.0 : mix(-10.0 * (1.0 - 0.25 * tw) * log(max(v.r, 0.004)), 15.0 * pow(max(1.0 - v.r, 0.0), 1.4), back);   // the coarse volume shows its cells if the edge is cut hard
+  float pit = smoothstep(25.0, 115.0, -wk.y) * (1.0 - uShape); tau += 5.5 * pit;   // cloud dragged down after the body lies in a hollow that no sun reaches
   if (tau < 16.0) tau += -log(max(bodyShadow(p), 0.02));
   // Three scattering orders: each travels further through the cloud and forgets more of its direction.
   vec3 s = phases.y * exp(-tau * vec3(0.355, 0.387, 0.44)) + phases.z * exp(-tau * vec3(0.165, 0.18, 0.205)) * smoothstep(17.0, 7.0, tau);   // light that has wandered further comes out redder
@@ -106,23 +109,24 @@ vec3 light(vec3 p, float t, float d0, float dn, float crease, float w) {
   if (back > 0.0) {   // far off, metre-sized slopes are grain: let the slope of the whole lobe and of the tower itself carry the light, as big soft forms
     float far1 = high * smoothstep(700.0, 1800.0, t); facing = mix(facing, clamp((b - d0) / 42.0 * 1.1 + 0.1, -1.0, 1.2), 0.75 * far1);
     slant = smoothstep(-0.25, 0.80, (m1 - stand) / 86.0); form = mix(1.0, mix(0.34, 1.16, slant), high);
-  } s *= mix(mix(0.42, 0.88 - 0.40 * back + 0.36 * high, face), 1.14, smoothstep(-0.50, 1.05, facing)) * mix(mix(0.30, 0.70 - 0.22 * back, face), 1.16, smoothstep(-0.32, 0.92, mix((b - d0) / 42.0, 0.5, 0.7 * taut))) * mix(1.0, mix(0.52 - 0.20 * back, 1.08 + 0.08 * back, broad), 0.35 + 0.65 * phases2.x); s *= form; s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
+  } s *= mix(mix(0.42, 0.88 - 0.40 * back + 0.36 * high, face2), mix(1.14, 1.04, tw), smoothstep(-0.50, 1.05, facing)) * mix(mix(0.30, 0.70 - 0.22 * back, face2), mix(1.16, 1.04, tw), smoothstep(-0.32, 0.92, mix((b - d0) / 42.0, 0.5, 0.7 * taut))) * mix(1.0, mix(mix(0.52, 0.80, tw) - 0.20 * back, 1.08 + 0.08 * back, broad), 0.35 + 0.65 * phases2.x); s *= form; s += phases.x * exp(-tau) * (0.55 + 0.45 * smoothstep(-0.3, 0.6, facing));   // the field's own slope toward the sun: relief shading for free
   // Half-lit gold prints as brown. Away from the sun, light falls off quickly into the blue instead, and near cloud is cream rather than rose.
   float lvl = s.r / (phases.y + phases.z); s *= mix(1.0, mix(smoothstep(-0.05, 0.50, lvl), smoothstep(-0.12, 0.34, lvl), high) * (0.62 + 0.42 * min(lvl, 1.2)) * mix(0.84, 1.06, smoothstep(0.25, 0.92, crease)), back); s *= mix(vec3(1.0), mix(vec3(1.0, 1.045, 0.92), vec3(0.985, 1.03, 1.02), high), back * smoothstep(5200.0, 2600.0, t));
   s *= mix(vec3(1.0), vec3(0.90, 1.05, 1.16), back * smoothstep(0.80, 0.15, lvl) * smoothstep(7000.0, 3000.0, t));   // half light is grey, not brown
   float powder = 1.0 - 0.14 * exp(-dn * 2.2 - tau * 1.2) * phases2.x;
   vec4 v0 = textureLod(tSunVol, shVolUv(p + vec3(0.0, 24.0, 0.0)), 0.0);
   float open = v0.g;
-  float fold = mix(mix(0.56, 0.74, face), 1.0, smoothstep(0.10, 0.85, crease));
+  float fold = mix(mix(0.56, mix(0.74, 0.90, tw), face2), 1.0, smoothstep(0.10, 0.85, crease));
   vec3 amb = (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 1.02, 1.24) * (0.18 + 0.78 * open * open) * fold * mix(0.74, 1.18, smoothstep(-0.5, 0.9, facing));
   amb *= mix(vec3(1.0), mix(vec3(0.98, 1.0, 0.94) * mix(0.58, 1.02, smoothstep(0.05, 0.75, slant + 0.35 * facing)), vec3(3.00, 2.50, 1.80), high), back * (1.0 - smoothstep(-0.05, 0.62, lvl)));   // shaded cloud is modelled by the glow of the sky on the sun's side
   // The shaded deck lies open to the whole sky: soft violet-blue crowns, and no dark veins between them. Not toward the sun, where it stands against the glare.
   float airy = smoothstep(480.0, 90.0, p.y) * smoothstep(0.20, 0.45, phases2.x) * smoothstep(1.6, 5.0, tau) * smoothstep(-330.0, -120.0, p.y);
   if (airy > 0.0) amb = mix(amb, max(amb, (uSH[0] + 0.95 * uSH[2]) * vec3(0.72, 0.74, 0.82) * mix(0.56, 1.0, smoothstep(0.25, 0.80, crease)) * mix(0.84, 1.10, smoothstep(-0.5, 0.9, facing)) * (0.40 + 0.60 * open)), 0.9 * airy);
+  amb = mix(amb, (uSH[0] + 0.95 * uSH[2]) * vec3(0.74, 0.98, 1.20) * TSH * (0.62 + 0.38 * open) * mix(0.80, 1.0, smoothstep(0.10, 0.85, crease)) * mix(0.78, 1.14, smoothstep(-0.5, 0.9, facing)), tw);
   vec3 bounce = uSunCol * vec3(0.012, 0.011, 0.012) * smoothstep(0.30, 0.87, v0.r) * (1.0 - 0.6 * open) * fold;
   // Deep inside, light has bounced so often that it comes from everywhere: grey-white, never black. Same for the underside.
   vec3 glow = (uSH[0] * vec3(0.95, 1.05, 1.16) + uSunCol * 0.006) * (1.15 * smoothstep(-52.0, -70.0, max(stand, 10.0 - wk.w * 0.5)) * (0.45 + 0.55 * smoothstep(-300.0, 100.0, p.y)) + 0.10 * smoothstep(-200.0, -330.0, p.y));
-  amb += glow * (1.0 - smoothstep(2500.0, 5000.0, t));   // it is meant for the hole round the body; far rays that overshoot into a tower must not light up
+  amb *= 1.0 - 0.45 * pit; amb += glow * (1.0 - 0.8 * pit) * (1.0 - smoothstep(2500.0, 5000.0, t));   // it is meant for the hole round the body; far rays that overshoot into a tower must not light up
   // Light that skims the haze for many kilometres loses green and blue: far towers turn from gold to rose, their feet first.
   float way = max(t - 1700.0, 0.0) * (1.0 + 0.7 * smoothstep(1100.0, 0.0, p.y)); vec3 red = exp(-min(way, mix(26000.0, 9000.0, back)) * mix(vec3(0.4e-5, 5.8e-5, 6.6e-5), vec3(0.4e-5, 5.4e-5, 8.4e-5), back));
   if (uShape > 0.0 && wk.w < 230.0) { float hide = 1.0 - 0.55 * uShape * smoothstep(230.0, 40.0, wk.w); s *= hide * mix(vec3(0.84, 1.0, 1.24), vec3(1.0), hide); amb *= mix(hide, 1.0, 0.35); bounce *= hide; }   // dark skin close under the cloud swallows the light that wanders down to it
@@ -185,7 +189,7 @@ void main() {
   bool hid = false; if (z < 1.0) { vec2 b = 16.0 / vec2(textureSize(tDepth, 0)); hid = max(max(textureLod(tDepth, uv + b, 0.0).r, textureLod(tDepth, uv - b, 0.0).r), max(textureLod(tDepth, uv + vec2(b.x, -b.y), 0.0).r, textureLod(tDepth, uv + vec2(-b.x, b.y), 0.0).r)) < 1.0; }
   float mu = dot(rd, uSunDir);
   phases = 3.14159265 * vec3(min(0.66 * hg(mu, 0.82), 1.5) + 0.28 * hg(mu, -0.25), 2.9 * hg(mu, 0.36), 0.60 * hg(mu, 0.10));
-  phases2 = vec3(smoothstep(0.8, -0.7, mu)); ${away ? 'back = smoothstep(0.10, -0.55, mu);' : ''}
+  phases2 = vec3(smoothstep(0.8, -0.7, mu)); side = smoothstep(0.90, 0.54, mu); ${away ? 'back = smoothstep(0.10, -0.55, mu);' : ''}
   float t = 0.0, tEnd = TMAX;
   if (rd.y > 0.0) tEnd = min(tEnd, max(0.0, (${TOP} - ro.y) / rd.y));
   if (ro.y > ${TOP} && rd.y < 0.0) t = (${TOP} - ro.y) / rd.y;

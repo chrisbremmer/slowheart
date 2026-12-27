@@ -105,8 +105,8 @@ export const TILE_HIDE = /* glsl */`
   vec2 w = u + vec2(0.012, 0.016) * vec2(pf(u, vec2(4)), pf(u + 0.37, vec2(4))) + vec2(0.0, 0.0030) * pf(u + 0.7, vec2(17, 9)); float calm = 0.35 + 0.65 * smoothstep(-0.25, 0.25, pf(u + 0.91, vec2(5)));
   float r0 = pn(w * vec2(6, 13) + 31.0, vec2(6, 13)), r1 = pn(w * vec2(12, 61) + 3.0, vec2(12, 61)), r2 = pn(w * vec2(25, 149) + 7.0, vec2(25, 149)), r3 = pn(w * vec2(53, 331) + 9.0, vec2(53, 331)); r1 -= 0.45 * r1 * r1; r2 -= 0.45 * r2 * r2; r3 -= 0.45 * r3 * r3;
   h += 0.060 * r0 + (0.046 * r1 * (0.8 + 0.5 * r0) + 0.0210 * r2 * (0.8 + 0.4 * r1) + 0.0095 * r3) * calm + 0.05 * pf(u + 0.21, vec2(9));
-  vec3 p = vor(u * 110.0, vec2(110)); float bead = step(0.93, p.z) * smoothstep(0.02, 0.25, pf(u + 0.63, vec2(5))); h += 0.022 * bead * sqrt(max(0.0, 1.0 - pow(p.x / 0.22, 2.0)));
-  vec3 o = vor(u * vec2(34, 44), vec2(34, 44)); float pit = step(0.72, o.z) * smoothstep(0.075 + 0.07 * o.z, 0.03, o.x); h -= 0.018 * pit;
+  vec3 p = vor(u * 110.0, vec2(110)); float bead = step(0.93, p.z) * smoothstep(0.16, 0.34, pf(u + 0.63, vec2(3))); h += (0.006 + 0.012 * fract(p.z * 53.0)) * bead * sqrt(max(0.0, 1.0 - pow(p.x / (0.12 + 0.12 * fract(p.z * 91.0)), 2.0))); // warts in a few patches and of many sizes: sown evenly and alike they are goose bumps
+  vec3 o = vor(u * vec2(34, 44), vec2(34, 44)); float pit = step(0.86, o.z) * smoothstep(0.075 + 0.07 * o.z, 0.03, o.x) * smoothstep(0.0, 0.22, pf(u + 0.17, vec2(4))); h -= 0.018 * pit;
   k = 0.5 + 0.5 * pf(u + 0.4, vec2(9)); j = max(0.75 * smoothstep(-0.25, -0.95, 0.55 * r1 + 0.50 * r2 + 0.25 * r3) * calm, 0.5 * pit);`;
 // Marks, 30 m: in h the pale rings old barnacles leave, in k thin scratches and rakes, in j specks, in l smoke: pigment as if blown on, with a fine grain.
 export const TILE_MARK = /* glsl */`
